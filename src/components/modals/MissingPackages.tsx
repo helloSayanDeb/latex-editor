@@ -27,7 +27,7 @@ export function MissingPackages({ files, engine, onClose, onInstalled }: {files:
   const packages=[...new Set(Object.values(selected).filter(Boolean))];
   async function install() {
     if(!lookup||!packages.length)return;setBusy('Installing packages and their dependencies. This may take a few minutes…');setError('');
-    try {await request({action:'install',token:lookup.token,packages,approved:true});if(mounted.current)installed.current();}catch(error){setError((error as Error).message);setLookup(null);}finally{setBusy('');}
+    try {await request({action:'install',token:lookup.token,packages,approved:true});if(mounted.current)installed.current();}catch(error){setError('Packages requested: '+packages.join(', ')+'\n\n'+(error as Error).message);setLookup(null);}finally{setBusy('');}
   }
   return <div className="package-recovery-backdrop" onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
     <div ref={root} className="package-recovery glass-card" role="dialog" aria-modal="true" aria-labelledby="package-recovery-title" aria-busy={Boolean(busy)}>

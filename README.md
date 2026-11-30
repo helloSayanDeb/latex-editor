@@ -16,7 +16,7 @@
 
   </p>
 
-  <p><a href="#guided-terminal-installation"><strong>Install Lemmata</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#lemmata-assist">Lemmata Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Feature status</a></p>
+  <p><a href="#install-lemmata"><strong>Install Lemmata</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#lemmata-assist">Lemmata Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Feature status</a></p>
 
 </div>
 
@@ -129,11 +129,17 @@ Lemmata runs privately on your own computer and opens in your usual browser. You
 3. In the setup window, choose the TeX option that suits your work. The descriptions explain each choice and the required storage.
 4. Choose a default engine after the check completes. Lemmata opens at `http://127.0.0.1:2303/`.
 
+On first launch choose **Install** or **Install and run**. After installation, open **Lemmata** from Start or the desktop to launch the editor directly. Open **Lemmata Setup.cmd** to run, reinstall or uninstall it. To pin Lemmata to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
+
+On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. You can also reuse an existing distribution or choose TinyTeX.
+
 ### Apple Silicon Mac
 
 1. Download and extract this repository as a ZIP file.
-2. Open **Lemmata Setup.command**. If macOS blocks it, Control-click the file and choose **Open**.
-3. Follow the same on-screen setup steps, then choose your default engine.
+2. Open Terminal in the extracted folder and run `bash ./setup.sh`. This source installation uses Terminal and works without an executable bit on the script.
+3. Follow the setup steps, then choose your default engine. Choose **TinyTeX** if you want Lemmata to install LaTeX packages from the editor. BasicTeX and MacTeX can require administrator approval in TeX Live Utility.
+
+If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manager for your installed release in TeX Live Utility, then search again. For a writable installation, `tlmgr update --self` updates the manager. If the repository targets a different TeX Live year, upgrade the distribution or select a repository for your installed year.
 
 ### One-line Windows install
 
@@ -145,6 +151,8 @@ irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.
 
 It downloads Lemmata, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Lemmata; closing it stops the local app.
 
+Rerun the same command to resume a recognized existing installation after a failure. Stop a running Lemmata server before rerunning setup. If Windows reports that your organization requires signed scripts, ask the device administrator about running the launcher.
+
 ### Choosing a TeX engine
 
 The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one, choose a TeX distribution from the menu. For most papers, **pdfLaTeX** is a good first choice. Choose **XeLaTeX** for system fonts or multilingual documents, and **LuaLaTeX** for documents made for LuaLaTeX. You can change this later in **Tools → Lemmata setup & engine checks**.
@@ -153,7 +161,27 @@ If a document needs an additional LaTeX package, Lemmata explains what is missin
 
 ### Remove Lemmata
 
-Stop Lemmata, then double-click **Lemmata Uninstall.cmd** on Windows or **Lemmata Uninstall.command** on macOS. The menu lets you choose whether to remove only the app files, installed TeX tools, settings, or saved papers. It only removes components that Lemmata itself installed.
+Stop Lemmata and open a terminal in its source folder. In Windows PowerShell run `& ".\Lemmata Setup.cmd" --uninstall`. On macOS/Linux run `bash ./setup.sh --uninstall`.
+
+For a default bootstrap installation, you can also open the uninstall menu from any folder with the corresponding online command.
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1'))) -Uninstall
+```
+
+**macOS Terminal**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash -s -- --uninstall
+```
+
+Choose **Remove the Lemmata installation**, review the listed paths, and type `REMOVE LEMMATA` to confirm. Cleanup uses this installation’s record to remove its private Node.js runtime, compiler, npm cache, application dependencies, build and Windows shortcuts. It restores recorded settings and build files that existed before setup. A compiler or Node.js runtime you installed separately stays available.
+
+On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For BasicTeX and MacTeX, cleanup may request administrator approval and reports shared resources that still require attention.
+
+For a bootstrap download, cleanup verifies the source manifest before removing downloaded source files. A development checkout stays in place. Papers, snapshots and reviews have a separate deletion option with their own confirmation.
 
 <details>
 <summary>Advanced setup details</summary>
@@ -200,7 +228,7 @@ Open `http://localhost:2303` for the landing page, or `http://localhost:2303/lem
 
 
 
-Windows users can run `./setup.ps1`; macOS/Linux users can run `./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Inspect them before running; distribution installation may require administrator access and internet connectivity.
+Windows users can run **Lemmata Setup.cmd**. On macOS/Linux run `bash ./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Distribution installation may require administrator access and internet connectivity.
 
 
 

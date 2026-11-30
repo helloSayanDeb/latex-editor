@@ -13,10 +13,33 @@ function run(file,args,options={}){return new Promise((resolve,reject)=>{
  process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  child.once('error',error=>{cleanup();reject(error);});child.once('exit',(code,signal)=>{cleanup();if(code===0)resolve();else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));});
 });}
-async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Lemmata engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:90000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('lemmata-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
-async function verifyAll(root){const dirs=candidates(root),results=[];for(const engine of engines){const result=await verifyEngine(engine,resolve(engine,dirs));results.push(result);console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);}return results;}
+async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Lemmata engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];env.PATH=[path.dirname(file),env.PATH].filter(Boolean).join(path.delimiter);await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:90000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('lemmata-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
+async function verifyAll(root){
+ const dirs=candidates(root),results=[];
+ const userBin=path.join(os.homedir(),'bin');
+ if(process.platform==='darwin'&&fs.existsSync(path.join(userBin,'miktex')))dirs.push(userBin);
+ for(const engine of engines){
+  const result=await verifyEngine(engine,resolve(engine,dirs));
+  results.push(result);
+  console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);
+ }
+ return results;
+}
 function hostArch(){if(process.platform==='win32'&&/ARM64/i.test((process.env.PROCESSOR_ARCHITEW6432||'')+' '+(process.env.PROCESSOR_ARCHITECTURE||'')))return 'arm64';if(process.platform==='darwin'){try{if(cp.execFileSync('/usr/sbin/sysctl',['-n','hw.optional.arm64'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()==='1')return 'arm64';}catch{}}return process.arch;}
-function distributions(platform=process.platform,arch=hostArch()){const tiny={value:'tiny',label:'TinyTeX — compact',detail:'Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed. User-local installation.'};if(platform==='win32'){const full={value:'texlive',label:'TeX Live — comprehensive'+(arch==='arm64'?' (x64 emulation)':''),detail:'Download roughly 5–7 GB; allow 10–15 GB plus temporary files. Fewer missing packages.'};return arch==='arm64'?[full]:[tiny,{value:'miktex',label:'MiKTeX — install packages when needed',detail:'Initial download roughly 150–300 MB; allow 1–3 GB and room to grow. Requires winget.'},full];}if(platform==='darwin')return[tiny,{value:'basictex',label:'BasicTeX — small native Mac installation',detail:'Download roughly 150 MB; allow 1–2 GB plus additional packages. May ask for administrator approval.'},{value:'mactex',label:'MacTeX — full native distribution',detail:'Download roughly 6–7 GB; allow 12–16 GB plus temporary files. Includes companion applications.'}];return[tiny];}
+function distributions(platform=process.platform,arch=hostArch()){
+ const tiny={value:'tiny',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
+ if(platform==='win32'){
+  const full={value:'texlive',label:'TeX Live — comprehensive'+(arch==='arm64'?' (x64 emulation)':''),detail:'Download roughly 5–7 GB; allow 10–15 GB plus temporary files. Fewer missing packages.'};
+  const miktex={value:'miktex',label:'MiKTeX — compiler tools only',detail:'Private Windows installation with package management. Excludes TeXworks.'};
+  return arch==='arm64'?[full]:[miktex,tiny,full];
+ }
+ if(platform==='darwin')return [
+  tiny,
+  {value:'basictex',label:'BasicTeX — small native Mac installation',detail:'Download roughly 150 MB; allow 1–2 GB. System package changes may require administrator approval in TeX Live Utility.'},
+  {value:'mactex',label:'MacTeX — full native distribution',detail:'Download roughly 6–7 GB; allow 12–16 GB plus temporary files. Includes companion applications.'},
+ ];
+ return [tiny];
+}
 async function download(url,file,maxBytes=100*1024*1024){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
  const response=await fetch(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
@@ -29,9 +52,25 @@ async function download(url,file,maxBytes=100*1024*1024){
 }
 async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
 async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-download-'));try{
- if(id==='miktex'){const registered=cp.execFileSync('powershell.exe',['-NoProfile','-Command',"$ErrorActionPreference='Stop';$roots=@('HKCU:\u005cSoftware\u005cMicrosoft\u005cWindows\u005cCurrentVersion\u005cUninstall','HKLM:\u005cSoftware\u005cMicrosoft\u005cWindows\u005cCurrentVersion\u005cUninstall','HKLM:\u005cSoftware\u005cWOW6432Node\u005cMicrosoft\u005cWindows\u005cCurrentVersion\u005cUninstall');foreach($root in $roots){if(Test-Path -LiteralPath $root){Get-ChildItem -LiteralPath $root | Get-ItemProperty | Where-Object DisplayName -Match 'MiKTeX' | ForEach-Object {Write-Output 'installed'}}}"],{encoding:'utf8',windowsHide:true}).trim();if(registered||candidates(root).some(folder=>/miktex/i.test(folder)&&fs.existsSync(folder)))throw new Error('An existing MiKTeX installation was found. Use its directory or repair it; setup will not claim or replace it.');ledger.record(root,{id:'miktex',kind:'winget',packageId:'MiKTeX.MiKTeX',status:'installing'});await run('winget',['install','--exact','--id','MiKTeX.MiKTeX','--silent','--accept-package-agreements','--accept-source-agreements']);const dirs=candidates(root).filter(dir=>/MiKTeX/i.test(dir));const bin=dirs.find(dir=>resolve('pdflatex',[dir]));if(bin)saveSettings(settingsRoot,{binDirectory:bin});ledger.complete(root,'miktex');return;}
+ if(id==='miktex'){
+  const audit=require('./miktex-package-audit.cjs');
+  const lock=audit.windowsPackageLock();
+  const target=ledger.compilerAttempt(root,id);
+  for(const name of Object.keys(lock)){
+   const file=path.join(dir,name);
+   await download('https://mirrors.ctan.org/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),file);
+  }
+  const bin=await audit.extractWindowsBinaries(dir,path.join(target,'distribution'));
+  for(const engine of engines){
+   const result=await verifyEngine(engine,resolve(engine,[bin]));
+   if(!result.ok)throw new Error('Private MiKTeX setup could not compile the '+engine+' verification document: '+result.error);
+  }
+  require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
+  ledger.complete(root,id,{binDirectory:bin});
+  return;
+ }
  if(id==='tiny'){
-  const target=ledger.claim(root,'tiny');
+  const target=ledger.compilerAttempt(root,'tiny');
   const assetName=process.platform==='win32'?'TinyTeX-1-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
   const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers:{'User-Agent':'Lemmata-setup'},signal:AbortSignal.timeout(30000)});
   if(!response.ok)throw new Error('Could not read official TinyTeX release metadata.');
@@ -43,9 +82,16 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   if(process.platform==='win32')await run(archive,['-y'],{cwd:target});else await run('tar',['-xJf',archive,'-C',target]);
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
-  saveSettings(settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
+  require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
  }
- if(id==='basictex'||id==='mactex'){const base='/usr/local/texlive';const before=fs.existsSync(base)?fs.readdirSync(base):[];if(before.some(name=>/^\d{4}(basic)?$/.test(name)))throw new Error('An existing TeX Live/MacTeX installation is present. Reuse or repair it instead of replacing it.');ledger.record(root,{id,kind:'mac-package',status:'installing',paths:[]});const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('Could not obtain official package metadata.');const meta=await response.json();if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!/^https:\/\//.test(meta.url))throw new Error('Missing package checksum.');const file=path.join(dir,'distribution.pkg');await download(meta.url,file,8*1024**3);const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');console.log('  Checksum verified. macOS may ask for your administrator password.');await run('sudo',['/usr/sbin/installer','-pkg',file,'-target','/']);const paths=fs.existsSync(base)?fs.readdirSync(base).filter(name=>!before.includes(name)&&/^\d{4}(basic)?$/.test(name)).map(name=>path.join(base,name)):[];ledger.complete(root,id,{paths});saveSettings(settingsRoot,{binDirectory:'/Library/TeX/texbin'});return;}
- if(id==='texlive'){const file=path.join(dir,'texlive.zip');await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);const destination=path.join(ledger.claim(root,'texlive'),'distribution');if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');if(fs.existsSync(destination))throw new Error('A managed TeX Live folder exists. Use its compiler directory, or repair it separately.');const profile=path.join(dir,'install.profile');fs.writeFileSync(profile,`selected_scheme scheme-full\nTEXDIR ${destination.replaceAll('\\','/')}\ninstopt_adjustpath 0\ninstopt_letter 0\ninstopt_portable 1\n`);await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);saveSettings(settingsRoot,{binDirectory:path.join(destination,'bin','windows')});ledger.complete(root,'texlive');}
+ if(id==='basictex'||id==='mactex'){
+  const macPackage=require('./mac-package-state.cjs');
+  macPackage.checkInstallLocation();
+  const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('Could not obtain official package metadata.');const meta=await response.json();if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!/^https:\/\//.test(meta.url))throw new Error('Missing package checksum.');const file=path.join(dir,'distribution.pkg');await download(meta.url,file,8*1024**3);const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');console.log('  Checksum verified. macOS may ask for your administrator password.');
+  await macPackage.installRecorded(root,id,()=>run('sudo',['/usr/sbin/installer','-pkg',file,'-target','/']));
+  require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:'/Library/TeX/texbin'});
+  return;
+ }
+ if(id==='texlive'){const file=path.join(dir,'texlive.zip');await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);const destination=path.join(ledger.compilerAttempt(root,'texlive'),'distribution');if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');if(fs.existsSync(destination))throw new Error('A managed TeX Live folder exists. Use its compiler directory, or repair it separately.');const profile=path.join(dir,'install.profile');fs.writeFileSync(profile,`selected_scheme scheme-full\nTEXDIR ${destination.replaceAll('\\','/')}\ninstopt_adjustpath 0\ninstopt_letter 0\ninstopt_portable 1\n`);await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:path.join(destination,'bin','windows')});ledger.complete(root,'texlive');}
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('lemmata-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
 module.exports={hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run};

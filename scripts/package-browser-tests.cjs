@@ -21,6 +21,8 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
   // Unknown custom classes should explain the missing file without inventing an installable package.
   const response=await context.request.post(base+'/api/packages',{data:{action:'lookup',engine:'pdflatex',files:['lemmata-nonexistent-fixture.cls']}});assert(response.ok());const unknown=await response.json();assert.deepEqual(unknown.packages,[]);
   const rejected=await context.request.post(base+'/api/packages',{data:{action:'install',token:unknown.token,packages:['pgf'],approved:true}});assert.equal(rejected.status(),400);
-  assert.deepEqual(errors,[]);console.log('PASS real missing-package diagnostics, automatic browser prompt, catalog lookup, no download before approval, '+(process.argv.includes('--install')?'approved MiKTeX installation and automatic PDF retry, ':'')+'unknown custom class and invalid installation refusal');
+  assert(['TeX Live','MiKTeX'].includes(unknown.distribution));
+  assert.deepEqual(errors,[]);
+  console.log('PASS '+unknown.distribution+' missing-package diagnostics, browser prompt, catalog lookup, no download before approval, '+(process.argv.includes('--install')?'approved installation and automatic PDF retry, ':'')+'unknown custom class and invalid installation refusal');
  } finally {if(id)await context.request.delete(base+'/api/projects/'+id);await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

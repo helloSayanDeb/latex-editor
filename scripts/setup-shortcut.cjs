@@ -6,6 +6,6 @@ async function createShortcut(root){
  const icon=path.join(root,'public','lemmata.ico');fs.writeFileSync(icon,Buffer.concat([header,png]));
  const script=path.join(root,'scripts','setup-shortcut.ps1');
  await require('./setup-core.cjs').run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',script,'-Root',root]);
- console.log('  Created Lemmata Setup.lnk with the Lemmata icon.');
+ console.log('  To pin Lemmata, find it in Start and choose Pin to taskbar.');
 }
 module.exports={createShortcut};

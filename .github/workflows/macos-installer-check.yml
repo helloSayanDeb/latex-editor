@@ -1,0 +1,62 @@
+name: macOS installer check
+on:
+  push:
+    branches: [test/macos-installer-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [basictex, tiny]
+    env:
+      DISTRIBUTION: ${{ matrix.distribution }}
+      LEMMATA_PORT: 2306
+      LEMMATA_TEST_URL: http://127.0.0.1:2306
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare workspace and install compiler
+        run: |
+          node -e "require('./scripts/workspace-install.cjs').prepare(process.cwd())"
+          npm ci --omit=dev --no-audit --no-fund
+          npm run build
+          node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
+          bash setup.sh --check
+      - name: Verify approved browser package installation
+        if: matrix.distribution == 'tiny'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install chromium
+          export LEMMATA_PLAYWRIGHT_PATH="$RUNNER_TEMP/browser/node_modules/playwright"
+          mkdir -p tmp
+          node scripts/launch-local.cjs start --no-engine-prompt --setup-verified > "$RUNNER_TEMP/lemmata.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$LEMMATA_TEST_URL" -o /dev/null
+          node scripts/package-browser-tests.cjs --install
+      - name: Uninstall and verify recorded outputs
+        if: always()
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const root = process.cwd();
+          const ledger = require('./scripts/install-ledger.cjs');
+          (async () => {
+            const component = ledger.read(root).components.find(entry => entry.id === process.env.DISTRIBUTION);
+            await require('./scripts/uninstall-wizard.cjs').removeInstallation(root, root);
+            assert(component, 'Missing compiler receipt');
+            for (const location of component.paths || [component.path]) assert(!fs.existsSync(location), location);
+            for (const location of ['node_modules', '.next']) assert(!fs.existsSync(location), location);
+            assert(!ledger.read(root).components.some(entry => entry.id === component.id));
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE

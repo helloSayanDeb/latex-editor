@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),ts=require('typescript');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-package-test-'));
 let version='MiKTeX-pdfTeX 25.12',enginePath=path.join(root,'bin','windows',process.platform==='win32'?'pdflatex.exe':'pdflatex');
-const calls=[];let fail=false;
+const calls=[];let fail=false, updateRequired=false, discovered=true, silentFailure=false;
 const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/pgf/pgfcore.tex\ncircuitikz|texmf/tex/latex/circuitikz/circuitikz.sty\n';
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
@@ -17,8 +17,18 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  assert.deepEqual(parsed.miktexFilePackages(catalog,['tikz.sty','missing.cls']),{'tikz.sty':['pgf'],'missing.cls':[]});
  assert.deepEqual(parsed.texliveFilePackages('pgf:\n texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty\nother:\n path/not-tikz.sty\n','tikz.sty'),['pgf']);
  fs.mkdirSync(path.dirname(enginePath),{recursive:true});fs.writeFileSync(path.join(path.dirname(enginePath),process.platform==='win32'?'miktex.exe':'miktex'),'fixture');
+ fs.mkdirSync(path.join(root,'tlpkg'),{recursive:true});fs.mkdirSync(path.join(root,'texmf-dist'),{recursive:true});
  if(process.platform==='win32'){fs.mkdirSync(path.join(root,'tlpkg','tlperl','bin'),{recursive:true});fs.writeFileSync(path.join(root,'tlpkg','tlperl','bin','perl.exe'),'fixture');fs.mkdirSync(path.join(root,'texmf-dist','scripts','texlive'),{recursive:true});fs.writeFileSync(path.join(root,'texmf-dist','scripts','texlive','tlmgr.pl'),'fixture');}else fs.writeFileSync(path.join(path.dirname(enginePath),'tlmgr'),'fixture');
- const manager=load('src/lib/package-manager.ts',{'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./lemmata-environment':{resolveTool:()=>enginePath},'node:child_process':{execFile:(file,args,options,callback)=>{calls.push({file,args,options});if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});if(fail)return callback(Object.assign(new Error('permission denied'),{stderr:'permission denied'}));callback(null,{stdout:args.includes('list')?catalog:args.includes('search')?'pgf:\n texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty\n':'installed',stderr:''});}}});
+ const kpsewhich=path.join(root,'kpsewhich');
+ const manager=load('src/lib/package-manager.ts',{'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./lemmata-environment':{resolveTool:()=>enginePath,resolveCompanionTool:()=>kpsewhich},'node:child_process':{execFile:(file,args,options,callback)=>{
+  calls.push({file,args,options});
+  if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});
+  if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:discovered?path.join(root,'tikz.sty'):'',stderr:''});
+  if(fail)return callback(Object.assign(new Error('permission denied'),{stderr:'permission denied'}));
+  if(updateRequired)return callback(Object.assign(new Error('failed'),{stdout:'tlmgr itself needs to be updated',stderr:'operation stopped'}));
+  if(silentFailure && args.includes('install'))return callback(null,{stdout:'',stderr:'texmf-dist is not writable'});
+  callback(null,{stdout:args.includes('list')?catalog:args.includes('search')?'pgf:\n texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty\n':'installed',stderr:''});
+ }}});
  // A callback mock must expose the same promisified shape as native execFile.
  // The shim above returns a single object, which promisify preserves.
  await assert.rejects(manager.lookupPackages('pdftex',['tikz.sty']),/supported/);
@@ -30,6 +40,11 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  await assert.rejects(manager.installPackages(lookup.token,['pgf']),/expired/);
  const stale=await manager.lookupPackages('pdflatex',['tikz.sty']);const oldPath=enginePath;enginePath=path.join(root,'other','pdflatex.exe');fs.mkdirSync(path.dirname(enginePath),{recursive:true});fs.writeFileSync(path.join(path.dirname(enginePath),process.platform==='win32'?'miktex.exe':'miktex'),'x');await assert.rejects(manager.installPackages(stale.token,['pgf']),/changed/);enginePath=oldPath;
  version='pdfTeX (TeX Live 2026)';const tl=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.equal(tl.distribution,'TeX Live');assert.deepEqual(tl.packages,['pgf']);assert(calls.some(call=>call.args.includes('/tikz\\.sty$')));await manager.installPackages(tl.token,['pgf']);
+ const silent=await manager.lookupPackages('pdflatex',['tikz.sty']);
+ silentFailure=true;await assert.rejects(manager.installPackages(silent.token,['pgf']),/administrator permissions[\s\S]+Packages to install: pgf/);silentFailure=false;
+ const invisible=await manager.lookupPackages('pdflatex',['tikz.sty']);
+ discovered=false;await assert.rejects(manager.installPackages(invisible.token,['pgf']),/still cannot find: tikz.sty/);discovered=true;
+ updateRequired=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/tlmgr update --self/);updateRequired=false;
  fail=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/administrator permissions/);
  assert(calls.every(call=>!call.options.shell),'never use shell interpolation');
  console.log('PASS missing-file classification; real filename/package mapping; both vendor contracts; lookup-only behavior; approved tickets; replay, injection, switched distribution and permission handling');
