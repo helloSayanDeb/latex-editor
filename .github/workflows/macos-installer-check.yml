@@ -36,9 +36,11 @@ jobs:
             setup=$(find '/Applications/MiKTeX Console.app/Contents' -name miktexsetup -print -quit)
             "$setup" --shared=no finish
             mpm_log="$HOME/Library/Application Support/MiKTeX/texmfs/data/miktex/log/mpmcli.log"
-            trap 'tail -n 40 "$mpm_log" 2>/dev/null || true' ERR
+            trap 'for log in "$(dirname "$mpm_log")"/*.log; do echo "$log"; tail -n 8 "$log"; done' ERR
             "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --update-db
+            "$HOME/bin/mpm" --set-repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/
             "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --install=ltxbase --install=iftex
+            "$HOME/bin/initexmf" --set-config-value='[MPM]AutoInstall=1'
           else
             node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
           fi
