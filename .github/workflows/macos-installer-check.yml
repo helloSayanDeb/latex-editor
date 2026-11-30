@@ -33,8 +33,7 @@ jobs:
           npm run build
           node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
           printf 'yes\n' | env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash setup.sh --check
-      - name: Verify approved browser package installation
-        if: matrix.distribution == 'tiny'
+      - name: Verify browser package recovery
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" playwright
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install chromium
@@ -44,7 +43,11 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$LEMMATA_TEST_URL" -o /dev/null
-          node scripts/package-browser-tests.cjs --install
+          if [[ "$DISTRIBUTION" == basictex ]]; then
+            node scripts/package-browser-tests.cjs --expect-permission-error
+          else
+            node scripts/package-browser-tests.cjs --install
+          fi
       - name: Uninstall and verify recorded outputs
         if: always()
         run: |

@@ -15,7 +15,18 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
   let installs=0;page.on('request',r=>{if(r.url().endsWith('/api/packages')&&r.postDataJSON()?.action==='install')installs++;});
   await dialog.getByRole('button',{name:'Find packages',exact:true}).click();await dialog.getByRole('button',{name:'Install packages & retry'}).waitFor();assert.equal(installs,0);assert(await dialog.getByText('esint',{exact:true}).isVisible());
   await page.screenshot({path:'tmp/package-recovery.png'});
-  if(process.argv.includes('--install')) {
+  if(process.argv.includes('--expect-permission-error')){
+   let retries=0;
+   page.on('request',request=>{if(request.url().endsWith('/api/compile'))retries++;});
+   await dialog.getByRole('button',{name:'Install packages & retry'}).click();
+   const alert=dialog.getByRole('alert');
+   await alert.waitFor();
+   assert.match(await alert.innerText(),/administrator permissions/);
+   assert.match(await alert.innerText(),/esint/);
+   await dialog.getByRole('button',{name:'Back to editor'}).click();
+   assert.equal(installs,1);
+   assert.equal(retries,0);
+  } else if(process.argv.includes('--install')) {
    await dialog.getByRole('button',{name:'Install packages & retry'}).click();await dialog.waitFor({state:'hidden',timeout:480000});await page.locator('[data-page-num="1"] canvas').waitFor({timeout:90000});assert.equal(installs,1);assert(await page.getByText(/Compiled with pdflatex/).isVisible());
   } else await dialog.getByRole('button',{name:'Back to editor'}).click();
   // Unknown custom classes should explain the missing file without inventing an installable package.
