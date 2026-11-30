@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: 22
       - name: Prepare workspace and install compiler
+        env:
+          LEMMATA_RELEASE_TOKEN: ${{ github.token }}
         run: |
           node -e "require('./scripts/workspace-install.cjs').prepare(process.cwd())"
           npm ci --omit=dev --no-audit --no-fund

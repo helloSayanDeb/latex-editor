@@ -72,8 +72,10 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
  if(id==='tiny'){
   const target=ledger.compilerAttempt(root,'tiny');
   const assetName=process.platform==='win32'?'TinyTeX-1-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
-  const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers:{'User-Agent':'Lemmata-setup'},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw new Error('Could not read official TinyTeX release metadata.');
+  const headers={'User-Agent':'Lemmata-setup'};
+  if(process.env.GITHUB_ACTIONS==='true'&&process.env.LEMMATA_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.LEMMATA_RELEASE_TOKEN;
+  const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw new Error('Could not read official TinyTeX release metadata (HTTP '+response.status+').');
   const asset=(await response.json()).assets?.find(item=>item.name===assetName);
   if(!asset||!/^sha256:[a-f0-9]{64}$/.test(asset.digest||'')||!asset.browser_download_url.startsWith('https://github.com/rstudio/tinytex-releases/releases/download/'))throw new Error('The release is missing a verifiable TinyTeX archive.');
   const archive=path.join(dir,assetName);await download(asset.browser_download_url,archive,1024**3);
