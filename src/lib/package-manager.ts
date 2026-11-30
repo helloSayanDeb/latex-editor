@@ -6,10 +6,10 @@ import { promisify } from 'node:util';
 import crypto from 'node:crypto';
 import { resolveCompanionTool, resolveTool } from './lemmata-environment';
 import { compilerEnvironment } from './compile-policy';
-import { PACKAGE_FILE, PACKAGE_ID, miktexFilePackages, texliveFilePackages } from './package-catalog';
+import { PACKAGE_FILE, PACKAGE_ID, manifestFilePackages, miktexFilePackages, texliveFilePackages } from './package-catalog';
 const execute = promisify(execFile);
 type Manager = { kind: 'MiKTeX' | 'TeX Live'; enginePath: string; file: string; prefix: string[] };
-type Ticket = { manager: Manager; engine: string; packages: string[]; matches: Record<string, string[]>; expires: number };
+type Ticket = { manager: Manager; legacy: boolean; engine: string; packages: string[]; matches: Record<string, string[]>; expires: number };
 const tickets = new Map<string, Ticket>();
 function cleanTickets() { for (const [id, ticket] of tickets) if (ticket.expires < Date.now()) tickets.delete(id); }
 export async function selectedManager(engine: string): Promise<Manager> {
@@ -68,10 +68,25 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   const files = [...new Set(input as string[])], manager = await selectedManager(engine);
   if (refresh) {
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');
-    await run(manager, ['update-package-database']);
   }
   let matches: Record<string,string[]>;
-  if (manager.kind === 'MiKTeX') matches = miktexFilePackages(await run(manager, ['list','--template','{id}|{runFiles}\n']), files);
+  let legacy = false;
+  if (manager.kind === 'MiKTeX') {
+    try {
+      if (refresh) await run(manager, ['update-package-database']);
+      matches = miktexFilePackages(await run(manager, ['list','--template','{id}|{runFiles}\n']), files);
+    } catch (error) {
+      if (process.platform !== 'darwin' || !(error instanceof Error) || !unsupportedPackageCommand.test(error.message)) throw error;
+      const bin = path.dirname(manager.enginePath);
+      const mpm = {...manager,file:path.join(bin,'mpm'),prefix:[]};
+      if (!fs.existsSync(mpm.file)) throw error;
+      if (refresh) await run(mpm,['--update-db']);
+      const root = await probe(path.join(bin,'initexmf'),'--var-value=<UserInstall>');
+      if (!path.isAbsolute(root)) throw error;
+      matches = manifestFilePackages(await fs.promises.readFile(path.join(root,'miktex/config/package-manifests.ini'),'utf8'),files);
+      legacy = true;
+    }
+  }
   else {
     matches = {};
     for (const file of files) {
@@ -81,8 +96,8 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   }
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
-  const token = crypto.randomUUID(); tickets.set(token, { manager, engine, packages, matches, expires:Date.now()+10*60*1000 });
-  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', command:manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
+  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', command:legacy?'mpm --install=':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
 export async function installPackages(token: unknown, input: unknown) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;
@@ -108,7 +123,10 @@ export async function installPackages(token: unknown, input: unknown) {
     }
   }
   try {
-    await run(manager, ['install', ...packages], true);
+    if (ticket.legacy) {
+      const mpm = {...manager,file:path.join(path.dirname(manager.enginePath),'mpm'),prefix:[]};
+      await run(mpm,packages.map(id=>'--install='+id),true);
+    } else await run(manager, ['install', ...packages], true);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith(permissionHelp)) {
       throw new Error(error.message + '\n\nPackages to install: ' + packages.join(', '));
