@@ -32,7 +32,7 @@ jobs:
           npm ci --omit=dev --no-audit --no-fund
           npm run build
           node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
-          bash setup.sh --check
+          printf 'yes\n' | env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash setup.sh --check
       - name: Verify approved browser package installation
         if: matrix.distribution == 'tiny'
         run: |
@@ -54,8 +54,12 @@ jobs:
           const root = process.cwd();
           const ledger = require('./scripts/install-ledger.cjs');
           (async () => {
-            const component = ledger.read(root).components.find(entry => entry.id === process.env.DISTRIBUTION);
+            const components = ledger.read(root).components;
+            const component = components.find(entry => entry.id === process.env.DISTRIBUTION);
+            const runtime = components.find(entry => entry.id === 'node');
             await require('./scripts/uninstall-wizard.cjs').removeInstallation(root, root);
+            assert.equal(runtime?.status, 'installed', 'Missing private Node installation receipt');
+            assert(!fs.existsSync(runtime.path), runtime.path);
             assert(component, 'Missing compiler receipt');
             for (const location of component.paths || [component.path]) assert(!fs.existsSync(location), location);
             for (const location of ['node_modules', '.next']) assert(!fs.existsSync(location), location);
