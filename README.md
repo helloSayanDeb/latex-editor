@@ -186,7 +186,9 @@ For a bootstrap download, cleanup verifies the source manifest before removing d
 <details>
 <summary>Advanced setup details</summary>
 
-Lemmata can reuse an existing TeX installation. Windows supports TinyTeX, MiKTeX and TeX Live; Apple Silicon supports TinyTeX, BasicTeX and MacTeX. The setup tool also offers an existing compiler folder, retry, and editing-only modes. Your projects are kept in `projects/` and settings in `lemmata-settings.json` unless you choose to remove them.
+Lemmata can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. Apple Silicon setup offers TinyTeX, BasicTeX and MacTeX.
+
+To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Lemmata’s engine check. Lemmata checks `~/bin` for MiKTeX. If you installed it elsewhere, choose **Use an existing compiler directory** and enter its absolute bin path. Homebrew’s MiKTeX Console package uses Rosetta 2 on Apple Silicon. Lemmata preserves externally installed MiKTeX during uninstall. [MiKTeX macOS setup](https://miktex.org/howto/install-miktex-mac) · [Homebrew package requirements](https://formulae.brew.sh/cask/miktex-console)
 
 </details>
 
