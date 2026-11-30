@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),ts=require('typescript');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-package-test-'));
 let version='MiKTeX-pdfTeX 25.12',enginePath=path.join(root,'bin','windows',process.platform==='win32'?'pdflatex.exe':'pdflatex');
-const calls=[];let fail=false, updateRequired=false, discovered=true, silentFailure=false;
+const calls=[];let fail=false, updateRequired=false, discovered=true, silentFailure=false, legacyMiKTeX=false;
 const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/pgf/pgfcore.tex\ncircuitikz|texmf/tex/latex/circuitikz/circuitikz.sty\n';
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
@@ -24,6 +24,7 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
   calls.push({file,args,options});
   if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});
   if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:discovered?path.join(root,'tikz.sty'):'',stderr:''});
+  if(legacyMiKTeX)return callback(Object.assign(new Error('failed'),{stderr:'Incorrect usage: packages: unknown topic'}));
   if(fail)return callback(Object.assign(new Error('permission denied'),{stderr:'permission denied'}));
   if(updateRequired)return callback(Object.assign(new Error('failed'),{stdout:'tlmgr itself needs to be updated',stderr:'operation stopped'}));
   if(silentFailure && args.includes('install'))return callback(null,{stdout:'',stderr:'texmf-dist is not writable'});
@@ -33,6 +34,9 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  // The shim above returns a single object, which promisify preserves.
  await assert.rejects(manager.lookupPackages('pdftex',['tikz.sty']),/supported/);
  await assert.rejects(manager.lookupPackages('pdflatex',['../evil.sty']),/valid/);
+ legacyMiKTeX=true;
+ await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/Open MiKTeX Console, check for updates/);
+ legacyMiKTeX=false;
  const lookup=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.deepEqual(lookup.packages,['pgf']);
  assert(!calls.some(call=>call.args.includes('install')),'lookup never installs');
  await assert.rejects(manager.installPackages(lookup.token,['shell-escape']),/approved/);

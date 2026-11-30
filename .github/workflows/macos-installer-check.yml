@@ -35,8 +35,8 @@ jobs:
             brew install --cask miktex-console
             setup=$(find '/Applications/MiKTeX Console.app/Contents' -name miktexsetup -print -quit)
             "$setup" --shared=no finish
-            "$HOME/bin/miktex" packages update-package-database
-            "$HOME/bin/miktex" packages install latex-bin iftex
+            "$HOME/bin/mpm" --update-db
+            "$HOME/bin/mpm" --install=latex --install=iftex
           else
             node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
           fi

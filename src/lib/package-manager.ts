@@ -34,6 +34,7 @@ export async function selectedManager(engine: string): Promise<Manager> {
 }
 const permissionHelp = 'This distribution requires administrator permissions. Use TeX Live Utility for BasicTeX/MacTeX or MiKTeX Console for MiKTeX, then recompile in Lemmata.';
 const permissionError = /permission denied|not writable|access.{0,20}denied|insufficient privileges|administrator permissions/i;
+const unsupportedPackageCommand = /packages:\s*unknown topic/i;
 const updateRequired = /tlmgr (?:itself )?needs to be updated|update --self.*(?:before|first)/i;
 async function run(manager: Manager, args: string[], install = false): Promise<string> {
   let result: { stdout: string; stderr: string };
@@ -45,13 +46,14 @@ async function run(manager: Manager, args: string[], install = false): Promise<s
     throw packageError(log, detail.killed);
   }
   const log = result.stdout + '\n' + result.stderr;
-  if (permissionError.test(log) || updateRequired.test(log)) throw packageError(log);
+  if (permissionError.test(log) || updateRequired.test(log) || unsupportedPackageCommand.test(log)) throw packageError(log);
   return result.stdout;
 }
 function packageError(log: string, timedOut?: boolean): Error {
   let help = 'Check your connection, repository and distribution package database, then retry.';
   if (timedOut) help = 'Package manager timed out. Check connectivity and its console before retrying.';
   else if (permissionError.test(log)) help = permissionHelp;
+  else if (unsupportedPackageCommand.test(log)) help = 'This MiKTeX version lacks the package command used by Lemmata. Open MiKTeX Console, check for updates, then choose Find packages again. You can also install the missing package in MiKTeX Console and recompile.';
   else if (/older than remote|cross.release|different release/i.test(log)) help = 'The installed TeX Live year differs from the repository. Upgrade the distribution or select a repository for the installed year.';
   else if (updateRequired.test(log)) help = 'Update TeX Live Manager for the installed release using TeX Live Utility on macOS or tlmgr update --self for a writable installation. Then choose Find packages again.';
   return new Error(help + '\n\n' + log.slice(-5000));
