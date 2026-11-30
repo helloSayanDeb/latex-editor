@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distribution: [basictex, tiny]
+        distribution: [basictex, tiny, miktex]
     env:
       DISTRIBUTION: ${{ matrix.distribution }}
       LEMMATA_PORT: 2306
@@ -31,7 +31,15 @@ jobs:
           node -e "require('./scripts/workspace-install.cjs').prepare(process.cwd())"
           npm ci --omit=dev --no-audit --no-fund
           npm run build
-          node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
+          if [[ "$DISTRIBUTION" == miktex ]]; then
+            brew install --cask miktex-console
+            setup=$(find '/Applications/MiKTeX Console.app/Contents' -name miktexsetup -print -quit)
+            "$setup" --shared=no finish
+            "$HOME/bin/miktex" packages update-package-database
+            "$HOME/bin/miktex" packages install latex-bin iftex
+          else
+            node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
+          fi
           printf 'yes\n' | env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash setup.sh --check
       - name: Verify browser package recovery
         run: |
@@ -63,9 +71,14 @@ jobs:
             await require('./scripts/uninstall-wizard.cjs').removeInstallation(root, root);
             assert.equal(runtime?.status, 'installed', 'Missing private Node installation receipt');
             assert(!fs.existsSync(runtime.path), runtime.path);
-            assert(component, 'Missing compiler receipt');
-            for (const location of component.paths || [component.path]) assert(!fs.existsSync(location), location);
+            if (process.env.DISTRIBUTION === 'miktex') {
+              assert(!component, 'External MiKTeX incorrectly claimed');
+              assert(fs.existsSync(process.env.HOME + '/bin/miktex'));
+            } else {
+              assert(component, 'Missing compiler receipt');
+              for (const location of component.paths || [component.path]) assert(!fs.existsSync(location), location);
+            }
             for (const location of ['node_modules', '.next']) assert(!fs.existsSync(location), location);
-            assert(!ledger.read(root).components.some(entry => entry.id === component.id));
+            assert(!ledger.read(root).components.some(entry => entry.id === process.env.DISTRIBUTION));
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
