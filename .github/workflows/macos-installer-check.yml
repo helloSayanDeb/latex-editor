@@ -38,7 +38,7 @@ jobs:
             mpm_log="$HOME/Library/Application Support/MiKTeX/texmfs/data/miktex/log/mpmcli.log"
             trap 'tail -n 40 "$mpm_log" 2>/dev/null || true' ERR
             "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --update-db
-            "$HOME/bin/mpm" --install=latex --install=iftex
+            "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --install=ltxbase --install=iftex
           else
             node -e "require('./scripts/setup-core.cjs').install(process.env.DISTRIBUTION,process.cwd())"
           fi
