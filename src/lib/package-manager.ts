@@ -39,7 +39,7 @@ const updateRequired = /tlmgr (?:itself )?needs to be updated|update --self.*(?:
 async function run(manager: Manager, args: string[], install = false): Promise<string> {
   let result: { stdout: string; stderr: string };
   try {
-    result = await execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:90000, maxBuffer:32*1024*1024 });
+    result = await execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:5*60_000, maxBuffer:32*1024*1024 });
   } catch (error) {
     const detail=error as Error & {stderr?:string;stdout?:string;killed?:boolean};
     const log = [detail.stdout, detail.stderr].filter(Boolean).join('\n') || detail.message;

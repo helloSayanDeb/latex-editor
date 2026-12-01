@@ -13,7 +13,12 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
   await page.reload();if(await setup.isVisible())await setup.click();await page.locator('.cm-content').waitFor();await page.getByRole('button',{name:/^Compile/}).first().click();
   const dialog=page.getByRole('dialog',{name:'This document needs extra packages'});await dialog.waitFor();assert(await dialog.getByText('esint.sty',{exact:true}).isVisible());
   let installs=0;page.on('request',r=>{if(r.url().endsWith('/api/packages')&&r.postDataJSON()?.action==='install')installs++;});
-  await dialog.getByRole('button',{name:'Find packages',exact:true}).click();await dialog.getByRole('button',{name:'Install packages & retry'}).waitFor();assert.equal(installs,0);assert(await dialog.getByText('esint',{exact:true}).isVisible());
+  await dialog.getByRole('button',{name:'Find packages',exact:true}).click();
+  const installButton=dialog.getByRole('button',{name:'Install packages & retry'});
+  const lookupError=dialog.getByRole('alert');
+  await installButton.or(lookupError).first().waitFor({timeout:5*60_000});
+  if(await lookupError.isVisible())throw new Error('Package lookup failed: '+await lookupError.innerText());
+  assert.equal(installs,0);assert(await dialog.getByText('esint',{exact:true}).isVisible());
   await page.screenshot({path:'tmp/package-recovery.png'});
   if(process.argv.includes('--expect-permission-error')){
    let retries=0;
