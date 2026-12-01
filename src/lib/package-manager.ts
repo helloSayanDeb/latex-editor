@@ -97,7 +97,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
   const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
-  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', command:legacy?'mpm --install=':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
 export async function installPackages(token: unknown, input: unknown) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;

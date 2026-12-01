@@ -39,6 +39,7 @@ jobs:
             trap 'for log in "$(dirname "$mpm_log")"/*.log; do echo "$log"; tail -n 8 "$log"; done' ERR
             "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --update-db
             "$HOME/bin/mpm" --set-repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/
+            "$HOME/bin/mpm" --find-updates
             "$HOME/bin/mpm" --repository=https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/ --install=ltxbase --install=iftex
             "$HOME/bin/initexmf" --set-config-value='[MPM]AutoInstall=1'
           else
