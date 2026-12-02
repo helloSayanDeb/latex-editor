@@ -20,8 +20,9 @@ async function removeComponent(root,item){
   fs.rmSync(target,{recursive:true,force:true,maxRetries:3});ledger.forget(root,item.id);return;
  }
  if(item.kind==='winget'&&item.id==='miktex'&&item.packageId==='MiKTeX.MiKTeX'&&process.platform==='win32'){
-  console.log('Opening the MiKTeX vendor uninstaller. Select its cleanup options for the bundled TeXworks and MiKTeX data if offered.');
-  await core.run('winget',['uninstall','--exact','--id',item.packageId,'--interactive','--accept-source-agreements']);
+  const silent=process.argv.includes('--confirmed-full-cleanup');
+  console.log('Removing the recorded MiKTeX installation with its Windows uninstaller.');
+  await core.run('winget',['uninstall','--exact','--id',item.packageId,...(silent?['--silent','--disable-interactivity']:['--interactive']),'--accept-source-agreements']);
   ledger.forget(root,item.id);
   return;
  }
@@ -73,12 +74,19 @@ async function removeInstallation(root,data){
  if(failures.length)throw new Error(failures.join('\n'));
  const runtime=entries.find(item=>item.id==='node');
  if(runtime)await removeComponent(root,runtime);
+ if(entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
 }
 async function main(){const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
  require('./setup-terminal.cjs').printBanner();
  await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Lemmata server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.LEMMATA_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
- for(;;){const choice=await choose('What would you like to remove?',[{value:'all',label:'Remove the Lemmata installation',detail:'Review the recorded tools, files and shortcuts to remove. Keep saved papers.'},{value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},{value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},{value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},{value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},{value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},{value:'done',label:'Finish',detail:'Leave the remaining files unchanged.'}]);
+ if(process.argv.includes('--confirmed-full-cleanup')){
+  await removeInstallation(root,data);
+  require('./bootstrap-source.cjs').removeSource(root);
+  return;
+ }
+ for(;;){const choice=await choose('What would you like to remove?',[{value:'all',label:'Remove the Lemmata installation',detail:'Review the recorded tools, files and shortcuts to remove. Keep saved papers.'},{value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},{value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},{value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},{value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},{value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},...(process.platform==='win32'?[{value:'legacy',label:'Remove Lemmata and older shared Windows tools',detail:'Remove the app and listed shared programs together. Confirm once. Saved papers are kept.'}]:[]),{value:'done',label:'Finish',detail:'Leave the remaining files unchanged.'}]);
+  if(choice==='legacy'){process.exitCode=43;return;}
   if(choice==='done')break;
   try{if(choice==='all'){
    console.log(cleanupPreview(root,data));

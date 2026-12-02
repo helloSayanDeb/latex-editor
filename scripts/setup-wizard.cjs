@@ -11,12 +11,12 @@ async function main(){
  const components=ledger.read(root).components;
  const workspace=components.find(item=>item.id==='workspace');
  const built=fs.existsSync(path.join(root,'.next','BUILD_ID')) && fs.existsSync(path.join(root,'node_modules','next','dist','bin','next'));
- const installed=built && workspace?.status!=='installing';
+ const installed=built && workspace?.status==='installed';
  if(flags.has('--run')&&installed)return launch();
  console.log(amber('╭──────────────────────╮\n│ ✻ Welcome to Lemmata │\n╰──────────────────────╯'));
  printBanner();
  await question('A LaTeX editor for proofs, lemmas & everything between.\nPress Enter to continue.');
- const interrupted=!installed && components.length>0;
+ const interrupted=!installed && components.some(item=>item.id!=='node'||item.status!=='installed');
  const action=await choose('Lemmata setup',installed?[
   {value:'run',label:'Run Lemmata',detail:'Open the installed workstation.'},
   {value:'repair',label:'Reinstall',detail:'Rebuild the workstation and check compilers.'},

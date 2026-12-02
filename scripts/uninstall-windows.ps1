@@ -1,6 +1,42 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
+function Test-WinGetPackage([string]$Id) {
+ & winget.exe list --exact --id $Id --accept-source-agreements --disable-interactivity | Out-Host
+ if($LASTEXITCODE -eq 0){return $true}
+ # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
+ if($LASTEXITCODE -eq -1978335212){return $false}
+ throw "WinGet could not check $Id (exit $LASTEXITCODE)."
+}
+function Get-LegacyTools {
+ foreach($package in @(
+  @{Id='MiKTeX.MiKTeX';Label='MiKTeX and its bundled TeXworks';Exe=@('miktex.exe','texworks.exe')},
+  @{Id='OpenJS.NodeJS.LTS';Label='Node.js LTS';Exe=@('node.exe')},
+  @{Id='OpenJS.NodeJS';Label='Node.js';Exe=@('node.exe')}
+ )){
+  if($data.components | Where-Object {$_.kind -eq 'winget' -and $_.packageId -eq $package.Id}){
+   Write-Host ("Recorded by Lemmata: "+$package.Label)
+   continue
+  }
+  if(!(Test-WinGetPackage $package.Id)){continue}
+  Write-Host $package.Label
+  foreach($exe in $package.Exe){Get-Command $exe -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object {Write-Host $_.Source}}
+  $package
+ }
+}
+function Remove-LegacyTools($packages) {
+ $failed=@()
+ foreach($package in $packages){
+  & winget.exe uninstall --exact --id $package.Id --silent --disable-interactivity --accept-source-agreements
+  if($LASTEXITCODE -ne 0){$failed += "$($package.Label) (exit $LASTEXITCODE)"}
+  else {
+   try {if(Test-WinGetPackage $package.Id){$failed += "$($package.Label) is still registered"}}
+   catch {$failed += $_.Exception.Message}
+  }
+  foreach($exe in $package.Exe){Get-Command $exe -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object {Write-Host ("Still present: "+$_.Source)}}
+ }
+ if($failed.Count){throw ('Windows could not remove: '+($failed -join ', '))}
+}
 $runtime=$null
 $record=Join-Path $root '.lemmata-install.json'
 if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'};$component=$data.components | Where-Object id -eq 'node';if($component){$expected=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id+'/node');if($component.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Runtime ownership check failed'};$runtime=Join-Path $component.path 'runtime/node.exe'}}
@@ -10,7 +46,7 @@ if(-not $runtime -or -not(Test-Path -LiteralPath $runtime -PathType Leaf)){
  if($command){$runtime=$command.Source}
 }
 if(-not $runtime){
- if(-not $data){Write-Host 'No recorded installation.';exit 0}
+ if(-not $data -and $args -notcontains '--legacy-tools'){Write-Host 'No recorded installation.';exit 0}
  if($args -contains '--list'){ConvertTo-Json -InputObject @($data.components) -Depth 8;exit 0}
  if(@($data.components | Where-Object id -ne 'node').Count -or $data.outputs -or $data.settings){
   throw 'A working Node runtime is required to restore the recorded application and compiler components. Rerun setup to repair the runtime.'
@@ -35,7 +71,9 @@ if(-not $runtime){
   }
  }
  Write-Host "Remove the interrupted installation from $root ($($files.Count) downloaded source files). Saved papers are kept."
- if((Read-Host 'Type REMOVE LEMMATA to confirm') -cne 'REMOVE LEMMATA'){exit 0}
+ $packages=@()
+ if($args -contains '--legacy-tools'){$packages=@(Get-LegacyTools);Write-Host 'The listed shared programs will also be removed.'}
+ if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
  if($component){
   $target=[IO.Path]::GetFullPath($expected)
   for($part=$target;$part -ne $env:LOCALAPPDATA;$part=Split-Path -Parent $part){
@@ -46,7 +84,8 @@ if(-not $runtime){
  }
  foreach($file in $files){Remove-Item -LiteralPath $file -Force}
  if($data.sourceManifestHash){Remove-Item -LiteralPath $manifest}
- Remove-Item -LiteralPath $record
+ if(Test-Path -LiteralPath $record){Remove-Item -LiteralPath $record}
+ Remove-LegacyTools $packages
  Write-Host 'Removed recorded files from interrupted setup.'
  exit 0
 }
@@ -61,8 +100,19 @@ try{
   Copy-Item -LiteralPath $runtime -Destination $helperExe
   $runtime=$helperExe
  }
- & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
- $result=$LASTEXITCODE
+ $result=43
+ if($args -notcontains '--legacy-tools'){
+  & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
+  $result=$LASTEXITCODE
+ }
+ if($result -eq 43){
+  $packages=@(Get-LegacyTools)
+  Write-Host "Remove Lemmata from $root and the shared programs listed above? Other applications may use these programs. Papers are kept."
+  if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
+  & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --confirmed-full-cleanup
+  $result=$LASTEXITCODE
+  if($result -eq 0){Remove-LegacyTools $packages}
+ }
 }finally{
  if($helperExe -and (Test-Path -LiteralPath $helperExe)){Remove-Item -LiteralPath $helperExe -Force}
  if($helperDir -and (Test-Path -LiteralPath $helperDir)){[IO.Directory]::Delete($helperDir,$false)}

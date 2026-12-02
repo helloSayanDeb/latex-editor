@@ -43,7 +43,7 @@ try {
  const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
  const partial=spawnSync(ps,['-NoProfile','-ExecutionPolicy','Bypass','-File',launcher],{
   env:{...Object.fromEntries(Object.entries(process.env).filter(([key])=>key.toLowerCase()!=='path')),PATH:path.dirname(ps),LOCALAPPDATA:local,TMP:temp,TEMP:temp},
-  input:'REMOVE LEMMATA\r\n',encoding:'utf8',windowsHide:true,timeout:30000,
+  input:'y\r\n',encoding:'utf8',windowsHide:true,timeout:30000,
  });
  assert.equal(partial.status,0,partial.stderr);
  assert(!fs.existsSync(target));assert(!fs.existsSync(launcher));assert(!fs.existsSync(path.join(root,'.lemmata-install.json')));
