@@ -48,7 +48,7 @@ if(-not $runtime -or -not(Test-Path -LiteralPath $runtime -PathType Leaf)){
 if(-not $runtime){
  if(-not $data -and $args -notcontains '--legacy-tools'){Write-Host 'No recorded installation.';exit 0}
  if($args -contains '--list'){ConvertTo-Json -InputObject @($data.components) -Depth 8;exit 0}
- if(@($data.components | Where-Object id -ne 'node').Count -or $data.outputs -or $data.settings){
+ if($data -and (@($data.components | Where-Object {$_ -and $_.id -ne 'node'}).Count -or $data.outputs -or $data.settings)){
   throw 'A working Node runtime is required to restore the recorded application and compiler components. Rerun setup to repair the runtime.'
  }
  $files=@()
