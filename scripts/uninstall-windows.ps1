@@ -74,6 +74,7 @@ if(-not $runtime){
  $packages=@()
  if($args -contains '--legacy-tools'){$packages=@(Get-LegacyTools);Write-Host 'The listed shared programs will also be removed.'}
  if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
+ Remove-LegacyTools $packages
  if($component){
   $target=[IO.Path]::GetFullPath($expected)
   for($part=$target;$part -ne $env:LOCALAPPDATA;$part=Split-Path -Parent $part){
@@ -85,19 +86,21 @@ if(-not $runtime){
  foreach($file in $files){Remove-Item -LiteralPath $file -Force}
  if($data.sourceManifestHash){Remove-Item -LiteralPath $manifest}
  if(Test-Path -LiteralPath $record){Remove-Item -LiteralPath $record}
- Remove-LegacyTools $packages
  Write-Host 'Removed recorded files from interrupted setup.'
  exit 0
 }
 $helperDir=$null
 $helperExe=$null
+function Copy-UninstallRuntime([string]$runtimePath,[string]$directory){
+ [void](New-Item -ItemType Directory -Path $directory)
+ $exe=Join-Path $directory 'node.exe'
+ Copy-Item -LiteralPath $runtimePath -Destination $exe
+ return $exe
+}
 try{
  if($component -and $runtime -eq (Join-Path $component.path 'runtime/node.exe') -and $args -notcontains '--list'){
-  # Run the uninstaller outside the toolchain so it can remove Node synchronously.
   $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('lemmata-uninstall-'+[guid]::NewGuid())
-  [void](New-Item -ItemType Directory -Path $helperDir)
-  $helperExe=Join-Path $helperDir 'node.exe'
-  Copy-Item -LiteralPath $runtime -Destination $helperExe
+  $helperExe=Copy-UninstallRuntime $runtime $helperDir
   $runtime=$helperExe
  }
  $result=43
@@ -109,9 +112,19 @@ try{
   $packages=@(Get-LegacyTools)
   Write-Host "Remove Lemmata from $root and the shared programs listed above? Other applications may use these programs. Papers are kept."
   if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
+  # A selected shared Node installation may supply the current interpreter.
+  if(!$helperExe){
+   $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('lemmata-uninstall-'+[guid]::NewGuid())
+   $helperExe=Copy-UninstallRuntime $runtime $helperDir
+   $runtime=$helperExe
+  }
   & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --confirmed-full-cleanup
   $result=$LASTEXITCODE
-  if($result -eq 0){Remove-LegacyTools $packages}
+  if($result -eq 0){
+   Remove-LegacyTools $packages
+   & $runtime -e "require('./scripts/bootstrap-source.cjs').removeSource(process.cwd())"
+   $result=$LASTEXITCODE
+  }
  }
 }finally{
  if($helperExe -and (Test-Path -LiteralPath $helperExe)){Remove-Item -LiteralPath $helperExe -Force}
