@@ -24,6 +24,9 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
   calls.push({file,args,options});
   if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});
   if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:discovered?path.join(root,'tikz.sty'):'',stderr:''});
+  if(legacyMiKTeX && path.basename(file)==='initexmf' && args[0]==='--report'){
+   return callback(null,{stdout:`UserInstall: ${path.join(root,'empty')}\nRoot1: ${root}\n`,stderr:''});
+  }
   if(legacyMiKTeX)return callback(Object.assign(new Error('failed'),{stderr:'Incorrect usage: packages: unknown topic'}));
   if(fail)return callback(Object.assign(new Error('permission denied'),{stderr:'permission denied'}));
   if(updateRequired)return callback(Object.assign(new Error('failed'),{stdout:'tlmgr itself needs to be updated',stderr:'operation stopped'}));
@@ -36,6 +39,14 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  await assert.rejects(manager.lookupPackages('pdflatex',['../evil.sty']),/valid/);
  legacyMiKTeX=true;
  await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/Open MiKTeX Console, check for updates/);
+ if(process.platform==='darwin'){
+  fs.writeFileSync(path.join(path.dirname(enginePath),'mpm'),'fixture');
+  const config=path.join(root,'miktex','config');
+  fs.mkdirSync(config,{recursive:true});
+  fs.writeFileSync(path.join(config,'package-manifests.ini'),'[pgf]\nrun[]=tex/latex/pgf/tikz.sty\n');
+  const legacy=await manager.lookupPackages('pdflatex',['tikz.sty']);
+  assert.deepEqual(legacy.packages,['pgf']);
+ }
  legacyMiKTeX=false;
  const lookup=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.deepEqual(lookup.packages,['pgf']);
  assert(!calls.some(call=>call.args.includes('install')),'lookup never installs');
