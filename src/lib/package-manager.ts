@@ -81,9 +81,13 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
       const mpm = {...manager,file:path.join(bin,'mpm'),prefix:[]};
       if (!fs.existsSync(mpm.file)) throw error;
       if (refresh) await run(mpm,['--update-db']);
-      const root = await probe(path.join(bin,'initexmf'),'--var-value=<UserInstall>');
-      if (!path.isAbsolute(root)) throw error;
-      matches = manifestFilePackages(await fs.promises.readFile(path.join(root,'miktex/config/package-manifests.ini'),'utf8'),files);
+      const report = await probe(path.join(bin,'initexmf'),'--report');
+      const roots = Array.from(report.matchAll(/^(?:UserInstall|Root\d+):[ \t]*(.+)$/gm), match => match[1].trim());
+      const manifest = roots.filter(root => path.isAbsolute(root))
+        .map(root => path.join(root,'miktex/config/package-manifests.ini'))
+        .find(file => fs.existsSync(file));
+      if (!manifest) throw new Error('The selected MiKTeX installation has no local package catalog. Refresh its package database in MiKTeX Console.');
+      matches = manifestFilePackages(await fs.promises.readFile(manifest,'utf8'),files);
       legacy = true;
     }
   }
