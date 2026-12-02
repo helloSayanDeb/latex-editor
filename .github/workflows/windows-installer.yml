@@ -1,0 +1,32 @@
+name: Windows installer round trip
+on:
+  push:
+    branches: [test/macos-installer-check]
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - 'scripts/**'
+      - 'Lemmata Setup.cmd'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  round-trip:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [private, existing]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix "$env:RUNNER_TEMP/terminal" node-pty@1.1.0
+      - name: Install, launch from Start, uninstall and reopen setup
+        env:
+          RUNTIME_KIND: ${{ matrix.runtime }}
+          LEMMATA_RELEASE_TOKEN: ${{ github.token }}
+        run: node scripts/windows-round-trip.cjs

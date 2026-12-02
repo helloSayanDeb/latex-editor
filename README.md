@@ -177,7 +177,7 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash -s -- --uninstall
 ```
 
-Choose **Remove the Lemmata installation**, review the listed paths, and type `REMOVE LEMMATA` to confirm. Cleanup uses this installation’s record to remove its private Node.js runtime, compiler, npm cache, application dependencies, build and Windows shortcuts. It restores recorded settings and build files that existed before setup. A compiler or Node.js runtime you installed separately stays available.
+Choose **Uninstall** to preview the recorded tools, build files, shortcuts and saved-paper location. On Windows, any detected shared programs appear separately. Press Enter to keep those programs, or select the numbers of the ones you want removed. Confirm the preview once with **Y**, or choose **A** for individual cleanup options. Cleanup restores settings and build files that existed before setup.
 
 On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For BasicTeX and MacTeX, cleanup may request administrator approval and reports shared resources that still require attention.
 

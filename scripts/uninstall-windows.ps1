@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+$env:LEMMATA_WINDOWS_LAUNCHER='1'
 Set-Location -LiteralPath $root
 function Test-WinGetPackage([string]$Id) {
  & winget.exe list --exact --id $Id --accept-source-agreements --disable-interactivity | Out-Host
@@ -108,10 +109,30 @@ try{
   & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
   $result=$LASTEXITCODE
  }
- if($result -eq 43){
-  $packages=@(Get-LegacyTools)
-  Write-Host "Remove Lemmata from $root and the shared programs listed above? Other applications may use these programs. Papers are kept."
-  if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
+ if($result -in @(43,44)){
+  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.LEMMATA_DATA_DIR||process.cwd()))"
+  if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+  $packages=@()
+  if(Get-Command winget.exe -ErrorAction SilentlyContinue){
+   Write-Host 'Shared Windows programs (ownership unknown)'
+   try {$packages=@(Get-LegacyTools)} catch {Write-Warning $_.Exception.Message}
+  }
+  if($result -eq 44 -and $packages.Count){
+   for($i=0;$i -lt $packages.Count;$i++){Write-Host ("  "+($i+1)+". "+$packages[$i].Label)}
+   $selection=(Read-Host 'Also remove shared programs? Enter numbers separated by spaces, or press Enter to keep all').Trim()
+   $selected=@()
+   if($selection){
+    foreach($number in ($selection -split '\s+' | Select-Object -Unique)){
+     if($number -notmatch '^[1-9][0-9]?$' -or [int]$number -gt $packages.Count){throw 'Invalid selection. Cleanup cancelled.'}
+     $selected+=$packages[[int]$number-1]
+    }
+   }
+   $packages=$selected
+  }
+  foreach($package in $packages){Write-Host ('Also removing: '+$package.Label)}
+  $answer=Read-Host 'Remove listed items? [y/N] or A for individual options'
+  if($answer -eq 'a'){& $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --individual;exit $LASTEXITCODE}
+  if($answer -notin @('y','yes')){exit 0}
   # A selected shared Node installation may supply the current interpreter.
   if(!$helperExe){
    $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('lemmata-uninstall-'+[guid]::NewGuid())
