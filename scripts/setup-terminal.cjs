@@ -25,16 +25,16 @@ async function choose(title,options){
  if(!options.length)throw new Error('No choices are available.');
  if(!process.stdin.isTTY||!process.stdout.isTTY)throw new Error('Run setup in a terminal. Use --check for a noninteractive report.');
  let selected=0;const wasRaw=process.stdin.isRaw;
- readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?1049h\x1b[?25l');
+ readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?25l');
  const render=()=>{
   const lines=frame(title,options,selected,process.stdout.columns||80,process.stdout.rows||24);
   const styled=lines.map(line=>line.includes('█')||line.startsWith('╚')?paintLetters(line):line.startsWith(' >')||line==='✻ Lemmata'?amber(line):line);
   process.stdout.write('\x1b[H\x1b[2J'+styled.join('\r\n'));
  };
- render();return new Promise((resolve,reject)=>{
- const finish=()=>{process.stdin.removeListener('keypress',key);process.stdout.removeListener('resize',render);process.stdin.setRawMode(Boolean(wasRaw));process.stdin.pause();process.stdout.write('\x1b[?25h\x1b[?1049l');};
+ return new Promise((resolve,reject)=>{
+ const finish=()=>{process.stdin.removeListener('keypress',key);process.stdout.removeListener('resize',render);process.stdin.setRawMode(Boolean(wasRaw));process.stdin.pause();process.stdout.write('\x1b[?25h\r\n');};
  const key=(_,key={})=>{if(key.ctrl&&key.name==='c'){finish();reject(new Error('Setup cancelled.'));return;}if(key.name==='escape'){const back=options.findIndex(option=>['back','no','done'].includes(option.value));if(back>=0){finish();resolve(options[back].value);return;}return;}if(key.name==='up')selected=(selected+options.length-1)%options.length;else if(key.name==='home')selected=0;else if(key.name==='end')selected=options.length-1;else if(key.name==='down')selected=(selected+1)%options.length;else if(key.name==='return'){finish();console.log(amber('  Selected: '+options[selected].label));resolve(options[selected].value);return;}else if(/^[1-9]$/.test(key.name||'')&&Number(key.name)<=options.length)selected=Number(key.name)-1;else return;render();};
- process.stdin.on('keypress',key);process.stdout.on('resize',render);process.stdin.resume();});
+ process.stdin.on('keypress',key);process.stdout.on('resize',render);process.stdin.resume();render();});
 }
 async function question(label){const terminal=createInterface({input:process.stdin,output:process.stdout});try{return(await terminal.question(label+' ')).trim();}finally{terminal.close();}}
 module.exports={choose,question,amber,frame,printBanner};
