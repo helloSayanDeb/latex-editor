@@ -14,15 +14,22 @@ if (privateNode) env[pathKey] = env[pathKey].split(';').filter(dir => !fs.exists
 const ps = command => execFileSync('powershell.exe',['-NoProfile','-Command',command],{encoding:'utf8'}).trim();
 const setup = () => {
   const term = pty.spawn('cmd.exe',['/d','/c','Lemmata Setup.cmd'],{cwd:root,env,cols:120,rows:48});
-  let buffer = '', done = false;
-  term.onData(chunk => { buffer = require('node:util').stripVTControlCharacters(buffer + chunk).slice(-200000); });
-  term.onExit(() => { done = true; });
+  let buffer = '', exitCode;
+  let history = '';
+  term.onData(chunk => {
+    const output = require('node:util').stripVTControlCharacters(chunk);
+    buffer = (buffer + output).slice(-200000);
+    history = (history + output).slice(-200000);
+  });
+  term.onExit(event => { exitCode = event.exitCode; });
+  const diagnostic=()=>history.split(/[\r\n]+/).map(line=>line.trim())
+    .filter(line=>/[a-z]{3}/i.test(line)).slice(-45).join('\n');
   return {
     async answer(text, keys, timeout = 600000) {
       const deadline = Date.now()+timeout;
       const matched=()=>typeof text==='string'?buffer.includes(text):text.test(buffer);
       while (!matched()) {
-        if (done || Date.now()>deadline) throw Error('Expected '+text+'; terminal tail: '+buffer.slice(-1500));
+        if (exitCode!==undefined || Date.now()>deadline) throw Error('Expected '+text+' (exit '+(exitCode??'pending')+').\n'+diagnostic());
         await delay(200);
       }
       const seen=buffer;
@@ -31,8 +38,8 @@ const setup = () => {
       return seen;
     },
     async finish() {
-      for(let n=0;n<300 && !done;n++) await delay(200);
-      assert(done,'Setup did not exit: '+buffer.slice(-1000));
+      for(let n=0;n<300 && exitCode===undefined;n++) await delay(200);
+      assert.equal(exitCode,0,diagnostic());
     },
     send: keys => term.write(keys),
     close: () => term.kill(),
