@@ -53,17 +53,21 @@ async function main(){
   assert.equal(owned.some(item=>item.id==='node'),privateNode);
   const shortcuts=['Programs','DesktopDirectory'].map(folder=>path.join(ps("[Environment]::GetFolderPath('"+folder+"')"),'Lemmata.lnk'));
   assert(shortcuts.every(file=>fs.existsSync(file)));
-  ps("Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lemmata.lnk')");
+  async function launchShortcut() {
+  ps("Start-Process -WindowStyle Hidden -FilePath (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lemmata.lnk')");
   let ready=false;
   for(let n=0;n<120 && !ready;n++){
     try {ready=(await fetch('http://127.0.0.1:2303/',{signal:AbortSignal.timeout(3000)})).ok;} catch {}
     if(!ready) await delay(1000);
   }
   assert(ready,'Start Menu shortcut did not open the workstation');
+  }
+  await launchShortcut();
+  const api='http://127.0.0.1:2303/api/projects';
+  const source='\\documentclass{article}\n\\begin{document}Saved paper\\end{document}';
+  const created=await (await fetch(api,{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:2303'},body:JSON.stringify({name:'Windows round trip',files:{'main.tex':source}})})).json();
+  assert(created.ok,created.error);
   ps("$server=Get-NetTCPConnection -LocalPort 2303 -State Listen; Stop-Process -Id $server.OwningProcess -Force");
-  fs.mkdirSync('projects',{recursive:true});
-  const paper=path.join('projects','round-trip.tex');
-  fs.writeFileSync(paper,'Saved paper');
   const remove=setup();
   await remove.answer('Press Enter to continue','\r');
   await remove.answer('3. Uninstall','3\r');
@@ -78,14 +82,21 @@ async function main(){
   assert(shortcuts.every(file=>!fs.existsSync(file)));
   for(const item of owned) assert(!fs.existsSync(item.path),item.path);
   for(const output of ['node_modules','.next']) assert(!fs.existsSync(output),output);
-  assert.equal(fs.readFileSync(paper,'utf8'),'Saved paper');
   if(!privateNode) assert(fs.existsSync(process.execPath));
   const reopened=setup();
   if(privateNode) await reopened.answer('[y/N]','y\r');
   await reopened.answer('Press Enter to continue','\r');
   const menu=await reopened.answer('Install and run','');
   assert(!menu.includes('Reinstall'));
-  reopened.close();
+  reopened.send('\r');
+  await reopened.answer('Choose a compiler installation','2\r');
+  await reopened.answer('Install selected distribution','\r');
+  await reopened.answer('Choose the default engine','\r');
+  await reopened.finish();
+  await launchShortcut();
+  const restored=await (await fetch(api+'/'+created.id)).json();
+  assert(restored.ok,restored.error);
+  assert.equal(restored.project.files['main.tex'],source);
   console.log('PASS Windows round trip with '+env.RUNTIME_KIND+' Node');
 }
 main().catch(error=>{console.error(error);process.exit(1);});
