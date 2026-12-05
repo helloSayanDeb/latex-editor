@@ -5,7 +5,10 @@ $shell=New-Object -ComObject WScript.Shell
 $launcher=Join-Path $Root 'Lemmata Setup.cmd'
 $manifest=Join-Path $Root '.lemmata-shortcuts.json'
 $record=@()
-if(Test-Path -LiteralPath $manifest){$record=@(Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json)}
+if(Test-Path -LiteralPath $manifest){
+ $saved=Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
+ $record=@($saved)
+}
 foreach($place in @('DesktopDirectory','Programs')){
  $folder=[Environment]::GetFolderPath($place)
  if(!$folder){continue}
