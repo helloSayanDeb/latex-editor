@@ -44,7 +44,9 @@ $sha256=[Security.Cryptography.SHA256]::Create()
 try {$digest=[BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-','')}
 finally {$stream.Dispose();$sha256.Dispose()}
 if($digest -ne $expected){throw 'Node archive checksum mismatch'}
-$extract=Join-Path $target 'extract';Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+$extract=Join-Path $target ('extract-'+[guid]::NewGuid())
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($archive,$extract)
 $source=Join-Path $extract ($asset -replace '[.]zip$','')
 $resolved=(Resolve-Path -LiteralPath $source).Path
 if(-not $resolved.StartsWith((Resolve-Path -LiteralPath $target).Path+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Runtime extraction escaped target'}
