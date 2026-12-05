@@ -7,7 +7,7 @@ const {setTimeout: delay} = require('node:timers/promises');
 assert(process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted');
 const pty = require(path.join(process.env.RUNNER_TEMP, 'terminal/node_modules/node-pty'));
 const root = process.cwd();
-const env = {...process.env};
+const env = {...process.env, NO_COLOR:'1'};
 const privateNode = env.RUNTIME_KIND === 'private';
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path');
 if (privateNode) env[pathKey] = env[pathKey].split(';').filter(dir => !fs.existsSync(path.join(dir,'node.exe'))).join(';');
@@ -15,7 +15,7 @@ const ps = command => execFileSync('powershell.exe',['-NoProfile','-Command',com
 const setup = () => {
   const term = pty.spawn('cmd.exe',['/d','/c','Lemmata Setup.cmd'],{cwd:root,env,cols:120,rows:48});
   let buffer = '', done = false;
-  term.onData(chunk => { buffer = (buffer + chunk).slice(-200000); });
+  term.onData(chunk => { buffer = require('node:util').stripVTControlCharacters(buffer + chunk).slice(-200000); });
   term.onExit(() => { done = true; });
   return {
     async answer(text, keys, timeout = 600000) {

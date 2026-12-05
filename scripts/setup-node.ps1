@@ -39,7 +39,11 @@ if(-not $line){throw 'Official Node archive was not found'}
 $parts=$line.Trim() -split '\s+';$expected=$parts[0];$asset=$parts[1]
 $archive=Join-Path $target 'node.zip'
 Invoke-WebRequest -UseBasicParsing ('https://nodejs.org/dist/latest-v24.x/'+$asset) -OutFile $archive
-if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected){throw 'Node archive checksum mismatch'}
+$stream=[IO.File]::OpenRead($archive)
+$sha256=[Security.Cryptography.SHA256]::Create()
+try {$digest=[BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-','')}
+finally {$stream.Dispose();$sha256.Dispose()}
+if($digest -ne $expected){throw 'Node archive checksum mismatch'}
 $extract=Join-Path $target 'extract';Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
 $source=Join-Path $extract ($asset -replace '[.]zip$','')
 $resolved=(Resolve-Path -LiteralPath $source).Path

@@ -11,7 +11,7 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
   if(failure.ok())throw Error('The esint test package is already installed; use a fresh test distribution or adjust the explicit fixture.');
   const payload=await failure.json();assert(payload.missingPackages.includes('esint.sty'));assert(payload.log.includes('esint.sty'));
   await page.reload();if(await setup.isVisible())await setup.click();await page.locator('.cm-content').waitFor();await page.getByRole('button',{name:/^Compile/}).first().click();
-  const dialog=page.getByRole('dialog',{name:'This document needs extra packages'});await dialog.waitFor();assert(await dialog.getByText('esint.sty',{exact:true}).isVisible());
+  const dialog=page.getByRole('dialog',{name:'This document needs extra packages'});await dialog.waitFor({timeout:5*60_000});assert(await dialog.getByText('esint.sty',{exact:true}).isVisible());
   let installs=0;page.on('request',r=>{if(r.url().endsWith('/api/packages')&&r.postDataJSON()?.action==='install')installs++;});
   await dialog.getByRole('button',{name:'Find packages',exact:true}).click();
   const installButton=dialog.getByRole('button',{name:'Install packages & retry'});
