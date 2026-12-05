@@ -62,17 +62,25 @@ async function main(){
   assert(shortcuts.every(file=>fs.existsSync(file)));
   async function launchShortcut() {
   ps("Start-Process -WindowStyle Hidden -FilePath (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lemmata.lnk')");
-  let ready=false;
-  for(let n=0;n<120 && !ready;n++){
-    try {ready=(await fetch('http://127.0.0.1:2303/',{signal:AbortSignal.timeout(3000)})).ok;} catch {}
-    if(!ready) await delay(1000);
+  for(let n=0;n<120;n++){
+    let page;
+    try {page=await fetch('http://127.0.0.1:2303/',{signal:AbortSignal.timeout(3000)});} catch {}
+    if(page){
+      await page.body?.cancel();
+      if(page.ok){
+        const cookie=page.headers.get('set-cookie')?.match(/lemmata_session=[a-f0-9]{64}/)?.[0];
+        assert(cookie,'Workstation did not establish a local session');
+        return cookie;
+      }
+    }
+    await delay(1000);
   }
-  assert(ready,'Start Menu shortcut did not open the workstation');
+  throw Error('Start Menu shortcut did not open the workstation');
   }
-  await launchShortcut();
+  const cookie=await launchShortcut();
   const api='http://127.0.0.1:2303/api/projects';
   const source='\\documentclass{article}\n\\begin{document}Saved paper\\end{document}';
-  const created=await (await fetch(api,{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:2303'},body:JSON.stringify({name:'Windows round trip',files:{'main.tex':source}})})).json();
+  const created=await (await fetch(api,{method:'POST',headers:{cookie,'Content-Type':'application/json',Origin:'http://127.0.0.1:2303'},body:JSON.stringify({name:'Windows round trip',files:{'main.tex':source}})})).json();
   assert(created.ok,created.error);
   ps("$server=Get-NetTCPConnection -LocalPort 2303 -State Listen; Stop-Process -Id $server.OwningProcess -Force");
   const remove=setup();
@@ -100,8 +108,8 @@ async function main(){
   await reopened.answer('Install selected distribution','\r');
   await reopened.answer('Choose the default engine','\r');
   await reopened.finish();
-  await launchShortcut();
-  const restored=await (await fetch(api+'/'+created.id)).json();
+  const newCookie=await launchShortcut();
+  const restored=await (await fetch(api+'/'+created.id,{headers:{cookie:newCookie}})).json();
   assert(restored.ok,restored.error);
   assert.equal(restored.project.files['main.tex'],source);
   console.log('PASS Windows round trip with '+env.RUNTIME_KIND+' Node');
