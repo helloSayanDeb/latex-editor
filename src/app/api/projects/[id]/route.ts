@@ -26,8 +26,16 @@ export async function PUT(
     const { id } = await params;
     const body = await readRequestJSON(req);
     // A delayed autosave must never recreate a project that was deleted.
-    if (!getProject(id)) {
+    const existing = getProject(id);
+    if (!existing) {
       return NextResponse.json({ ok: false, error: 'Project not found' }, { status: 404 });
+    }
+    const expected = req.headers.get('if-match');
+    if (expected === null) {
+      return NextResponse.json({ ok: false, error: 'Copy any unsaved edits, then reload the paper before saving.' }, { status: 428 });
+    }
+    if (expected !== '"' + (existing.metadata.revision ?? 0) + '"') {
+      return NextResponse.json({ ok: false, error: 'This paper changed in another tab. Copy your unsaved edits before reloading.' }, { status: 412 });
     }
     const metadata = saveProject(id, {
       name: body.name,

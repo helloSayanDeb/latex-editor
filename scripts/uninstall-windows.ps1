@@ -2,6 +2,12 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $env:LEMMATA_WINDOWS_LAUNCHER='1'
 Set-Location -LiteralPath $root
+function Get-SourceHash([string]$File) {
+ $stream=[IO.File]::OpenRead($File)
+ $algorithm=[Security.Cryptography.SHA256]::Create()
+ try {return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
+ finally {$stream.Dispose();$algorithm.Dispose()}
+}
 function Test-WinGetPackage([string]$Id) {
  & winget.exe list --exact --id $Id --accept-source-agreements --disable-interactivity | Out-Host
  if($LASTEXITCODE -eq 0){return $true}
@@ -55,7 +61,7 @@ if(-not $runtime){
  $files=@()
  if($data.sourceManifestHash){
   $manifest=Join-Path $root '.lemmata-source.sha256'
-  if((Get-FileHash -LiteralPath $manifest).Hash -ne $data.sourceManifestHash){throw 'Source manifest changed.'}
+  if((Get-SourceHash $manifest) -ne $data.sourceManifestHash){throw 'Source manifest changed.'}
   foreach($line in [IO.File]::ReadAllLines($manifest)){
    if($line -notmatch '^([a-f0-9]{64})  [.]/(.+)$'){throw 'Invalid source manifest'}
    $hash=$Matches[1];$relative=$Matches[2]
@@ -66,7 +72,7 @@ if(-not $runtime){
     if((Test-Path -LiteralPath $part) -and ((Get-Item -LiteralPath $part -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Linked source path: $part"}
    }
    if(Test-Path -LiteralPath $file){
-    if((Get-FileHash -LiteralPath $file).Hash -ne $hash){throw "Modified source file: $file"}
+    if((Get-SourceHash $file) -ne $hash){throw "Modified source file: $file"}
     $files+=$file
    }
   }

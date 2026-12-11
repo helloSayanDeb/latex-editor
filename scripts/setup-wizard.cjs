@@ -77,11 +77,22 @@ async function main(){
 async function launch(){
  console.log('\n  5 / 5  Start Lemmata and open your browser');
  const port=Number(process.env.LEMMATA_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid LEMMATA_PORT.');
- await new Promise((resolve,reject)=>{const test=net.createServer();test.once('error',()=>reject(new Error(`Port ${port} is occupied. Stop that server or choose LEMMATA_PORT.`)));test.listen(port,'127.0.0.1',()=>test.close(resolve));});
+ const url=`http://127.0.0.1:${port}/`;
+ const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
+ const available=await new Promise((resolve,reject)=>{
+  const test=net.createServer();
+  test.once('error',error=>error.code==='EADDRINUSE'?resolve(false):reject(error));
+  test.listen(port,'127.0.0.1',()=>test.close(()=>resolve(true)));
+ });
+ if(!available){
+  const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);
+  if(page?.ok && page.headers.get('x-lemmata-installation')===ledger.read(root).id)return openBrowser();
+  throw new Error(`Another application is using port ${port}. Choose LEMMATA_PORT or stop that application.`);
+ }
  const child=require('node:child_process').spawn(process.execPath,[path.join(__dirname,'launch-local.cjs'),'start','--no-engine-prompt',...(core.readSettings(data).defaultEngine?['--setup-verified']:[])],{cwd:root,stdio:'inherit',windowsHide:true,env:{...process.env,LEMMATA_DATA_DIR:data}});
  let exited=false;child.once('error',error=>{exited=true;console.error(error.message);});child.once('exit',()=>{exited=true;});
  const stop=()=>{child.kill();};process.once('SIGINT',stop);process.once('SIGTERM',stop);
- try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');const url=`http://127.0.0.1:${port}/`;if(process.platform==='win32')await core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]);else await core.run(process.platform==='darwin'?'open':'xdg-open',[url]);console.log(amber('\n  Lemmata is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
+ try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();console.log(amber('\n  Lemmata is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }
 if(require.main===module)main().catch(error=>{console.error('\n  '+error.message);process.exitCode=1;});
 module.exports={main};

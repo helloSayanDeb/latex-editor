@@ -1,11 +1,15 @@
 name: Windows installer round trip
 on:
   push:
-    branches: [test/macos-installer-check]
+    branches: [main, test/macos-installer-check]
     paths:
       - '.github/workflows/windows-installer.yml'
       - 'scripts/**'
       - 'Lemmata Setup.cmd'
+      - 'bootstrap.ps1'
+      - 'src/app/api/projects/**'
+      - 'src/lib/project-store.ts'
+      - 'src/proxy.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         runtime: [private, existing]
+        include:
+          - runtime: published-bootstrap
     steps:
       - uses: actions/checkout@v4
         with:

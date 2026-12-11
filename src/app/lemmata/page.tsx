@@ -187,6 +187,18 @@ export default function WorkspacePage() {
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [savedVersion, setSavedVersion] = useState(0);
   const saveRevision = useRef(0);
+  const diskRevisions = useRef(new Map<string, number>());
+  const putProject = useCallback(async (id: string, body: object) => {
+    const response = await fetch('/api/projects/' + id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'If-Match': '"' + diskRevisions.current.get(id) + '"' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Saving failed. Your edits remain in this tab.');
+    diskRevisions.current.set(id, result.metadata.revision);
+    return result;
+  }, []);
   const compileRevision = useRef(0);
   const compileRequest = useRef<Promise<Response> | null>(null);
   const compileAbort = useRef<AbortController | null>(null);
@@ -344,6 +356,7 @@ export default function WorkspacePage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load project.');
       if (data.ok && data.project) {
         setPdfBlob(null);
+        diskRevisions.current.set(id, data.project.metadata.revision ?? 0);
         setCurrentProject(data.project.metadata);
         setFiles(data.project.files || {});
         const main = data.project.metadata.mainFile || 'main.tex';
@@ -388,19 +401,14 @@ export default function WorkspacePage() {
       setIsModified(true);
       saveQueue.current.schedule(async () => {
         try {
-          const response = await fetch(`/api/projects/${currentProject.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+          await putProject(currentProject.id, {
               name: currentProject.name,
               engine: selectedEngine,
               mainFile: currentProject.mainFile || 'main.tex',
               buildRecipe: currentProject.buildRecipe || 'standard',
               autoCompile: currentProject.autoCompile === true,
               files: updatedFiles,
-            }),
           });
-          if (!response.ok) throw new Error('Saving failed. Your edits remain in this tab.');
           setSavedVersion(value => value + 1);
           if (revision === saveRevision.current) {
             setWorkspaceError('');
@@ -412,7 +420,7 @@ export default function WorkspacePage() {
         }
       });
     },
-    [currentProject, engine]
+    [currentProject, engine, putProject]
   );
 
   // Editor content change handler
@@ -508,8 +516,7 @@ export default function WorkspacePage() {
     await saveQueue.current.flush();
     const metadata = { ...currentProject, ...settings };
     await saveQueue.current.enqueue(async () => {
-      const response = await fetch(`/api/projects/${metadata.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...metadata, engine: engineRef.current, files }) });
-      const result = await response.json(); if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save project settings.');
+      const result = await putProject(metadata.id, { ...metadata, engine: engineRef.current, files });
       setCurrentProject(result.metadata); setProjects(items=>items.map(item=>item.id===metadata.id?result.metadata:item));
       setIsModified(false);
     });
@@ -683,10 +690,7 @@ export default function WorkspacePage() {
       if(!backup.ok) throw new Error('Could not save a safety snapshot. Nothing was restored.');
       ++saveRevision.current;
       await saveQueue.current.enqueue(async () => {
-        const response = await fetch(`/api/projects/${currentProject.id}`, {
-          method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...currentProject,files:restoredFiles,engine:engineRef.current,mainFile:main}),
-        });
-        if(!response.ok)throw new Error('Could not save restored files.');
+        await putProject(currentProject.id, {...currentProject,files:restoredFiles,engine:engineRef.current,mainFile:main});
       });
       setFiles(restoredFiles);
       setCurrentProject(project=>project?{...project,mainFile:main}:project);

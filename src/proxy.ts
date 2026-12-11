@@ -30,6 +30,9 @@ export function proxy(request: NextRequest) {
     if (size && (!/^\d+$/.test(size) || Number(size) > MAX_REQUEST_BYTES)) return NextResponse.json({ error: 'Request exceeds the 24 MB workstation limit.' }, { status: 413 });
   }
   const response = NextResponse.next();
+  if (request.nextUrl.pathname === '/' && process.env.LEMMATA_INSTALL_ID) {
+    response.headers.set('X-Lemmata-Installation', process.env.LEMMATA_INSTALL_ID);
+  }
   if (!request.nextUrl.pathname.startsWith('/api/') && request.method === 'GET' && !validSession(request.cookies.get(SESSION_COOKIE)?.value, token)) response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', path: '/api', secure: request.nextUrl.protocol === 'https:', maxAge: 86400 });
   const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' http://localhost:* http://127.0.0.1:* https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
   response.headers.set('Content-Security-Policy', csp);

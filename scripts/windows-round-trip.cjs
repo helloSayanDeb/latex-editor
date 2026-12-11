@@ -6,14 +6,19 @@ const {execFileSync} = require('node:child_process');
 const {setTimeout: delay} = require('node:timers/promises');
 assert(process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted');
 const pty = require(path.join(process.env.RUNNER_TEMP, 'terminal/node_modules/node-pty'));
-const root = process.cwd();
+const bootstrap = process.env.RUNTIME_KIND === 'published-bootstrap';
+const root = bootstrap ? path.join(process.env.LOCALAPPDATA,'Lemmata','source') : process.cwd();
+const compiler = bootstrap ? 'miktex' : 'tiny';
+const compilerChoice = bootstrap ? '1\r' : '2\r';
 const env = {...process.env, NO_COLOR:'1'};
 const privateNode = env.RUNTIME_KIND === 'private';
 const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path');
 if (privateNode) env[pathKey] = env[pathKey].split(';').filter(dir => !fs.existsSync(path.join(dir,'node.exe'))).join(';');
 const ps = command => execFileSync('powershell.exe',['-NoProfile','-Command',command],{encoding:'utf8'}).trim();
-const setup = () => {
-  const term = pty.spawn('cmd.exe',['/d','/c','Lemmata Setup.cmd'],{cwd:root,env,cols:120,rows:48});
+const setup = (download=false,run=false) => {
+  const term = download
+    ? pty.spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-Command','irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex'],{cwd:process.cwd(),env,cols:120,rows:48})
+    : pty.spawn('cmd.exe',['/d','/c','Lemmata Setup.cmd',...(run?['--run']:[])],{cwd:root,env,cols:120,rows:48});
   let buffer = '', exitCode;
   let history = '';
   term.onData(chunk => {
@@ -46,17 +51,17 @@ const setup = () => {
   };
 };
 async function main(){
-  const installer = setup();
+  const installer = setup(bootstrap);
   if(privateNode) await installer.answer('[y/N]', 'y\r');
   await installer.answer('Press Enter to continue','\r');
   await installer.answer('Install and run','\r'); // first option is Install
-  await installer.answer('Choose a compiler installation','2\r'); // TinyTeX, private to this installation
+  await installer.answer('Choose a compiler installation',compilerChoice);
   await installer.answer('Install selected distribution','\r');
   await installer.answer('Choose the default engine','\r');
   await installer.finish();
-  const receipt=JSON.parse(fs.readFileSync('.lemmata-install.json','utf8').replace(/^\uFEFF/,''));
+  const receipt=JSON.parse(fs.readFileSync(path.join(root,'.lemmata-install.json'),'utf8').replace(/^\uFEFF/,''));
   const owned = receipt.components.filter(item=>item.path);
-  assert(owned.some(item=>item.id==='tiny'));
+  assert(owned.some(item=>item.id===compiler));
   assert.equal(owned.some(item=>item.id==='node'),privateNode);
   const shortcuts=['Programs','DesktopDirectory'].map(folder=>path.join(ps("[Environment]::GetFolderPath('"+folder+"')"),'Lemmata.lnk'));
   assert(shortcuts.every(file=>fs.existsSync(file)));
@@ -82,6 +87,12 @@ async function main(){
   const source='\\documentclass{article}\n\\begin{document}Saved paper\\end{document}';
   const created=await (await fetch(api,{method:'POST',headers:{cookie,'Content-Type':'application/json',Origin:'http://127.0.0.1:2303'},body:JSON.stringify({name:'Windows round trip',files:{'main.tex':source}})})).json();
   assert(created.ok,created.error);
+  const saveHeaders={cookie,'Content-Type':'application/json','If-Match':'"'+created.metadata.revision+'"'};
+  const save=content=>fetch(api+'/'+created.id,{method:'PUT',headers:saveHeaders,body:JSON.stringify({files:{'main.tex':content}})});
+  assert((await save(source)).ok);
+  assert.equal((await save('stale tab')).status,412);
+  const running=setup(false,true);
+  await running.finish();
   ps("$server=Get-NetTCPConnection -LocalPort 2303 -State Listen; Stop-Process -Id $server.OwningProcess -Force");
   const remove=setup();
   await remove.answer('Press Enter to continue','\r');
@@ -96,8 +107,14 @@ async function main(){
   await remove.finish();
   assert(shortcuts.every(file=>!fs.existsSync(file)));
   for(const item of owned) assert(!fs.existsSync(item.path),item.path);
-  for(const output of ['node_modules','.next']) assert(!fs.existsSync(output),output);
+  for(const output of ['node_modules','.next']) assert(!fs.existsSync(path.join(root,output)),output);
   if(!privateNode) assert(fs.existsSync(process.execPath));
+  if(bootstrap){
+    assert(!fs.existsSync(path.join(root,'Lemmata Setup.cmd')));
+    assert(fs.existsSync(path.join(root,'projects',created.id)));
+    console.log('PASS published bootstrap and private MiKTeX removal');
+    return;
+  }
   const reopened=setup();
   if(privateNode) await reopened.answer('[y/N]','y\r');
   await reopened.answer('Press Enter to continue','\r');

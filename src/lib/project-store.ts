@@ -9,6 +9,7 @@ export interface ProjectMetadata {
   name: string;
   createdAt: string;
   updatedAt: string;
+  revision?: number;
   engine: 'pdflatex' | 'xelatex' | 'lualatex';
   mainFile: string;
   buildRecipe?: BuildRecipe;
@@ -210,6 +211,7 @@ export function saveProject(
   if (data.autoCompile !== undefined) metadata.autoCompile = data.autoCompile;
   if (data.engine) metadata.engine = data.engine;
   if (data.mainFile) metadata.mainFile = data.mainFile;
+  metadata.revision = (metadata.revision ?? 0) + 1;
   metadata.updatedAt = new Date().toISOString();
 
   fs.writeFileSync(metaPath, JSON.stringify(metadata, null, 2), 'utf-8');

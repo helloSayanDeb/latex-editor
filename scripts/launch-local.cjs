@@ -22,7 +22,7 @@ await selectEngine();
 const child = spawn(process.execPath, args, {
   cwd: root,
   stdio: 'inherit', windowsHide: true,
-  env: { ...process.env, HOSTNAME: '127.0.0.1', PORT: port, LEMMATA_PORT: port, LEMMATA_DATA_DIR: process.env.LEMMATA_DATA_DIR || root, LEMMATA_SESSION_TOKEN: randomBytes(32).toString('hex'), LEMMATA_RUN_ID: randomBytes(16).toString('hex'), LEMMATA_SETUP_ACKNOWLEDGED: process.argv.includes('--setup-verified') ? '1' : '0' },
+  env: { ...process.env, HOSTNAME: '127.0.0.1', PORT: port, LEMMATA_PORT: port, LEMMATA_DATA_DIR: process.env.LEMMATA_DATA_DIR || root, LEMMATA_INSTALL_ID: require('./install-ledger.cjs').read(root).id, LEMMATA_SESSION_TOKEN: randomBytes(32).toString('hex'), LEMMATA_RUN_ID: randomBytes(16).toString('hex'), LEMMATA_SETUP_ACKNOWLEDGED: process.argv.includes('--setup-verified') ? '1' : '0' },
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
 child.on('error', error => { console.error(error.message); process.exitCode = 1; });

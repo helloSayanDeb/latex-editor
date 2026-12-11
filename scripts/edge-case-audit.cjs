@@ -3,7 +3,12 @@ const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const base=process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2303';
 const results=[];
-async function api(url,body,method='POST') {const response=await fetch(base+url,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});return {status:response.status,data:await response.json()};}
+async function api(url,body,method='POST') {
+ const headers={'Content-Type':'application/json'};
+ if(method==='PUT') headers['If-Match']='"'+(await api(url,undefined,'GET')).data.project.metadata.revision+'"';
+ const response=await fetch(base+url,{method,...(body===undefined?{}:{headers,body:JSON.stringify(body)})});
+ return {status:response.status,data:await response.json()};
+}
 async function check(name,fn){try{await fn();results.push({name,status:'PASS'});console.log('PASS',name);}catch(error){results.push({name,status:'FAIL',error:error.message});console.log('FAIL',name,error.message);}}
 (async()=>{
  let id;

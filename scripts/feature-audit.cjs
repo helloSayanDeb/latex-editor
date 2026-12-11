@@ -18,7 +18,9 @@ function load(file) {
   return mod.exports;
 }
 async function json(url, body, method = 'POST') {
-  const r = await fetch(base+url,{method:body === undefined ? 'GET' : method,...(body === undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+  const headers={'Content-Type':'application/json'};
+  if(method==='PUT') headers['If-Match']='"'+(await json(url)).data.project.metadata.revision+'"';
+  const r = await fetch(base+url,{method:body === undefined ? 'GET' : method,...(body === undefined?{}:{headers,body:JSON.stringify(body)})});
   return { status:r.status, data:await r.json() };
 }
 async function check(name, fn) {
