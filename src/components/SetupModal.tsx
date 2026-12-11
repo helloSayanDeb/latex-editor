@@ -106,7 +106,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
     }
   };
 
-  const windowsOneLiner = 'irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex';
+  const windowsOneLiner = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex"';
   const macBootstrapOneLiner = 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash';
   const macGitOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && bash ./setup.sh';
   const linuxDevOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && npm install && npm run build && npm start';
@@ -232,7 +232,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                     <div className="setup-step-num">01</div>
                     <div className="setup-step-content">
                       <h4>One-Line Terminal Install (Recommended)</h4>
-                      <p>Open <strong>PowerShell</strong> and paste this single command. It downloads Lemmata, opens guided setup, and launches your browser:</p>
+                      <p>Paste this command into <strong>PowerShell</strong> to start guided setup. The execution policy applies only to the installer process. If a school or work policy blocks setup, ask your device administrator.</p>
                       <div className="terminal-snippet-box">
                         <Terminal size={14} className="terminal-icon" />
                         <code>{windowsOneLiner}</code>

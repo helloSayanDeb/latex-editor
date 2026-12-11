@@ -6,15 +6,11 @@
 
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
-  <p>
-
-    <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/helloSayanDeb/latex-editor?color=68aa87" /></a>
-
-    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
-
-    <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
-
-  </p>
+<p>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/helloSayanDeb/latex-editor?color=68aa87" /></a>
+<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
+<img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
+</p>
 
   <p><a href="#install-lemmata"><strong>Install Lemmata</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#lemmata-assist">Lemmata Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Feature status</a></p>
 
@@ -143,10 +139,10 @@ If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manag
 
 ### One-line Windows install
 
-If you prefer PowerShell, copy this line, paste it into PowerShell, then press Enter:
+Paste this command into PowerShell. It starts a fresh installer process with a temporary execution policy. If a school or work policy blocks setup, ask your device administrator.
 
 ```powershell
-irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex"
 ```
 
 It downloads Lemmata, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Lemmata; closing it stops the local app.
