@@ -35,7 +35,7 @@ export async function PUT(
       return NextResponse.json({ ok: false, error: 'Copy any unsaved edits, then reload the paper before saving.' }, { status: 428 });
     }
     if (expected !== '"' + (existing.metadata.revision ?? 0) + '"') {
-      return NextResponse.json({ ok: false, error: 'This paper changed in another tab. Copy your unsaved edits before reloading.' }, { status: 412 });
+      return NextResponse.json({ ok: false, error: 'This paper changed in another tab. Save your edits as a copy to keep both versions.' }, { status: 412 });
     }
     const metadata = saveProject(id, {
       name: body.name,

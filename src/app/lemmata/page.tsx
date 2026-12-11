@@ -119,6 +119,8 @@ export default function WorkspacePage() {
   const assistantMaxWidth = Math.min(480, Math.max(320, workbenchWidth - 680));
   const effectiveAssistantWidth = Math.min(assistantWidth, assistantMaxWidth);
   const [workspaceError, setWorkspaceError] = useState('');
+  const [conflictedProject, setConflictedProject] = useState<string | null>(null);
+  const [copyingConflict, setCopyingConflict] = useState(false);
   const [findOpen, setFindOpen] = useState<boolean>(false);
   const [formatMessage, setFormatMessage] = useState('');
   const [spellCheckEnabled, setSpellCheckEnabled] = useState<boolean>(false);
@@ -195,6 +197,10 @@ export default function WorkspacePage() {
       body: JSON.stringify(body),
     });
     const result = await response.json();
+    if (response.status === 412) {
+      setConflictedProject(id);
+      setWorkspaceError(result.error);
+    }
     if (!response.ok || !result.ok) throw new Error(result.error || 'Saving failed. Your edits remain in this tab.');
     diskRevisions.current.set(id, result.metadata.revision);
     return result;
@@ -358,6 +364,7 @@ export default function WorkspacePage() {
         setPdfBlob(null);
         diskRevisions.current.set(id, data.project.metadata.revision ?? 0);
         setCurrentProject(data.project.metadata);
+        setConflictedProject(null);
         setFiles(data.project.files || {});
         const main = data.project.metadata.mainFile || 'main.tex';
         setActiveFile(main);
@@ -391,6 +398,32 @@ export default function WorkspacePage() {
       })
       .catch(() => setWorkspaceError('Could not load projects. Please reload to try again.'));
   }, []);
+
+  async function saveConflictCopy() {
+    if (!currentProject || copyingConflict || conflictedProject !== currentProject.id) return;
+    const revision = saveRevision.current;
+    setCopyingConflict(true);
+    try {
+      await saveQueue.current.flush().catch(() => {});
+      const response = await fetch('/api/projects', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...currentProject, name: currentProject.name.slice(0,93) + ' (copy)', engine, files }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save a copy.');
+      setProjects(items => [result.metadata, ...items]);
+      if (revision !== saveRevision.current || aiSourceIdentity.current.project !== currentProject.id) {
+        setWorkspaceError('The copy was saved. This tab has additional changes.');
+        return;
+      }
+      saveQueue.current = new SaveQueue();
+      await loadProject(result.id);
+    } catch (error) {
+      setWorkspaceError((error as Error).message);
+    } finally {
+      setCopyingConflict(false);
+    }
+  }
 
   // Debounced auto-save project files
   const scheduleSave = useCallback(
@@ -872,7 +905,12 @@ export default function WorkspacePage() {
         setCurrentProject(project => project ? { ...project, engine: next } : project);
         scheduleSave(files, next);
       }} />}
-      {workspaceError && <div className="workspace-error" role="alert">{workspaceError}</div>}
+      {workspaceError && <div className="workspace-error" role="alert">{workspaceError}
+        {conflictedProject && conflictedProject === currentProject?.id &&
+          <button type="button" disabled={copyingConflict} onClick={saveConflictCopy}>
+            {copyingConflict ? 'Saving copy…' : 'Save my edits as a copy'}
+          </button>}
+      </div>}
       {buildSettingsOpen && currentProject && <BuildSettings project={currentProject} files={files} onClose={() => setBuildSettingsOpen(false)} onSave={saveBuildSettings}/>}
       {journalOpen && <JournalTemplates files={files} mainFile={currentProject?.mainFile || 'main.tex'} engine={engine} onClose={() => setJournalOpen(false)} onImport={async id => { await loadProject(id); const data = await fetch('/api/projects').then(response=>response.json()); if(data.ok)setProjects(data.projects); }} onJump={jumpToSource}/>}
       {visualTarget && <VisualEditor target={visualTarget} onClose={() => setVisualTarget(null)} onApply={(from,to,code) => {
@@ -960,7 +998,7 @@ export default function WorkspacePage() {
           {/* CodeMirror 6 Editor Container */}
           <div className="flex-1 relative overflow-hidden">
             <CodeEditor
-              readOnly={isLoadingProject || diffState.isOpen || gitBusy}
+              readOnly={isLoadingProject || copyingConflict || diffState.isOpen || gitBusy}
               ref={editorRef}
               key={(currentProject?.id || 'loading') + '/' + activeFile}
               initialValue={files[activeFile] || ''}

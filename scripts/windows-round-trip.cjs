@@ -112,16 +112,14 @@ async function main(){
   if(bootstrap){
     assert(!fs.existsSync(path.join(root,'Lemmata Setup.cmd')));
     assert(fs.existsSync(path.join(root,'projects',created.id)));
-    console.log('PASS published bootstrap and private MiKTeX removal');
-    return;
   }
-  const reopened=setup();
+  const reopened=setup(bootstrap);
   if(privateNode) await reopened.answer('[y/N]','y\r');
   await reopened.answer('Press Enter to continue','\r');
   const menu=await reopened.answer('Install and run','');
   assert(!menu.includes('Reinstall'));
   reopened.send('\r');
-  await reopened.answer('Choose a compiler installation','2\r');
+  await reopened.answer('Choose a compiler installation',compilerChoice);
   await reopened.answer('Install selected distribution','\r');
   await reopened.answer('Choose the default engine','\r');
   await reopened.finish();

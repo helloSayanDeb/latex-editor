@@ -1,3 +1,4 @@
+import { commitProjectFiles, recoverProjectSave } from './project-transaction';
 import fs from 'fs';
 import { buildRecipe, type BuildRecipe } from './build-settings';
 import path from 'path';
@@ -53,6 +54,7 @@ import { WELCOME_LATEX_CONTENT, WELCOME_BIB_CONTENT } from './welcome-document';
 export function ensureDefaultProject(): void {
   ensureProjectsDir();
   const defaultDir = path.join(PROJECTS_DIR, 'default');
+  recoverProjectSave(defaultDir);
   if (!fs.existsSync(defaultDir)) {
     fs.mkdirSync(defaultDir, { recursive: true });
     const meta: ProjectMetadata = {
@@ -77,6 +79,7 @@ export function listProjects(): ProjectMetadata[] {
 
   for (const entry of entries) {
     if (entry.isDirectory() && !entry.name.startsWith('.')) {
+      recoverProjectSave(path.join(PROJECTS_DIR, entry.name));
       const pJsonPath = path.join(PROJECTS_DIR, entry.name, 'project.json');
       if (fs.existsSync(pJsonPath)) {
         try {
@@ -96,6 +99,7 @@ export function getProject(projectId: string): ProjectData | null {
   ensureProjectsDir();
   const cleanId = sanitizeProjectId(projectId);
   const projDir = path.join(PROJECTS_DIR, cleanId);
+  recoverProjectSave(projDir);
   if (!fs.existsSync(projDir)) return null;
 
   const metaPath = path.join(projDir, 'project.json');
@@ -174,6 +178,7 @@ export function saveProject(
   const recipe = data.buildRecipe === undefined ? undefined : buildRecipe(data.buildRecipe);
   if (data.autoCompile !== undefined && typeof data.autoCompile !== 'boolean') throw new Error('Invalid automatic compilation setting.');
   const projDir = path.join(PROJECTS_DIR, cleanId);
+  recoverProjectSave(projDir);
   const previousFiles = fs.existsSync(path.join(projDir, 'project.json')) ? getProject(cleanId)?.files || {} : {};
   fs.mkdirSync(projDir, { recursive: true });
 
@@ -214,38 +219,17 @@ export function saveProject(
   metadata.revision = (metadata.revision ?? 0) + 1;
   metadata.updatedAt = new Date().toISOString();
 
-  fs.writeFileSync(metaPath, JSON.stringify(metadata, null, 2), 'utf-8');
-
-  // Write files
-  for (const [relPath, content] of Object.entries(data.files)) {
-    try {
-      const safeRel = sanitizePath(relPath);
-      const targetPath = path.join(projDir, safeRel);
-      for (let location = targetPath; location !== projDir; location = path.dirname(location)) {
-        if (fs.existsSync(location) && fs.lstatSync(location).isSymbolicLink()) throw new Error('Project symlinks cannot be edited.');
-      }
-      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-
-      if (typeof content === 'string' && content.startsWith('data:') && content.includes(';base64,')) {
-        const base64Data = content.split(';base64,')[1];
-        fs.writeFileSync(targetPath, Buffer.from(base64Data, 'base64'));
-      } else if (typeof content === 'string') {
-        fs.writeFileSync(targetPath, content, 'utf-8');
-      }
-    } catch (err) {
-      throw err;
-    }
+  const updates = new Map<string, Buffer | string | null>();
+  for (const [name, content] of Object.entries(data.files)) {
+    if (previousFiles[name] === content && fs.existsSync(path.join(projDir, name))) continue;
+    const binary = content.startsWith('data:') && content.includes(';base64,');
+    updates.set(name, binary ? Buffer.from(content.split(';base64,')[1], 'base64') : content);
   }
-
-  // PUT is a complete project file set; removed files must remain removed on reload.
   for (const name of Object.keys(previousFiles)) {
-    if (!(name in data.files)) {
-      const target = path.resolve(projDir, sanitizePath(name));
-      if (!target.startsWith(path.resolve(projDir) + path.sep)) throw new Error('Invalid deletion target.');
-      if (fs.existsSync(target)) fs.unlinkSync(target);
-    }
+    if (!Object.hasOwn(data.files, name)) updates.set(name, null);
   }
-
+  updates.set('project.json', JSON.stringify(metadata, null, 2));
+  commitProjectFiles(projDir, updates);
   logAuditEvent({
     action: 'file_change',
     project: cleanId,
@@ -260,6 +244,7 @@ export function deleteProject(projectId: string): boolean {
   const cleanId = sanitizeProjectId(projectId);
   if (cleanId === 'default') return false; // don't delete default
   const projDir = path.join(PROJECTS_DIR, cleanId);
+  recoverProjectSave(projDir);
   if (fs.existsSync(projDir)) {
     fs.rmSync(projDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
     logAuditEvent({

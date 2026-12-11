@@ -22,16 +22,34 @@ function Start-LemmataSetup {
  if($Uninstall){& $launcher --uninstall}else{& $launcher}
  if($LASTEXITCODE -ne 0){throw "Setup did not complete ($LASTEXITCODE). Fix the error above, then rerun the same bootstrap to resume from $destination."}
 }
+$preserveWorkspace=$false
 if(Test-Path -LiteralPath $destination){
  $folder=Get-Item -LiteralPath $destination
- if(-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-    -not (Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -or
-    -not (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
+ if(-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+  throw "Choose a dedicated installation folder: $destination"
+ }
+ if((Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
+  Start-LemmataSetup
+  return
+ }
+ $papers=Join-Path $destination 'projects'
+ if(Test-Path -LiteralPath $papers -PathType Container){
+  $papersFolder=Get-Item -LiteralPath $papers
+  if(!($papersFolder.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+   foreach($project in Get-ChildItem -LiteralPath $papers -Directory){
+    if($project.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
+    $metadata=Join-Path $project.FullName 'project.json'
+    if(Test-Path -LiteralPath $metadata -PathType Leaf){
+     try {$info=Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json; if($info.id -eq $project.Name -and $info.mainFile){$preserveWorkspace=$true;break}} catch {}
+    }
+   }
+  }
+ }
+ if(!$preserveWorkspace -and @(Get-ChildItem -LiteralPath $destination -Force).Count){
   throw "The destination is occupied by an unrecognized folder or file: $destination. Choose a different InstallDirectory."
  }
- if($Uninstall){Write-Host "Opening Lemmata uninstall for $destination"}else{Write-Host "Resuming Lemmata setup from $destination"}
- Start-LemmataSetup
- return
+ $preserveWorkspace=$true
 }
 if($Uninstall){Write-Host "No Lemmata installation at $destination";return}
 Write-Host 'LEMMATA / DOWNLOAD AND SETUP'
@@ -60,8 +78,22 @@ try{
  [IO.File]::WriteAllLines($manifest,[string[]]$entries,(New-Object Text.UTF8Encoding($false)))
  $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
  $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.lemmata-install.json') -Encoding UTF8
- if(Test-Path -LiteralPath $destination){throw "Another setup created $destination. Rerun the bootstrap to resume."}
- [IO.Directory]::Move($resolved,$destination)
+ if($preserveWorkspace){
+  $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
+  foreach($entry in $entries){
+   if(Test-Path -LiteralPath (Join-Path $destination $entry.Name)){throw "Setup found an existing item named $($entry.Name). Your files were kept."}
+  }
+  $published=@()
+  try {
+   foreach($entry in $entries){
+    Move-Item -LiteralPath $entry.FullName -Destination $destination -ErrorAction Stop
+    $published+= $entry.Name
+   }
+  } catch {
+   foreach($name in $published){Move-Item -LiteralPath (Join-Path $destination $name) -Destination $resolved}
+   throw
+  }
+ }else{[IO.Directory]::Move($resolved,$destination)}
 }finally{
  $resolved=(Resolve-Path -LiteralPath $work).Path
  if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('lemmata-source-')){throw 'Unexpected cleanup path'}

@@ -31,6 +31,8 @@ export async function POST(req: NextRequest) {
       name,
       engine,
       mainFile: body.mainFile || 'main.tex',
+      buildRecipe: body.buildRecipe,
+      autoCompile: body.autoCompile,
       files,
     });
 
