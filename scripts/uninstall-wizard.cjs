@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),{choose,question}=require('./setup-terminal.cjs');
 const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/lemmata.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
+const compilerIds=['tiny','texlive','miktex','basictex','mactex'];
 function removeLocal(root,relative){if(![...generated,'projects','lemmata-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}
 async function removeComponent(root,item){
  if(item.kind==='directory'){
@@ -10,28 +11,112 @@ async function removeComponent(root,item){
    const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lemmata-remove-node-')),request=path.join(temp,'request.json');
    fs.writeFileSync(request,JSON.stringify({pid:process.pid,target,id:ledger.read(root).id,root}));
    ledger.record(root,{id:'node',status:'removal-pending'});
-   const child=require('node:child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});child.unref();console.log('Owned Node removal is scheduled after this uninstaller exits. The receipt stays marked removal-pending; keep it if manual recovery is needed.');return;
+   const child=require('node:child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});
+   await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
+   child.unref();
+   console.log('Node removal will start after this uninstaller exits. If it fails, see '+request+'.log');
+   return;
   }
   fs.rmSync(target,{recursive:true,force:true,maxRetries:3});ledger.forget(root,item.id);return;
  }
- if(item.kind==='winget'&&item.id==='miktex'&&item.packageId==='MiKTeX.MiKTeX'){await core.run('winget',['uninstall','--exact','--id',item.packageId,'--silent','--accept-source-agreements']);ledger.forget(root,item.id);return;}
+ if(item.kind==='winget'&&item.id==='miktex'&&item.packageId==='MiKTeX.MiKTeX'&&process.platform==='win32'){
+  const silent=process.argv.includes('--confirmed-full-cleanup');
+  console.log('Removing the recorded MiKTeX installation with its Windows uninstaller.');
+  await core.run('winget',['uninstall','--exact','--id',item.packageId,...(silent?['--silent','--disable-interactivity']:['--interactive']),'--accept-source-agreements']);
+  ledger.forget(root,item.id);
+  return;
+ }
  if(item.kind==='mac-package'&&['basictex','mactex'].includes(item.id)&&process.platform==='darwin'){
-  if(!item.paths?.length)throw new Error('No verified created paths were recorded. Use the vendor repair/uninstall tools.');
-  for(const target of item.paths){if(!/^\/usr\/local\/texlive\/\d{4}(basic)?$/.test(target)||!fs.existsSync(target)||fs.lstatSync(target).isSymbolicLink())throw new Error('Invalid or changed package path.');await core.run('sudo',['/bin/rm','-rf','--',target]);}
-  ledger.forget(root,item.id);console.log('Compiler files removed. Shared system links, package receipts and companion GUI apps are retained; manage those with macOS vendor tools.');return;
+  if(!item.paths?.length&&!item.after)throw new Error('No verified created paths were recorded. Use the vendor repair/uninstall tools.');
+  for(const target of item.paths){if(!/^\/usr\/local\/texlive\/\d{4}(basic)?$/.test(target))throw new Error('Invalid package path.');if(!fs.existsSync(target))continue;if(fs.realpathSync(target)!==target)throw new Error('Changed package path.');await core.run('sudo',['/bin/rm','-rf','--',target]);}
+  const pending=await require('./mac-package-state.cjs').reconcileShared(item,core.run);
+  if(pending.length){
+   ledger.record(root,{id:item.id,status:'shared-cleanup-pending'});
+   throw new Error('Shared macOS resources still require cleanup: '+pending.join(', '));
+  }
+  const changedReceipts=await require('./mac-package-state.cjs').reconcileReceipts(item,core.run);
+  if(changedReceipts.length)throw new Error('TeX package receipts changed since installation: '+changedReceipts.join(', '));
+  await require('./mac-package-state.cjs').removeBackups(item,core.run);
+  ledger.forget(root,item.id);console.log('Removed recorded compiler directories and package receipts.');return;
  }
  throw new Error('This component cannot be safely removed automatically.');
 }
-async function main(){const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root;console.log('Lemmata uninstall / cleanup. Pre-existing and untracked external tools are preserved. Stop the Lemmata server first.');
+function cleanupPreview(root,data){
+ const receipt=ledger.read(root);
+ const lines=['Uninstall this installation',root];
+ for(const item of receipt.components){
+  if(item.id==='workspace')continue;
+  const location=item.path||item.packageId||item.paths?.join(', ');
+  lines.push('Remove '+item.id+' ('+item.status+')'+(location?' — '+location:''));
+ }
+ for(const output of receipt.outputs||[]){
+  if(!output.restored)lines.push((output.original?'Restore original ':'Remove installed ')+output.name);
+ }
+ if(receipt.settings)lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
+ if(fs.existsSync(path.join(root,'.lemmata-shortcuts.json')))lines.push('Remove recorded Lemmata shortcuts that still point to this installation.');
+ lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
+ lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
+ return lines.join('\n');
+}
+async function removeInstallation(root,data){
+ const failures=[];
+ const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
+ const entries=ledger.read(root).components;
+ if(process.platform==='win32'&&fs.existsSync(path.join(root,'.lemmata-shortcuts.json'))){
+  await attempt('Windows shortcuts',()=>core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
+ }
+ for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache')){
+  await attempt(item.id,()=>removeComponent(root,item));
+ }
+ if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>require('./workspace-install.cjs').restore(root));
+ else console.log('No ownership record for build outputs. Legacy or untracked files are retained.');
+ await attempt('settings',()=>require('./install-settings.cjs').restore(root,data));
+ if(failures.length)throw new Error(failures.join('\n'));
+ const runtime=entries.find(item=>item.id==='node');
+ if(runtime)await removeComponent(root,runtime);
+ if(entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
+}
+async function main(){const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
+ require('./setup-terminal.cjs').printBanner();
  await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Lemmata server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.LEMMATA_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
- for(;;){const choice=await choose('What would you like to remove?',[{value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},{value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},{value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},{value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},{value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},{value:'done',label:'Finish',detail:'Leave the remaining files unchanged.'}]);
+ if(process.argv.includes('--confirmed-full-cleanup')){
+  await removeInstallation(root,data);
+  return;
+ }
+ let advanced=process.argv.includes('--individual');
+ for(;;){
+  let choice;
+  if(!advanced){
+   if(process.platform==='win32' && process.env.LEMMATA_WINDOWS_LAUNCHER==='1'){
+    process.exitCode=44;
+    return;
+   }
+   console.log(cleanupPreview(root,data));
+   const answer=(await question('Remove listed items? [y/N] or A for individual options:')).toLowerCase();
+   if(answer==='a'){advanced=true;continue;}
+   if(!['y','yes'].includes(answer))return;
+   choice='all';
+  }else choice=await choose('Individual cleanup options',[{value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},{value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},{value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},{value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},{value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},{value:'done',label:'Finish',detail:'Leave remaining files in place.'}]);
   if(choice==='done')break;
-  try{if(choice==='generated'){if(await choose('Remove generated application files?',[{value:'yes',label:'Remove',detail:generated.join(', ')},{value:'no',label:'Keep',detail:'No changes.'}])==='yes')for(const item of generated)removeLocal(root,item);}
+  try{if(choice==='all'){
+   await removeInstallation(root,data);
+   if(require('./bootstrap-source.cjs').removeSource(root)){
+    console.log('Downloaded source removed. Additional files are kept in '+root);
+   }else console.log('Cleanup finished. Source checkout kept in '+root);
+   console.log('Saved project location: '+path.resolve(data,'projects'));
+   break;
+  }else if(choice==='generated'){
+   if(!ledger.read(root).outputs){console.log('No recorded build outputs to remove.');continue;}
+   if(await choose('Remove the installed build and restore previous files?',[
+    {value:'yes',label:'Remove installed build',detail:'Restore the files saved before setup.'},
+    {value:'no',label:'Keep installed build',detail:'Return to cleanup options.'},
+   ])==='yes')require('./workspace-install.cjs').restore(root);
+  }
   else if(choice==='settings'||choice==='papers'){const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';if(await question('Type '+phrase+' to confirm:')!==phrase)continue;removeLocal(data,choice==='papers'?'projects':'lemmata-settings.json');}
-  else{const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));if(!entries.length){console.log('No setup-owned components recorded. Nothing external was removed.');continue;}const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);if(id==='back')continue;if(await question('Type REMOVE '+id+' to confirm:')!=='REMOVE '+id)continue;await removeComponent(root,entries.find(item=>item.id===id));}
-  console.log('Selected cleanup completed.');}catch(error){console.error('Cleanup stopped: '+error.message);}
+  else{const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));if(!entries.length){console.log('No setup-owned components recorded. Nothing external was removed.');continue;}const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);if(id==='back')continue;if(!['y','yes'].includes((await question('Remove '+id+'? [y/N]')).toLowerCase()))continue;await removeComponent(root,entries.find(item=>item.id===id));}
+  console.log('Selected cleanup completed.');if(choice==='node')break;}catch(error){console.error('Cleanup stopped: '+error.message);}
  }
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={removeLocal,removeComponent};
+module.exports={removeLocal,removeComponent,removeInstallation,cleanupPreview};

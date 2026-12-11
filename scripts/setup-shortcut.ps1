@@ -1,11 +1,34 @@
-param([Parameter(Mandatory=$true)][string]$Root)
+param([Parameter(Mandatory=$true)][string]$Root,[switch]$Remove)
 $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
-$link=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Root 'Lemmata Setup.lnk'))
-$link.TargetPath=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-$link.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $Root 'setup.ps1')+'"'
-$link.WorkingDirectory=$Root
-$link.IconLocation=(Join-Path $Root 'public\lemmata.ico')+',0'
-$link.Description='Lemmata interactive setup and local launch'
-$link.WindowStyle=1
-$link.Save()
+$shell=New-Object -ComObject WScript.Shell
+$launcher=Join-Path $Root 'Lemmata Setup.cmd'
+$manifest=Join-Path $Root '.lemmata-shortcuts.json'
+$record=@()
+if(Test-Path -LiteralPath $manifest){
+ $saved=Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
+ $record=@($saved)
+}
+foreach($place in @('DesktopDirectory','Programs')){
+ $folder=[Environment]::GetFolderPath($place)
+ if(!$folder){continue}
+ $file=Join-Path $folder 'Lemmata.lnk'
+ if(Test-Path -LiteralPath $file){
+  $existing=$shell.CreateShortcut($file)
+  if($existing.TargetPath -ne $launcher -or $record -notcontains $place){continue}
+ }
+ if($Remove){
+  if($record -contains $place -and (Test-Path -LiteralPath $file)){Remove-Item -LiteralPath $file}
+  continue
+ }
+ if($record -notcontains $place){$record+= $place}
+ ConvertTo-Json -InputObject $record | Set-Content -LiteralPath $manifest
+ $link=$shell.CreateShortcut($file)
+ $link.TargetPath=$launcher
+ $link.Arguments='--run'
+ $link.WorkingDirectory=$Root
+ $link.IconLocation=(Join-Path $Root 'public\lemmata.ico')+',0'
+ $link.Save()
+ Write-Host "Created $file"
+}
+if($Remove -and (Test-Path -LiteralPath $manifest)){Remove-Item -LiteralPath $manifest}

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, PackageSearch, X, LoaderCircle } from 'lucide-react';
 import { Dropdown } from '../Dropdown';
-type Lookup = { token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string };
+type Lookup = { token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string; packageArgumentPrefix?:string };
 export function MissingPackages({ files, engine, onClose, onInstalled }: {files:string[];engine:string;onClose:()=>void;onInstalled:()=>void}) {
   const [lookup,setLookup]=useState<Lookup|null>(null), [selected,setSelected]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(''),[error,setError]=useState('');
@@ -27,7 +27,7 @@ export function MissingPackages({ files, engine, onClose, onInstalled }: {files:
   const packages=[...new Set(Object.values(selected).filter(Boolean))];
   async function install() {
     if(!lookup||!packages.length)return;setBusy('Installing packages and their dependencies. This may take a few minutes…');setError('');
-    try {await request({action:'install',token:lookup.token,packages,approved:true});if(mounted.current)installed.current();}catch(error){setError((error as Error).message);setLookup(null);}finally{setBusy('');}
+    try {await request({action:'install',token:lookup.token,packages,approved:true});if(mounted.current)installed.current();}catch(error){setError('Packages requested: '+packages.join(', ')+'\n\n'+(error as Error).message);setLookup(null);}finally{setBusy('');}
   }
   return <div className="package-recovery-backdrop" onPointerDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
     <div ref={root} className="package-recovery glass-card" role="dialog" aria-modal="true" aria-labelledby="package-recovery-title" aria-busy={Boolean(busy)}>
@@ -38,7 +38,7 @@ export function MissingPackages({ files, engine, onClose, onInstalled }: {files:
         <p>Find their package names using the distribution selected for <strong>{engine}</strong>. Lookup may access its configured repository; installation only starts after you approve it.</p>
         {lookup&&<><p>{lookup.distribution} · {lookup.note}</p>{Object.entries(lookup.matches).map(([file,options])=><div className="package-recovery-file" key={file}>
           {options.length?<Dropdown label={file} value={selected[file]||''} onChange={value=>setSelected(current=>({...current,[file]:value}))} options={options.map(id=>({value:id,label:id}))} placeholder="Choose the package to install" disabled={Boolean(busy)}/>:<p><code>{file}</code> has no catalog match. It may be a custom journal/class file or the package database needs refreshing. Check the original template download.</p>}
-        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.join(' ')}</code><br/>The package manager may also install dependencies. A successful install will recompile the current source.</p>}
+        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.map(id=>(lookup.packageArgumentPrefix??'')+id).join(' ')}</code><br/>The package manager may also install dependencies. A successful install will recompile the current source.</p>}
         {lookup.distribution==='MiKTeX'&&<button className="btn-secondary" disabled={Boolean(busy)} onClick={()=>void find(true)}>Refresh MiKTeX database and search again</button>}</>}
         {error&&<pre className="package-recovery-error" role="alert">{error}</pre>}
         {busy&&<p role="status" className="package-recovery-progress"><LoaderCircle size={16} className="animate-spin"/>{busy}</p>}

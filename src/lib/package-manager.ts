@@ -4,12 +4,12 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import crypto from 'node:crypto';
-import { resolveTool } from './lemmata-environment';
+import { resolveCompanionTool, resolveTool } from './lemmata-environment';
 import { compilerEnvironment } from './compile-policy';
-import { PACKAGE_FILE, PACKAGE_ID, miktexFilePackages, texliveFilePackages } from './package-catalog';
+import { PACKAGE_FILE, PACKAGE_ID, manifestFilePackages, miktexFilePackages, texliveFilePackages } from './package-catalog';
 const execute = promisify(execFile);
 type Manager = { kind: 'MiKTeX' | 'TeX Live'; enginePath: string; file: string; prefix: string[] };
-type Ticket = { manager: Manager; engine: string; packages: string[]; expires: number };
+type Ticket = { manager: Manager; legacy: boolean; engine: string; packages: string[]; matches: Record<string, string[]>; expires: number };
 const tickets = new Map<string, Ticket>();
 function cleanTickets() { for (const [id, ticket] of tickets) if (ticket.expires < Date.now()) tickets.delete(id); }
 export async function selectedManager(engine: string): Promise<Manager> {
@@ -32,26 +32,65 @@ export async function selectedManager(engine: string): Promise<Manager> {
   }
   throw new Error('tlmgr was not found in the selected distribution. Use TeX Live Utility or your operating system package manager.');
 }
+const permissionHelp = 'This distribution requires administrator permissions. Use TeX Live Utility for BasicTeX/MacTeX or MiKTeX Console for MiKTeX, then recompile in Lemmata.';
+const permissionError = /permission denied|not writable|access.{0,20}denied|insufficient privileges|administrator permissions/i;
+const unsupportedPackageCommand = /packages:\s*unknown topic/i;
+const updateRequired = /tlmgr (?:itself )?needs to be updated|update --self.*(?:before|first)/i;
 async function run(manager: Manager, args: string[], install = false): Promise<string> {
+  let result: { stdout: string; stderr: string };
   try {
-    const { stdout } = await execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:90000, maxBuffer:32*1024*1024 });
-    return stdout;
+    result = await execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:5*60_000, maxBuffer:32*1024*1024 });
   } catch (error) {
     const detail=error as Error & {stderr?:string;stdout?:string;killed?:boolean};
-    const log=(detail.stderr || detail.stdout || detail.message).slice(-5000);
-    const tip=/permission|not writable|administrator|access.{0,20}denied|privilege/i.test(log)?'This distribution requires administrator permissions. Install the listed packages in MiKTeX Console or TeX Live Utility; Lemmata does not elevate itself.':/older than|cross.release|Local TeX Live|remote repository/i.test(log)?'The installed TeX Live release may not match its repository. Repair the repository or upgrade using TeX Live tools.':detail.killed?'Package manager timed out. Check connectivity and its console before retrying.':'Check your connection, repository and distribution package database, then retry.';
-    throw new Error(tip+'\n\n'+log);
+    const log = [detail.stdout, detail.stderr].filter(Boolean).join('\n') || detail.message;
+    throw packageError(log, detail.killed);
   }
+  const log = result.stdout + '\n' + result.stderr;
+  if (permissionError.test(log) || updateRequired.test(log) || unsupportedPackageCommand.test(log)) throw packageError(log);
+  return result.stdout;
+}
+function packageError(log: string, timedOut?: boolean): Error {
+  let help = 'Check your connection, repository and distribution package database, then retry.';
+  if (timedOut) help = 'Package manager timed out. Check connectivity and its console before retrying.';
+  else if (permissionError.test(log)) help = permissionHelp;
+  else if (unsupportedPackageCommand.test(log)) help = 'This MiKTeX version lacks the package command used by Lemmata. Open MiKTeX Console, check for updates, then choose Find packages again. You can also install the missing package in MiKTeX Console and recompile.';
+  else if (/older than remote|cross.release|different release/i.test(log)) help = 'The installed TeX Live year differs from the repository. Upgrade the distribution or select a repository for the installed year.';
+  else if (updateRequired.test(log)) help = 'Update TeX Live Manager for the installed release using TeX Live Utility on macOS or tlmgr update --self for a writable installation. Then choose Find packages again.';
+  return new Error(help + '\n\n' + log.slice(-5000));
+}
+async function probe(file: string, query: string): Promise<string> {
+  const cwd = os.tmpdir();
+  const { stdout } = await execute(file, [query], { cwd, env: compilerEnvironment(process.env, cwd), windowsHide: true, timeout: 8000, maxBuffer: 256 * 1024 });
+  return stdout.trim();
 }
 export async function lookupPackages(engine: string, input: unknown, refresh = false) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 8 || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
   const files = [...new Set(input as string[])], manager = await selectedManager(engine);
   if (refresh) {
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');
-    await run(manager, ['update-package-database']);
   }
   let matches: Record<string,string[]>;
-  if (manager.kind === 'MiKTeX') matches = miktexFilePackages(await run(manager, ['list','--template','{id}|{runFiles}\n']), files);
+  let legacy = false;
+  if (manager.kind === 'MiKTeX') {
+    try {
+      if (refresh) await run(manager, ['update-package-database']);
+      matches = miktexFilePackages(await run(manager, ['list','--template','{id}|{runFiles}\n']), files);
+    } catch (error) {
+      if (process.platform !== 'darwin' || !(error instanceof Error) || !unsupportedPackageCommand.test(error.message)) throw error;
+      const bin = path.dirname(manager.enginePath);
+      const mpm = {...manager,file:path.join(bin,'mpm'),prefix:[]};
+      if (!fs.existsSync(mpm.file)) throw error;
+      if (refresh) await run(mpm,['--update-db']);
+      const report = await probe(path.join(bin,'initexmf'),'--report');
+      const roots = Array.from(report.matchAll(/^(?:UserInstall|Root\d+):[ \t]*(.+)$/gm), match => match[1].trim());
+      const manifest = roots.filter(root => path.isAbsolute(root))
+        .map(root => path.join(root,'miktex/config/package-manifests.ini'))
+        .find(file => fs.existsSync(file));
+      if (!manifest) throw new Error('The selected MiKTeX installation has no local package catalog. Refresh its package database in MiKTeX Console.');
+      matches = manifestFilePackages(await fs.promises.readFile(manifest,'utf8'),files);
+      legacy = true;
+    }
+  }
   else {
     matches = {};
     for (const file of files) {
@@ -61,8 +100,8 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   }
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
-  const token = crypto.randomUUID(); tickets.set(token, { manager, engine, packages, expires:Date.now()+10*60*1000 });
-  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', command:manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
+  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
 export async function installPackages(token: unknown, input: unknown) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;
@@ -72,6 +111,37 @@ export async function installPackages(token: unknown, input: unknown) {
   if (manager.enginePath!==ticket.manager.enginePath || manager.file!==ticket.manager.file) throw new Error('Compiler installation changed. Find packages again.');
   tickets.delete(token as string);
   const packages=[...new Set(input as string[])];
-  await run(manager, ['install', ...packages], true);
+  const kpsewhich = resolveCompanionTool(manager.enginePath, 'kpsewhich');
+  if (!kpsewhich) throw new Error('Cannot verify package installation. Repair the selected distribution to restore kpsewhich, or install the packages with its vendor tools.');
+  if (manager.kind === 'TeX Live') {
+    const root = await probe(kpsewhich, '-var-value=TEXMFROOT');
+    if (!path.isAbsolute(root)) throw new Error('Cannot determine the selected TeX Live installation directory. Check the distribution using its vendor tools.');
+    try {
+      await fs.promises.access(path.join(root, 'tlpkg'), fs.constants.W_OK);
+      await fs.promises.access(path.join(root, 'texmf-dist'), fs.constants.W_OK);
+    } catch (error) {
+      if (['EACCES', 'EPERM', 'EROFS'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+        throw new Error(permissionHelp + '\n\nSelected installation: ' + root + '\nPackages to install: ' + packages.join(', '));
+      }
+      throw new Error('Cannot access the package directories in the selected TeX Live installation: ' + root);
+    }
+  }
+  try {
+    if (ticket.legacy) {
+      const mpm = {...manager,file:path.join(path.dirname(manager.enginePath),'mpm'),prefix:[]};
+      await run(mpm,packages.map(id=>'--install='+id),true);
+    } else await run(manager, ['install', ...packages], true);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(permissionHelp)) {
+      throw new Error(error.message + '\n\nPackages to install: ' + packages.join(', '));
+    }
+    throw error;
+  }
+  const missing = [];
+  for (const [file, ids] of Object.entries(ticket.matches)) {
+    if (!ids.some(id => packages.includes(id))) continue;
+    if (!await probe(kpsewhich, file).catch(() => '')) missing.push(file);
+  }
+  if (missing.length) throw new Error('The selected compiler still cannot find: ' + missing.join(', ') + '. Check the installation in your distribution’s package manager, then recompile manually.');
   return { installed:packages, distribution:manager.kind };
 }

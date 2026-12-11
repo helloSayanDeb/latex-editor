@@ -1,4 +1,5 @@
 import path from 'path';
+import { homedir } from 'os';
 import fs from 'fs';
 import { execFileSync, execFile } from 'child_process';
 import { promisify } from 'util';
@@ -47,7 +48,12 @@ export function configureCompilerEnvironment(): void {
 export function resolveTool(cmd: string): string | null {
   if (!/^(pdflatex|xelatex|lualatex|bibtex|biber|makeindex|synctex|kpsewhich|git)$/.test(cmd)) throw new Error('Unsupported TeX tool.');
   configureCompilerEnvironment();
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+  const directories = (process.env.PATH || '').split(path.delimiter);
+  if (process.platform === 'darwin' && cmd !== 'git') {
+    const userBin = path.join(homedir(), 'bin');
+    if (fs.existsSync(path.join(userBin, 'miktex'))) directories.push(userBin);
+  }
+  for (const dir of directories) {
     if (!path.isAbsolute(dir)) continue;
     const candidate = path.join(dir, cmd + (process.platform === 'win32' ? '.exe' : ''));
     try { fs.accessSync(candidate, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK); if (fs.statSync(candidate).isFile()) return candidate; } catch { /* Try next directory. */ }

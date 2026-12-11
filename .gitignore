@@ -74,3 +74,6 @@ out/
 
 # Private installation ownership journal
 /.lemmata-install.json
+.lemmata-shortcuts.json
+.lemmata-source.sha256
+.lemmata-backup-*/

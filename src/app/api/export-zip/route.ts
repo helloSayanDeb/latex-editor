@@ -1,9 +1,8 @@
 import { readRequestJSON } from '@/lib/request-limits';
 import { NextRequest, NextResponse } from 'next/server';
-import archiver from 'archiver';
+import { zip, strToU8, type Zippable } from 'fflate';
 import { sanitizePath, validateFilename } from '@/lib/security';
 import { logAuditEvent } from '@/lib/audit-logger';
-import { PassThrough } from 'stream';
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,31 +11,20 @@ export async function POST(req: NextRequest) {
     const projectName = (body.projectName || 'latex-project').replace(/[^a-zA-Z0-9_-]/g, '_');
 
     for (const name of Object.keys(files)) { if (!validateFilename(name)) throw new Error('Invalid archive file path.'); sanitizePath(name); }
-    const archive = archiver('zip', { zlib: { level: 9 } });
-    const passthrough = new PassThrough();
-
-    const chunks: Buffer[] = [];
-    passthrough.on('data', chunk => chunks.push(Buffer.from(chunk)));
-
-    const archivePromise = new Promise<Buffer>((resolve, reject) => {
-      passthrough.on('end', () => resolve(Buffer.concat(chunks)));
-      passthrough.on('error', reject);
-      archive.on('error', reject);
-    });
-
-    archive.pipe(passthrough);
+    const entries: Zippable = Object.create(null);
 
     for (const [relPath, content] of Object.entries(files)) {
       if (typeof content === 'string' && content.startsWith('data:') && content.includes(';base64,')) {
         const base64Data = content.split(';base64,')[1];
-        archive.append(Buffer.from(base64Data, 'base64'), { name: relPath });
+        entries[relPath] = Buffer.from(base64Data, 'base64');
       } else if (typeof content === 'string') {
-        archive.append(content, { name: relPath });
+        entries[relPath] = strToU8(content);
       }
     }
 
-    await archive.finalize();
-    const zipBuffer = await archivePromise;
+    const zipBuffer = await new Promise<Uint8Array>((resolve, reject) => {
+      zip(entries, { level: 9 }, (error, bytes) => error ? reject(error) : resolve(bytes));
+    });
 
     logAuditEvent({ action: 'export', project: projectName, success: true });
     return new NextResponse(new Uint8Array(zipBuffer), {

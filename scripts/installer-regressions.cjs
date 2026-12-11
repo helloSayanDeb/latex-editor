@@ -1,11 +1,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.cjs'),{removeLocal,removeComponent}=require('./uninstall-wizard.cjs');
+const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.cjs'),{removeLocal,removeComponent,removeInstallation}=require('./uninstall-wizard.cjs');
 (async()=>{
  const options=Array.from({length:12},(_,i)=>({label:'Install selected distribution '+i,detail:'Download and install a distribution with a long explanation. '.repeat(10)}));
  for(const [width,height] of [[80,24],[35,10],[120,40],[25,8]])for(let i=0;i<200;i++){const lines=frame('Choose a distribution',options,i%options.length,width,height);assert(lines.length<height);assert(lines.every(line=>line.length<=width-2));assert(lines.filter(line=>line.startsWith(' >')).length<=1);}
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-ownership-check-')),old=process.env.LOCALAPPDATA;
  try {
   process.env.LOCALAPPDATA=path.join(root,'local');
+  const failedAttempt=ledger.compilerAttempt(root,'miktex');
+  fs.writeFileSync(path.join(failedAttempt,'partial'),'incomplete download');
+  const retryAttempt=ledger.compilerAttempt(root,'miktex');
+  assert.notEqual(failedAttempt,retryAttempt);
+  assert.deepEqual(fs.readdirSync(retryAttempt),[]);
+  ledger.complete(root,'miktex');
+  assert.throws(()=>ledger.compilerAttempt(root,'miktex'),/already exists/);
+  await removeComponent(root,ledger.read(root).components.find(item=>item.id==='miktex'));
+  assert(!fs.existsSync(failedAttempt)&&!fs.existsSync(retryAttempt));
   const target=ledger.claim(root,'tiny');fs.writeFileSync(path.join(target,'fixture'),'owned');
   assert.equal(ledger.assertOwned(root,ledger.read(root).components[0]),target);
   assert.throws(()=>ledger.claim(root,'../../escape'),/Invalid/);
@@ -16,6 +25,167 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert(!fs.existsSync(target));assert(fs.existsSync(path.join(outside,'keep')));assert.equal(ledger.read(root).components.length,0);
   fs.mkdirSync(path.join(root,'node_modules'));fs.writeFileSync(path.join(root,'node_modules','fixture'),'x');removeLocal(root,'node_modules');assert(!fs.existsSync(path.join(root,'node_modules')));
   assert.throws(()=>removeLocal(root,'../other'),/Unapproved/);assert.throws(()=>removeLocal(root,'README.md'),/Unapproved/);
+  const compiler=ledger.claim(root,'tiny'),runtime=ledger.claim(root,'node');
+  const cache=ledger.claim(root,'npm-cache');
+  assert.equal(ledger.claim(root,'npm-cache'),cache);
+  fs.writeFileSync(path.join(cache,'downloaded-package'),'fixture');
+  fs.mkdirSync(path.join(root,'projects'));
+  fs.writeFileSync(path.join(root,'projects','paper.tex'),'paper');
+  fs.writeFileSync(path.join(root,'lemmata-settings.json'),'{}');
+  const settings=require('./install-settings.cjs');
+  settings.write(root,root,{defaultEngine:'xelatex'});
+  settings.write(root,root,{defaultEngine:undefined});
+  assert(!Object.hasOwn(JSON.parse(fs.readFileSync(path.join(root,'lemmata-settings.json'))),'defaultEngine'));
+  const installedSettings=fs.readFileSync(path.join(root,'lemmata-settings.json'));
+  fs.writeFileSync(path.join(root,'lemmata-settings.json'),'{"userEdit":true}');
+  assert.throws(()=>settings.restore(root,root),/changed after setup/);
+  fs.writeFileSync(path.join(root,'lemmata-settings.json'),installedSettings);
+  fs.writeFileSync(path.join(root,'README.md'),'source');
+  const workspace=require('./workspace-install.cjs');
+  fs.mkdirSync(path.join(root,'.next'));
+  fs.writeFileSync(path.join(root,'.next','original'),'before setup');
+  fs.mkdirSync(path.join(root,'tmp'));
+  fs.writeFileSync(path.join(root,'tmp','notes'),'user notes');
+  workspace.prepare(root);
+  fs.mkdirSync(path.join(root,'.next'));
+  fs.writeFileSync(path.join(root,'.next','replacement'),'built');
+  fs.mkdirSync(path.join(root,'node_modules'));
+  workspace.prepare(root);
+  const preview=require('./uninstall-wizard.cjs').cleanupPreview(root,root);
+  assert(preview.includes('Restore original .next'));
+  assert(preview.includes('Remove installed node_modules'));
+  assert(preview.includes('Keep papers, snapshots and reviews in '+path.join(root,'projects')));
+  assert(preview.includes(compiler)&&preview.includes(runtime));
+  await removeInstallation(root,root);
+  assert.equal(fs.readFileSync(path.join(root,'.next','original'),'utf8'),'before setup');
+  assert(!fs.existsSync(path.join(root,'.next','replacement')));
+  assert(!fs.existsSync(path.join(root,'node_modules')));
+  assert.equal(fs.readFileSync(path.join(root,'tmp','notes'),'utf8'),'user notes');
+  assert(!fs.existsSync(cache),'full uninstall removes the setup-owned npm download cache');
+  await removeInstallation(root,root);
+  assert(!fs.existsSync(compiler));assert(!fs.existsSync(runtime));assert.equal(fs.readFileSync(path.join(root,'lemmata-settings.json'),'utf8'),'{}');
+  assert(fs.existsSync(path.join(root,'projects','paper.tex')));assert(fs.existsSync(path.join(root,'README.md')));
+  assert(fs.existsSync(path.join(outside,'keep')));
+  const {removeSource}=require('./bootstrap-source.cjs');
+  assert.equal(removeSource(root),false);
+  const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const manifest=digest('source')+'  ./README.md\n'+digest('original')+'  ./setup.sh\n';
+  fs.writeFileSync(path.join(root,'.lemmata-source.sha256'),manifest);
+  fs.writeFileSync(path.join(root,'setup.sh'),'edited');
+  ledger.save(root,{...ledger.read(root),sourceManifestHash:digest(manifest)});
+  assert.throws(()=>removeSource(root),/Source changed/);
+  assert.equal(fs.readFileSync(path.join(root,'README.md'),'utf8'),'source');
+  fs.writeFileSync(path.join(root,'setup.sh'),'original');
+  assert.equal(removeSource(root),true);
+  assert(!fs.existsSync(path.join(root,'README.md')));
+  assert(fs.existsSync(path.join(root,'projects','paper.tex')));
+  assert(fs.existsSync(path.join(root,'tmp','notes')));
+  const macRoot=path.join(root,'mac-fixture'),base=path.join(macRoot,'texlive'),pathsFile=path.join(macRoot,'TeX');
+  fs.mkdirSync(base,{recursive:true});
+  await assert.rejects(require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+   fs.mkdirSync(path.join(base,'2026basic'));
+   fs.writeFileSync(pathsFile,'/Library/TeX/texbin');
+   throw new Error('installer interrupted');
+  },base,[pathsFile]),/installer interrupted/);
+  const partial=ledger.read(macRoot).components[0];
+  assert.throws(()=>require('./mac-package-state.cjs').checkInstallLocation(base),/existing TeX Live/);
+  assert.equal(partial.status,'partial');
+  assert.deepEqual(partial.paths,[path.join(base,'2026basic')]);
+  assert.deepEqual(partial.changes,[pathsFile]);
+  const {reconcileShared}=require('./mac-package-state.cjs');
+  const noCommand=()=>{throw new Error('Unexpected system command');};
+  fs.writeFileSync(pathsFile,'changed after installation');
+  assert.deepEqual(await reconcileShared(partial,noCommand,[pathsFile]),[pathsFile]);
+  assert.equal(fs.readFileSync(pathsFile,'utf8'),'changed after installation');
+  fs.unlinkSync(pathsFile);
+  assert.deepEqual(await reconcileShared(partial,noCommand,[pathsFile]),[]);
+  ledger.forget(macRoot,'basictex');
+  const sharedDir=path.join(fs.realpathSync(root),'shared-tex');
+  const vendorFile=path.join(sharedDir,'config','installed.tex');
+  const nested=path.join(sharedDir,'config','defaults');
+  fs.mkdirSync(path.dirname(nested),{recursive:true});
+  fs.writeFileSync(nested,'original');
+  const freshBase=path.join(root,'fresh-texlive');
+  await require('./mac-package-state.cjs').installRecorded(macRoot,'mactex',async()=>{
+   fs.mkdirSync(path.join(freshBase,'2026'),{recursive:true});
+   fs.writeFileSync(nested,'modified');
+   fs.writeFileSync(vendorFile,'vendor');
+  },freshBase,[sharedDir]);
+  const receipt=ledger.read(macRoot).components.find(item=>item.id==='mactex');
+  assert.deepEqual(receipt.changes,[sharedDir]);
+  assert.deepEqual(receipt.overwritten[sharedDir],{
+   [path.relative(sharedDir,nested)]:{type:'file',sha256:digest('modified')}
+  });
+  assert.deepEqual(await reconcileShared(receipt,(cmd,args)=>{
+   assert.equal(cmd,'sudo');
+   assert.deepEqual(args,['/bin/rm','-f','--',vendorFile]);
+   fs.unlinkSync(vendorFile);
+  },[sharedDir]),[sharedDir]);
+  assert(!fs.existsSync(vendorFile));
+  assert.equal(fs.readFileSync(nested,'utf8'),'modified');
+  fs.writeFileSync(nested,'original');
+  assert.deepEqual(await reconcileShared(receipt,noCommand,[sharedDir]),[]);
+  const createdTree=path.join(fs.realpathSync(root),'installed-tex');
+  const treeBase=path.join(root,'tree-base');
+  const vendor={'org.tug.mactex.existing':'preexisting'};
+  await assert.rejects(require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+   fs.mkdirSync(createdTree);
+   fs.writeFileSync(path.join(createdTree,'first-attempt'),'partial');
+   vendor['org.tug.mactex.basictex']='installed';
+   throw new Error('download interrupted');
+  },treeBase,[createdTree],()=>({...vendor})),/download interrupted/);
+  await require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+   fs.mkdirSync(path.join(treeBase,'2026basic'),{recursive:true});
+   fs.mkdirSync(path.join(createdTree,'bin'),{recursive:true});
+   fs.writeFileSync(path.join(createdTree,'bin','tool'),'installed');
+   vendor['org.tug.mactex.basictex']='installed';
+   vendor['com.example.other']='unrelated';
+  },treeBase,[createdTree],()=>({...vendor}));
+  const treeReceipt=ledger.read(macRoot).components.find(item=>item.id==='basictex');
+  assert.equal(treeReceipt.before.shared[createdTree],null);
+  assert.equal(treeReceipt.createdTrees[createdTree]['first-attempt'].type,'file');
+  assert.deepEqual(treeReceipt.vendorReceipts,{'org.tug.mactex.basictex':'installed'});
+  const {reconcileReceipts}=require('./mac-package-state.cjs');
+  assert.deepEqual(await reconcileReceipts(treeReceipt,noCommand,()=>({'org.tug.mactex.basictex':'updated'})),['org.tug.mactex.basictex']);
+  assert.deepEqual(await reconcileReceipts(treeReceipt,(cmd,args)=>{
+   assert.equal(cmd,'sudo');
+   assert.deepEqual(args,['/usr/sbin/pkgutil','--forget','org.tug.mactex.basictex']);
+  },()=>vendor),[]);
+  const extra=path.join(createdTree,'notes');
+  fs.writeFileSync(extra,'mine');
+  await assert.rejects(reconcileShared(treeReceipt,(_cmd,args)=>{
+   if(args[0]==='/bin/rmdir')throw new Error('cleanup interrupted');
+   assert.deepEqual(args,['/bin/rm','-f','--',path.join(createdTree,'bin','tool')]);
+   fs.unlinkSync(args.at(-1));
+  },[createdTree]),/cleanup interrupted/);
+  assert(!fs.existsSync(path.join(createdTree,'bin','tool')));
+  const removeTreeEntry=(cmd,args)=>{
+   assert.equal(cmd,'sudo');
+   const target=args.at(-1);
+   assert(target===createdTree||target.startsWith(createdTree+path.sep));
+   if(args[0]==='/bin/rmdir')fs.rmdirSync(target);
+   else{assert.deepEqual(args.slice(0,-1),['/bin/rm','-f','--']);fs.unlinkSync(target);}
+  };
+  assert.deepEqual(await reconcileShared(treeReceipt,removeTreeEntry,[createdTree]),[createdTree]);
+  assert.equal(fs.readFileSync(extra,'utf8'),'mine');
+  assert(!fs.existsSync(path.join(createdTree,'bin')));
+  fs.unlinkSync(extra);
+  assert.deepEqual(await reconcileShared(treeReceipt,removeTreeEntry,[createdTree]),[]);
+  const legacyDir=path.join(root,'legacy-shared');
+  fs.mkdirSync(legacyDir);
+  const legacyReceipt={
+   changes:[legacyDir],before:{shared:{[legacyDir]:null}},
+   after:{shared:{[legacyDir]:{type:'directory',entries:['texbin']}}}
+  };
+  const retained=path.join(legacyDir,'custom');
+  fs.writeFileSync(retained,'keep');
+  assert.deepEqual(await reconcileShared(legacyReceipt,noCommand,[legacyDir]),[legacyDir]);
+  fs.unlinkSync(retained);
+  assert.deepEqual(await reconcileShared(legacyReceipt,(cmd,args)=>{
+   assert.equal(cmd,'sudo');
+   assert.deepEqual(args,['/bin/rmdir',legacyDir]);
+   fs.rmdirSync(legacyDir);
+  },[legacyDir]),[]);
   console.log('PASS 800 bounded menu renders; owned-only uninstall, marker tampering, traversal and source preservation');
  }finally {if(old===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old;if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('lemmata-ownership-check-'))fs.rmSync(root,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

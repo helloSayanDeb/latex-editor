@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ "${1:-}" = --uninstall ]; then
+  shift
+  exec /bin/bash scripts/uninstall-unix.sh "$@"
+fi
 # Reuse this checkout's private runtime without changing the system PATH permanently.
 if [ -f .lemmata-install.json ] && [ "$(uname -s)" = Darwin ]; then
   id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json)
@@ -17,8 +21,13 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.v
   if [ -f .lemmata-install.json ]; then id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json); else id=$(uuidgen | tr '[:upper:]' '[:lower:]'); fi
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
   target="$HOME/.local/share/Lemmata/toolchains/$id/node"
-  [ ! -e "$target" ] || exit 1
-  mkdir -p "$target";printf '%s' "$id" > "$target/.lemmata-owner"
+  if [ -e "$target" ]; then
+    [ ! -L "$target" ] && [ -f "$target/.lemmata-owner" ] && [ "$(cat "$target/.lemmata-owner")" = "$id" ] && [ ! -L "$target/runtime" ] ||
+      { echo 'Private runtime ownership check failed.' >&2; exit 1; }
+  else
+    mkdir -p "$target"
+    printf '%s' "$id" > "$target/.lemmata-owner"
+  fi
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installing
   curl --fail --location --proto '=https' https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt -o "$target/sums"
   asset=$(awk '$2 ~ /^node-v24[.].*-darwin-arm64[.]tar[.]gz$/ {print $2;exit}' "$target/sums")
@@ -27,7 +36,10 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.v
   expected=$(awk -v file="$asset" '$2==file {print $1}' "$target/sums")
   actual=$(shasum -a 256 "$target/node.tar.gz" | awk '{print $1}')
   [ "$actual" = "$expected" ] || { echo 'Node checksum mismatch';exit 1; }
-  mkdir "$target/runtime";tar -xzf "$target/node.tar.gz" -C "$target/runtime" --strip-components=1
+  stage=$(mktemp -d "$target/runtime-stage.XXXXXX")
+  tar -xzf "$target/node.tar.gz" -C "$stage" --strip-components=1
+  [ ! -e "$target/runtime" ] || { echo 'Private runtime already exists. Use setup.sh --uninstall to remove it before retrying.' >&2; exit 1; }
+  mv -- "$stage" "$target/runtime"
   export PATH="$target/runtime/bin:$PATH"
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installed
   rm -f -- "$target/node.tar.gz" "$target/sums"

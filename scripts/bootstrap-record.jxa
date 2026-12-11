@@ -1,0 +1,8 @@
+function run(argv) {
+  ObjC.import('Foundation');
+  var id = ObjC.unwrap($.NSUUID.UUID.UUIDString).toLowerCase();
+  var receipt = {schema:1, id:id, root:argv[1], revision:argv[2], sourceManifestHash:argv[3], components:[]};
+  if (!$(JSON.stringify(receipt)).writeToFileAtomicallyEncodingError(argv[0]+'/.lemmata-install.json',true,4,null)) {
+    throw Error('Could not save bootstrap receipt.');
+  }
+}

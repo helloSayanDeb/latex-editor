@@ -18,6 +18,23 @@ export function missingPackageFiles(log: string): string[] {
   return [...files].slice(0, 8);
 }
 export const PACKAGE_ID = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,100}$/;
+export function manifestFilePackages(manifest: string, files: string[]): Record<string,string[]> {
+  const matches: Record<string,string[]> = Object.fromEntries(files.map(file => [file, []]));
+  let id = '';
+  for (const line of manifest.split(/\r?\n/)) {
+    if (line.startsWith('[')) {
+      const section = line.slice(1,-1);
+      id = line.endsWith(']') && PACKAGE_ID.test(section) ? section : '';
+    } else if (id && line.startsWith('run[]=')) {
+      const file = pathBasename(line.slice(6));
+      if (Object.hasOwn(matches,file) && !matches[file].includes(id) && matches[file].length < 12) matches[file].push(id);
+    }
+  }
+  return matches;
+}
+function pathBasename(file: string): string {
+  return file.slice(Math.max(file.lastIndexOf('/'),file.lastIndexOf('\\'))+1);
+}
 /** Match actual catalog file paths; filenames and package IDs are not interchangeable. */
 export function miktexFilePackages(catalog: string, files: string[]): Record<string, string[]> {
   const result: Record<string, string[]> = Object.fromEntries(files.map(file => [file, []]));

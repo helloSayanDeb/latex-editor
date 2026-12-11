@@ -2,7 +2,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
 const core=require('./setup-core.cjs');
 (async()=>{
  assert.deepEqual(core.distributions('win32','arm64').map(item=>item.value),['texlive']);
- assert.equal(core.distributions('win32','x64').length,3);
+ assert.deepEqual(core.distributions('win32','x64').map(item=>item.value),['miktex','tiny','texlive']);
  assert.deepEqual(core.distributions('darwin','arm64').map(item=>item.value),['tiny','basictex','mactex']);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-wizard-check-'));
  try{

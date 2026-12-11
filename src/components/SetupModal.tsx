@@ -108,7 +108,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
 
   const windowsOneLiner = 'irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex';
   const macBootstrapOneLiner = 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash';
-  const macGitOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && ./Lemmata\\ Setup.command';
+  const macGitOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && bash ./setup.sh';
   const linuxDevOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && npm install && npm run build && npm start';
 
   return (
@@ -317,7 +317,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                     <div className="setup-step-content">
                       <h4>Or Download &amp; Run</h4>
                       <p>
-                        Download the ZIP archive, extract it, and double-click <code>Lemmata Setup.command</code>. (If macOS warns about unidentified developer, Control-click &rarr; Open).
+                        Download and extract the ZIP archive. Open Terminal in the extracted folder and run <code>bash ./setup.sh</code>.
                       </p>
                       <div className="setup-action-row">
                         <a 
@@ -326,7 +326,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                           download
                         >
                           <Download size={14} />
-                          <span>Download Mac Bundle (.zip)</span>
+                          <span>Download source ZIP</span>
                         </a>
                       </div>
                     </div>
