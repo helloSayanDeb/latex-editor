@@ -43,4 +43,4 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/api/')) response.headers.set('Cache-Control', 'no-store');
   return response;
 }
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|favicon.svg|vendor).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|favicon.svg|vendor|fonts/).*)'] };
