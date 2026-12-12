@@ -13,7 +13,9 @@ async function main(){
  const built=fs.existsSync(path.join(root,'.next','BUILD_ID')) && fs.existsSync(path.join(root,'node_modules','next','dist','bin','next'));
  const installed=built && workspace?.status==='installed';
  if(flags.has('--run')&&installed)return launch();
- console.log(amber('╭──────────────────────╮\n│ ✻ Welcome to Vezquill │\n╰──────────────────────╯'));
+ const greeting=' Welcome to Vezquill ';
+ const border='─'.repeat(greeting.length);
+ console.log(amber(`╭${border}╮\n│${greeting}│\n╰${border}╯`));
  printBanner();
  await question('A LaTeX editor for proofs, lemmas & everything between.\nPress Enter to continue.');
  const interrupted=!installed && components.some(item=>item.id!=='node'||item.status!=='installed');

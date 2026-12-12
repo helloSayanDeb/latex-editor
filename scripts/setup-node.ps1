@@ -16,7 +16,7 @@ if($data){
   if($owned.status -ne 'installing'){throw 'Private runtime is incomplete. Remove it using setup --uninstall before reinstalling.'}
  }
 }
-$existing=Get-Command node -ErrorAction SilentlyContinue
+$existing=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if($existing){$version=(& $existing.Source --version);if($LASTEXITCODE -eq 0 -and [version]$version.TrimStart('v') -ge [version]'22.13.0'){return $existing.Source}}
 Write-Host 'VEZQUILL / RUNTIME SETUP'
 Write-Host 'Download a private Node.js runtime for Vezquill? Existing system Node and Git stay unchanged.'

@@ -47,8 +47,21 @@ async function download(url,file,maxBytes=100*1024*1024){
  if(!response.ok)throw new Error(`Download failed: HTTP ${response.status}`);
  const total=Number(response.headers.get('content-length')||0);if(total>maxBytes)throw new Error('Download exceeds expected size.');
  let received=0;
- const progress=new (require('node:stream').Transform)({transform(chunk,encoding,done){received+=chunk.length;if(received>maxBytes){done(new Error('Download exceeds expected size.'));return;}process.stdout.write(String.fromCharCode(13)+`  Downloading ${(received/1024/1024).toFixed(1)} MB${total?' / '+(total/1024/1024).toFixed(1)+' MB':''}   `);done(null,chunk);}});
- await require('node:stream/promises').pipeline(require('node:stream').Readable.fromWeb(response.body),progress,fs.createWriteStream(file));console.log();
+ const size=bytes=>bytes<1024?bytes+' B':bytes<1024**2?Math.ceil(bytes/1024)+' KiB':(bytes/1024**2).toFixed(1)+' MiB';
+ const label=path.basename(file);
+ let lastUpdate=0;
+ const progress=new (require('node:stream').Transform)({transform(chunk,encoding,done){
+  received+=chunk.length;
+  if(received>maxBytes){done(new Error('Download exceeds expected size.'));return;}
+  if(process.stdout.isTTY && Date.now()-lastUpdate>=250){
+   process.stdout.write(`\r  ${label}: ${size(received)}${total?' / '+size(total):''}`);
+   lastUpdate=Date.now();
+  }
+  done(null,chunk);
+ }});
+ await require('node:stream/promises').pipeline(require('node:stream').Readable.fromWeb(response.body),progress,fs.createWriteStream(file));
+ if(process.stdout.isTTY)require('node:readline').clearLine(process.stdout,0);
+ console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
 }
 async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
 async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-download-'));try{
@@ -56,9 +69,14 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   const audit=require('./miktex-package-audit.cjs');
   const lock=audit.windowsPackageLock();
   const target=ledger.compilerAttempt(root,id);
-  for(const name of Object.keys(lock)){
+  const names=Object.keys(lock);
+  console.log(`  Downloading ${names.length} MiKTeX archives to prepare the private compiler.`);
+  for(const name of names){
    const file=path.join(dir,name);
    await download('https://mirrors.ctan.org/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),file);
+   const digest=require('node:crypto').createHash('sha256');
+   for await(const chunk of fs.createReadStream(file))digest.update(chunk);
+   if(digest.digest('hex')!==lock[name])throw new Error('MiKTeX archive checksum mismatch: '+name+'. Obtain the latest Vezquill installer before retrying.');
   }
   const bin=await audit.extractWindowsBinaries(dir,path.join(target,'distribution'));
   for(const engine of engines){
