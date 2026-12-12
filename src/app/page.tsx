@@ -3,6 +3,7 @@ import { useRef, useState, useEffect } from 'react';
 import { motion, useReducedMotion, useScroll } from 'framer-motion';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
 import { OrbitalHero } from '@/components/OrbitalHero';
+import { workspaceIsRunning } from '@/lib/workspace-presence';
 import { SetupModal } from '@/components/SetupModal';
 import Link from 'next/link';
 import { 
@@ -60,23 +61,10 @@ export default function LandingPage() {
 
     // If running in cloud showcase (e.g. Vercel), passively probe if the user has localhost:2303 booted
     if (!isLocal) {
-      const probeEndpoints = ['http://127.0.0.1:2303/api/system', 'http://localhost:2303/api/system'];
       let cancelled = false;
-
       const checkLocal = async () => {
-        for (const url of probeEndpoints) {
-          if (cancelled) break;
-          try {
-            const ctrl = new AbortController();
-            const tid = setTimeout(() => ctrl.abort(), 1000);
-            await fetch(url, { mode: 'no-cors', signal: ctrl.signal });
-            clearTimeout(tid);
-            if (!cancelled) setLocalAppRunning(true);
-            break;
-          } catch {
-            // not running
-          }
-        }
+        const running = await workspaceIsRunning();
+        if (!cancelled) setLocalAppRunning(running);
       };
 
       checkLocal();
@@ -212,7 +200,7 @@ export default function LandingPage() {
                 onClick={handleWorkspaceAction} 
                 className="landing-primary"
               >
-                <span>Enter Vezquill</span>
+                <span>Set up Vezquill</span>
                 <ArrowRight size={17}/>
               </button>
             )}
@@ -341,7 +329,7 @@ export default function LandingPage() {
         {[
           ['What do I need installed?', 'Use an installed TeX distribution: MiKTeX or TeX Live on Windows, or MacTeX/BasicTeX on macOS. The workspace setup screen detects and verifies its engines. Source users also need the documented Node.js environment.'],
           ['Can I work offline?', 'Editing and compilation work offline once the required TeX packages and fonts are installed. A configured local model can provide offline AI. Cloud providers, remote Git operations and fresh web research require network access.'],
-          ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Enter Vezquill" to view 1-line setup instructions.'],
+          ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Set up Vezquill" to view 1-line setup instructions.'],
           ['Does AI change my paper automatically?', 'Ask mode explains. Edit mode proposes focused source changes for inline review. Compile accepts pending edits by design; saved proposals can also be reviewed later. Always inspect model-generated content.'],
         ].map(([question, answer]) => (
           <details key={question}>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { workspaceIsRunning } from '@/lib/workspace-presence';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -34,6 +35,16 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
   const [probeFound, setProbeFound] = useState(isLocalServerActive);
   const [probeAttempted, setProbeAttempted] = useState(false);
 
+  const dialog = useRef<HTMLDivElement>(null);
+  const [manualCopy, setManualCopy] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => { if (opener instanceof HTMLElement) opener.focus(); };
+  }, [isOpen]);
+
   // Client-side detection of user's operating system
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -61,7 +72,17 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
   // Handle escape key to close modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (!isOpen) return;
+      if (e.key === 'Tab') {
+        const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') || [])
+          .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+        const edge = e.shiftKey ? items[0] : items.at(-1);
+        if (edge && document.activeElement === edge) {
+          e.preventDefault();
+          (e.shiftKey ? items.at(-1) : items[0])?.focus();
+        }
+      }
+      if (e.key === 'Escape') {
         onClose();
       }
     };
@@ -74,35 +95,27 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
     setIsProbing(true);
     setProbeAttempted(true);
 
-    const endpoints = [
-      'http://127.0.0.1:2303/api/system',
-      'http://localhost:2303/api/system'
-    ];
-
-    let found = false;
-    for (const url of endpoints) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 1200);
-        // Using no-cors mode allows detection even if cross-origin headers are strict
-        await fetch(url, { mode: 'no-cors', signal: controller.signal });
-        clearTimeout(timeoutId);
-        found = true;
-        break;
-      } catch {
-        // Failed or aborted probe
-      }
-    }
-
+    const found = await workspaceIsRunning();
     setProbeFound(found);
     setIsProbing(false);
   };
 
-  const copyToClipboard = (text: string, key: string) => {
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(text);
+  const copyToClipboard = async (text: string, key: string, button: HTMLButtonElement) => {
+    setCopiedKey(null);
+    setManualCopy(false);
+    try {
+      await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      const code = button.parentElement?.querySelector('code');
+      if (code) {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+      setManualCopy(true);
     }
   };
 
@@ -116,7 +129,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
       {isOpen && (
         <div className="setup-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
           <motion.div 
-            className="setup-modal-dialog"
+            ref={dialog} className="setup-modal-dialog"
             onClick={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -193,10 +206,21 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
               </div>
             </div>
 
+            {manualCopy && <p role="status">Clipboard access failed. Copy the selected command manually.</p>}
+            {!probeFound && <a href="http://localhost:2303/vezquill" target="_blank" rel="noopener noreferrer">Open local workspace manually</a>}
             {/* OS Selector Tabs */}
-            <div className="setup-os-selector" role="tablist" aria-label="Target Operating System">
+            <div className="setup-os-selector" role="tablist" onKeyDown={event => {
+              const tabs = Array.from(event.currentTarget.querySelectorAll('button'));
+              const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+              const next = { ArrowLeft: (current + 2) % 3, ArrowRight: (current + 1) % 3, Home: 0, End: 2 }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              tabs[next].focus();
+              tabs[next].click();
+            }} aria-label="Target Operating System">
               <button 
                 role="tab"
+                tabIndex={activeOs === 'windows' ? 0 : -1}
                 aria-selected={activeOs === 'windows'}
                 className={`setup-os-tab ${activeOs === 'windows' ? 'active' : ''}`}
                 onClick={() => setActiveOs('windows')}
@@ -206,6 +230,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
               </button>
               <button 
                 role="tab"
+                tabIndex={activeOs === 'macos' ? 0 : -1}
                 aria-selected={activeOs === 'macos'}
                 className={`setup-os-tab ${activeOs === 'macos' ? 'active' : ''}`}
                 onClick={() => setActiveOs('macos')}
@@ -215,6 +240,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
               </button>
               <button 
                 role="tab"
+                tabIndex={activeOs === 'linux' ? 0 : -1}
                 aria-selected={activeOs === 'linux'}
                 className={`setup-os-tab ${activeOs === 'linux' ? 'active' : ''}`}
                 onClick={() => setActiveOs('linux')}
@@ -238,7 +264,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                         <code>{windowsOneLiner}</code>
                         <button 
                           className="snippet-copy-btn"
-                          onClick={() => copyToClipboard(windowsOneLiner, 'win-one-liner')}
+                          onClick={event => copyToClipboard(windowsOneLiner, 'win-one-liner', event.currentTarget)}
                           aria-label="Copy Windows bootstrap command"
                         >
                           {copiedKey === 'win-one-liner' ? <Check size={14} /> : <Copy size={14} />}
@@ -282,7 +308,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                         <code>{macBootstrapOneLiner}</code>
                         <button 
                           className="snippet-copy-btn"
-                          onClick={() => copyToClipboard(macBootstrapOneLiner, 'mac-bootstrap')}
+                          onClick={event => copyToClipboard(macBootstrapOneLiner, 'mac-bootstrap', event.currentTarget)}
                           aria-label="Copy Mac bootstrap command"
                         >
                           {copiedKey === 'mac-bootstrap' ? <Check size={14} /> : <Copy size={14} />}
@@ -302,7 +328,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                         <code>{macGitOneLiner}</code>
                         <button 
                           className="snippet-copy-btn"
-                          onClick={() => copyToClipboard(macGitOneLiner, 'mac-one-liner')}
+                          onClick={event => copyToClipboard(macGitOneLiner, 'mac-one-liner', event.currentTarget)}
                           aria-label="Copy Mac git command"
                         >
                           {copiedKey === 'mac-one-liner' ? <Check size={14} /> : <Copy size={14} />}
@@ -346,7 +372,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                         <code>{linuxDevOneLiner}</code>
                         <button 
                           className="snippet-copy-btn"
-                          onClick={() => copyToClipboard(linuxDevOneLiner, 'linux-one-liner')}
+                          onClick={event => copyToClipboard(linuxDevOneLiner, 'linux-one-liner', event.currentTarget)}
                           aria-label="Copy Linux command"
                         >
                           {copiedKey === 'linux-one-liner' ? <Check size={14} /> : <Copy size={14} />}

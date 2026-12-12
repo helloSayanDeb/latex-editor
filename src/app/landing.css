@@ -371,3 +371,8 @@
   .snippet-copy-btn { width: 100%; justify-content: center; margin-top: 6px; }
 }
 
+
+@media (max-width: 640px) {
+  .landing-nav { flex-wrap: wrap; }
+  .landing-nav nav { display: flex; order: 3; width: 100%; justify-content: space-between; }
+}
