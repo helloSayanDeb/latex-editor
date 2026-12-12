@@ -4,6 +4,27 @@ const core=require('./setup-core.cjs');
  assert.deepEqual(core.distributions('win32','arm64').map(item=>item.value),['texlive']);
  assert.deepEqual(core.distributions('win32','x64').map(item=>item.value),['miktex','tiny','texlive']);
  assert.deepEqual(core.distributions('darwin','arm64').map(item=>item.value),['tiny','basictex','mactex']);
+ const {frame}=require('./setup-terminal.cjs');
+ const options=[...core.distributions('win32','x64'),{label:'Use an existing compiler directory'},{label:'Check again'},{label:'Continue with editing only'}];
+ const menu=frame('Choose a TeX distribution',options,0).join('\n');
+ for(const text of ['~70 MB','~57 MB','Choose minimal or full installation','6. Continue with editing only','Ctrl+C'])assert(menu.includes(text));
+ for(const [cols,rows] of [[35,10],[56,20],[80,24],[120,40]]){
+  for(let index=0;index<options.length;index++){
+   const lines=frame('Choose a TeX distribution',options,index,cols,rows);
+   assert(lines.length<rows && lines.every(line=>line.length<=cols-2));
+   assert(lines.some(line=>line.startsWith(' > '+(index+1)+'.')));
+   assert(lines.at(-1).includes('Enter'));
+  }
+ }
+ assert.deepEqual(core.texLiveSizes.map(item=>item.value),['minimal','full']);
+ for(const size of ['minimal','full']){
+  const profile=core.texLiveProfile('C:/Private tools/TeX',size);
+  assert(profile.startsWith('selected_scheme scheme-'+size+'\n'));
+  assert(profile.includes('TEXDIR C:/Private tools/TeX\n'));
+  assert(profile.includes('instopt_adjustpath 0\n') && profile.includes('instopt_portable 1\n'));
+ }
+ assert.throws(()=>core.texLiveProfile('C:/TeX','other'),/valid TeX Live/);
+ assert.throws(()=>core.texLiveProfile('C:/TeX\nother','full'),/Invalid installation/);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-wizard-check-'));
  try{
   core.saveSettings(dir,{binDirectory:'preserved',extra:true});core.saveSettings(dir,{defaultEngine:'xelatex'});

@@ -29,10 +29,12 @@ function hostArch(){if(process.platform==='win32'&&/ARM64/i.test((process.env.PR
 function distributions(platform=process.platform,arch=hostArch()){
  const tiny={value:'tiny',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
  if(platform==='win32'){
+  tiny.label='TinyTeX';
+  tiny.summary='~57 MB \u00b7 Lightweight';
   tiny.detail='Private TinyTeX with three engines and SyncTeX. About 57 MB plus repository metadata.';
-  const full={value:'texlive',label:'TeX Live — comprehensive'+(arch==='arm64'?' (x64 emulation)':''),detail:'Download roughly 5–7 GB; allow 10–15 GB plus temporary files. Fewer missing packages.'};
-  const miktex={value:'miktex',label:'MiKTeX — compiler tools only',detail:'Private Windows installation with package management. About 70 MB. Excludes TeXworks.'};
-  return arch==='arm64'?[full]:[miktex,tiny,full];
+  const texLive={value:'texlive',summary:'Choose minimal or full installation',label:'TeX Live'+(arch==='arm64'?' (x64 emulation)':''),detail:'Choose a private portable installation size on the next screen.'};
+  const miktex={value:'miktex',label:'MiKTeX',summary:'~70 MB \u00b7 On-demand packages',detail:'Private compiler tools with package management. Excludes TeXworks.'};
+  return arch==='arm64'?[texLive]:[miktex,tiny,texLive];
  }
  if(platform==='darwin')return [
   tiny,
@@ -93,7 +95,35 @@ async function fetchArchive(cache,name,expected){
  }
 }
 
-async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-download-'));try{
+const texLiveSizes=[
+ {value:'minimal',label:'Minimal',summary:'Essential compilers and on-demand packages',detail:'Install three engines, basic fonts and SyncTeX. Add packages as papers need them.'},
+ {value:'full',label:'Full',summary:'Comprehensive offline package collection',detail:'Download roughly 5-7 GB. Allow 10-15 GB plus temporary files.'}
+];
+function texLiveProfile(destination,size){
+ if(!texLiveSizes.some(option=>option.value===size))throw new Error('Choose a valid TeX Live installation size.');
+ if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');
+ return ['selected_scheme scheme-'+size,'TEXDIR '+destination.replaceAll('\\','/'),
+  'instopt_adjustpath 0','instopt_letter 0','instopt_portable 1',''].join('\n');
+}
+async function prepareWindowsTeX(bin,distribution,minimal){
+   const tree=path.resolve(bin,'../..');
+   const perl=path.join(tree,'tlpkg','tlperl','bin','perl.exe');
+   const manager=path.join(tree,'texmf-dist','scripts','texlive','tlmgr.pl');
+   if(minimal){
+    const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
+    const options={cwd:tree,env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}};
+    await run(perl,[manager,'install',...packages],options);
+   }
+   fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
+   if(!resolve('synctex',[bin]))throw new Error(distribution+' setup is missing SyncTeX.');
+   for(const engine of engines){
+    const result=await verifyEngine(engine,resolve(engine,[bin]));
+    if(!result.ok)throw new Error(distribution+' verification failed for '+engine+': '+result.error);
+   }
+}
+async function install(id,root,settingsRoot=root,size){
+ if(id==='texlive'&&!texLiveSizes.some(option=>option.value===size))throw new Error('Choose a valid TeX Live installation size.');
+ if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-download-'));try{
  if(id==='miktex'){
   const audit=require('./miktex-package-audit.cjs');
   const lock=audit.windowsPackageLock();
@@ -131,18 +161,7 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){
-   const tree=path.resolve(bin,'../..');
-   const perl=path.join(tree,'tlpkg','tlperl','bin','perl.exe');
-   const manager=path.join(tree,'texmf-dist','scripts','texlive','tlmgr.pl');
-   const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
-   const options={cwd:tree,env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}};
-   await run(perl,[manager,'install',...packages],options);
-   fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
-   if(!resolve('synctex',[bin]))throw new Error('TinyTeX setup is missing SyncTeX.');
-   for(const engine of engines){
-    const result=await verifyEngine(engine,resolve(engine,[bin]));
-    if(!result.ok)throw new Error('TinyTeX verification failed for '+engine+': '+result.error);
-   }
+   await prepareWindowsTeX(bin,'TinyTeX',true);
   }
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
  }
@@ -154,6 +173,17 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:'/Library/TeX/texbin'});
   return;
  }
- if(id==='texlive'){const file=path.join(dir,'texlive.zip');await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);const destination=path.join(ledger.compilerAttempt(root,'texlive'),'distribution');if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');if(fs.existsSync(destination))throw new Error('A managed TeX Live folder exists. Use its compiler directory, or repair it separately.');const profile=path.join(dir,'install.profile');fs.writeFileSync(profile,`selected_scheme scheme-full\nTEXDIR ${destination.replaceAll('\\','/')}\ninstopt_adjustpath 0\ninstopt_letter 0\ninstopt_portable 1\n`);await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:path.join(destination,'bin','windows')});ledger.complete(root,'texlive');}
+ if(id==='texlive'){
+  const destination=path.join(ledger.compilerAttempt(root,'texlive'),'distribution');
+  const profile=path.join(dir,'install.profile');
+  fs.writeFileSync(profile,texLiveProfile(destination,size));
+  const file=path.join(dir,'texlive.zip');
+  await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);
+  await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);
+  const bin=path.join(destination,'bin','windows');
+  await prepareWindowsTeX(bin,'TeX Live',size==='minimal');
+  require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
+  ledger.complete(root,'texlive',{binDirectory:bin,size});
+ }
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
-module.exports={hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run};
+module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run};

@@ -127,7 +127,7 @@ Vezquill runs privately on your own computer and opens in your usual browser. Yo
 
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
-On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. The smaller Windows MiKTeX base uses 155 archives. TinyTeX starts with TinyTeX-0 and adds the essentials for all three engines. Choose full TeX Live for a larger offline collection, or reuse an existing distribution.
+On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. The smaller Windows MiKTeX base uses 155 archives. TinyTeX starts with TinyTeX-0 and adds the essentials for all three engines. Select **TeX Live** and choose **Minimal** for three engines, SyncTeX and on-demand packages, or **Full** for a larger offline collection (roughly 5?7 GB to download). Both use a private portable installation. You can also reuse an existing distribution.
 
 ### Apple Silicon Mac
 

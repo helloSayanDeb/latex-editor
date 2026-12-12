@@ -56,7 +56,7 @@ async function main(){
  while(!results.every(result=>result.ok)){
   console.log('\n  Available disk space and package sizes vary. Estimates below include growth, not a guaranteed download size.');
   try{const free=fs.statfsSync(data);console.log('  Free space on the data volume: '+Math.round(Number(free.bavail)*Number(free.bsize)/1024**3)+' GB');}catch{}
-  const choice=await choose('Choose a compiler installation',[...core.distributions(),{value:'custom',label:'Use an existing compiler directory',detail:'Keep your installation. Supply the absolute bin folder containing the engines.'},{value:'retry',label:'Check again',detail:'Use after repairing packages or finishing an installation.'},...(results.some(result=>result.ok)?[{value:'partial',label:'Continue with verified engines only',detail:'Failed engines remain unavailable; installation is not reported as fully verified.'}]:[]),{value:'editing',label:'Continue with editing only',detail:'No default compiler is marked verified. Install a distribution later in Vezquill setup.'}]);
+  const choice=await choose('Choose a TeX distribution',[...core.distributions(),{value:'custom',label:'Use an existing compiler directory',detail:'Keep your installation. Supply the absolute bin folder containing the engines.'},{value:'retry',label:'Check again',detail:'Use after repairing packages or finishing an installation.'},...(results.some(result=>result.ok)?[{value:'partial',label:'Continue with verified engines only',detail:'Failed engines remain unavailable; installation is not reported as fully verified.'}]:[]),{value:'editing',label:'Continue with editing only',detail:'No default compiler is marked verified. Install a distribution later in Vezquill setup.'}]);
   if(choice==='editing'){
    if(core.readSettings(data).defaultEngine){
     require('./install-settings.cjs').write(root,data,{defaultEngine:undefined});
@@ -66,7 +66,23 @@ async function main(){
   }
   if(choice==='partial')break;
   try{if(choice==='custom'){const directory=await question('Absolute compiler bin directory:');if(!path.isAbsolute(directory)||!fs.statSync(directory).isDirectory())throw new Error('Choose an existing absolute directory.');require('./install-settings.cjs').write(root,data,{binDirectory:directory});}
-  else if(choice!=='retry'){const option=core.distributions().find(item=>item.value===choice);const confirmation=await choose('Download and install '+option.label+'?',[{value:'yes',label:'Install selected distribution',detail:option.detail+' Official vendor downloads; OS approval may be required.'},{value:'no',label:'Back',detail:'No download or installation.'}]);if(confirmation==='no')continue;console.log('  3 / 5  Download / install — vendor progress follows');await core.install(choice,root,data);}
+  else if(choice!=='retry'){
+   let option=core.distributions().find(item=>item.value===choice);
+   let size;
+   if(choice==='texlive'){
+    size=await choose('Choose installation size',[...core.texLiveSizes,{value:'back',label:'Back',detail:'Return to distribution choices.'}]);
+    if(size==='back')continue;
+    const selected=core.texLiveSizes.find(item=>item.value===size);
+    option={label:option.label+' / '+selected.label,detail:selected.detail};
+   }
+   const confirmation=await choose('Download and install '+option.label+'?',[
+    {value:'yes',label:'Install selected distribution',detail:option.detail+' Official vendor downloads; OS approval may be required.'},
+    {value:'no',label:'Back',detail:'No download or installation.'}
+   ]);
+   if(confirmation==='no')continue;
+   console.log('  3 / 5  Download / install - vendor progress follows');
+   await core.install(choice,root,data,size);
+  }
   console.log('\n  4 / 5  Verify all three engines again');results=await core.verifyAll(data);
   }catch(error){console.error('\n  Installation/check failed: '+error.message+'\n  You can retry, choose an existing directory or continue editing.');}
  }

@@ -55,7 +55,7 @@ async function main(){
   if(privateNode) await installer.answer('[y/N]', 'y\r');
   await installer.answer('Press Enter to continue','\r');
   await installer.answer('Install and run','\r'); // first option is Install
-  await installer.answer('Choose a compiler installation',compilerChoice);
+  await installer.answer('Choose a TeX distribution',compilerChoice);
   await installer.answer('Install selected distribution','\r');
   await installer.answer('Choose the default engine','\r');
   await installer.finish();
@@ -119,7 +119,7 @@ async function main(){
   const menu=await reopened.answer('Install and run','');
   assert(!menu.includes('Reinstall'));
   reopened.send('\r');
-  await reopened.answer('Choose a compiler installation',compilerChoice);
+  await reopened.answer('Choose a TeX distribution',compilerChoice);
   await reopened.answer('Install selected distribution','\r');
   await reopened.answer('Choose the default engine','\r');
   await reopened.finish();

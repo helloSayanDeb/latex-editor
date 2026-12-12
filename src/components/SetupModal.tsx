@@ -156,7 +156,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 Vezquill is a <em>local engine</em>.
               </h2>
               <p>
-                To preserve 100% data privacy and compile directly with your machine&apos;s installed TeX engines (pdfLaTeX, XeLaTeX, LuaLaTeX), Vezquill runs natively on your computer.
+                Write in your browser and compile with pdfLaTeX, XeLaTeX or LuaLaTeX on your computer. Your papers stay on this device unless you choose to share them.
               </p>
             </div>
 
@@ -172,7 +172,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 </div>
                 <div>
                   <div className="setup-status-title">
-                    {probeFound ? 'Local Vezquill is Running!' : 'Local Server: Not Detected on port 2303'}
+                    {probeFound ? 'Vezquill is running' : 'No workspace detected on port 2303'}
                   </div>
                   <div className="setup-status-sub">
                     {probeFound 
@@ -183,14 +183,15 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
               </div>
 
               <div className="setup-status-action">
+                {!probeFound && <a className="manual-workspace" href="http://localhost:2303/" target="_blank" rel="noopener noreferrer">Open local workspace manually <ExternalLink size={13}/></a>}
                 {probeFound ? (
                   <a 
-                    href="http://localhost:2303/vezquill"
+                    href="http://localhost:2303/"
                     className="setup-launch-btn"
                     target="_blank"
                     rel="noreferrer noopener"
                   >
-                    <span>Open Local Vezquill</span>
+                    <span>Open local workspace</span>
                     <ArrowRight size={14} />
                   </a>
                 ) : (
@@ -207,7 +208,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
             </div>
 
             {manualCopy && <p role="status">Clipboard access failed. Copy the selected command manually.</p>}
-            {!probeFound && <a href="http://localhost:2303/vezquill" target="_blank" rel="noopener noreferrer">Open local workspace manually</a>}
+
             {/* OS Selector Tabs */}
             <div className="setup-os-selector" role="tablist" onKeyDown={event => {
               const tabs = Array.from(event.currentTarget.querySelectorAll('button'));

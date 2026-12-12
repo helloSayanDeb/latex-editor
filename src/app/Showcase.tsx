@@ -1,4 +1,5 @@
 'use client';
+import { PaperStudy } from '@/components/PaperStudy';
 import { useRef, useState, useEffect } from 'react';
 import { motion, useReducedMotion, useScroll } from 'framer-motion';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
@@ -131,7 +132,7 @@ export default function Showcase() {
             </Link>
           ) : localAppRunning ? (
             <a
-              href="http://localhost:2303/vezquill"
+              href="http://localhost:2303/"
               className="landing-open is-online"
               target="_blank"
               rel="noreferrer noopener"
@@ -164,6 +165,7 @@ export default function Showcase() {
           <span className="orbit-coordinate">SOURCE / IDEAS / FORM</span>
           <i className="orbit-dot"/>
           <OrbitalHero/>
+          <PaperStudy/>
         </div>
 
         <motion.div
@@ -187,7 +189,7 @@ export default function Showcase() {
               </Link>
             ) : localAppRunning ? (
               <a
-                href="http://localhost:2303/vezquill"
+                href="http://localhost:2303/"
                 className="landing-primary is-online"
                 target="_blank"
                 rel="noreferrer noopener"
@@ -349,7 +351,7 @@ export default function Showcase() {
           </Link>
         ) : localAppRunning ? (
           <a
-            href="http://localhost:2303/vezquill"
+            href="http://localhost:2303/"
             className="landing-primary is-online"
             target="_blank"
             rel="noreferrer noopener"

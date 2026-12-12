@@ -14,12 +14,23 @@ function frame(title,options,selected,columns=80,rows=24){
  if(columns<35||rows<10)return wrap('Enlarge the terminal to use this menu. Ctrl+C cancels.',width).slice(0,height);
  const brand=[...require('./setup-banner.cjs').banner(columns,rows),''];
  const lines=[...brand,' '+ '='.repeat(Math.max(1,width-2)),...wrap(title,width-2).slice(0,2).map(line=>' '+line),''];
- const slots=Math.max(1,Math.min(options.length,height-lines.length-7));
+ const summaries=options.map(item=>item.summary?wrap(item.summary,width-6):[]);
+ const extra=summaries.reduce((sum,lines)=>sum+lines.length,0);
+ const details=wrap(options[selected].detail||'',width-3);
+ const available=height-lines.length-3;
+ const expanded=extra>0 && options.length+extra<=available;
+ const slots=expanded?options.length:Math.max(1,Math.min(options.length,available-Math.min(3,details.length)));
  const start=Math.max(0,Math.min(selected-Math.floor(slots/2),options.length-slots));
- for(let i=start;i<start+slots;i++)lines.push(`${i===selected?' >':'  '} ${i+1}. ${clean(options[i].label)}`.slice(0,width));
+ for(let i=start;i<start+slots;i++){
+  lines.push(((i===selected?' >':'  ')+' '+(i+1)+'. '+clean(options[i].label)).slice(0,width));
+  if(expanded)for(const text of summaries[i])lines.push('      '+text);
+ }
  lines.push(' '+ '-'.repeat(Math.max(1,width-2)));
- for(const line of wrap(options[selected].detail||'',width-3).slice(0,Math.max(1,height-lines.length-3)))lines.push(' '+line);
- lines.push('',' Up/Down: choose   Enter: continue   Esc: back   Ctrl+C: exit');return lines.slice(0,height).map(line=>line.slice(0,width));
+ const room=height-lines.length-1;
+ if(details.length<=room)for(const line of details)lines.push(' '+line);
+ else if(room>0)lines.push(' '+details.join(' ').slice(0,width-4)+'...');
+ if(lines.length<height-1)lines.push('');
+ lines.push(width<60?' Up/Down  Enter  Esc  Ctrl+C':' Up/Down: choose   Enter: continue   Esc: back   Ctrl+C: exit');return lines.slice(0,height).map(line=>line.slice(0,width));
 }
 async function choose(title,options){
  if(!options.length)throw new Error('No choices are available.');
@@ -28,7 +39,7 @@ async function choose(title,options){
  readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?25l');
  const render=()=>{
   const lines=frame(title,options,selected,process.stdout.columns||80,process.stdout.rows||24);
-  const styled=lines.map(line=>line.includes('█')||line.startsWith('╚')?paintLetters(line):line.startsWith(' >')||line==='✻ Vezquill'?amber(line):line);
+  const styled=lines.map(line=>line.includes('█')||line.startsWith('╚')?paintLetters(line):line.startsWith('      ')&&color?'\x1b[2m'+line+'\x1b[0m':line.startsWith(' >')||line==='✻ Vezquill'?amber(line):line);
   process.stdout.write('\x1b[H\x1b[2J'+styled.join('\r\n'));
  };
  return new Promise((resolve,reject)=>{

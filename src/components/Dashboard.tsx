@@ -1,5 +1,6 @@
 'use client';
 
+import { PaperStudy } from '@/components/PaperStudy';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronRight, Copy, FileText, Plus, Settings } from 'lucide-react';
@@ -78,6 +79,7 @@ export default function Dashboard() {
       </section> : <>
         <section className="home-heading">
           <h1>Your workspace</h1>
+          <PaperStudy/>
           <Link className="btn-secondary" href="/vezquill">Open editor <ArrowUpRight size={16}/></Link>
           <button className="btn-primary" disabled={creating} onClick={createProject}><Plus size={16}/> New project</button>
         </section>
