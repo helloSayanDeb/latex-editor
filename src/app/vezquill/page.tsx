@@ -1154,7 +1154,7 @@ export default function WorkspacePage() {
         onRestoreSnapshot={handleRestoreSnapshot}
       />
 
-      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={()=>{setPackageRecovery(null);void handleCompile();}}/>}
+      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages onUpload={()=>{setPackageRecovery(null);setNewFileOpen(true);}} files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={()=>{setPackageRecovery(null);void handleCompile();}}/>}
       {/* Compilation Log Modal */}
       <MobileWelcome />
       {logModalOpen && (
