@@ -10,8 +10,8 @@ require.extensions['.ts'] = (module, file) => {
   module._compile(ts.transpileModule(source, { compilerOptions }).outputText, file);
 };
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lemmata-save-test-'));
-process.env.LEMMATA_DATA_DIR = root;
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vezquill-save-test-'));
+process.env.VEZQUILL_DATA_DIR = root;
 const { saveProject, getProject } = require('../src/lib/project-store.ts');
 try {
   saveProject('paper', { files: { 'main.tex': 'Original', 'lib/refs.bib': 'Reference' } });
@@ -40,7 +40,7 @@ try {
   assert.deepEqual(getProject('paper').files, revised.files);
   console.log('PASS multi-file save rollback, restart recovery and retry');
 } finally {
-  if (path.dirname(root) === os.tmpdir() && path.basename(root).startsWith('lemmata-save-test-')) {
+  if (path.dirname(root) === os.tmpdir() && path.basename(root).startsWith('vezquill-save-test-')) {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }

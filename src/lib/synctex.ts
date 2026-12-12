@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
-import { configureCompilerEnvironment, resolveTool } from './lemmata-environment';
+import { configureCompilerEnvironment, resolveTool } from './vezquill-environment';
 
 export interface SyncTexEditResult {
   file: string;

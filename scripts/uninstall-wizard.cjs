@@ -1,14 +1,14 @@
 const fs=require('node:fs'),path=require('node:path');
 const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),{choose,question}=require('./setup-terminal.cjs');
-const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/lemmata.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
+const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
 const compilerIds=['tiny','texlive','miktex','basictex','mactex'];
-function removeLocal(root,relative){if(![...generated,'projects','lemmata-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}
+function removeLocal(root,relative){if(![...generated,'projects','vezquill-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}
 async function removeComponent(root,item){
  if(item.kind==='directory'){
   if(!fs.existsSync(item.path)){ledger.forget(root,item.id);return;}
   const target=ledger.assertOwned(root,item);
   if(item.id==='node'&&process.execPath.startsWith(target+path.sep)&&process.platform==='win32'){
-   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lemmata-remove-node-')),request=path.join(temp,'request.json');
+   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vezquill-remove-node-')),request=path.join(temp,'request.json');
    fs.writeFileSync(request,JSON.stringify({pid:process.pid,target,id:ledger.read(root).id,root}));
    ledger.record(root,{id:'node',status:'removal-pending'});
    const child=require('node:child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});
@@ -53,7 +53,7 @@ function cleanupPreview(root,data){
   if(!output.restored)lines.push((output.original?'Restore original ':'Remove installed ')+output.name);
  }
  if(receipt.settings)lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
- if(fs.existsSync(path.join(root,'.lemmata-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
+ if(fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
  lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
  lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
  return lines.join('\n');
@@ -62,7 +62,7 @@ async function removeInstallation(root,data){
  const failures=[];
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
- if(process.platform==='win32'&&fs.existsSync(path.join(root,'.lemmata-shortcuts.json'))){
+ if(process.platform==='win32'&&fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json'))){
   await attempt('Windows shortcuts',()=>core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
  }
  for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache')){
@@ -76,10 +76,10 @@ async function removeInstallation(root,data){
  if(runtime)await removeComponent(root,runtime);
  if(entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
 }
-async function main(){const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root;
+async function main(){const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
  require('./setup-terminal.cjs').printBanner();
- await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Vezquill server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.LEMMATA_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
+ await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Vezquill server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.VEZQUILL_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
  if(process.argv.includes('--confirmed-full-cleanup')){
   await removeInstallation(root,data);
   return;
@@ -88,7 +88,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.L
  for(;;){
   let choice;
   if(!advanced){
-   if(process.platform==='win32' && process.env.LEMMATA_WINDOWS_LAUNCHER==='1'){
+   if(process.platform==='win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'){
     process.exitCode=44;
     return;
    }
@@ -113,7 +113,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.L
     {value:'no',label:'Keep installed build',detail:'Return to cleanup options.'},
    ])==='yes')require('./workspace-install.cjs').restore(root);
   }
-  else if(choice==='settings'||choice==='papers'){const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';if(await question('Type '+phrase+' to confirm:')!==phrase)continue;removeLocal(data,choice==='papers'?'projects':'lemmata-settings.json');}
+  else if(choice==='settings'||choice==='papers'){const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';if(await question('Type '+phrase+' to confirm:')!==phrase)continue;removeLocal(data,choice==='papers'?'projects':'vezquill-settings.json');}
   else{const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));if(!entries.length){console.log('No setup-owned components recorded. Nothing external was removed.');continue;}const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);if(id==='back')continue;if(!['y','yes'].includes((await question('Remove '+id+'? [y/N]')).toLowerCase()))continue;await removeComponent(root,entries.find(item=>item.id===id));}
   console.log('Selected cleanup completed.');if(choice==='node')break;}catch(error){console.error('Cleanup stopped: '+error.message);}
  }

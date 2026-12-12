@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$env:LEMMATA_WINDOWS_LAUNCHER='1'
+$env:VEZQUILL_WINDOWS_LAUNCHER='1'
 Set-Location -LiteralPath $root
 function Get-SourceHash([string]$File) {
  $stream=[IO.File]::OpenRead($File)
@@ -45,8 +45,9 @@ function Remove-LegacyTools($packages) {
  if($failed.Count){throw ('Windows could not remove: '+($failed -join ', '))}
 }
 $runtime=$null
-$record=Join-Path $root '.lemmata-install.json'
-if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'};$component=$data.components | Where-Object id -eq 'node';if($component){$expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'};if($component.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Runtime ownership check failed'};$runtime=Join-Path $component.path 'runtime/node.exe'}}
+$record=Join-Path $root '.vezquill-install.json'
+if(!(Test-Path -LiteralPath $record) -and (Test-Path -LiteralPath (Join-Path $root '.lemmata-install.json'))){$record=Join-Path $root '.lemmata-install.json'}
+if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'};$component=$data.components | Where-Object id -eq 'node';if($component){$expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'};if($component.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected $(if(Test-Path -LiteralPath (Join-Path $expected '.vezquill-owner')){'.vezquill-owner'}else{'.lemmata-owner'})) -Raw) -ne $data.id){throw 'Runtime ownership check failed'};$runtime=Join-Path $component.path 'runtime/node.exe'}}
 if(-not $runtime -or -not(Test-Path -LiteralPath $runtime -PathType Leaf)){
  $runtime=$null
  $command=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -60,7 +61,8 @@ if(-not $runtime){
  }
  $files=@()
  if($data.sourceManifestHash){
-  $manifest=Join-Path $root '.lemmata-source.sha256'
+  $manifest=Join-Path $root '.vezquill-source.sha256'
+if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $root '.lemmata-source.sha256'))){$manifest=Join-Path $root '.lemmata-source.sha256'}
   if((Get-SourceHash $manifest) -ne $data.sourceManifestHash){throw 'Source manifest changed.'}
   foreach($line in [IO.File]::ReadAllLines($manifest)){
    if($line -notmatch '^([a-f0-9]{64})  [.]/(.+)$'){throw 'Invalid source manifest'}
@@ -106,7 +108,7 @@ function Copy-UninstallRuntime([string]$runtimePath,[string]$directory){
 }
 try{
  if($component -and $runtime -eq (Join-Path $component.path 'runtime/node.exe') -and $args -notcontains '--list'){
-  $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('lemmata-uninstall-'+[guid]::NewGuid())
+  $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('vezquill-uninstall-'+[guid]::NewGuid())
   $helperExe=Copy-UninstallRuntime $runtime $helperDir
   $runtime=$helperExe
  }
@@ -116,7 +118,7 @@ try{
   $result=$LASTEXITCODE
  }
  if($result -in @(43,44)){
-  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.LEMMATA_DATA_DIR||process.cwd()))"
+  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd()))"
   if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
   $packages=@()
   if(Get-Command winget.exe -ErrorAction SilentlyContinue){
@@ -141,7 +143,7 @@ try{
   if($answer -notin @('y','yes')){exit 0}
   # A selected shared Node installation may supply the current interpreter.
   if(!$helperExe){
-   $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('lemmata-uninstall-'+[guid]::NewGuid())
+   $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('vezquill-uninstall-'+[guid]::NewGuid())
    $helperExe=Copy-UninstallRuntime $runtime $helperDir
    $runtime=$helperExe
   }

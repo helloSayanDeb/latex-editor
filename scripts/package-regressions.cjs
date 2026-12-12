@@ -1,11 +1,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),ts=require('typescript');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-package-test-'));
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-package-test-'));
 let version='MiKTeX-pdfTeX 25.12',enginePath=path.join(root,'bin','windows',process.platform==='win32'?'pdflatex.exe':'pdflatex');
 const calls=[];let fail=false, updateRequired=false, discovered=true, silentFailure=false, legacyMiKTeX=false;
 const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/pgf/pgfcore.tex\ncircuitikz|texmf/tex/latex/circuitikz/circuitikz.sty\n';
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
  const parsed=load('src/lib/package-catalog.ts');
+ assert.deepEqual(parsed.missingPackageFiles('!pdfTeX error: pdflatex.exe (file esint10): Font esint10 at 600 not found'),['esint10.pfb']);
+ assert.deepEqual(parsed.missingPackageFiles('Font xyz=custom at 10.0pt not loadable: Metric (TFM) file not found.'),['custom.tfm']);
  assert.deepEqual(parsed.missingPackageFiles("main.tex:12: Package tikz Error: I did not find the tikz library 'shadows.blur'\n. I looked for files named tikzlibraryshadows.blur.code.tex and pgflibraryshado\nws.blur.code.tex, but neither could be found."),['tikzlibraryshadows.blur.code.tex']);
  assert.deepEqual(parsed.missingPackageFiles("Package pgf Error: I did not find the pgf library 'fpu'."),['pgflibraryfpu.code.tex']);
  assert.deepEqual(parsed.missingPackageFiles("I can't find file `tcbskins.code.tex'."),['tcbskins.code.tex']);
@@ -20,7 +22,7 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  fs.mkdirSync(path.join(root,'tlpkg'),{recursive:true});fs.mkdirSync(path.join(root,'texmf-dist'),{recursive:true});
  if(process.platform==='win32'){fs.mkdirSync(path.join(root,'tlpkg','tlperl','bin'),{recursive:true});fs.writeFileSync(path.join(root,'tlpkg','tlperl','bin','perl.exe'),'fixture');fs.mkdirSync(path.join(root,'texmf-dist','scripts','texlive'),{recursive:true});fs.writeFileSync(path.join(root,'texmf-dist','scripts','texlive','tlmgr.pl'),'fixture');}else fs.writeFileSync(path.join(path.dirname(enginePath),'tlmgr'),'fixture');
  const kpsewhich=path.join(root,'kpsewhich');
- const manager=load('src/lib/package-manager.ts',{'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./lemmata-environment':{resolveTool:()=>enginePath,resolveCompanionTool:()=>kpsewhich},'node:child_process':{execFile:(file,args,options,callback)=>{
+ const manager=load('src/lib/package-manager.ts',{'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./vezquill-environment':{resolveTool:()=>enginePath,resolveCompanionTool:()=>kpsewhich},'node:child_process':{execFile:(file,args,options,callback)=>{
   calls.push({file,args,options});
   if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});
   if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:discovered?path.join(root,'tikz.sty'):'',stderr:''});
@@ -63,5 +65,5 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  fail=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/administrator permissions/);
  assert(calls.every(call=>!call.options.shell),'never use shell interpolation');
  console.log('PASS missing-file classification; real filename/package mapping; both vendor contracts; lookup-only behavior; approved tickets; replay, injection, switched distribution and permission handling');
- }finally{if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('lemmata-package-test-'))fs.rmSync(root,{recursive:true,force:true});}
+ }finally{if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('vezquill-package-test-'))fs.rmSync(root,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,4 +1,4 @@
-"""Optional, token-protected loopback evidence bridge for Lemmata.
+"""Optional, token-protected loopback evidence bridge for Vezquill.
 
 No draft or model credentials are accepted. Retrieval is restricted to approved
 HTTPS origins, public DNS results pinned in Chromium, and text-only requests.
@@ -134,7 +134,7 @@ def serve(port, token):
             finally:
                 gate.release()
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
-    print(f'Lemmata crawler bridge on http://127.0.0.1:{port}; token authentication required.', flush=True)
+    print(f'Vezquill crawler bridge on http://127.0.0.1:{port}; token authentication required.', flush=True)
     server.serve_forever()
 
 
@@ -142,8 +142,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8769)
     args = parser.parse_args()
-    secret = os.environ.pop('LEMMATA_CRAWL_TOKEN', '')
-    if len(secret) < 24: parser.error('Set LEMMATA_CRAWL_TOKEN to a random token of at least 24 characters')
+    secret = os.environ.pop('VEZQUILL_CRAWL_TOKEN', '')
+    if len(secret) < 24: parser.error('Set VEZQUILL_CRAWL_TOKEN to a random token of at least 24 characters')
     if not 1024 <= args.port <= 65535: parser.error('Choose an unprivileged port')
     # The public-page browser does not need cloud credentials or bridge authority.
     for name in list(os.environ):

@@ -4,7 +4,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import crypto from 'node:crypto';
-import { resolveCompanionTool, resolveTool } from './lemmata-environment';
+import { resolveCompanionTool, resolveTool } from './vezquill-environment';
 import { compilerEnvironment } from './compile-policy';
 import { PACKAGE_FILE, PACKAGE_ID, manifestFilePackages, miktexFilePackages, texliveFilePackages } from './package-catalog';
 const execute = promisify(execFile);

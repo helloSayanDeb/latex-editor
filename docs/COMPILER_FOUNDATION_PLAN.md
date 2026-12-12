@@ -15,7 +15,7 @@ Status: core repair implemented and Windows MiKTeX integration verified on 2026-
 
 Production build passed. Real Windows MiKTeX tests passed for pdfLaTeX, XeLaTeX, LuaLaTeX, MakeIndex, nested inputs with BibTeX, root directives, cancellation and the next successful compile. The original user report compiled unchanged to a 223,909-byte PDF with no installs.
 
-Run `node scripts/compiler-foundation-regressions.cjs` for failure/directive/orchestration checks. Run `scripts/compiler-foundation-live.cjs` against a protected local server for native integration checks; it does not install packages. `LEMMATA_TEST_URL` chooses the server.
+Run `node scripts/compiler-foundation-regressions.cjs` for failure/directive/orchestration checks. Run `scripts/compiler-foundation-live.cjs` against a protected local server for native integration checks; it does not install packages. `VEZQUILL_TEST_URL` chooses the server.
 
 Real Apple Silicon and TeX Live/TinyTeX verification remains outstanding. Biber has existing command-contract coverage, not a new native bibliography integration test. Plain TeX and ConTeXt workflows are not added: their output handling and format-specific recipes need separate implementation and tests; they must not appear as working LaTeX engines. Package installation is intentionally not force-killed mid-write by the compile cancellation action. Complex multi-index/glossary workflows remain unsupported. REA/Ghidra were not used for these repairs.
 

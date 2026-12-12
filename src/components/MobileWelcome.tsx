@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Monitor, Tablet, Smartphone } from 'lucide-react';
 import { Logo } from './Logo';
 
-const preference = 'lemmata_mobile_continue';
+const preference = 'vezquill_mobile_continue';
 
 export function MobileWelcome() {
   const [show, setShow] = useState(false);

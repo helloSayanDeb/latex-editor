@@ -1,7 +1,7 @@
  
 const assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
-const { chromium } = require(process.env.LEMMATA_PLAYWRIGHT_PATH || 'playwright');
-const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
+const { chromium } = require(process.env.VEZQUILL_PLAYWRIGHT_PATH || 'playwright');
+const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
 function pdfFixture() {
   const text = 'BT /F1 18 Tf 80 700 Td (Vezquill navigation fixture) Tj ET';
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
@@ -85,14 +85,14 @@ function pdfFixture() {
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog',{name:'Open research source?'}).count(),0);
     assert.equal(await review.count(),1);
-    if(process.env.LEMMATA_TEST_SCREENSHOT)await page.screenshot({path:process.env.LEMMATA_TEST_SCREENSHOT.replace('.png','-review.png')});
+    if(process.env.VEZQUILL_TEST_SCREENSHOT)await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT.replace('.png','-review.png')});
     await review.getByRole('button',{name:'Close paper review'}).click();
     await page.locator('.cm-content').click();await page.keyboard.type(' edited after review');
     await page.getByRole('button',{name:'Open paper review'}).click();
     assert.equal(await review.getByRole('button',{name:'Run paper review'}).isDisabled(),true);
     assert.equal(await review.getByRole('button',{name:'Source changed — rerun review'}).isDisabled(),true);
     await review.getByRole('button',{name:'Close paper review'}).click();
-    if(process.env.LEMMATA_TEST_SCREENSHOT){ fs.mkdirSync(path.dirname(process.env.LEMMATA_TEST_SCREENSHOT),{recursive:true}); await page.screenshot({path:process.env.LEMMATA_TEST_SCREENSHOT}); }
+    if(process.env.VEZQUILL_TEST_SCREENSHOT){ fs.mkdirSync(path.dirname(process.env.VEZQUILL_TEST_SCREENSHOT),{recursive:true}); await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT}); }
     assert.deepEqual(errors,[]);
     console.log('PASS browser command palette, project search/file-line jumps, citation/label completion, Problems filtering/navigation, modal dismissal');
     console.log('PDF/SyncTeX responses are controlled fixtures: this verifies UI wiring, not a native TeX installation.');

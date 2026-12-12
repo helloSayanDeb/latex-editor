@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const ledger=require('./install-ledger.cjs');
 const core=require('./setup-core.cjs'),{choose,question,amber,printBanner}=require('./setup-terminal.cjs');
-const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root,flags=new Set(process.argv.slice(2));
+const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
 async function main(){
  if(Number(process.versions.node.split('.')[0])<22)throw new Error('Use Node.js 22 or newer.');
  if(flags.has('--check')){const results=await core.verifyAll(data);if(!results.every(result=>result.ok))process.exitCode=1;return;}
@@ -31,7 +31,7 @@ async function main(){
   {value:'both',label:'Install and run',detail:'Open Vezquill after setup.'},
  ]);
  if(action==='remove'){
-  if(process.platform==='win32'&&process.env.LEMMATA_WINDOWS_LAUNCHER==='1'){
+  if(process.platform==='win32'&&process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'){
    process.exitCode=42;
    return;
   }
@@ -39,7 +39,7 @@ async function main(){
  }
  if(action==='run')return launch();
  if(action==='install')flags.add('--no-launch');
- if(!flags.has('--no-launch')){const port=Number(process.env.LEMMATA_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid LEMMATA_PORT.');await new Promise((resolve,reject)=>{const test=net.createServer();test.once('error',()=>reject(new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose LEMMATA_PORT.`)));test.listen(port,'127.0.0.1',()=>test.close(resolve));});}
+ if(!flags.has('--no-launch')){const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');await new Promise((resolve,reject)=>{const test=net.createServer();test.once('error',()=>reject(new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose VEZQUILL_PORT.`)));test.listen(port,'127.0.0.1',()=>test.close(resolve));});}
  ledger.record(root,{id:'workspace',kind:'workspace',status:'installing'});
  console.log('  1 / 5  Prepare the application');
  if(!flags.has('--skip-build')){
@@ -80,7 +80,7 @@ async function main(){
 }
 async function launch(){
  console.log('\n  5 / 5  Start Vezquill and open your browser');
- const port=Number(process.env.LEMMATA_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid LEMMATA_PORT.');
+ const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');
  const url=`http://127.0.0.1:${port}/`;
  const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
  const available=await new Promise((resolve,reject)=>{
@@ -90,11 +90,14 @@ async function launch(){
  });
  if(!available){
   const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);
-  if(page?.ok && page.headers.get('x-lemmata-installation')===ledger.read(root).id)return openBrowser();
-  throw new Error(`Another application is using port ${port}. Choose LEMMATA_PORT or stop that application.`);
+  if(page?.ok && page.headers.get('x-vezquill-installation')===ledger.read(root).id)return openBrowser();
+  throw new Error(`Another application is using port ${port}. Choose VEZQUILL_PORT or stop that application.`);
  }
- const child=require('node:child_process').spawn(process.execPath,[path.join(__dirname,'launch-local.cjs'),'start','--no-engine-prompt',...(core.readSettings(data).defaultEngine?['--setup-verified']:[])],{cwd:root,stdio:'inherit',windowsHide:true,env:{...process.env,LEMMATA_DATA_DIR:data}});
- let exited=false;child.once('error',error=>{exited=true;console.error(error.message);});child.once('exit',()=>{exited=true;});
+ const child=require('node:child_process').spawn(process.execPath,[path.join(__dirname,'launch-local.cjs'),'start','--no-engine-prompt',...(core.readSettings(data).defaultEngine?['--setup-verified']:[])],{cwd:root,stdio:'inherit',windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:data}});
+ let exited=false;child.once('error',error=>{exited=true;console.error(error.message);});child.once('exit',code=>{
+  exited=true;
+  if(code===42 && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1')process.exitCode=42;
+ });
  const stop=()=>{child.kill();};process.once('SIGINT',stop);process.once('SIGTERM',stop);
  try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();console.log(amber('\n  Vezquill is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }

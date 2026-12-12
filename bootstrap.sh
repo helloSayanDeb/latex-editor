@@ -7,9 +7,9 @@ case "$#:${1:-}" in
 esac
 parent="$HOME/Applications"
 [ "$(uname -s)" = Darwin ] || parent="$HOME/.local/share"
-destination="${LEMMATA_INSTALL_DIRECTORY:-$parent/Vezquill}"
-if [ -z "${LEMMATA_INSTALL_DIRECTORY:-}" ] && [ -d "$parent/Lemmata" ]; then
-  [ ! -e "$destination" ] || { echo 'Two installation folders exist. Set LEMMATA_INSTALL_DIRECTORY to select one.' >&2; exit 1; }
+destination="${VEZQUILL_INSTALL_DIRECTORY:-$parent/Vezquill}"
+if [ -z "${VEZQUILL_INSTALL_DIRECTORY:-}" ] && [ -d "$parent/Lemmata" ]; then
+  [ ! -e "$destination" ] || { echo 'Two installation folders exist. Set VEZQUILL_INSTALL_DIRECTORY to select one.' >&2; exit 1; }
   destination="$parent/Lemmata"
 fi
 case "$destination" in "$HOME"|/|"") echo 'Choose a dedicated installation folder';exit 1 ;; esac
@@ -47,13 +47,13 @@ source="$work/extract/latex-editor-$revision"
 [ -f "$source/scripts/setup-wizard.cjs" ] || { echo 'Publish the current setup wizard before using this bootstrap.';exit 1; }
 mkdir -p -- "$(dirname "$destination")"
 (cd -- "$source" && find . -type f -exec shasum -a 256 {} +) > "$work/source.sha256"
-mv -- "$work/source.sha256" "$source/.lemmata-source.sha256"
-manifest_hash=$(shasum -a 256 "$source/.lemmata-source.sha256" | cut -d ' ' -f1)
+mv -- "$work/source.sha256" "$source/.vezquill-source.sha256"
+manifest_hash=$(shasum -a 256 "$source/.vezquill-source.sha256" | cut -d ' ' -f1)
 destination="$(cd -- "$(dirname "$destination")" && pwd -P)/$(basename "$destination")"
 if [ "$(uname -s)" = Darwin ]; then
  /usr/bin/osascript -l JavaScript "$source/scripts/bootstrap-record.jxa" "$source" "$destination" "$revision" "$manifest_hash"
 else
- node -e 'const [source,root,revision,sourceManifestHash]=process.argv.slice(1);require("fs").writeFileSync(require("path").join(source,".lemmata-install.json"),JSON.stringify({schema:1,id:require("crypto").randomUUID(),root,revision,sourceManifestHash,components:[]}),{flag:"wx"})' "$source" "$destination" "$revision" "$manifest_hash"
+ node -e 'const [source,root,revision,sourceManifestHash]=process.argv.slice(1);require("fs").writeFileSync(require("path").join(source,".vezquill-install.json"),JSON.stringify({schema:1,id:require("crypto").randomUUID(),root,revision,sourceManifestHash,components:[]}),{flag:"wx"})' "$source" "$destination" "$revision" "$manifest_hash"
 fi
 mv -- "$source" "$destination"
 cd -- "$destination"

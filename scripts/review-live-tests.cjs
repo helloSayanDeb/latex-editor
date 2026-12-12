@@ -2,11 +2,11 @@
 // Requires an isolated app and bridge; uses a controlled local model, not paid AI.
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const app = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
-const bridge = process.env.LEMMATA_TEST_CRAWLER || 'http://127.0.0.1:8771';
-const token = process.env.LEMMATA_TEST_CRAWLER_TOKEN;
+const app = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
+const bridge = process.env.VEZQUILL_TEST_CRAWLER || 'http://127.0.0.1:8771';
+const token = process.env.VEZQUILL_TEST_CRAWLER_TOKEN;
 (async () => {
-  assert(token, 'Set LEMMATA_TEST_CRAWLER_TOKEN to the running test bridge token.');
+  assert(token, 'Set VEZQUILL_TEST_CRAWLER_TOKEN to the running test bridge token.');
   assert.equal((await fetch(bridge + '/health')).status, 401);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
   assert.equal((await fetch(bridge + '/health', { headers })).status, 200);
@@ -27,7 +27,7 @@ const token = process.env.LEMMATA_TEST_CRAWLER_TOKEN;
   await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
   try {
     const boot = await fetch(app);
-    const cookie = boot.headers.get('set-cookie')?.match(/lemmata_session=[a-f0-9]{64}/)?.[0]; assert(cookie);
+    const cookie = boot.headers.get('set-cookie')?.match(/vezquill_session=[a-f0-9]{64}/)?.[0]; assert(cookie);
     const response = await fetch(app + '/api/review', { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({
       config: { provider: 'lmstudio', model: 'controlled-test-model', baseUrl: `http://127.0.0.1:${model.address().port}/v1` },
       sources: [{ file: 'paper.tex', text: 'Example claim' }], consent: true, web: true,

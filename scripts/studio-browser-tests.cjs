@@ -1,7 +1,7 @@
  
 const assert = require('node:assert/strict');
-const { chromium } = require(process.env.LEMMATA_PLAYWRIGHT_PATH || 'playwright');
-const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
+const { chromium } = require(process.env.VEZQUILL_PLAYWRIGHT_PATH || 'playwright');
+const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1651, height: 1000 } });
@@ -18,7 +18,7 @@ const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
   try {
     const startup = page.waitForResponse(response => response.url() === base + '/api/system'); await page.goto(base + '/vezquill');
     if (!(await (await startup).json()).setupAcknowledged) { await page.getByRole('button', { name: 'Continue editing only' }).click(); await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' }); }
-    if (process.env.LEMMATA_TEST_TEX_BIN) assert.equal((await context.request.post(base + '/api/system', { data: { action: 'configure', binDirectory: process.env.LEMMATA_TEST_TEX_BIN } })).status(), 200);
+    if (process.env.VEZQUILL_TEST_TEX_BIN) assert.equal((await context.request.post(base + '/api/system', { data: { action: 'configure', binDirectory: process.env.VEZQUILL_TEST_TEX_BIN } })).status(), 200);
     const image = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 40; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#d6b28a'; ctx.fillRect(0,0,64,40); return canvas.toDataURL('image/png'); });
     const created = await (await context.request.post(base + '/api/projects', { data: { name: 'Studio test ' + Date.now(), files: { 'main.tex': source, 'sample.png': image } } })).json(); id = created.id; assert(id);
     await page.reload(); await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent?.includes('Research claim.'));

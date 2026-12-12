@@ -39,8 +39,8 @@ function load(file) {
   assert.throws(()=>validateCompileFiles({'main.tex':String.raw`\input{notes.txt}`,'notes.txt':String.raw`\openin1=private`}),/Restricted/);
   assert.throws(()=>validateCompileFiles({'main.tex':String.raw`\input{encoded.png}`,'encoded.png':'data:image/png;base64,'+Buffer.from('hidden source').toString('base64')}),/plain source/);
   validateCompileFiles({'main.tex':String.raw`\input{notes.txt}`,'notes.txt':'Ordinary prose.','README.md':String.raw`Documentation about \directlua without executing it.`});
-  const environment = compilerEnvironment({ NODE_ENV: 'development', PATH: 'tools', HOME: 'home', OPENAI_API_KEY: 'private', LEMMATA_SESSION_TOKEN: token, TEXINPUTS: 'outside' }, 'job');
-  assert.equal(environment.PATH, 'tools'); assert.equal(environment.OPENAI_API_KEY, undefined); assert.equal(environment.LEMMATA_SESSION_TOKEN, undefined); assert.equal(environment.TEXINPUTS, undefined);
+  const environment = compilerEnvironment({ NODE_ENV: 'development', PATH: 'tools', HOME: 'home', OPENAI_API_KEY: 'private', VEZQUILL_SESSION_TOKEN: token, TEXINPUTS: 'outside' }, 'job');
+  assert.equal(environment.PATH, 'tools'); assert.equal(environment.OPENAI_API_KEY, undefined); assert.equal(environment.VEZQUILL_SESSION_TOKEN, undefined); assert.equal(environment.TEXINPUTS, undefined);
   const { readRequestText, acquireJob } = load('src/lib/request-limits.ts');
   await assert.rejects(readRequestText(new Request('http://localhost', { method: 'POST', body: 'oversized' }), 3), /limit/);
   const release = acquireJob('test', 1); assert.ok(release); assert.equal(acquireJob('test', 1), null); release(); release(); assert.ok(acquireJob('test', 1));
@@ -74,14 +74,14 @@ function load(file) {
   console.log('PASS random-salt key encryption, wrong-password rejection, legacy unlock and header-only/redacted Gemini credentials');
 
   if (process.argv.includes('--live')) {
-    const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2303';
+    const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2303';
     assert.equal((await fetch(base + '/api/projects')).status, 401);
     assert.equal((await fetch(base + '/', { headers: { Origin: 'https://example.invalid' } })).status, 403);
     const hostileHostStatus = await new Promise((resolve, reject) => require('node:http').get(base + '/', { headers: { Host: 'example.invalid:2303' } }, response => { response.resume(); resolve(response.statusCode); }).on('error', reject));
     assert.equal(hostileHostStatus, 403);
     const page = await fetch(base + '/');
     await page.body.cancel();
-    const cookie = page.headers.get('set-cookie').match(/lemmata_session=[a-f0-9]{64}/)[0];
+    const cookie = page.headers.get('set-cookie').match(/vezquill_session=[a-f0-9]{64}/)[0];
     assert.match(page.headers.get('set-cookie'), /HttpOnly/i); assert.match(page.headers.get('set-cookie'), /SameSite=strict/i);
     assert.equal((await fetch(base + '/api/projects', { headers: { Cookie: cookie } })).status, 200);
     assert.equal((await fetch(base + '/api/projects', { headers: { Cookie: cookie, Origin: 'https://example.invalid' } })).status, 403);

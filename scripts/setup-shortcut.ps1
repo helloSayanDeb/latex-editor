@@ -3,7 +3,8 @@ $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
 $shell=New-Object -ComObject WScript.Shell
 $launcher=Join-Path $Root 'Vezquill Setup.cmd'
-$manifest=Join-Path $Root '.lemmata-shortcuts.json'
+$manifest=Join-Path $Root '.vezquill-shortcuts.json'
+if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $Root '.lemmata-shortcuts.json'))){$manifest=Join-Path $Root '.lemmata-shortcuts.json'}
 $record=@()
 if(Test-Path -LiteralPath $manifest){
  $saved=Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
@@ -32,7 +33,7 @@ foreach($place in @('DesktopDirectory','Programs')){
  $link.TargetPath=$launcher
  $link.Arguments='--run'
  $link.WorkingDirectory=$Root
- $link.IconLocation=(Join-Path $Root 'public\lemmata.ico')+',0'
+ $link.IconLocation=(Join-Path $Root 'public\vezquill.ico')+',0'
  $link.Save()
  Write-Host "Created $file"
 }

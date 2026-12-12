@@ -211,16 +211,16 @@ The included bridge runs separately from the app, bound to `127.0.0.1:8769`. Its
 Windows PowerShell, from the source repository:
 
 ```powershell
-$env:LEMMATA_CRAWL_TOKEN = (& .\.venv-research\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))")
-$env:LEMMATA_CRAWL_TOKEN | Set-Clipboard
+$env:VEZQUILL_CRAWL_TOKEN = (& .\.venv-research\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))")
+$env:VEZQUILL_CRAWL_TOKEN | Set-Clipboard
 .\.venv-research\Scripts\python scripts/crawl4ai-bridge.py
 ```
 
 macOS, from the source repository:
 
 ```sh
-export LEMMATA_CRAWL_TOKEN="$(.venv-research/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-printf '%s' "$LEMMATA_CRAWL_TOKEN" | pbcopy
+export VEZQUILL_CRAWL_TOKEN="$(.venv-research/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+printf '%s' "$VEZQUILL_CRAWL_TOKEN" | pbcopy
 .venv-research/bin/python scripts/crawl4ai-bridge.py
 ```
 
@@ -244,4 +244,4 @@ The Persistent notes tab stores quoted source anchors locally. It can re-anchor 
 
 For build errors, use the separate Compiler repair pipeline in ordinary Edit source chat. Inspect and approve the displayed diagnostics and source, then send. The candidate is compiled locally with the current engine without applying it or replacing the PDF. The original error list remains tied to the previous source until an actual compile. No evidence is automatically fetched for compiler repair.
 
-Full reports can be saved with the approved source snapshot (maximum ten reports per project), then reloaded and filtered by severity/category. A report source link is disabled when the file differs from the snapshot. This data lives alongside notes in `.lemmata/reviews.json`; it is excluded from source ZIP exports and new Git commits. Back up the complete project directory to retain it.
+Full reports can be saved with the approved source snapshot (maximum ten reports per project), then reloaded and filtered by severity/category. A report source link is disabled when the file differs from the snapshot. This data lives alongside notes in `.vezquill/reviews.json`; it is excluded from source ZIP exports and new Git commits. Back up the complete project directory to retain it.

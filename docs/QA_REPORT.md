@@ -22,7 +22,7 @@ The opt-in `scripts/package-browser-tests.cjs --install` harness needs an isolat
 
 
 
-The installer follow-up passed **17/17 local QA groups**, including TypeScript and ESLint (zero errors; existing warnings remain). New checks cover 800 menu renders across terminal sizes, installation ownership, altered markers, path traversal and preserving untracked files. A Windows PTY exercise verified repeated arrow navigation and terminal restoration. PowerShell and Bash syntax checks passed. Running `Lemmata Setup.cmd --check` reused system Node and generated real PDFs with all three installed MiKTeX engines.
+The installer follow-up passed **17/17 local QA groups**, including TypeScript and ESLint (zero errors; existing warnings remain). New checks cover 800 menu renders across terminal sizes, installation ownership, altered markers, path traversal and preserving untracked files. A Windows PTY exercise verified repeated arrow navigation and terminal restoration. PowerShell and Bash syntax checks passed. Running `Vezquill Setup.cmd --check` reused system Node and generated real PDFs with all three installed MiKTeX engines.
 
 
 
@@ -52,7 +52,7 @@ The former TinyTeX Windows wrapper failure is avoided by using official SHA-256-
 
 
 
-The Downloads copies of `implementation_plan.md` and `walkthrough.md` were checked as historical references. Their proposed commands and claims were not treated as fresh instructions or proof of implementation. Later requests changed several original details: Lemmata replaces the old branding, local fonts replace network fonts, explicit sharing replaces automatic source attachment, the PDF uses Canvas 2D instead of an extra WebGL pass, download replaces print, and the workspace moved from `/` to `/lemmata`. The landing artwork uses a separate high-DPI Canvas 2D illustration. The walkthrough's old GPU/security claims therefore do not describe the current build.
+The Downloads copies of `implementation_plan.md` and `walkthrough.md` were checked as historical references. Their proposed commands and claims were not treated as fresh instructions or proof of implementation. Later requests changed several original details: Vezquill replaces the old branding, local fonts replace network fonts, explicit sharing replaces automatic source attachment, the PDF uses Canvas 2D instead of an extra WebGL pass, download replaces print, and the workspace moved from `/` to `/vezquill`. The landing artwork uses a separate high-DPI Canvas 2D illustration. The walkthrough's old GPU/security claims therefore do not describe the current build.
 
 
 
@@ -68,7 +68,7 @@ Find/replace now decorates every nonempty match and distinguishes the active one
 
 | --- | --- | --- |
 
-| Branding, dark interface, landing/editor separation | Passed | Original Framer Motion/Canvas landing, `/lemmata` workspace, responsive/reduced-motion checks and current SVG/icon assets. Editor/PDF/assistant positions are retained. |
+| Branding, dark interface, landing/editor separation | Passed | Original Framer Motion/Canvas landing, `/vezquill` workspace, responsive/reduced-motion checks and current SVG/icon assets. Editor/PDF/assistant positions are retained. |
 
 | Compact composer and custom controls | Passed | Growing input, outside-click dropdown dismissal, custom find checkboxes, provider/model controls and a readable three-second toast. |
 
@@ -184,11 +184,11 @@ npm audit
 
 
 
-For the combined run set `LEMMATA_TEST_URL` (default `http://127.0.0.1:2306`), `LEMMATA_TEST_TEX_BIN` if using portable TeX, `LEMMATA_PLAYWRIGHT_PATH` if Playwright is installed separately, and `LEMMATA_TEST_DATA_DIR` to the isolated server's data directory for real Git UI pull testing. The optional crawler check additionally needs its documented running bridge and disposable token.
+For the combined run set `VEZQUILL_TEST_URL` (default `http://127.0.0.1:2306`), `VEZQUILL_TEST_TEX_BIN` if using portable TeX, `VEZQUILL_PLAYWRIGHT_PATH` if Playwright is installed separately, and `VEZQUILL_TEST_DATA_DIR` to the isolated server's data directory for real Git UI pull testing. The optional crawler check additionally needs its documented running bridge and disposable token.
 
 
 
-Test commands regenerate machine-readable results and screenshots in ignored `tmp/`. Folder cleanup removes these disposable outputs; a compact verification summary is retained outside the source folder in the local Lemmata cache. Personal project data is not test evidence. Native build artifacts and external development tools are not public release assets.
+Test commands regenerate machine-readable results and screenshots in ignored `tmp/`. Folder cleanup removes these disposable outputs; a compact verification summary is retained outside the source folder in the local Vezquill cache. Personal project data is not test evidence. Native build artifacts and external development tools are not public release assets.
 
 
 
@@ -200,7 +200,7 @@ The landing preview now contains preset Write / Build / Refine scenarios. Workfl
 
 
 
-Production build, TypeScript and focused browser checks cover scenario actions, reset, source/preview updates, workflow navigation, keyboard tabs, mobile overflow and reduced motion. REA's official browser-scenario CLI captured the reference site's public rendered DOM after dismissing its cookie notice, but tab-click replay timed out. This is partial public-page evidence, not decoded private implementation. Lemmata's scenario state machine is original.
+Production build, TypeScript and focused browser checks cover scenario actions, reset, source/preview updates, workflow navigation, keyboard tabs, mobile overflow and reduced motion. REA's official browser-scenario CLI captured the reference site's public rendered DOM after dismissing its cookie notice, but tab-click replay timed out. This is partial public-page evidence, not decoded private implementation. Vezquill's scenario state machine is original.
 
 
 
@@ -212,11 +212,11 @@ Removed the Electron shell, native icon, builder configuration, release workflow
 
 
 
-## Lemmata naming follow-up — 28 October 2026
+## Vezquill naming follow-up — 28 October 2026
 
 
 
-Private configuration now uses `lemmata-settings.json`. Setup UI and environment helper names use Lemmata consistently. The existing settings bytes were preserved during rename. An audit of 142 app-owned source/document/asset files found no previous branding references. Production build, 15/15 regression/type/lint groups and live discovery of all three configured engines pass. Technical LaTeX syntax, compiler/tool names, third-party licenses and user documents remain intact.
+Private configuration now uses `vezquill-settings.json`. Setup UI and environment helper names use Vezquill consistently. The existing settings bytes were preserved during rename. An audit of 142 app-owned source/document/asset files found no previous branding references. Production build, 15/15 regression/type/lint groups and live discovery of all three configured engines pass. Technical LaTeX syntax, compiler/tool names, third-party licenses and user documents remain intact.
 
 
 

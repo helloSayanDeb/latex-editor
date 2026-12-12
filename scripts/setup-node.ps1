@@ -1,7 +1,8 @@
 param([Parameter(Mandatory=$true)][string]$Root)
 $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
-$record=Join-Path $Root '.lemmata-install.json'
+$record=Join-Path $Root '.vezquill-install.json'
+if(!(Test-Path -LiteralPath $record) -and (Test-Path -LiteralPath (Join-Path $Root '.lemmata-install.json'))){$record=Join-Path $Root '.lemmata-install.json'}
 $data=$null
 if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $Root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'}}
 $owned=$null
@@ -9,7 +10,7 @@ if($data){
  $owned=$data.components | Where-Object id -eq 'node'
  if($owned){
   $expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'}
-  if($owned.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Private runtime ownership check failed'}
+  if($owned.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected $(if(Test-Path -LiteralPath (Join-Path $expected '.vezquill-owner')){'.vezquill-owner'}else{'.lemmata-owner'})) -Raw) -ne $data.id){throw 'Private runtime ownership check failed'}
   if($owned.status -eq 'removal-pending'){throw 'Private runtime removal is pending. Wait for the uninstaller to finish, then rerun setup.'}
   $entry=Join-Path $owned.path 'runtime/node.exe'
   if(Test-Path -LiteralPath $entry){return $entry}
@@ -30,7 +31,7 @@ $target=Join-Path $base 'node'
 if(-not $owned){
  if(Test-Path -LiteralPath $target){throw 'An unrecognized private runtime folder already exists.'}
  New-Item -ItemType Directory -Path $target | Out-Null
- Set-Content -LiteralPath (Join-Path $target '.lemmata-owner') -Value $data.id -NoNewline
+ Set-Content -LiteralPath (Join-Path $target '.vezquill-owner') -Value $data.id -NoNewline
  $data.components=@($data.components)+[pscustomobject]@{id='node';kind='directory';path=$target;status='installing'}
  $data | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
 }

@@ -16,7 +16,7 @@ function Get-SourceHash([string]$File) {
  try {return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
  finally {$stream.Dispose();$algorithm.Dispose()}
 }
-function Start-LemmataSetup {
+function Start-VezquillSetup {
  $launcher=Join-Path $destination 'Vezquill Setup.cmd'
  if(!(Test-Path -LiteralPath $launcher)){ $launcher=Join-Path $destination 'Lemmata Setup.cmd' }
  if($Uninstall -and -not (Test-Path -LiteralPath (Join-Path $destination 'scripts/uninstall-windows.ps1') -PathType Leaf)){
@@ -38,7 +38,7 @@ if(Test-Path -LiteralPath $destination){
  }
  if((Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
-  Start-LemmataSetup
+  Start-VezquillSetup
   return
  }
  $papers=Join-Path $destination 'projects'
@@ -65,7 +65,7 @@ $commit=Invoke-RestMethod -Headers @{'User-Agent'='Vezquill-bootstrap'} 'https:/
 if($commit.sha -notmatch '^[a-f0-9]{40}$'){throw 'Invalid repository revision'}
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
-$work=Join-Path $parent ('lemmata-source-'+[guid]::NewGuid())
+$work=Join-Path $parent ('vezquill-source-'+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 try{
  $archive=Join-Path $work 'source.zip'
@@ -78,14 +78,14 @@ try{
  if(-not $resolved.StartsWith((Resolve-Path -LiteralPath $work).Path+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Source extraction escaped temporary folder'}
  if(-not(Test-Path -LiteralPath (Join-Path $resolved 'scripts/setup-wizard.cjs'))){throw 'The published repository does not include this setup wizard yet. Publish the current source first.'}
  $receipt=[pscustomobject]@{schema=1;id=[guid]::NewGuid().ToString();root=$destination;revision=$commit.sha;components=@()}
- $manifest=Join-Path $resolved '.lemmata-source.sha256'
+ $manifest=Join-Path $resolved '.vezquill-source.sha256'
  $entries=foreach($file in Get-ChildItem -LiteralPath $resolved -File -Force -Recurse){
   $relative=$file.FullName.Substring($resolved.Length+1).Replace('\','/')
   (Get-SourceHash $file.FullName)+'  ./'+$relative
  }
  [IO.File]::WriteAllLines($manifest,[string[]]$entries,(New-Object Text.UTF8Encoding($false)))
  $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
- $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.lemmata-install.json') -Encoding UTF8
+ $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.vezquill-install.json') -Encoding UTF8
  if($preserveWorkspace){
   $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
   foreach($entry in $entries){
@@ -104,7 +104,7 @@ try{
  }else{[IO.Directory]::Move($resolved,$destination)}
 }finally{
  $resolved=(Resolve-Path -LiteralPath $work).Path
- if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('lemmata-source-')){throw 'Unexpected cleanup path'}
+ if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('vezquill-source-')){throw 'Unexpected cleanup path'}
  Remove-Item -LiteralPath $resolved -Recurse -Force
 }
-Start-LemmataSetup
+Start-VezquillSetup

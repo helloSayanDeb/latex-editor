@@ -78,13 +78,13 @@ export default function WorkspacePage() {
   const [files, setFiles] = useState<Record<string, string>>({});
   const [activeFile, setActiveFile] = useState<string>('main.tex');
   const [engine, setEngine] = useState<'pdflatex' | 'xelatex' | 'lualatex'>('pdflatex');
-  const [lemmataSetupOpen, setVezquillSetupOpen] = useState(false);
+  const [vezquillSetupOpen, setVezquillSetupOpen] = useState(false);
   const [visualTarget, setVisualTarget] = useState<VisualTarget | null>(null);
   const [serverRun, setServerRun] = useState('');
   const [wordWrap, setWordWrap] = useState(true);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      try { setWordWrap(readPreference('lemmata_word_wrap') !== 'false'); } catch { /* Default to wrapping. */ }
+      try { setWordWrap(readPreference('vezquill_word_wrap') !== 'false'); } catch { /* Default to wrapping. */ }
     });
     const abort = new AbortController();
     fetch('/api/system', { signal: abort.signal }).then(response => response.json()).then(data => {
@@ -222,7 +222,7 @@ export default function WorkspacePage() {
     const observer = new ResizeObserver(([entry]) => setWorkbenchWidth(entry.contentRect.width));
     observer.observe(container);
     try {
-      const saved = Number(readPreference('lemmata_assistant_width'));
+      const saved = Number(readPreference('vezquill_assistant_width'));
       if (saved >= 320 && saved <= 480) setAssistantWidth(saved);
     } catch { /* Layout remains usable without browser storage. */ }
     return () => observer.disconnect();
@@ -231,12 +231,12 @@ export default function WorkspacePage() {
   const resizeAssistant = (width: number) => {
     const next = Math.round(Math.max(320, Math.min(assistantMaxWidth, width)));
     setAssistantWidth(next);
-    try { localStorage.setItem('lemmata_assistant_width', String(next)); } catch { /* Optional preference. */ }
+    try { localStorage.setItem('vezquill_assistant_width', String(next)); } catch { /* Optional preference. */ }
   };
 
   const closeAssistant = () => {
     setAiDrawerOpen(false);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-controls="lemmata-assist-panel"]')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-controls="vezquill-assist-panel"]')?.focus());
   };
 
   useEffect(() => { setFormatMessage(''); }, [activeFile, currentProject?.id]);
@@ -393,7 +393,9 @@ export default function WorkspacePage() {
       .then(data => {
         if (data.ok && data.projects?.length > 0) {
           setProjects(data.projects);
-          loadProject(data.projects[0].id);
+          const requested = new URLSearchParams(window.location.search).get('project');
+          const selected = data.projects.find((item: ProjectMetadata) => item.id === requested);
+          loadProject(selected?.id ?? data.projects[0].id);
         }
       })
       .catch(() => setWorkspaceError('Could not load projects. Please reload to try again.'));
@@ -514,7 +516,7 @@ export default function WorkspacePage() {
   useLayoutEffect(() => {
     autoBuildContext.current = {
       source: JSON.stringify([files, engine, currentProject?.mainFile, currentProject?.buildRecipe]),
-      blocked: !currentProject?.autoCompile || isLoadingProject || isCompiling || lemmataSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen,
+      blocked: !currentProject?.autoCompile || isLoadingProject || isCompiling || vezquillSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen,
     };
   });
   const autoBuild = useRef<() => Promise<void>>(async () => {});
@@ -536,12 +538,12 @@ export default function WorkspacePage() {
     if (previous.project !== currentProject.id || !currentProject.autoCompile || isLoadingProject) {
       autoBuildBaseline.current = { project: currentProject.id, source }; return;
     }
-    if (previous.source === source || isCompiling || lemmataSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen) return;
+    if (previous.source === source || isCompiling || vezquillSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen) return;
     const timer = setTimeout(() => {
       void autoBuild.current();
     }, 1200);
     return () => clearTimeout(timer);
-  }, [files, engine, currentProject, isLoadingProject, isCompiling, lemmataSetupOpen, diffState.isOpen, gitBusy, snapshotDrawerOpen, buildSettingsOpen]);
+  }, [files, engine, currentProject, isLoadingProject, isCompiling, vezquillSetupOpen, diffState.isOpen, gitBusy, snapshotDrawerOpen, buildSettingsOpen]);
 
   const saveBuildSettings = async (settings: ProjectBuildSettings) => {
     if (!currentProject || gitBusyRef.current) throw new Error('Wait until the project is ready.');
@@ -892,7 +894,7 @@ export default function WorkspacePage() {
             {sidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
           </button>
           <span className="workspace-caption">WORKSPACE</span>
-          <span className="text-slate-300 text-xs">{currentProject?.name || 'Loading project…'}</span>{currentProject?.autoCompile && <span className="auto-build-indicator" title="Auto-compile waits for idle edits and pauses during review">Auto{diffState.isOpen || snapshotDrawerOpen || lemmataSetupOpen ? ' · paused' : ''}</span>}
+          <span className="text-slate-300 text-xs">{currentProject?.name || 'Loading project…'}</span>{currentProject?.autoCompile && <span className="auto-build-indicator" title="Auto-compile waits for idle edits and pauses during review">Auto{diffState.isOpen || snapshotDrawerOpen || vezquillSetupOpen ? ' · paused' : ''}</span>}
         </div>
         <div className="workspace-view-controls"><button className="btn-secondary workspace-fullscreen" onClick={toggleFullscreen} title="Toggle fullscreen (F11)" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>{fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}<span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span></button>
         <div className="layout-switch" aria-label="Workspace layout">
@@ -900,7 +902,7 @@ export default function WorkspacePage() {
         </div>
       </div>
       </div>
-      {lemmataSetupOpen && <VezquillSetup engine={engine} onClose={closeVezquillSetup} onChoose={next => {
+      {vezquillSetupOpen && <VezquillSetup engine={engine} onClose={closeVezquillSetup} onChoose={next => {
         engineRef.current = next; setEngine(next);
         setCurrentProject(project => project ? { ...project, engine: next } : project);
         scheduleSave(files, next);
@@ -967,7 +969,7 @@ export default function WorkspacePage() {
             </div>
 
             <div className="flex items-center gap-1">
-              <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('lemmata_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
+              <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('vezquill_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
               <button onClick={handleFormatCode} disabled={isLoadingProject || !activeFile.endsWith('.tex')} className="btn-icon" title="Format Code (Ctrl + Shift + F)" aria-label="Format Code"><AlignLeft size={15} /></button>
               <button
                 onClick={() => setFindOpen(!findOpen)}

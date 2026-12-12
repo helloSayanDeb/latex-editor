@@ -25,7 +25,7 @@ assert.throws(() => v.parseFigure('\\begin{figure}\\includegraphics[angle=90]{a.
 assert.throws(() => v.figureLatex({ ...figure, path: '../private.png' }), /project image/);
 fs.mkdirSync(path.resolve('tmp'), { recursive: true });
 const root = fs.mkdtempSync(path.join(path.resolve('tmp'), 'review-store-test-'));
-process.env.LEMMATA_DATA_DIR = root;
+process.env.VEZQUILL_DATA_DIR = root;
 try {
   const project = path.join(root, 'projects', 'sample'); fs.mkdirSync(project, { recursive: true }); fs.writeFileSync(path.join(project, 'project.json'), '{}');
   const store = load('src/lib/review-store.ts');
@@ -36,8 +36,8 @@ try {
   state = store.mutateReviews('sample', { revision: 2, action: 'decision', id, decision: 'accepted' });
   assert.equal(state.notes[0].decision, 'accepted'); assert.equal(state.notes[0].replies.length, 1); assert.equal(state.notes[0].status, 'resolved');
   assert.throws(() => store.mutateReviews('../outside', { revision: 0 }), /identifier/);
-  assert.equal(fs.existsSync(path.join(project, '.lemmata', 'reviews.json')), true);
-} finally { if (root.startsWith(path.resolve('tmp') + path.sep) && path.basename(root).startsWith('review-store-test-')) fs.rmSync(root, { recursive: true, force: true }); delete process.env.LEMMATA_DATA_DIR; }
+  assert.equal(fs.existsSync(path.join(project, '.vezquill', 'reviews.json')), true);
+} finally { if (root.startsWith(path.resolve('tmp') + path.sep) && path.basename(root).startsWith('review-store-test-')) fs.rmSync(root, { recursive: true, force: true }); delete process.env.VEZQUILL_DATA_DIR; }
 const { contextualPrompt } = load('src/lib/ai-conversation.ts');
 assert(!contextualPrompt('Explain', { mode: 'ask', compilerErrors: 'PRIVATE_ERROR' }).includes('PRIVATE_ERROR'));
 assert(contextualPrompt('Fix', { mode: 'edit', compilerErrors: 'APPROVED_ERROR' }).includes('APPROVED_ERROR'));

@@ -1,13 +1,13 @@
 /* Vezquill workspace theme: charcoal surfaces, amber actions and restrained glass. */
 @font-face { font-family: 'Instrument Sans'; src: url('/fonts/instrument-sans/InstrumentSans.ttf') format('truetype'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
-  --lemmata-ink: #111110; --lemmata-night: #191816; --lemmata-smoke: #2a2926;
-  --lemmata-haze: #a6a9a3; --lemmata-pearl: #f5f4f0; --lemmata-amber: var(--accent-text);
+  --vezquill-ink: #111110; --vezquill-night: #191816; --vezquill-smoke: #2a2926;
+  --vezquill-haze: #a6a9a3; --vezquill-pearl: #f5f4f0; --vezquill-amber: var(--accent-text);
   --font-ui: 'Instrument Sans', 'Pretendard', system-ui, sans-serif;
-  --bg-workspace: var(--lemmata-ink); --bg-primary: var(--lemmata-night); --bg-secondary: #1d1c1a;
-  --bg-tertiary: var(--lemmata-smoke); --bg-elevated: #302e2a;
-  --text-main: var(--lemmata-pearl); --text-muted: var(--lemmata-haze); --text-dim: #85877f;
-  --accent: var(--lemmata-amber); --accent-hover: var(--accent-text); --accent-text: #e9c397; --accent-dim: #d6b28a14;
+  --bg-workspace: var(--vezquill-ink); --bg-primary: var(--vezquill-night); --bg-secondary: #1d1c1a;
+  --bg-tertiary: var(--vezquill-smoke); --bg-elevated: #302e2a;
+  --text-main: var(--vezquill-pearl); --text-muted: var(--vezquill-haze); --text-dim: #85877f;
+  --accent: var(--vezquill-amber); --accent-hover: var(--accent-text); --accent-text: #e9c397; --accent-dim: #d6b28a14;
   --border-accent: color-mix(in srgb, var(--accent) 27.06%, transparent); --border-medium: #f5f4f014;
   --premium-ease: cubic-bezier(.19,1,.22,1); --glass-ease: cubic-bezier(.2,.7,.2,1);
 }
@@ -43,7 +43,7 @@
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 16px 48px #0007;
 }
-.input-dark, .custom-select-trigger, .assist-settings .input-dark, .lemmata-setup-panel input, .workspace-navigator > input { background: #141413; border-color: #f5f4f01b; color: #e7e6e1; }
+.input-dark, .custom-select-trigger, .assist-settings .input-dark, .vezquill-setup-panel input, .workspace-navigator > input { background: #141413; border-color: #f5f4f01b; color: #e7e6e1; }
 .input-dark:focus, .custom-select-trigger:focus-visible, .assist-settings .input-dark:focus { border-color: color-mix(in srgb, var(--accent) 50.2%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 4.31%, transparent); }
 .custom-select-trigger[aria-expanded=true] { border-color: color-mix(in srgb, var(--accent) 43.92%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 4.31%, transparent); }
 .custom-select-menu button[aria-selected=true] { background: color-mix(in srgb, var(--accent) 7.84%, transparent); color: var(--accent-text); }
@@ -60,8 +60,8 @@
 .assist-prompt-chip:hover { background: #34312a; color: var(--accent-text); }
 .assist-prompt-arrow { background: #25241f; border-color: #f5f4f014; }
 .assist-settings-toast { background: #30291ff2; border-color: color-mix(in srgb, var(--accent) 27.06%, transparent); color: var(--accent-text); backdrop-filter: blur(8px); }
-.lemmata-setup-panel, .paper-review-panel, .workspace-navigator, .app-dialog, .visual-editor { background: #1d1c1afc; color: #f5f4f0; border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 30px 100px #0009; border-radius: 14px; }
-.lemmata-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; backdrop-filter: blur(5px); }
+.vezquill-setup-panel, .paper-review-panel, .workspace-navigator, .app-dialog, .visual-editor { background: #1d1c1afc; color: #f5f4f0; border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 30px 100px #0009; border-radius: 14px; }
+.vezquill-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; backdrop-filter: blur(5px); }
 .review-status { background: color-mix(in srgb, var(--accent) 3.92%, transparent); border-color: color-mix(in srgb, var(--accent) 10.2%, transparent); color: #c8cac4; }
 .review-finding { background: #24231f; border-color: #f5f4f012; }
 .review-tabs { display: flex; gap: 6px; padding: 10px 24px; border-bottom: 1px solid #f5f4f012; }

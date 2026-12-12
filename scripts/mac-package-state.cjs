@@ -72,7 +72,7 @@ function isTexReceipt(id){
 }
 function backupDirectory(item){
  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(item.backupId))throw new Error('Invalid macOS backup identifier.');
- return '/private/var/root/lemmata-'+item.backupId;
+ return '/private/var/root/vezquill-'+item.backupId;
 }
 function backupFile(item,file){
  if(!shared.some(root=>file===root||file.startsWith(root+path.sep))||path.normalize(file)!==file)throw new Error('Unknown macOS backup source.');

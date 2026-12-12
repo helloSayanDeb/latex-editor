@@ -5,7 +5,7 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === presencePath) {
     const origin = 'https://vezquill.vercel.app';
     if (request.headers.get('host') !== 'localhost:2303' || request.headers.get('origin') !== origin ||
-        !process.env.LEMMATA_SESSION_TOKEN || !['GET', 'OPTIONS'].includes(request.method)) {
+        !process.env.VEZQUILL_SESSION_TOKEN || !['GET', 'OPTIONS'].includes(request.method)) {
       return new NextResponse(null, { status: 403 });
     }
     const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET',
@@ -28,22 +28,22 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  const port = process.env.LEMMATA_PORT || process.env.PORT || '2303';
+  const port = process.env.VEZQUILL_PORT || process.env.PORT || '2303';
   const boundary = checkLocalBoundary(request.headers, port, {
     method: request.method,
     pathname: request.nextUrl.pathname,
   });
   if (boundary) return NextResponse.json({ error: boundary }, { status: 403 });
-  const token = process.env.LEMMATA_SESSION_TOKEN;
+  const token = process.env.VEZQUILL_SESSION_TOKEN;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return NextResponse.json({ error: 'Start Vezquill using npm run dev or npm start.' }, { status: 503 });
   if (request.nextUrl.pathname.startsWith('/api/')) {
-    if (!validSession(request.headers.get('x-lemmata-token') || request.cookies.get(SESSION_COOKIE)?.value, token)) return NextResponse.json({ error: 'Local session expired. Reload the workstation page.' }, { status: 401 });
+    if (!validSession(request.headers.get('x-vezquill-token') || request.cookies.get(SESSION_COOKIE)?.value, token)) return NextResponse.json({ error: 'Local session expired. Reload the workstation page.' }, { status: 401 });
     const size = request.headers.get('content-length');
     if (size && (!/^\d+$/.test(size) || Number(size) > MAX_REQUEST_BYTES)) return NextResponse.json({ error: 'Request exceeds the 24 MB workstation limit.' }, { status: 413 });
   }
   const response = NextResponse.next();
-  if (request.nextUrl.pathname === '/' && process.env.LEMMATA_INSTALL_ID) {
-    response.headers.set('X-Lemmata-Installation', process.env.LEMMATA_INSTALL_ID);
+  if (request.nextUrl.pathname === '/' && process.env.VEZQUILL_INSTALL_ID) {
+    response.headers.set('X-Vezquill-Installation', process.env.VEZQUILL_INSTALL_ID);
   }
   if (!request.nextUrl.pathname.startsWith('/api/') && request.method === 'GET' && !validSession(request.cookies.get(SESSION_COOKIE)?.value, token)) response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', path: '/api', secure: request.nextUrl.protocol === 'https:', maxAge: 86400 });
   const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' http://localhost:* http://127.0.0.1:* https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');

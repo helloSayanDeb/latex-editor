@@ -3,7 +3,7 @@
 export function readPreference(key: string): string | null {
   const current = localStorage.getItem(key);
   if (current !== null) return current;
-  const suffix = key.slice('lemmata'.length);
+  const suffix = key.slice('vezquill'.length);
   if (!['_ai_profiles', '_ai_config', '_assistant_width', '_mobile_continue', '-spelling-ignored'].includes(suffix)) return null;
   const candidates = Object.keys(localStorage).filter(name => name !== key && name.endsWith(suffix));
   if (candidates.length !== 1) return null;

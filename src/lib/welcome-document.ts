@@ -116,7 +116,7 @@ Clean notation, ready for your next idea:
 \end{document}
 `;
 
-export const WELCOME_BIB_CONTENT = String.raw`@article{lemmata2026,
+export const WELCOME_BIB_CONTENT = String.raw`@article{vezquill2026,
   author = {Vezquill Contributors},
   title = {A Sample Bibliography Entry},
   journal = {Example Journal},

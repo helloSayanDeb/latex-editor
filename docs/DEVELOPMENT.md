@@ -17,11 +17,11 @@ The PDF viewer uses Canvas 2D and a parsing worker. The landing illustration use
 
 ## Local data and generated files
 
-`projects/` and `lemmata-settings.json` are private local data. Preserve them when cleaning a checkout. `node_modules/` is required to run/build from source. `.next/` is generated and required by the production launcher after a build.
+`projects/` and `vezquill-settings.json` are private local data. Preserve them when cleaning a checkout. `node_modules/` is required to run/build from source. `.next/` is generated and required by the production launcher after a build.
 
 Temporary test logs, screenshots, PDFs and machine-readable results belong in ignored `tmp/`, not in `docs/`. Test scripts create this directory as needed. They create disposable projects; always use isolated server storage for API/browser checks.
 
-Installed TeX, Java/Ghidra and optional browser/research tools are external prerequisites, not application source. The local cleanup preserved development tools under the user's cache at `~/.cache/vezquill/development-tools`; that machine-specific location is not needed by other users or bundled in releases. `lemmata-settings.json` points to the configured TeX bin directory. Optional testing tools are selected with environment variables.
+Installed TeX, Java/Ghidra and optional browser/research tools are external prerequisites, not application source. The local cleanup preserved development tools under the user's cache at `~/.cache/vezquill/development-tools`; that machine-specific location is not needed by other users or bundled in releases. `vezquill-settings.json` points to the configured TeX bin directory. Optional testing tools are selected with environment variables.
 
 ## Verification
 
@@ -32,7 +32,7 @@ npm run qa
 npm run qa -- --api --browser
 ```
 
-The last command requires an isolated running server, Playwright/Chromium, Git and the required TeX engines/packages. Use `LEMMATA_TEST_URL`, `LEMMATA_TEST_DATA_DIR`, `LEMMATA_TEST_TEX_BIN` and `LEMMATA_PLAYWRIGHT_PATH` to point at those prerequisites. Ordinary tests do not make paid AI calls; live model/crawler checks are opt-in.
+The last command requires an isolated running server, Playwright/Chromium, Git and the required TeX engines/packages. Use `VEZQUILL_TEST_URL`, `VEZQUILL_TEST_DATA_DIR`, `VEZQUILL_TEST_TEX_BIN` and `VEZQUILL_PLAYWRIGHT_PATH` to point at those prerequisites. Ordinary tests do not make paid AI calls; live model/crawler checks are opt-in.
 
 See [QA results and limits](QA_REPORT.md), [feature status](FEATURE_AUDIT.md), [paper-review setup](PAPER_REVIEW_GUIDE.md).
 

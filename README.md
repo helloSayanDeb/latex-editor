@@ -42,7 +42,7 @@ An interactive terminal launch (`npm run dev` or `npm start`) asks for the defau
 
 
 
-Existing installations keep their local API identifiers and preference keys. Recognized browser preferences migrate on read, and legacy encrypted keys remain decryptable. Local scripts use environment names prefixed `LEMMATA_`.
+Existing installations keep their local API identifiers and preference keys. Recognized browser preferences migrate on read, and legacy encrypted keys remain decryptable. Local scripts use environment names prefixed `VEZQUILL_`.
 
 
 
@@ -106,11 +106,11 @@ Read the [research-backed paper review guide](docs/PAPER_REVIEW_GUIDE.md) for pr
 
 
 
-Verification commands: `node scripts/workspace-regressions.cjs` and optional `node scripts/workspace-browser-tests.cjs`. The browser harness needs Playwright/Chromium, an isolated running app (default `http://127.0.0.1:2306`) and optionally `LEMMATA_PLAYWRIGHT_PATH` for a separate Playwright installation. It creates/deletes its own fixture project and mocks PDF/SyncTeX responses to test UI wiring; it does not establish native TeX correctness.
+Verification commands: `node scripts/workspace-regressions.cjs` and optional `node scripts/workspace-browser-tests.cjs`. The browser harness needs Playwright/Chromium, an isolated running app (default `http://127.0.0.1:2306`) and optionally `VEZQUILL_PLAYWRIGHT_PATH` for a separate Playwright installation. It creates/deletes its own fixture project and mocks PDF/SyncTeX responses to test UI wiring; it does not establish native TeX correctness.
 
 
 
-`node scripts/review-regressions.cjs` checks all five review adapters with mocks, provenance, consent and secret redaction. `node scripts/workspace-live-tests.cjs` checks real engines and SyncTeX against an isolated running app; set `LEMMATA_TEST_TEX_BIN` to a portable TeX bin directory if needed. The optional crawler bridge is `scripts/crawl4ai-bridge.py`. Python/Crawl4AI and local models are optional external dependencies, not bundled runtimes. The real crawler integration harness is `scripts/review-live-tests.cjs`; see [development and test setup](docs/DEVELOPMENT.md).
+`node scripts/review-regressions.cjs` checks all five review adapters with mocks, provenance, consent and secret redaction. `node scripts/workspace-live-tests.cjs` checks real engines and SyncTeX against an isolated running app; set `VEZQUILL_TEST_TEX_BIN` to a portable TeX bin directory if needed. The optional crawler bridge is `scripts/crawl4ai-bridge.py`. Python/Crawl4AI and local models are optional external dependencies, not bundled runtimes. The real crawler integration harness is `scripts/review-live-tests.cjs`; see [development and test setup](docs/DEVELOPMENT.md).
 
 
 
@@ -127,7 +127,7 @@ Vezquill runs privately on your own computer and opens in your usual browser. Yo
 
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
-On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. You can also reuse an existing distribution or choose TinyTeX.
+On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. The smaller Windows MiKTeX base uses 155 archives. TinyTeX starts with TinyTeX-0 and adds the essentials for all three engines. Choose full TeX Live for a larger offline collection, or reuse an existing distribution.
 
 ### Apple Silicon Mac
 
@@ -155,7 +155,11 @@ The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one,
 
 If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
+At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. If a retry reveals another missing package, you can review and approve the next group.
+
 ### Remove Vezquill
+
+On Windows, save your work in all tabs and expand **Uninstall Vezquill** on the dashboard. Choose **Open Windows uninstaller** and confirm that you want to stop the server. Review the removal list in the Vezquill terminal and confirm there. You can also copy the PowerShell command and run it after stopping the server.
 
 Stop Vezquill and open a terminal in its source folder. In Windows PowerShell run `& ".\Vezquill Setup.cmd" --uninstall`. On macOS/Linux run `bash ./setup.sh --uninstall`.
 
@@ -222,7 +226,7 @@ npm start
 
 
 
-Open `http://localhost:2303` for the landing page, or `http://localhost:2303/vezquill` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `LEMMATA_PORT` to use another port.
+Open `http://localhost:2303` for the landing page, or `http://localhost:2303/vezquill` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `VEZQUILL_PORT` to use another port.
 
 
 
@@ -409,11 +413,11 @@ The dark workspace uses amber accents, charcoal/steel surfaces and restrained gl
 
 
 
-Each visual edit is one undoable change and refuses stale source. Notes live in `projects/<id>/.lemmata/reviews.json`, outside the compile/source-file set. They survive page refresh and source saves; ordinary source ZIP export does not include them. Back up the full project directory to retain reviews. Full AI reports can also be saved explicitly, including their approved source snapshot; unsaved reports and chat remain in memory. Current native checks use Windows portable TinyTeX; cloud inference is contract-tested, not verified against live paid accounts.
+Each visual edit is one undoable change and refuses stale source. Notes live in `projects/<id>/.vezquill/reviews.json`, outside the compile/source-file set. They survive page refresh and source saves; ordinary source ZIP export does not include them. Back up the full project directory to retain reviews. Full AI reports can also be saved explicitly, including their approved source snapshot; unsaved reports and chat remain in memory. Current native checks use Windows portable TinyTeX; cloud inference is contract-tested, not verified against live paid accounts.
 
 
 
-Additional checks: `node scripts/review-visual-regressions.cjs` and `node scripts/studio-browser-tests.cjs`. The latter needs an isolated running application, Playwright, all required TeX packages and optionally `LEMMATA_TEST_TEX_BIN`; model responses are controlled fixtures while storage and compilation are real.
+Additional checks: `node scripts/review-visual-regressions.cjs` and `node scripts/studio-browser-tests.cjs`. The latter needs an isolated running application, Playwright, all required TeX packages and optionally `VEZQUILL_TEST_TEX_BIN`; model responses are controlled fixtures while storage and compilation are real.
 
 
 
@@ -427,7 +431,7 @@ The local landing page at `/` uses an original high-DPI Canvas 2D orbital illust
 
 
 
-- **Paper review:** save up to ten full reports per project, reload findings/evidence, filter by severity/category and jump to verified source anchors. Source snapshots remain local in `.lemmata/reviews.json`; changed source disables stale report links. Saving a report does not call AI.
+- **Paper review:** save up to ten full reports per project, reload findings/evidence, filter by severity/category and jump to verified source anchors. Source snapshots remain local in `.vezquill/reviews.json`; changed source disables stale report links. Saving a report does not call AI.
 
 - **Journal templates:** open **Tools → Journal templates & submission check**. Import a user-supplied ZIP into a new project (existing work is preserved), select its main file and inspect the supported files. Limits: 20 MB ZIP, 16 MB expanded total, 8 MB per file, 200 entries. Hidden metadata, unsupported files and executable types are excluded; traversal, duplicates and oversized archives are rejected. Templates must use UTF-8 source.
 
@@ -437,7 +441,7 @@ The local landing page at `/` uses an original high-DPI Canvas 2D orbital illust
 
 
 
-Run `node scripts/journal-git-regressions.cjs` for bounded ZIP/dependency/report tests and real disposable Git remote/conflict checks. `node scripts/premium-browser-tests.cjs` verifies the production landing/editor, composer, template import, report persistence and remote settings. It uses the same isolated browser setup as the other UI harnesses; set `LEMMATA_TEST_DATA_DIR` to that server's isolated data directory to additionally exercise a real UI pull/reload. Never point test-data variables at your personal project storage.
+Run `node scripts/journal-git-regressions.cjs` for bounded ZIP/dependency/report tests and real disposable Git remote/conflict checks. `node scripts/premium-browser-tests.cjs` verifies the production landing/editor, composer, template import, report persistence and remote settings. It uses the same isolated browser setup as the other UI harnesses; set `VEZQUILL_TEST_DATA_DIR` to that server's isolated data directory to additionally exercise a real UI pull/reload. Never point test-data variables at your personal project storage.
 
 
 

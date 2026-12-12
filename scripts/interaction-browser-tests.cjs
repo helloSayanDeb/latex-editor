@@ -1,7 +1,7 @@
  
 const assert = require('node:assert/strict');
-const { chromium } = require(process.env.LEMMATA_PLAYWRIGHT_PATH || 'playwright');
-const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
+const { chromium } = require(process.env.VEZQUILL_PLAYWRIGHT_PATH || 'playwright');
+const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1651, height: 918 } });

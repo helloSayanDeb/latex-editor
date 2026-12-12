@@ -217,10 +217,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      profiles.current = JSON.parse(readPreference('lemmata_ai_profiles') || '{}');
+      profiles.current = JSON.parse(readPreference('vezquill_ai_profiles') || '{}');
       // Remove any plaintext keys saved by an older build; keep them only in this tab.
-      localStorage.setItem('lemmata_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
-      const savedConfig = readPreference('lemmata_ai_config');
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
+      const savedConfig = readPreference('vezquill_ai_config');
       if (savedConfig) {
         const parsed = JSON.parse(savedConfig);
         const savedProvider: AIConfig['provider'] = providerOptions.some(option => option.value === parsed.provider) ? parsed.provider : 'gemini';
@@ -230,7 +230,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if (!local && parsed.apiKey) {
           setApiKey(parsed.apiKey);
           delete parsed.apiKey;
-          localStorage.setItem('lemmata_ai_config', JSON.stringify(parsed));
+          localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
           setSettingsMessage('Your previously stored key is now session-only. Set a master password to save it encrypted.');
         }
         if (parsed.baseUrl) setBaseUrl(parsed.baseUrl);
@@ -280,9 +280,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (isLocal) cipher = '';
       else if (apiKey) cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
       else if (cipher && masterPass && !cipher.startsWith('v3:')) cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
-      localStorage.setItem('lemmata_ai_config', JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName }));
+      localStorage.setItem('vezquill_ai_config', JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName }));
       profiles.current[provider] = { apiKey: isLocal ? '' : apiKey, encryptedKey: cipher, baseUrl, modelName };
-      localStorage.setItem('lemmata_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
       setEncryptedKey(cipher);
       setSettingsMessage(apiKey && !masterPass ? 'Key kept only in this tab. Add a master password to save it encrypted.' : '');
       setSettingsToast({ id: Date.now(), text: 'Settings saved' });
@@ -404,7 +404,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <section id="lemmata-assist-panel" className="assist-panel" aria-label="Vezquill Assist" onPaste={pasteImage} onKeyDown={event => {
+    <section id="vezquill-assist-panel" className="assist-panel" aria-label="Vezquill Assist" onPaste={pasteImage} onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if ((event.target as HTMLElement).closest('.custom-select')?.querySelector('[aria-expanded="true"]')) return;
       if (showSettings) { event.preventDefault(); setShowSettings(false); return; }

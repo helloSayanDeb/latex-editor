@@ -11,8 +11,8 @@ checks.push(['scripts/package-regressions.cjs']);
 checks.push(['scripts/compiler-foundation-regressions.cjs']);
 checks.push([path.join(path.dirname(require.resolve('typescript/package.json')),'bin','tsc'),'--noEmit']);
 checks.push([path.join(path.dirname(require.resolve('eslint/package.json')),'bin','eslint.js'),'.','--format','json','--output-file','tmp/qa-eslint.json']);
-const env = { ...process.env, LEMMATA_TEST_URL: process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306' };
-env.LEMMATA_PORT = new URL(env.LEMMATA_TEST_URL).port;
+const env = { ...process.env, VEZQUILL_TEST_URL: process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306' };
+env.VEZQUILL_PORT = new URL(env.VEZQUILL_TEST_URL).port;
 if(args.has('--api')) checks.push(...['workflow-regressions','edge-case-audit','engine-identity-audit','feature-audit','workspace-live-tests'].map(name=>['scripts/'+name+'.cjs']),['scripts/privacy-regressions.cjs','--live'],['scripts/format-regressions.cjs','--live']);
 if(args.has('--browser')) checks.push(...['interaction','workspace','studio','premium','quality','ai','build-history'].map(name=>['scripts/'+name+'-browser-tests.cjs']));
 for(const command of checks) {

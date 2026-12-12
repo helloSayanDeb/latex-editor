@@ -5,8 +5,8 @@ import { promisify } from 'node:util';
 import { PROJECTS_DIR } from './data-path';
 import { sanitizePath, sanitizeProjectId, validateFilename } from './security';
 import { createSnapshot, getProject } from './project-store';
-import { resolveTool } from './lemmata-environment';
-const execute = promisify(execFile), hidden = ['.lemmata','.snapshots','.synctex_cache'];
+import { resolveTool } from './vezquill-environment';
+const execute = promisify(execFile), hidden = ['.lemmata','.vezquill','.snapshots','.synctex_cache'];
 const paths = ['--','.',...hidden.map(name=>':(exclude)'+name),':(exclude)project.json'];
 export function validateRemote(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 2048 || /[\x00-\x20]/.test(raw)) throw new Error('Use HTTPS, SSH or an absolute local bare-repository address without embedded credentials.');
@@ -26,7 +26,7 @@ export async function projectGit(projectId: string, input: Record<string,unknown
   if (!fs.existsSync(path.join(root,'project.json'))) throw new Error('Project not found.');
   const gitDir = path.join(root,'.git');
   const run = async (args: string[]) => {
-    try { return (await execute(git,['-c','core.hooksPath='+path.join(gitDir,'lemmata-no-hooks'),'-c','protocol.ext.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
+    try { return (await execute(git,['-c','core.hooksPath='+path.join(gitDir,'vezquill-no-hooks'),'-c','protocol.ext.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
     catch(problem) { const error=problem as Error&{stderr?:string;stdout?:string}; throw new Error(redactGitError(error.stderr || error.stdout || error.message)); }
   };
   if (input.action === 'init') await run(['init']);

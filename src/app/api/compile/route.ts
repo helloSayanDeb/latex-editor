@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { runCompiler } from '@/lib/compiler-process';
-import { configureCompilerEnvironment, resolveTool, resolveCompanionTool, getToolVersionAsync } from '@/lib/lemmata-environment';
+import { configureCompilerEnvironment, resolveTool, resolveCompanionTool, getToolVersionAsync } from '@/lib/vezquill-environment';
 import { compilerFailure } from '@/lib/compiler-failure';
 import { resolveCompileDirectives } from '@/lib/compile-directives';
 import { sanitizePath, sanitizeProjectId, validateFilename } from '@/lib/security';

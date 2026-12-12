@@ -79,7 +79,7 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .tools-menu summary:hover { background: var(--bg-hover); color: var(--text-main); }
 .custom-select-label { color: var(--text-muted); font-weight: 500; }
 .custom-select-trigger, .assist-settings .input-dark, .input-dark,
-.lemmata-setup-panel input, .workspace-navigator > input {
+.vezquill-setup-panel input, .workspace-navigator > input {
   background: #161719; border-color: #ffffff20; border-radius: 6px; color: var(--text-main); box-shadow: none;
 }
 .custom-select-trigger:hover, .assist-settings .input-dark:hover { border-color: #ffffff38; }
@@ -134,14 +134,14 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .assist-panel textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10.98%, transparent); }
 .assist-panel *, .assist-panel { scrollbar-color: #4b4e56 transparent; }
 .assist-settings-toast { background: #3a3024; border-color: color-mix(in srgb, var(--accent) 33.33%, transparent); color: #ebe0d2; border-radius: 7px; }
-.lemmata-setup-panel, .paper-review-panel, .workspace-navigator, .app-dialog {
+.vezquill-setup-panel, .paper-review-panel, .workspace-navigator, .app-dialog {
   background: #1d1e21; color: var(--text-main); border-color: #ffffff20; border-radius: 12px;
 }
-.lemmata-setup-panel h2, .paper-review-panel h2 { letter-spacing: -.025em; font-weight: 650; }
-.lemmata-setup-panel p, .paper-review-panel p, .app-dialog p { color: #a3a7b2; }
-.lemmata-setup-panel details { border-radius: 8px; }
-.lemmata-setup-result, .review-settings pre, .assist-source-preview { background: #141517; border-radius: 6px; }
-.lemmata-setup-panel a, .review-source, .review-settings summary, .assist-source-preview-toggle { color: var(--accent-text); }
+.vezquill-setup-panel h2, .paper-review-panel h2 { letter-spacing: -.025em; font-weight: 650; }
+.vezquill-setup-panel p, .paper-review-panel p, .app-dialog p { color: #a3a7b2; }
+.vezquill-setup-panel details { border-radius: 8px; }
+.vezquill-setup-result, .review-settings pre, .assist-source-preview { background: #141517; border-radius: 6px; }
+.vezquill-setup-panel a, .review-source, .review-settings summary, .assist-source-preview-toggle { color: var(--accent-text); }
 .review-status { background: color-mix(in srgb, var(--accent) 4.71%, transparent); color: #c9c0b6; border: 1px solid color-mix(in srgb, var(--accent) 12.55%, transparent); border-radius: 7px; }
 .review-finding { background: #222326; border-radius: 8px; }
 .review-finding blockquote { border-color: var(--accent); }

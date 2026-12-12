@@ -59,7 +59,7 @@ async function main(){
   await installer.answer('Install selected distribution','\r');
   await installer.answer('Choose the default engine','\r');
   await installer.finish();
-  const receipt=JSON.parse(fs.readFileSync(path.join(root,'.lemmata-install.json'),'utf8').replace(/^\uFEFF/,''));
+  const receipt=JSON.parse(fs.readFileSync(path.join(root,'.vezquill-install.json'),'utf8').replace(/^\uFEFF/,''));
   const owned = receipt.components.filter(item=>item.path);
   assert(owned.some(item=>item.id===compiler));
   assert.equal(owned.some(item=>item.id==='node'),privateNode);
@@ -73,7 +73,7 @@ async function main(){
     if(page){
       await page.body?.cancel();
       if(page.ok){
-        const cookie=page.headers.get('set-cookie')?.match(/lemmata_session=[a-f0-9]{64}/)?.[0];
+        const cookie=page.headers.get('set-cookie')?.match(/vezquill_session=[a-f0-9]{64}/)?.[0];
         assert(cookie,'Workstation did not establish a local session');
         return cookie;
       }

@@ -5,11 +5,11 @@ const original = global.fetch;
 const sessions = new Map();
 global.fetch = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url || String(input));
-  if (['localhost', '127.0.0.1'].includes(url.hostname) && url.port === (process.env.LEMMATA_PORT || (process.env.LEMMATA_TEST_URL ? new URL(process.env.LEMMATA_TEST_URL).port : '2303')) && url.pathname.startsWith('/api/')) {
+  if (['localhost', '127.0.0.1'].includes(url.hostname) && url.port === (process.env.VEZQUILL_PORT || (process.env.VEZQUILL_TEST_URL ? new URL(process.env.VEZQUILL_TEST_URL).port : '2303')) && url.pathname.startsWith('/api/')) {
     if (!sessions.has(url.origin)) sessions.set(url.origin, (async () => {
       const page = await original(url.origin + '/');
       await page.body?.cancel();
-      const cookie = page.headers.get('set-cookie')?.match(/lemmata_session=[a-f0-9]{64}/)?.[0];
+      const cookie = page.headers.get('set-cookie')?.match(/vezquill_session=[a-f0-9]{64}/)?.[0];
       if (!cookie) throw new Error('Start the protected workstation with npm run dev or npm start before live checks.');
       return cookie;
     })());

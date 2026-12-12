@@ -1,3 +1,4 @@
+import { settingsFile } from './settings-file';
 import path from 'path';
 import { homedir } from 'os';
 import fs from 'fs';
@@ -10,18 +11,19 @@ let managedPaths = new Set<string>();
 
 export function configureCompilerEnvironment(): void {
   let savedBin: string | undefined;
-  try { savedBin = JSON.parse(fs.readFileSync(path.join(process.env.LEMMATA_DATA_DIR || process.cwd(), 'lemmata-settings.json'), 'utf8')).binDirectory; } catch { /* No custom installation yet. */ }
+  try { savedBin = JSON.parse(fs.readFileSync(settingsFile(process.env.VEZQUILL_DATA_DIR || process.cwd()), 'utf8')).binDirectory; } catch { /* No custom installation yet. */ }
 
   const localAppData = process.env.LOCALAPPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Local') : '');
   const userMiktex = localAppData ? path.join(localAppData, 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64') : null;
 
   const commonTexPaths = [
     savedBin,
+    path.join(localAppData, 'Vezquill', 'TeXLive', 'bin', 'windows'),
     path.join(localAppData, 'Lemmata', 'TeXLive', 'bin', 'windows'),
     path.join(process.env.APPDATA || '', 'TinyTeX', 'bin', 'windows'),
     process.env.HOME && path.join(process.env.HOME, 'Library', 'TinyTeX', 'bin', 'universal-darwin'),
     process.env.HOME && path.join(process.env.HOME, '.TinyTeX', 'bin', process.arch === 'arm64' ? 'aarch64-linux' : 'x86_64-linux'),
-    process.env.LEMMATA_TEX_BIN,
+    process.env.VEZQUILL_TEX_BIN,
     process.env.USERPROFILE && path.join(process.env.USERPROFILE, 'AppData', 'Local', 'Programs', 'MiKTeX', 'miktex', 'bin', 'x64'),
     userMiktex,
     'C:\\Program Files\\MiKTeX\\miktex\\bin\\x64',

@@ -1,7 +1,7 @@
  
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict'),ts=require('typescript'),cp=require('node:child_process');
 const cache=new Map();function load(file){const filename=path.resolve(file);if(cache.has(filename))return cache.get(filename).exports;const m=new Module(filename,module);m.filename=filename;m.paths=module.paths;cache.set(filename,m);m.require=name=>name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts')):require(name);m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return m.exports;}
-fs.mkdirSync('tmp',{recursive:true});const root=fs.mkdtempSync(path.join(path.resolve('tmp'),'journal-git-test-'));process.env.LEMMATA_DATA_DIR=root;
+fs.mkdirSync('tmp',{recursive:true});const root=fs.mkdtempSync(path.join(path.resolve('tmp'),'journal-git-test-'));process.env.VEZQUILL_DATA_DIR=root;
 const git=(cwd,args)=>cp.execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']});
 (async()=>{try{
  const {zipSync,strToU8}=require('fflate'),{unpackTemplate}=load('src/lib/journal-template.ts');

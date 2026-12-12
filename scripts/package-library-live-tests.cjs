@@ -1,7 +1,7 @@
 // Opt-in real compilation/recovery. The report stays local and its source is never rewritten.
 const fs=require('node:fs'),path=require('node:path');
-const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
-process.env.LEMMATA_TEST_URL=base;require('./local-test-session.cjs');
+const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
+process.env.VEZQUILL_TEST_URL=base;require('./local-test-session.cjs');
 const input=process.argv.find((value,index)=>index>1&&!value.startsWith('--'));
 (async()=>{
  if(!input)throw Error('Supply a local .tex/source-text file; --install explicitly permits installing catalog-matched dependencies.');

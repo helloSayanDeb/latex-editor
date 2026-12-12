@@ -1,7 +1,7 @@
 require('./local-test-session.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const base=process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2303';
+const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2303';
 const results=[];
 async function api(url,body,method='POST') {
  const headers={'Content-Type':'application/json'};

@@ -34,5 +34,5 @@ jobs:
       - name: Install, launch from Start, uninstall and reopen setup
         env:
           RUNTIME_KIND: ${{ matrix.runtime }}
-          LEMMATA_RELEASE_TOKEN: ${{ github.token }}
+          VEZQUILL_RELEASE_TOKEN: ${{ github.token }}
         run: node scripts/windows-round-trip.cjs

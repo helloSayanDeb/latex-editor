@@ -1,3 +1,4 @@
+import { settingsFile } from './settings-file';
 import { commitProjectFiles, recoverProjectSave } from './project-transaction';
 import fs from 'fs';
 import { buildRecipe, type BuildRecipe } from './build-settings';
@@ -36,7 +37,7 @@ import { PROJECTS_DIR } from './data-path';
 import { lockWorkspace } from './workspace-lock';
 function defaultEngine(): ProjectMetadata['engine'] {
   try {
-    const value = JSON.parse(fs.readFileSync(path.join(PROJECTS_DIR, '..', 'lemmata-settings.json'), 'utf8')).defaultEngine;
+    const value = JSON.parse(fs.readFileSync(settingsFile(PROJECTS_DIR, '..'), 'utf8')).defaultEngine;
     if (['pdflatex', 'xelatex', 'lualatex'].includes(value)) return value;
   } catch { /* No default configured. */ }
   return 'pdflatex';
@@ -44,7 +45,7 @@ function defaultEngine(): ProjectMetadata['engine'] {
 export { defaultEngine };
 
 export function ensureProjectsDir(): void {
-  if (process.env.LEMMATA_RUN_ID) lockWorkspace();
+  if (process.env.VEZQUILL_RUN_ID) lockWorkspace();
   if (!fs.existsSync(PROJECTS_DIR)) {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
   }

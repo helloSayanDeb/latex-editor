@@ -1,10 +1,10 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');
 const ledger=require('./install-ledger.cjs');
 const engines=['pdflatex','xelatex','lualatex'];
-function settingsPath(root){return path.join(root,'lemmata-settings.json');}
+function settingsPath(root){return require('./brand-path.cjs')(root,'vezquill-settings.json');}
 function readSettings(root){try{return JSON.parse(fs.readFileSync(settingsPath(root),'utf8'));}catch{return {};}}
 function saveSettings(root,patch){fs.mkdirSync(root,{recursive:true});const file=settingsPath(root),tmp=file+'.new';fs.writeFileSync(tmp,JSON.stringify({...readSettings(root),...patch},null,2));fs.renameSync(tmp,file);}
-function candidates(root){const home=os.homedir(),local=process.env.LOCALAPPDATA||path.join(home,'AppData','Local');return [...new Set([readSettings(root).binDirectory,process.env.LEMMATA_TEX_BIN,...(process.env.PATH||'').split(path.delimiter),path.join(local,'Programs','MiKTeX','miktex','bin','x64'),path.join(process.env.APPDATA||path.join(home,'AppData','Roaming'),'TinyTeX','bin','windows'),path.join(home,'Library','TinyTeX','bin','universal-darwin'),path.join(home,'.TinyTeX','bin',process.arch==='arm64'?'aarch64-linux':'x86_64-linux'),'/Library/TeX/texbin',...['C:/texlive', '/usr/local/texlive'].flatMap(base=>{try{return fs.readdirSync(base).filter(year=>/^\d{4}(basic)?$/.test(year)).map(year=>path.join(base,year,'bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':process.arch==='arm64'?'aarch64-linux':'x86_64-linux'));}catch{return [];}})].filter(value=>typeof value==='string'&&path.isAbsolute(value)))];}
+function candidates(root){const home=os.homedir(),local=process.env.LOCALAPPDATA||path.join(home,'AppData','Local');return [...new Set([readSettings(root).binDirectory,process.env.VEZQUILL_TEX_BIN,...(process.env.PATH||'').split(path.delimiter),path.join(local,'Programs','MiKTeX','miktex','bin','x64'),path.join(process.env.APPDATA||path.join(home,'AppData','Roaming'),'TinyTeX','bin','windows'),path.join(home,'Library','TinyTeX','bin','universal-darwin'),path.join(home,'.TinyTeX','bin',process.arch==='arm64'?'aarch64-linux':'x86_64-linux'),'/Library/TeX/texbin',...['C:/texlive', '/usr/local/texlive'].flatMap(base=>{try{return fs.readdirSync(base).filter(year=>/^\d{4}(basic)?$/.test(year)).map(year=>path.join(base,year,'bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':process.arch==='arm64'?'aarch64-linux':'x86_64-linux'));}catch{return [];}})].filter(value=>typeof value==='string'&&path.isAbsolute(value)))];}
 function resolve(name,dirs){for(const dir of dirs){const file=path.join(dir,name+(process.platform==='win32'?'.exe':''));try{fs.accessSync(file,process.platform==='win32'?fs.constants.F_OK:fs.constants.X_OK);if(fs.statSync(file).isFile())return file;}catch{}}return null;}
 function run(file,args,options={}){return new Promise((resolve,reject)=>{
  const child=cp.spawn(file,args,{stdio:'inherit',windowsHide:true,...options});
@@ -13,7 +13,7 @@ function run(file,args,options={}){return new Promise((resolve,reject)=>{
  process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  child.once('error',error=>{cleanup();reject(error);});child.once('exit',(code,signal)=>{cleanup();if(code===0)resolve();else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));});
 });}
-async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Vezquill engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];env.PATH=[path.dirname(file),env.PATH].filter(Boolean).join(path.delimiter);await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:5*60*1000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('lemmata-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
+async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Vezquill engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];env.PATH=[path.dirname(file),env.PATH].filter(Boolean).join(path.delimiter);await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:5*60*1000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
 async function verifyAll(root){
  const dirs=candidates(root),results=[];
  const userBin=path.join(os.homedir(),'bin');
@@ -29,8 +29,9 @@ function hostArch(){if(process.platform==='win32'&&/ARM64/i.test((process.env.PR
 function distributions(platform=process.platform,arch=hostArch()){
  const tiny={value:'tiny',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
  if(platform==='win32'){
+  tiny.detail='Private TinyTeX with three engines and SyncTeX. About 57 MB plus repository metadata.';
   const full={value:'texlive',label:'TeX Live — comprehensive'+(arch==='arm64'?' (x64 emulation)':''),detail:'Download roughly 5–7 GB; allow 10–15 GB plus temporary files. Fewer missing packages.'};
-  const miktex={value:'miktex',label:'MiKTeX — compiler tools only',detail:'Private Windows installation with package management. Excludes TeXworks.'};
+  const miktex={value:'miktex',label:'MiKTeX — compiler tools only',detail:'Private Windows installation with package management. About 70 MB. Excludes TeXworks.'};
   return arch==='arm64'?[full]:[miktex,tiny,full];
  }
  if(platform==='darwin')return [
@@ -92,7 +93,7 @@ async function fetchArchive(cache,name,expected){
  }
 }
 
-async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-download-'));try{
+async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-download-'));try{
  if(id==='miktex'){
   const audit=require('./miktex-package-audit.cjs');
   const lock=audit.windowsPackageLock();
@@ -116,9 +117,9 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
  }
  if(id==='tiny'){
   const target=ledger.compilerAttempt(root,'tiny');
-  const assetName=process.platform==='win32'?'TinyTeX-1-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
+  const assetName=process.platform==='win32'?'TinyTeX-0-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
   const headers={'User-Agent':'Vezquill-setup'};
-  if(process.env.GITHUB_ACTIONS==='true'&&process.env.LEMMATA_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.LEMMATA_RELEASE_TOKEN;
+  if(process.env.GITHUB_ACTIONS==='true'&&process.env.VEZQUILL_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.VEZQUILL_RELEASE_TOKEN;
   const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,signal:AbortSignal.timeout(30000)});
   if(!response.ok)throw new Error('Could not read official TinyTeX release metadata (HTTP '+response.status+').');
   const asset=(await response.json()).assets?.find(item=>item.name===assetName);
@@ -129,6 +130,20 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   if(process.platform==='win32')await run(archive,['-y'],{cwd:target});else await run('tar',['-xJf',archive,'-C',target]);
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
+  if(process.platform==='win32'){
+   const tree=path.resolve(bin,'../..');
+   const perl=path.join(tree,'tlpkg','tlperl','bin','perl.exe');
+   const manager=path.join(tree,'texmf-dist','scripts','texlive','tlmgr.pl');
+   const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
+   const options={cwd:tree,env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}};
+   await run(perl,[manager,'install',...packages],options);
+   fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
+   if(!resolve('synctex',[bin]))throw new Error('TinyTeX setup is missing SyncTeX.');
+   for(const engine of engines){
+    const result=await verifyEngine(engine,resolve(engine,[bin]));
+    if(!result.ok)throw new Error('TinyTeX verification failed for '+engine+': '+result.error);
+   }
+  }
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
  }
  if(id==='basictex'||id==='mactex'){
@@ -140,5 +155,5 @@ async function install(id,root,settingsRoot=root){if(!distributions().some(item=
   return;
  }
  if(id==='texlive'){const file=path.join(dir,'texlive.zip');await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);const destination=path.join(ledger.compilerAttempt(root,'texlive'),'distribution');if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');if(fs.existsSync(destination))throw new Error('A managed TeX Live folder exists. Use its compiler directory, or repair it separately.');const profile=path.join(dir,'install.profile');fs.writeFileSync(profile,`selected_scheme scheme-full\nTEXDIR ${destination.replaceAll('\\','/')}\ninstopt_adjustpath 0\ninstopt_letter 0\ninstopt_portable 1\n`);await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:path.join(destination,'bin','windows')});ledger.complete(root,'texlive');}
- }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('lemmata-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
+ }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
 module.exports={hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run};

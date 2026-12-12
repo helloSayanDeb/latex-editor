@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.LEMMATA_PLAYWRIGHT_PATH||'playwright');
-const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
+const {chromium}=require(process.env.VEZQUILL_PLAYWRIGHT_PATH||'playwright');
+const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
 (async()=>{
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1500,height:1000}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));let id;
  try {
@@ -34,7 +34,7 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
    await dialog.getByRole('button',{name:'Install packages & retry'}).click();await dialog.waitFor({state:'hidden',timeout:480000});await page.locator('[data-page-num="1"] canvas').waitFor({timeout:90000});assert.equal(installs,1);assert(await page.getByText(/Compiled with pdflatex/).isVisible());
   } else await dialog.getByRole('button',{name:'Back to editor'}).click();
   // Unknown custom classes should explain the missing file without inventing an installable package.
-  const response=await context.request.post(base+'/api/packages',{data:{action:'lookup',engine:'pdflatex',files:['lemmata-nonexistent-fixture.cls']}});assert(response.ok());const unknown=await response.json();assert.deepEqual(unknown.packages,[]);
+  const response=await context.request.post(base+'/api/packages',{data:{action:'lookup',engine:'pdflatex',files:['vezquill-nonexistent-fixture.cls']}});assert(response.ok());const unknown=await response.json();assert.deepEqual(unknown.packages,[]);
   const rejected=await context.request.post(base+'/api/packages',{data:{action:'install',token:unknown.token,packages:['pgf'],approved:true}});assert.equal(rejected.status(),400);
   assert(['TeX Live','MiKTeX'].includes(unknown.distribution));
   assert.deepEqual(errors,[]);

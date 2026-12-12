@@ -2,17 +2,20 @@
 set -euo pipefail
 brand=Vezquill
 cd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+record=.vezquill-install.json
+ownerFile=.vezquill-owner
+if [ ! -e "$record" ] && [ -f .lemmata-install.json ]; then record=.lemmata-install.json; ownerFile=.lemmata-owner; fi
 if [ "${1:-}" = --uninstall ]; then
   shift
   exec /bin/bash scripts/uninstall-unix.sh "$@"
 fi
 # Reuse this checkout's private runtime without changing the system PATH permanently.
-if [ -f .lemmata-install.json ] && [ "$(uname -s)" = Darwin ]; then
-  id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json)
+if [ -f "$record" ] && [ "$(uname -s)" = Darwin ]; then
+  id=$(/usr/bin/plutil -extract id raw -o - "$record")
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
   if [ -d "$HOME/.local/share/Lemmata/toolchains/$id" ]; then brand=Lemmata; fi
   runtime="$HOME/.local/share/$brand/toolchains/$id/node/runtime/bin/node"
-  owner="$HOME/.local/share/$brand/toolchains/$id/node/.lemmata-owner"
+  owner="$HOME/.local/share/$brand/toolchains/$id/node/$ownerFile"
   if [ -x "$runtime" ] && [ -f "$owner" ] && [ "$(cat "$owner")" = "$id" ]; then export PATH="$(dirname "$runtime"):$PATH"; fi
 fi
 if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuiltinModule("node:sqlite")?0:1)'; then
@@ -20,15 +23,15 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuilt
   printf 'Download a private Node.js runtime for Vezquill (system tools unchanged)? [y/N] '
   read -r answer
   case "$answer" in y|Y|yes|YES) ;; *) exit 1 ;; esac
-  if [ -f .lemmata-install.json ]; then id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json); else id=$(uuidgen | tr '[:upper:]' '[:lower:]'); fi
+  if [ -f "$record" ]; then id=$(/usr/bin/plutil -extract id raw -o - "$record"); else id=$(uuidgen | tr '[:upper:]' '[:lower:]'); fi
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
   target="$HOME/.local/share/$brand/toolchains/$id/node"
   if [ -e "$target" ]; then
-    [ ! -L "$target" ] && [ -f "$target/.lemmata-owner" ] && [ "$(cat "$target/.lemmata-owner")" = "$id" ] && [ ! -L "$target/runtime" ] ||
+    [ ! -L "$target" ] && [ -f "$target/$ownerFile" ] && [ "$(cat "$target/$ownerFile")" = "$id" ] && [ ! -L "$target/runtime" ] ||
       { echo 'Private runtime ownership check failed.' >&2; exit 1; }
   else
     mkdir -p "$target"
-    printf '%s' "$id" > "$target/.lemmata-owner"
+    printf '%s' "$id" > "$target/$ownerFile"
   fi
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installing
   curl --fail --location --proto '=https' https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt -o "$target/sums"

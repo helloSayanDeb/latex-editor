@@ -21,7 +21,7 @@ function replace(file,bytes) {
 }
 function write(root,data,patch) {
  fs.mkdirSync(data,{recursive:true});
- const file=path.join(fs.realpathSync(data),'lemmata-settings.json');
+ const file=require('./brand-path.cjs')(fs.realpathSync(data),'vezquill-settings.json');
  const previous=contents(file);
  const settings=previous===null?{}:JSON.parse(previous.toString('utf8').replace(/^\uFEFF/,''));
  const next=Buffer.from(JSON.stringify({...settings,...patch},null,2));
@@ -40,7 +40,7 @@ function write(root,data,patch) {
 function restore(root,data) {
  const receipt=ledger.read(root), entry=receipt.settings;
  if(!entry)return;
- if(!fs.existsSync(data)||path.join(fs.realpathSync(data),'lemmata-settings.json')!==entry.file)throw new Error('Choose the recorded settings directory: '+path.dirname(entry.file));
+ if(!fs.existsSync(data)||require('./brand-path.cjs')(fs.realpathSync(data),'vezquill-settings.json')!==entry.file)throw new Error('Choose the recorded settings directory: '+path.dirname(entry.file));
  const current=digest(contents(entry.file));
  const original=entry.original===null?null:Buffer.from(entry.original,'base64');
  if(current!==digest(original)){

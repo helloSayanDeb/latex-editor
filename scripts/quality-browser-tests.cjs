@@ -1,5 +1,5 @@
  
-const assert=require('node:assert/strict');const {chromium}=require(process.env.LEMMATA_PLAYWRIGHT_PATH||'playwright');const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
+const assert=require('node:assert/strict');const {chromium}=require(process.env.VEZQUILL_PLAYWRIGHT_PATH||'playwright');const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
 (async()=>{const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1651,height:1000},acceptDownloads:true});const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));let id;
 try{
  const startup=page.waitForResponse(r=>r.url()===base+'/api/system');await page.goto(base+'/vezquill');if(!(await(await startup).json()).setupAcknowledged){await page.getByRole('button',{name:'Continue editing only'}).click();await page.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'});}

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { maskLatex, referenceDiagnostics } from './project-index';
 import { sanitizePath, validateFilename } from './security';
-import { resolveTool } from './lemmata-environment';
+import { resolveTool } from './vezquill-environment';
 export type PreflightItem = { kind: 'class'|'package'|'file'|'font'|'submission'|'reference'; name: string; state: 'available'|'missing'|'manual'; file?: string; line?: number; detail: string };
 export async function submissionPreflight(files: Record<string,string>, mainFile: string, required: string[]): Promise<PreflightItem[]> {
   if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length > 200 || !files[mainFile] || !mainFile.endsWith('.tex')) throw new Error('Choose a valid main .tex file.');

@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
-const filename=root=>path.join(root,'.lemmata-install.json');
+const filename=root=>require('./brand-path.cjs')(root,'.vezquill-install.json');
 function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
 function save(root,data){
  const target=filename(root), temporary=target+'.'+crypto.randomUUID()+'.tmp';
@@ -29,10 +29,10 @@ function claim(root,id){
  if(fs.existsSync(target))throw new Error('Unrecognized managed tool directory.');
  record(root,{id,kind:'directory',path:target,status:'installing'});
  fs.mkdirSync(target,{recursive:true});
- fs.writeFileSync(path.join(target,'.lemmata-owner'),read(root).id,{flag:'wx'});
+ fs.writeFileSync(require('./brand-path.cjs')(target,'.vezquill-owner'),read(root).id,{flag:'wx'});
  return target;
 }
-function assertOwned(root,component){const data=read(root),base=toolBase(root),expected=path.join(base,component.id);if(fs.realpathSync(base)!==path.resolve(base))throw new Error('Linked toolchain parent; refusing removal.');if(component.kind!=='directory'||path.resolve(component.path)!==path.resolve(expected)||fs.lstatSync(component.path).isSymbolicLink()||fs.readFileSync(path.join(component.path,'.lemmata-owner'),'utf8')!==data.id)throw new Error('Ownership check failed; refusing removal.');return expected;}
+function assertOwned(root,component){const data=read(root),base=toolBase(root),expected=path.join(base,component.id);if(fs.realpathSync(base)!==path.resolve(base))throw new Error('Linked toolchain parent; refusing removal.');if(component.kind!=='directory'||path.resolve(component.path)!==path.resolve(expected)||fs.lstatSync(component.path).isSymbolicLink()||fs.readFileSync(require('./brand-path.cjs')(component.path,'.vezquill-owner'),'utf8')!==data.id)throw new Error('Ownership check failed; refusing removal.');return expected;}
 function complete(root,id,extra={}){record(root,{id,status:'installed',...extra});}
 function compilerAttempt(root,id){
  if(!['miktex','tiny','texlive'].includes(id))throw new Error('Invalid private compiler.');

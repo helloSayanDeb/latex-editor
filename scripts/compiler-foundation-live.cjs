@@ -1,7 +1,7 @@
-process.env.LEMMATA_TEST_URL ||= 'http://127.0.0.1:2306';
+process.env.VEZQUILL_TEST_URL ||= 'http://127.0.0.1:2306';
 require('./local-test-session.cjs');
 const assert=require('node:assert/strict');
-const url=process.env.LEMMATA_TEST_URL;
+const url=process.env.VEZQUILL_TEST_URL;
 async function compile(files,extra={}) {
  const response=await fetch(url+'/api/compile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files,mainFile:'main.tex',engine:'pdflatex',...extra})});
  if(!response.ok)throw Error(await response.text());

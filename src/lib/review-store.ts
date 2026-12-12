@@ -10,7 +10,8 @@ export type ReviewState = { revision: number; notes: SavedReviewNote[]; reports?
 function location(project: string) {
   const root = path.join(PROJECTS_DIR, sanitizeProjectId(project));
   if (!fs.existsSync(path.join(root, 'project.json'))) throw new Error('Project not found.');
-  return path.join(root, '.lemmata', 'reviews.json');
+  const dir = fs.existsSync(path.join(root, '.lemmata')) && !fs.existsSync(path.join(root, '.vezquill')) ? '.lemmata' : '.vezquill';
+  return path.join(root, dir, 'reviews.json');
 }
 export function readReviews(project: string): ReviewState {
   const file = location(project);

@@ -1,15 +1,21 @@
+import { settingsFile } from '@/lib/settings-file';
 import { NextRequest, NextResponse } from 'next/server';
-import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/lemmata-environment';
+import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import { readRequestJSON } from '@/lib/request-limits';
 import { POST as compileDocument } from '../compile/route';
 import { WELCOME_LATEX_CONTENT } from '@/lib/welcome-document';
-const settingsPath = () => path.join(process.env.LEMMATA_DATA_DIR || process.cwd(), 'lemmata-settings.json');
+const settingsPath = () => settingsFile(process.env.VEZQUILL_DATA_DIR || process.cwd());
 
 function settings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch { return {}; } }
 let pendingVersions: Promise<Awaited<ReturnType<typeof inspectTool>>[]> | null = null;
+
+function canOpenUninstaller() {
+  return process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1' &&
+    process.connected && typeof process.send === 'function';
+}
 
 export async function GET() {
   configureCompilerEnvironment();
@@ -28,9 +34,13 @@ export async function GET() {
 
   return NextResponse.json({
     ok: true,
-    runId: process.env.LEMMATA_RUN_ID || 'direct-server',
-    setupAcknowledged: process.env.LEMMATA_SETUP_ACKNOWLEDGED === '1',
+    runId: process.env.VEZQUILL_RUN_ID || 'direct-server',
+    setupAcknowledged: process.env.VEZQUILL_SETUP_ACKNOWLEDGED === '1',
     platform: process.platform,
+    canOpenUninstaller: Boolean(canOpenUninstaller()),
+    uninstallCommand: process.platform === 'win32' && process.env.VEZQUILL_DATA_DIR
+      ? "& '" + path.join(process.env.VEZQUILL_DATA_DIR, 'Vezquill Setup.cmd').replaceAll("'", "''") + "' --uninstall"
+      : null,
     arch: process.arch,
     nodeVersion: process.version,
     cpus: os.cpus().length,
@@ -58,9 +68,18 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await readRequestJSON(req);
+    if (body.action === 'open-uninstaller') {
+      if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||
+          req.headers.get('origin') !== 'http://' + req.headers.get('host') ||
+          req.headers.get('sec-fetch-site') !== 'same-origin' || body.confirmStop !== true) {
+        return NextResponse.json({error:'Use the Windows setup command to uninstall.'},{status:403});
+      }
+      process.send!('vezquill:open-uninstaller');
+      return NextResponse.json({ok:true});
+    }
     if (body.action === 'acknowledge') {
-      if (body.runId !== (process.env.LEMMATA_RUN_ID || 'direct-server')) throw new Error('Server restarted. Reload the page.');
-      process.env.LEMMATA_SETUP_ACKNOWLEDGED = '1';
+      if (body.runId !== (process.env.VEZQUILL_RUN_ID || 'direct-server')) throw new Error('Server restarted. Reload the page.');
+      process.env.VEZQUILL_SETUP_ACKNOWLEDGED = '1';
       return NextResponse.json({ ok: true });
     }
     if (body.action === 'configure') {

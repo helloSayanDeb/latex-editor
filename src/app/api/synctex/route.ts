@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { querySyncTexEdit } from '@/lib/synctex';
 import { sanitizeProjectId, sanitizePath } from '@/lib/security';
-import { resolveTool } from '@/lib/lemmata-environment';
+import { resolveTool } from '@/lib/vezquill-environment';
 
 export async function POST(req: NextRequest) {
   try {

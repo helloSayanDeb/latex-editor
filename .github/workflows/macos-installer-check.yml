@@ -14,8 +14,8 @@ jobs:
         distribution: [basictex, tiny, miktex]
     env:
       DISTRIBUTION: ${{ matrix.distribution }}
-      LEMMATA_PORT: 2306
-      LEMMATA_TEST_URL: http://127.0.0.1:2306
+      VEZQUILL_PORT: 2306
+      VEZQUILL_TEST_URL: http://127.0.0.1:2306
       NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
           node-version: 22
       - name: Prepare workspace and install compiler
         env:
-          LEMMATA_RELEASE_TOKEN: ${{ github.token }}
+          VEZQUILL_RELEASE_TOKEN: ${{ github.token }}
         run: |
           node -e "require('./scripts/workspace-install.cjs').prepare(process.cwd())"
           npm ci --omit=dev --no-audit --no-fund
@@ -50,12 +50,12 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" playwright
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install chromium
-          export LEMMATA_PLAYWRIGHT_PATH="$RUNNER_TEMP/browser/node_modules/playwright"
+          export VEZQUILL_PLAYWRIGHT_PATH="$RUNNER_TEMP/browser/node_modules/playwright"
           mkdir -p tmp
-          node scripts/launch-local.cjs start --no-engine-prompt --setup-verified > "$RUNNER_TEMP/lemmata.log" 2>&1 &
+          node scripts/launch-local.cjs start --no-engine-prompt --setup-verified > "$RUNNER_TEMP/vezquill.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$LEMMATA_TEST_URL" -o /dev/null
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$VEZQUILL_TEST_URL" -o /dev/null
           if [[ "$DISTRIBUTION" == basictex ]]; then
             node scripts/package-browser-tests.cjs --expect-permission-error
           else

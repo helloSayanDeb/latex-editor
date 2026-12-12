@@ -1,13 +1,13 @@
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.LEMMATA_PLAYWRIGHT_PATH||'playwright');
-const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
+const {chromium}=require(process.env.VEZQUILL_PLAYWRIGHT_PATH||'playwright');
+const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
 (async()=>{
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1651,height:1000}}),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));let id;
  try{
   const startup=page.waitForResponse(response=>response.url()===base+'/api/system');
   await page.goto(base+'/vezquill');await page.locator('.workspace').waitFor();
   if(!(await(await startup).json()).setupAcknowledged){await page.getByRole('button',{name:'Continue editing only'}).click();await page.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'});}
-  if(process.env.LEMMATA_TEST_TEX_BIN){const r=await context.request.post(base+'/api/system',{data:{action:'configure',binDirectory:process.env.LEMMATA_TEST_TEX_BIN}});assert(r.ok(),await r.text());}
+  if(process.env.VEZQUILL_TEST_TEX_BIN){const r=await context.request.post(base+'/api/system',{data:{action:'configure',binDirectory:process.env.VEZQUILL_TEST_TEX_BIN}});assert(r.ok(),await r.text());}
   const old='\\documentclass{article}\n\\begin{document}\nAlpha claim original.\nUntouched middle.\nBeta claim original.\n\\end{document}';
   const source=old.replace('Alpha claim original.','Alpha claim updated.').replace('Beta claim original.','Beta claim updated.');
   const created=await(await context.request.post(base+'/api/projects',{data:{name:'Remaining plan test '+Date.now(),files:{'main.tex':source,'notes.tex':'Notes stay unchanged.','image.png':'data:image/png;base64,iVBORw0KGgo='}}})).json();assert(created.ok);id=created.id;

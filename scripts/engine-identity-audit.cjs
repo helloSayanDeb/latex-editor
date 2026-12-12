@@ -2,7 +2,7 @@ require('./local-test-session.cjs');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 let pdfjs;
-const base=process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2303';
+const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2303';
 (async()=>{
   pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
   const system=await (await fetch(base+'/api/system')).json();

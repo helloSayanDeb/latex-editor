@@ -3,9 +3,18 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
 (async()=>{
  const options=Array.from({length:12},(_,i)=>({label:'Install selected distribution '+i,detail:'Download and install a distribution with a long explanation. '.repeat(10)}));
  for(const [width,height] of [[80,24],[35,10],[120,40],[25,8]])for(let i=0;i<200;i++){const lines=frame('Choose a distribution',options,i%options.length,width,height);assert(lines.length<height);assert(lines.every(line=>line.length<=width-2));assert(lines.filter(line=>line.startsWith(' >')).length<=1);}
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-ownership-check-')),old=process.env.LOCALAPPDATA;
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-ownership-check-')),old=process.env.LOCALAPPDATA;
  try {
   process.env.LOCALAPPDATA=path.join(root,'local');
+  const legacyRoot=path.join(root,'legacy');
+  fs.mkdirSync(legacyRoot);
+  const previous=ledger.read(legacyRoot);
+  fs.writeFileSync(path.join(legacyRoot,'.lemmata-install.json'),JSON.stringify(previous));
+  assert.equal(ledger.read(legacyRoot).id,previous.id);
+  ledger.save(legacyRoot,previous);
+  assert(!fs.existsSync(path.join(legacyRoot,'.vezquill-install.json')));
+  ledger.save(root,ledger.read(root));
+  assert(fs.existsSync(path.join(root,'.vezquill-install.json')));
   const failedAttempt=ledger.compilerAttempt(root,'miktex');
   fs.writeFileSync(path.join(failedAttempt,'partial'),'incomplete download');
   const retryAttempt=ledger.compilerAttempt(root,'miktex');
@@ -20,8 +29,8 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert.throws(()=>ledger.claim(root,'../../escape'),/Invalid/);
   const outside=path.join(root,'existing-compiler');fs.mkdirSync(outside);fs.writeFileSync(path.join(outside,'keep'),'existing');
   await assert.rejects(removeComponent(root,{id:'tiny',kind:'directory',path:outside}),/Ownership/);
-  fs.writeFileSync(path.join(target,'.lemmata-owner'),'wrong');await assert.rejects(removeComponent(root,ledger.read(root).components[0]),/Ownership/);
-  fs.writeFileSync(path.join(target,'.lemmata-owner'),ledger.read(root).id);await removeComponent(root,ledger.read(root).components[0]);
+  fs.writeFileSync(path.join(target,'.vezquill-owner'),'wrong');await assert.rejects(removeComponent(root,ledger.read(root).components[0]),/Ownership/);
+  fs.writeFileSync(path.join(target,'.vezquill-owner'),ledger.read(root).id);await removeComponent(root,ledger.read(root).components[0]);
   assert(!fs.existsSync(target));assert(fs.existsSync(path.join(outside,'keep')));assert.equal(ledger.read(root).components.length,0);
   fs.mkdirSync(path.join(root,'node_modules'));fs.writeFileSync(path.join(root,'node_modules','fixture'),'x');removeLocal(root,'node_modules');assert(!fs.existsSync(path.join(root,'node_modules')));
   assert.throws(()=>removeLocal(root,'../other'),/Unapproved/);assert.throws(()=>removeLocal(root,'README.md'),/Unapproved/);
@@ -31,15 +40,15 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.writeFileSync(path.join(cache,'downloaded-package'),'fixture');
   fs.mkdirSync(path.join(root,'projects'));
   fs.writeFileSync(path.join(root,'projects','paper.tex'),'paper');
-  fs.writeFileSync(path.join(root,'lemmata-settings.json'),'{}');
+  fs.writeFileSync(path.join(root,'vezquill-settings.json'),'{}');
   const settings=require('./install-settings.cjs');
   settings.write(root,root,{defaultEngine:'xelatex'});
   settings.write(root,root,{defaultEngine:undefined});
-  assert(!Object.hasOwn(JSON.parse(fs.readFileSync(path.join(root,'lemmata-settings.json'))),'defaultEngine'));
-  const installedSettings=fs.readFileSync(path.join(root,'lemmata-settings.json'));
-  fs.writeFileSync(path.join(root,'lemmata-settings.json'),'{"userEdit":true}');
+  assert(!Object.hasOwn(JSON.parse(fs.readFileSync(path.join(root,'vezquill-settings.json'))),'defaultEngine'));
+  const installedSettings=fs.readFileSync(path.join(root,'vezquill-settings.json'));
+  fs.writeFileSync(path.join(root,'vezquill-settings.json'),'{"userEdit":true}');
   assert.throws(()=>settings.restore(root,root),/changed after setup/);
-  fs.writeFileSync(path.join(root,'lemmata-settings.json'),installedSettings);
+  fs.writeFileSync(path.join(root,'vezquill-settings.json'),installedSettings);
   fs.writeFileSync(path.join(root,'README.md'),'source');
   const workspace=require('./workspace-install.cjs');
   fs.mkdirSync(path.join(root,'.next'));
@@ -63,14 +72,14 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert.equal(fs.readFileSync(path.join(root,'tmp','notes'),'utf8'),'user notes');
   assert(!fs.existsSync(cache),'full uninstall removes the setup-owned npm download cache');
   await removeInstallation(root,root);
-  assert(!fs.existsSync(compiler));assert(!fs.existsSync(runtime));assert.equal(fs.readFileSync(path.join(root,'lemmata-settings.json'),'utf8'),'{}');
+  assert(!fs.existsSync(compiler));assert(!fs.existsSync(runtime));assert.equal(fs.readFileSync(path.join(root,'vezquill-settings.json'),'utf8'),'{}');
   assert(fs.existsSync(path.join(root,'projects','paper.tex')));assert(fs.existsSync(path.join(root,'README.md')));
   assert(fs.existsSync(path.join(outside,'keep')));
   const {removeSource}=require('./bootstrap-source.cjs');
   assert.equal(removeSource(root),false);
   const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
   const manifest=digest('source')+'  ./README.md\n'+digest('original')+'  ./setup.sh\n';
-  fs.writeFileSync(path.join(root,'.lemmata-source.sha256'),manifest);
+  fs.writeFileSync(path.join(root,'.vezquill-source.sha256'),manifest);
   fs.writeFileSync(path.join(root,'setup.sh'),'edited');
   ledger.save(root,{...ledger.read(root),sourceManifestHash:digest(manifest)});
   assert.throws(()=>removeSource(root),/Source changed/);
@@ -187,5 +196,5 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    fs.rmdirSync(legacyDir);
   },[legacyDir]),[]);
   console.log('PASS 800 bounded menu renders; owned-only uninstall, marker tampering, traversal and source preservation');
- }finally {if(old===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old;if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('lemmata-ownership-check-'))fs.rmSync(root,{recursive:true,force:true});}
+ }finally {if(old===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old;if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('vezquill-ownership-check-'))fs.rmSync(root,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

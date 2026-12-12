@@ -7,7 +7,7 @@ const Module = require('node:module');
 const assert = require('node:assert/strict');
 const ts = require('typescript');
 let pdfjs;
-const base = process.env.LEMMATA_TEST_URL || process.env.AUDIT_URL || 'http://127.0.0.1:2303';
+const base = process.env.VEZQUILL_TEST_URL || process.env.AUDIT_URL || 'http://127.0.0.1:2303';
 const results = [];
 function load(file) {
   const filename = path.resolve(file);

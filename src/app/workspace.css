@@ -273,20 +273,20 @@ input[type=checkbox]:focus-visible { outline:2px solid #f3d6b3; outline-offset:3
 .assist-edit-mode button:disabled { opacity: .4; cursor: not-allowed; }
 .chat-reference-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--accent, #c9ad8b); font: inherit; text-align: inherit; text-decoration: underline; cursor: pointer; }
 .chat-reference-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
-.lemmata-setup-backdrop { position: fixed; inset: 0; z-index: 100; background: #070b12cc; backdrop-filter: blur(7px); display: grid; place-items: center; padding: 24px; }
-.lemmata-setup-panel { width: min(680px, 100%); max-height: 90dvh; overflow: auto; padding: 26px; border-radius: 20px; border: 1px solid #584a38; background: #11181c; color: #e3ded8; box-shadow: 0 30px 100px #0008; }
-.lemmata-setup-panel header, .lemmata-setup-panel footer, .lemmata-setup-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.lemmata-setup-panel header, .lemmata-setup-panel footer { justify-content: space-between; }
-.lemmata-setup-panel h2 { font-size: 24px; font-weight: 700; }
-.lemmata-setup-panel p { color: #afa89f; line-height: 1.6; margin: 10px 0 16px; }
-.lemmata-setup-panel details { margin: 22px 0; padding: 16px; background: #ffffff04; border: 1px solid #ffffff12; border-radius: 12px; }
-.lemmata-setup-panel summary { cursor: pointer; font-weight: 600; }
-.lemmata-setup-panel a { color: #d3ba9b; text-decoration: underline; }
-.lemmata-setup-panel label { display: block; font-size: 12px; }
-.lemmata-setup-panel input { display: block; width: 100%; margin: 8px 0 12px; padding: 12px; border: 1px solid #605344; border-radius: 9px; background: #0a1014; }
-.lemmata-setup-path { overflow-wrap: anywhere; font-size: 12px; }
-.lemmata-setup-result { display: flex; gap: 10px; padding: 14px; background: #080e12; border-radius: 10px; margin: 16px 0; }
-.lemmata-setup-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 190px; overflow: auto; flex: 1; font-size: 12px; }
+.vezquill-setup-backdrop { position: fixed; inset: 0; z-index: 100; background: #070b12cc; backdrop-filter: blur(7px); display: grid; place-items: center; padding: 24px; }
+.vezquill-setup-panel { width: min(680px, 100%); max-height: 90dvh; overflow: auto; padding: 26px; border-radius: 20px; border: 1px solid #584a38; background: #11181c; color: #e3ded8; box-shadow: 0 30px 100px #0008; }
+.vezquill-setup-panel header, .vezquill-setup-panel footer, .vezquill-setup-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.vezquill-setup-panel header, .vezquill-setup-panel footer { justify-content: space-between; }
+.vezquill-setup-panel h2 { font-size: 24px; font-weight: 700; }
+.vezquill-setup-panel p { color: #afa89f; line-height: 1.6; margin: 10px 0 16px; }
+.vezquill-setup-panel details { margin: 22px 0; padding: 16px; background: #ffffff04; border: 1px solid #ffffff12; border-radius: 12px; }
+.vezquill-setup-panel summary { cursor: pointer; font-weight: 600; }
+.vezquill-setup-panel a { color: #d3ba9b; text-decoration: underline; }
+.vezquill-setup-panel label { display: block; font-size: 12px; }
+.vezquill-setup-panel input { display: block; width: 100%; margin: 8px 0 12px; padding: 12px; border: 1px solid #605344; border-radius: 9px; background: #0a1014; }
+.vezquill-setup-path { overflow-wrap: anywhere; font-size: 12px; }
+.vezquill-setup-result { display: flex; gap: 10px; padding: 14px; background: #080e12; border-radius: 10px; margin: 16px 0; }
+.vezquill-setup-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 190px; overflow: auto; flex: 1; font-size: 12px; }
 .problems-panel { flex: 0 0 auto; max-height: 32vh; border-top: 1px solid #ffffff1a; background: #0e1419; color: #dfdad3; display: flex; flex-direction: column; }
 .problems-panel header { display: flex; align-items: center; gap: 12px; padding: 9px 16px; font-size: 12px; }
 .problems-panel header strong { margin-right: auto; }
