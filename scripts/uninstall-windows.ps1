@@ -22,7 +22,7 @@ function Get-LegacyTools {
   @{Id='OpenJS.NodeJS';Label='Node.js';Exe=@('node.exe')}
  )){
   if($data.components | Where-Object {$_.kind -eq 'winget' -and $_.packageId -eq $package.Id}){
-   Write-Host ("Recorded by Lemmata: "+$package.Label)
+   Write-Host ("Recorded by Vezquill: "+$package.Label)
    continue
   }
   if(!(Test-WinGetPackage $package.Id)){continue}
@@ -46,7 +46,7 @@ function Remove-LegacyTools($packages) {
 }
 $runtime=$null
 $record=Join-Path $root '.lemmata-install.json'
-if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'};$component=$data.components | Where-Object id -eq 'node';if($component){$expected=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id+'/node');if($component.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Runtime ownership check failed'};$runtime=Join-Path $component.path 'runtime/node.exe'}}
+if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'};$component=$data.components | Where-Object id -eq 'node';if($component){$expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'};if($component.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Runtime ownership check failed'};$runtime=Join-Path $component.path 'runtime/node.exe'}}
 if(-not $runtime -or -not(Test-Path -LiteralPath $runtime -PathType Leaf)){
  $runtime=$null
  $command=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1

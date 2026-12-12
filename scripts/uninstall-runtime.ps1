@@ -7,7 +7,7 @@ try {
  $record=Join-Path $data.root '.lemmata-install.json'
  $receipt=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
  if($receipt.root -ne $data.root -or $receipt.id -ne $data.id -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Installation identity mismatch'}
- $expected=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id+'/node')
+ $expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'}
  if($data.target -ne $expected -or (Resolve-Path -LiteralPath $expected).Path -ne $expected){throw 'Unexpected removal target'}
  if((Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked runtime root'}
  if((Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Ownership mismatch'}

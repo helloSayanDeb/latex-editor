@@ -33,6 +33,7 @@ export interface SnapshotItem {
 }
 
 import { PROJECTS_DIR } from './data-path';
+import { lockWorkspace } from './workspace-lock';
 function defaultEngine(): ProjectMetadata['engine'] {
   try {
     const value = JSON.parse(fs.readFileSync(path.join(PROJECTS_DIR, '..', 'lemmata-settings.json'), 'utf8')).defaultEngine;
@@ -43,6 +44,7 @@ function defaultEngine(): ProjectMetadata['engine'] {
 export { defaultEngine };
 
 export function ensureProjectsDir(): void {
+  if (process.env.LEMMATA_RUN_ID) lockWorkspace();
   if (!fs.existsSync(PROJECTS_DIR)) {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
   }
@@ -142,10 +144,10 @@ export function getProject(projectId: string): ProjectData | null {
         if (item.name === 'project.json' && !baseRel) continue;
         const ext = path.extname(item.name).toLowerCase();
         if (!validateFilename(relPath)) continue;
-        const isBinary = ['.png', '.jpg', '.jpeg', '.pdf', '.gif', '.ico'].includes(ext);
+        const isBinary = ['.eps', '.png', '.jpg', '.jpeg', '.pdf', '.gif', '.ico'].includes(ext);
         if (isBinary) {
           const buf = fs.readFileSync(fullPath);
-          const mime = ext === '.pdf' ? 'application/pdf' : `image/${ext.replace('.', '')}`;
+          const mime = ext === '.eps' ? 'application/postscript' : ext === '.pdf' ? 'application/pdf' : `image/${ext.replace('.', '')}`;
           files[relPath] = `data:${mime};base64,${buf.toString('base64')}`;
         } else {
           files[relPath] = fs.readFileSync(fullPath, 'utf-8');

@@ -16,8 +16,8 @@ const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
   async function visual(name) { await page.locator('.tools-menu > summary').click(); await page.getByRole('button', { name, exact: true }).click(); return page.getByRole('dialog').filter({ has: page.locator('#visual-title') }); }
   async function notebook() { await page.getByRole('button', { name: 'Open paper review' }).click(); await page.getByRole('button', { name: 'Persistent notes', exact: true }).click(); }
   try {
-    const startup = page.waitForResponse(response => response.url() === base + '/api/system'); await page.goto(base + '/lemmata');
-    if (!(await (await startup).json()).setupAcknowledged) { await page.getByRole('button', { name: 'Continue editing only' }).click(); await page.getByRole('dialog', { name: 'Welcome to Lemmata' }).waitFor({ state: 'hidden' }); }
+    const startup = page.waitForResponse(response => response.url() === base + '/api/system'); await page.goto(base + '/vezquill');
+    if (!(await (await startup).json()).setupAcknowledged) { await page.getByRole('button', { name: 'Continue editing only' }).click(); await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' }); }
     if (process.env.LEMMATA_TEST_TEX_BIN) assert.equal((await context.request.post(base + '/api/system', { data: { action: 'configure', binDirectory: process.env.LEMMATA_TEST_TEX_BIN } })).status(), 200);
     const image = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 40; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#d6b28a'; ctx.fillRect(0,0,64,40); return canvas.toDataURL('image/png'); });
     const created = await (await context.request.post(base + '/api/projects', { data: { name: 'Studio test ' + Date.now(), files: { 'main.tex': source, 'sample.png': image } } })).json(); id = created.id; assert(id);
@@ -32,12 +32,12 @@ const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
     await cursorAt('includegraphics'); editor = await visual('Edit figure at cursor');
     await editor.getByLabel('Caption (plain text)').fill('Updated figure'); await editor.getByRole('button', { name: 'Apply changes' }).click(); source = source.replace('Original figure', 'Updated figure');
     assert.match(await page.locator('.cm-content').textContent(), /caption\{Updated figure\}/);
-    await cursorAt('Research claim.'); await page.getByRole('button', { name: /Lemmata Assist/ }).first().click(); await notebook();
+    await cursorAt('Research claim.'); await page.getByRole('button', { name: /Vezquill Assist/ }).first().click(); await notebook();
     await page.getByLabel(/Add a note at/).fill('Explain the evidence for this claim.'); await page.getByRole('button', { name: 'Save note', exact: true }).click(); await page.getByText('Explain the evidence for this claim.', { exact: true }).waitFor();
     await page.getByRole('textbox', { name: 'Review reply' }).fill('Added the supporting source.'); await page.getByRole('button', { name: 'Reply', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Resolve', exact: true }).click(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Explain the evidence for this claim.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Close paper review' }).click(); await page.waitForTimeout(1200); await page.reload(); await page.locator('.cm-content').waitFor();
-    await page.getByRole('button', { name: /Lemmata Assist/ }).first().click(); await notebook(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Close paper review' }).click();
+    await page.getByRole('button', { name: /Vezquill Assist/ }).first().click(); await notebook(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Close paper review' }).click();
     await page.getByRole('button', { name: 'Assistant settings' }).click(); await page.getByPlaceholder('Enter API Key...').fill('studio-fixture-key'); await page.getByRole('button', { name: 'Back to chat' }).click();
     await page.getByRole('button', { name: /^Compile/ }).first().click(); await page.locator('.problem-row').filter({ hasText: 'Undefined control sequence' }).waitFor({ timeout: 60000 });
     await page.locator('.repair-controls > summary').click(); await page.getByRole('button', { name: 'Prepare focused repair' }).click();

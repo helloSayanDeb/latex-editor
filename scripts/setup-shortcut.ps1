@@ -2,7 +2,7 @@ param([Parameter(Mandatory=$true)][string]$Root,[switch]$Remove)
 $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
 $shell=New-Object -ComObject WScript.Shell
-$launcher=Join-Path $Root 'Lemmata Setup.cmd'
+$launcher=Join-Path $Root 'Vezquill Setup.cmd'
 $manifest=Join-Path $Root '.lemmata-shortcuts.json'
 $record=@()
 if(Test-Path -LiteralPath $manifest){
@@ -12,7 +12,12 @@ if(Test-Path -LiteralPath $manifest){
 foreach($place in @('DesktopDirectory','Programs')){
  $folder=[Environment]::GetFolderPath($place)
  if(!$folder){continue}
- $file=Join-Path $folder 'Lemmata.lnk'
+ $legacy=Join-Path $folder 'Lemmata.lnk'
+ if($record -contains $place -and (Test-Path -LiteralPath $legacy)){
+  $old=$shell.CreateShortcut($legacy)
+  if($old.TargetPath -eq (Join-Path $Root 'Lemmata Setup.cmd')){Remove-Item -LiteralPath $legacy}
+ }
+ $file=Join-Path $folder 'Vezquill.lnk'
  if(Test-Path -LiteralPath $file){
   $existing=$shell.CreateShortcut($file)
   if($existing.TargetPath -ne $launcher -or $record -notcontains $place){continue}

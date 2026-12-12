@@ -27,6 +27,13 @@ export function logAuditEvent(entry: Omit<AuditEntry, 'timestamp'>): void {
     };
 
     const line = JSON.stringify(fullEntry) + '\n';
+    const size = fs.statSync(AUDIT_FILE, { throwIfNoEntry: false })?.size || 0;
+    if (size && size + Buffer.byteLength(line) > 5 * 1024 * 1024) {
+      for (let index = 3; index >= 1; index--) {
+        const previous = index === 1 ? AUDIT_FILE : AUDIT_FILE + '.' + (index - 1);
+        if (fs.existsSync(previous)) fs.renameSync(previous, AUDIT_FILE + '.' + index);
+      }
+    }
     fs.appendFileSync(AUDIT_FILE, line, 'utf-8');
   } catch (err) {
     console.warn('[AuditLogger] Failed to write audit event:', err);

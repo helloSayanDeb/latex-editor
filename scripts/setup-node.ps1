@@ -8,7 +8,7 @@ $owned=$null
 if($data){
  $owned=$data.components | Where-Object id -eq 'node'
  if($owned){
-  $expected=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id+'/node')
+  $expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'}
   if($owned.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected '.lemmata-owner') -Raw) -ne $data.id){throw 'Private runtime ownership check failed'}
   if($owned.status -eq 'removal-pending'){throw 'Private runtime removal is pending. Wait for the uninstaller to finish, then rerun setup.'}
   $entry=Join-Path $owned.path 'runtime/node.exe'
@@ -17,13 +17,15 @@ if($data){
  }
 }
 $existing=Get-Command node -ErrorAction SilentlyContinue
-if($existing){$version=(& $existing.Source --version);if($LASTEXITCODE -eq 0 -and $version -match '^v([0-9]+)[.]' -and [int]$Matches[1] -ge 22){return $existing.Source}}
-Write-Host 'LEMMATA / RUNTIME SETUP'
-Write-Host 'Download a private Node.js runtime for Lemmata? Existing system Node and Git stay unchanged.'
-if((Read-Host '[y/N]') -notmatch '^(y|yes)$'){throw 'Node.js 22+ is required.'}
+if($existing){$version=(& $existing.Source --version);if($LASTEXITCODE -eq 0 -and [version]$version.TrimStart('v') -ge [version]'22.13.0'){return $existing.Source}}
+Write-Host 'VEZQUILL / RUNTIME SETUP'
+Write-Host 'Download a private Node.js runtime for Vezquill? Existing system Node and Git stay unchanged.'
+if((Read-Host '[y/N]') -notmatch '^(y|yes)$'){throw 'Node.js 22.13+ is required.'}
 if(-not $data){$data=[pscustomobject]@{schema=1;id=[guid]::NewGuid().ToString();root=$Root;components=@()}}
 if($data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid installation ID'}
-$base=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id)
+$base=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id)
+$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id)
+if(Test-Path -LiteralPath $legacy){$base=$legacy}
 $target=Join-Path $base 'node'
 if(-not $owned){
  if(Test-Path -LiteralPath $target){throw 'An unrecognized private runtime folder already exists.'}

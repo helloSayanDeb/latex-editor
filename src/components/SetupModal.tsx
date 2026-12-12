@@ -140,10 +140,10 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
 
             <div className="setup-modal-hero">
               <h2 id="setup-modal-title">
-                Lemmata is a <em>local engine</em>.
+                Vezquill is a <em>local engine</em>.
               </h2>
               <p>
-                To preserve 100% data privacy and compile directly with your machine&apos;s installed TeX engines (pdfLaTeX, XeLaTeX, LuaLaTeX), Lemmata runs natively on your computer.
+                To preserve 100% data privacy and compile directly with your machine&apos;s installed TeX engines (pdfLaTeX, XeLaTeX, LuaLaTeX), Vezquill runs natively on your computer.
               </p>
             </div>
 
@@ -159,12 +159,12 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 </div>
                 <div>
                   <div className="setup-status-title">
-                    {probeFound ? 'Local Lemmata is Running!' : 'Local Server: Not Detected on port 2303'}
+                    {probeFound ? 'Local Vezquill is Running!' : 'Local Server: Not Detected on port 2303'}
                   </div>
                   <div className="setup-status-sub">
                     {probeFound 
                       ? 'Connected to local loopback (http://localhost:2303). Ready to launch.' 
-                      : 'Follow the steps below to start Lemmata on your machine.'}
+                      : 'Follow the steps below to start Vezquill on your machine.'}
                   </div>
                 </div>
               </div>
@@ -172,12 +172,12 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
               <div className="setup-status-action">
                 {probeFound ? (
                   <a 
-                    href="http://localhost:2303/lemmata" 
+                    href="http://localhost:2303/vezquill"
                     className="setup-launch-btn"
                     target="_blank"
                     rel="noreferrer noopener"
                   >
-                    <span>Open Local Lemmata</span>
+                    <span>Open Local Vezquill</span>
                     <ArrowRight size={14} />
                   </a>
                 ) : (
@@ -253,7 +253,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                     <div className="setup-step-content">
                       <h4>Alternative: Download ZIP Archive</h4>
                       <p>
-                        Download the release package, extract it to any folder, and double-click <code>Lemmata Setup.cmd</code>. No Node.js or manual build required.
+                        Download the release package, extract it to any folder, and double-click <code>Vezquill Setup.cmd</code>. No Node.js or manual build required.
                       </p>
                       <div className="setup-action-row">
                         <a 
@@ -276,7 +276,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                     <div className="setup-step-num">01</div>
                     <div className="setup-step-content">
                       <h4>One-Line Terminal Install (Recommended)</h4>
-                      <p>Open <strong>Terminal</strong> and run this bootstrap command to download and set up Lemmata in your Applications folder:</p>
+                      <p>Open <strong>Terminal</strong> and run this bootstrap command to download and set up Vezquill in your Applications folder:</p>
                       <div className="terminal-snippet-box">
                         <Terminal size={14} className="terminal-icon" />
                         <code>{macBootstrapOneLiner}</code>
@@ -340,7 +340,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                     <div className="setup-step-num">01</div>
                     <div className="setup-step-content">
                       <h4>Git Clone &amp; Node.js Setup</h4>
-                      <p>Clone the repository and launch Lemmata in 4 fast commands (Node.js 22+ recommended):</p>
+                      <p>Clone the repository and launch Vezquill in 4 fast commands (Node.js 22.13+ required):</p>
                       <div className="terminal-snippet-box">
                         <Terminal size={14} className="terminal-icon" />
                         <code>{linuxDevOneLiner}</code>

@@ -80,6 +80,6 @@ export function OrbitalHero() {
   return <motion.div className="orbital-render" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.1 }}>
     <canvas ref={canvas} aria-hidden="true"/>
     <span className="orbital-index">FIG. 01 <i/> AN IDEA, IN ORBIT</span>
-    <span className="orbital-caption">A LITTLE STRUCTURE.<span>ENDLESS POSSIBILITIES / LEMMATA</span></span>
+    <span className="orbital-caption">A LITTLE STRUCTURE.<span>ENDLESS POSSIBILITIES / VEZQUILL</span></span>
   </motion.div>;
 }

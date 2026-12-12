@@ -28,7 +28,7 @@ import {
 import { BuildSettings, type ProjectBuildSettings } from '@/components/modals/BuildSettings';
 import type { BuildRecipe } from '@/lib/build-settings';
 import { Navbar } from '@/components/Navbar';
-import { LemmataSetup } from '@/components/modals/LemmataSetup';
+import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { WorkspaceNavigator, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
@@ -78,7 +78,7 @@ export default function WorkspacePage() {
   const [files, setFiles] = useState<Record<string, string>>({});
   const [activeFile, setActiveFile] = useState<string>('main.tex');
   const [engine, setEngine] = useState<'pdflatex' | 'xelatex' | 'lualatex'>('pdflatex');
-  const [lemmataSetupOpen, setLemmataSetupOpen] = useState(false);
+  const [lemmataSetupOpen, setVezquillSetupOpen] = useState(false);
   const [visualTarget, setVisualTarget] = useState<VisualTarget | null>(null);
   const [serverRun, setServerRun] = useState('');
   const [wordWrap, setWordWrap] = useState(true);
@@ -90,18 +90,18 @@ export default function WorkspacePage() {
     fetch('/api/system', { signal: abort.signal }).then(response => response.json()).then(data => {
       if (abort.signal.aborted) return;
       setServerRun(data.runId);
-      setLemmataSetupOpen(!data.setupAcknowledged);
+      setVezquillSetupOpen(!data.setupAcknowledged);
     }).catch(() => {});
     return () => { abort.abort(); cancelAnimationFrame(frame); };
   }, []);
-  const closeLemmataSetup = async () => {
+  const closeVezquillSetup = async () => {
     if (serverRun) {
       try {
         const response = await fetch('/api/system', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'acknowledge', runId: serverRun }) });
         if (!response.ok) throw new Error('Could not remember setup for this server run.');
       } catch { setWorkspaceError('Could not remember engine setup. Try again after checking the local server.'); return; }
     }
-    setLemmataSetupOpen(false);
+    setVezquillSetupOpen(false);
   };
   const engineRef = useRef(engine);
   useLayoutEffect(() => { engineRef.current = engine; }, [engine]);
@@ -377,7 +377,7 @@ export default function WorkspacePage() {
         setIsModified(false);
         setWorkspaceError('');
 
-        // First-run Lemmata setup must finish before starting native compilation.
+        // First-run Vezquill setup must finish before starting native compilation.
       }
     } catch (err) {
       if (revision === loadRevision.current) setWorkspaceError((err as Error).message);
@@ -651,7 +651,7 @@ export default function WorkspacePage() {
   const handleRequestDiff = (target: AIEditTarget, suggestedText: string) => {
     const view = editorRef.current?.getEditorView();
     if (!view || isLoadingProject || !validEditTarget(target, aiSourceIdentity.current.project, aiSourceIdentity.current.file, view.state.doc.toString())) {
-      setWorkspaceError('This suggestion belongs to a different or changed source. Ask Lemmata Assist for an updated edit in the current file.');
+      setWorkspaceError('This suggestion belongs to a different or changed source. Ask Vezquill Assist for an updated edit in the current file.');
       return;
     }
     if (diffTarget.current) { setWorkspaceError("Accept or reject the pending edit first."); return; }
@@ -799,10 +799,10 @@ export default function WorkspacePage() {
     { id: 'search', label: 'Search across project', shortcut: 'Ctrl/Cmd + Shift + S', run: () => setNavigator('search') },
     { id: 'problems', label: 'Toggle Problems panel', shortcut: 'Ctrl/Cmd + Shift + M', run: () => setProblemsOpen(open => !open) },
     { id: 'format', label: 'Format source code', shortcut: 'Ctrl/Cmd + Shift + F', run: handleFormatCode, disabled: isLoadingProject || !activeFile.endsWith('.tex') },
-    { id: 'tex', label: 'Set up or repair TeX engines', run: () => setLemmataSetupOpen(true) },
+    { id: 'tex', label: 'Set up or repair TeX engines', run: () => setVezquillSetupOpen(true) },
     { id: 'find', label: 'Find and replace in active file', shortcut: 'Ctrl/Cmd + F', run: () => setFindOpen(true) },
     { id: 'sidebar', label: 'Toggle sidebar', shortcut: 'Ctrl/Cmd + B', run: () => setSidebarOpen(open => !open) },
-    { id: 'assistant', label: 'Open Lemmata Assist', run: () => setAiDrawerOpen(true) },
+    { id: 'assistant', label: 'Open Vezquill Assist', run: () => setAiDrawerOpen(true) },
     { id: 'snapshots', label: 'Open snapshots', run: () => setSnapshotDrawerOpen(true) },
     { id: 'templates', label: 'Open templates', run: () => setTemplatesOpen(true) },
     { id: 'export', label: 'Export project ZIP', run: handleExportZip },
@@ -869,7 +869,7 @@ export default function WorkspacePage() {
           scheduleSave(files, nextEngine);
         }}
         onOpenBuildSettings={() => setBuildSettingsOpen(true)}
-        onOpenLemmataSetup={() => setLemmataSetupOpen(true)}
+        onOpenVezquillSetup={() => setVezquillSetupOpen(true)}
         onOpenCommands={() => setNavigator('commands')}
         onCompile={handleCompile}
         isCompiling={isCompiling}
@@ -900,7 +900,7 @@ export default function WorkspacePage() {
         </div>
       </div>
       </div>
-      {lemmataSetupOpen && <LemmataSetup engine={engine} onClose={closeLemmataSetup} onChoose={next => {
+      {lemmataSetupOpen && <VezquillSetup engine={engine} onClose={closeVezquillSetup} onChoose={next => {
         engineRef.current = next; setEngine(next);
         setCurrentProject(project => project ? { ...project, engine: next } : project);
         scheduleSave(files, next);
@@ -1040,7 +1040,7 @@ export default function WorkspacePage() {
         </section>
       </div>
 
-      {aiDrawerOpen && assistantDocked && <div className="pane-divider assistant-divider" role="separator" aria-label="Resize Lemmata Assist panel" aria-orientation="vertical" aria-valuemin={320} aria-valuemax={assistantMaxWidth} aria-valuenow={effectiveAssistantWidth} tabIndex={0}
+      {aiDrawerOpen && assistantDocked && <div className="pane-divider assistant-divider" role="separator" aria-label="Resize Vezquill Assist panel" aria-orientation="vertical" aria-valuemin={320} aria-valuemax={assistantMaxWidth} aria-valuenow={effectiveAssistantWidth} tabIndex={0}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); resizeAssistant(effectiveAssistantWidth + (e.key === 'ArrowLeft' ? 20 : -20)); }
           if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); resizeAssistant(e.key === 'Home' ? 320 : assistantMaxWidth); }
@@ -1050,7 +1050,7 @@ export default function WorkspacePage() {
         onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resizeAssistant(workbenchRef.current!.getBoundingClientRect().right - e.clientX); }}
         onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)}
       />}
-      {aiDrawerOpen && !assistantDocked && <button className="assistant-backdrop" aria-label="Close Lemmata Assist overlay" onClick={closeAssistant} />}
+      {aiDrawerOpen && !assistantDocked && <button className="assistant-backdrop" aria-label="Close Vezquill Assist overlay" onClick={closeAssistant} />}
       <aside className="assistant-shell" data-open={aiDrawerOpen} data-docked={assistantDocked} style={{ '--assistant-width': `${effectiveAssistantWidth}px` } as React.CSSProperties} aria-label="Assistant panel">
         <AIAssistantDrawer
           key={currentProject?.id || 'default'}

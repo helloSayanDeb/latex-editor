@@ -13,12 +13,12 @@ async function main(){
  const built=fs.existsSync(path.join(root,'.next','BUILD_ID')) && fs.existsSync(path.join(root,'node_modules','next','dist','bin','next'));
  const installed=built && workspace?.status==='installed';
  if(flags.has('--run')&&installed)return launch();
- console.log(amber('╭──────────────────────╮\n│ ✻ Welcome to Lemmata │\n╰──────────────────────╯'));
+ console.log(amber('╭──────────────────────╮\n│ ✻ Welcome to Vezquill │\n╰──────────────────────╯'));
  printBanner();
  await question('A LaTeX editor for proofs, lemmas & everything between.\nPress Enter to continue.');
  const interrupted=!installed && components.some(item=>item.id!=='node'||item.status!=='installed');
- const action=await choose('Lemmata setup',installed?[
-  {value:'run',label:'Run Lemmata',detail:'Open the installed workstation.'},
+ const action=await choose('Vezquill setup',installed?[
+  {value:'run',label:'Run Vezquill',detail:'Open the installed workstation.'},
   {value:'repair',label:'Reinstall',detail:'Rebuild the workstation and check compilers.'},
   {value:'remove',label:'Uninstall',detail:'Review and remove installed components.'},
  ]:interrupted?[
@@ -26,7 +26,7 @@ async function main(){
   {value:'remove',label:'Uninstall partial installation',detail:'Review and remove components recorded during setup.'},
  ]:[
   {value:'install',label:'Install',detail:'Prepare the workstation for later.'},
-  {value:'both',label:'Install and run',detail:'Open Lemmata after setup.'},
+  {value:'both',label:'Install and run',detail:'Open Vezquill after setup.'},
  ]);
  if(action==='remove'){
   if(process.platform==='win32'&&process.env.LEMMATA_WINDOWS_LAUNCHER==='1'){
@@ -53,7 +53,7 @@ async function main(){
  while(!results.every(result=>result.ok)){
   console.log('\n  Available disk space and package sizes vary. Estimates below include growth, not a guaranteed download size.');
   try{const free=fs.statfsSync(data);console.log('  Free space on the data volume: '+Math.round(Number(free.bavail)*Number(free.bsize)/1024**3)+' GB');}catch{}
-  const choice=await choose('Choose a compiler installation',[...core.distributions(),{value:'custom',label:'Use an existing compiler directory',detail:'Keep your installation. Supply the absolute bin folder containing the engines.'},{value:'retry',label:'Check again',detail:'Use after repairing packages or finishing an installation.'},...(results.some(result=>result.ok)?[{value:'partial',label:'Continue with verified engines only',detail:'Failed engines remain unavailable; installation is not reported as fully verified.'}]:[]),{value:'editing',label:'Continue with editing only',detail:'No default compiler is marked verified. Install a distribution later in Lemmata setup.'}]);
+  const choice=await choose('Choose a compiler installation',[...core.distributions(),{value:'custom',label:'Use an existing compiler directory',detail:'Keep your installation. Supply the absolute bin folder containing the engines.'},{value:'retry',label:'Check again',detail:'Use after repairing packages or finishing an installation.'},...(results.some(result=>result.ok)?[{value:'partial',label:'Continue with verified engines only',detail:'Failed engines remain unavailable; installation is not reported as fully verified.'}]:[]),{value:'editing',label:'Continue with editing only',detail:'No default compiler is marked verified. Install a distribution later in Vezquill setup.'}]);
   if(choice==='editing'){
    if(core.readSettings(data).defaultEngine){
     require('./install-settings.cjs').write(root,data,{defaultEngine:undefined});
@@ -75,7 +75,7 @@ async function main(){
  return launch();
 }
 async function launch(){
- console.log('\n  5 / 5  Start Lemmata and open your browser');
+ console.log('\n  5 / 5  Start Vezquill and open your browser');
  const port=Number(process.env.LEMMATA_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid LEMMATA_PORT.');
  const url=`http://127.0.0.1:${port}/`;
  const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
@@ -92,7 +92,7 @@ async function launch(){
  const child=require('node:child_process').spawn(process.execPath,[path.join(__dirname,'launch-local.cjs'),'start','--no-engine-prompt',...(core.readSettings(data).defaultEngine?['--setup-verified']:[])],{cwd:root,stdio:'inherit',windowsHide:true,env:{...process.env,LEMMATA_DATA_DIR:data}});
  let exited=false;child.once('error',error=>{exited=true;console.error(error.message);});child.once('exit',()=>{exited=true;});
  const stop=()=>{child.kill();};process.once('SIGINT',stop);process.once('SIGTERM',stop);
- try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();console.log(amber('\n  Lemmata is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
+ try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();console.log(amber('\n  Vezquill is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }
 if(require.main===module)main().catch(error=>{console.error('\n  '+error.message);process.exitCode=1;});
 module.exports={main};

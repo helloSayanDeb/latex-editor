@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/windows-installer.yml'
       - 'scripts/**'
-      - 'Lemmata Setup.cmd'
+      - 'Vezquill Setup.cmd'
       - 'bootstrap.ps1'
       - 'src/app/api/projects/**'
       - 'src/lib/project-store.ts'

@@ -1,12 +1,12 @@
 'use client';
 import React from 'react';
 export type MascotState = 'idle' | 'compiling' | 'success' | 'error';
-/** Lemmata: a folded-paper owl, drawn as a restrained vector illustration. */
+/** Vezquill: a folded-paper owl, drawn as a restrained vector illustration. */
 export function Mascot({ state = 'idle', size = 150, className = '', showSpeech = false, message }: {
   state?: MascotState; size?: number; className?: string; showSpeech?: boolean; message?: string;
 }) {
   return <div className={`assist-mascot ${className}`} data-state={state}>
-    <svg viewBox="0 0 200 180" width={size} height={size * .9} role="img" aria-label={`The Lemmata paper owl, ${state}`}>
+    <svg viewBox="0 0 200 180" width={size} height={size * .9} role="img" aria-label={`The Vezquill paper owl, ${state}`}>
       <ellipse cx="100" cy="163" rx="47" ry="6" fill="var(--accent)" opacity=".08" />
       <g className="assist-body">
         <path d="m44 60 9-35 36 22h22l36-22 9 35-9 77-47 24-47-24Z" fill="#e9e6d8" />

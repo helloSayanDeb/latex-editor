@@ -23,7 +23,7 @@ export function proxy(request: NextRequest) {
   });
   if (boundary) return NextResponse.json({ error: boundary }, { status: 403 });
   const token = process.env.LEMMATA_SESSION_TOKEN;
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) return NextResponse.json({ error: 'Start Lemmata using npm run dev or npm start.' }, { status: 503 });
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return NextResponse.json({ error: 'Start Vezquill using npm run dev or npm start.' }, { status: 503 });
   if (request.nextUrl.pathname.startsWith('/api/')) {
     if (!validSession(request.headers.get('x-lemmata-token') || request.cookies.get(SESSION_COOKIE)?.value, token)) return NextResponse.json({ error: 'Local session expired. Reload the workstation page.' }, { status: 401 });
     const size = request.headers.get('content-length');

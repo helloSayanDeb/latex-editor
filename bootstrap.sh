@@ -7,7 +7,11 @@ case "$#:${1:-}" in
 esac
 parent="$HOME/Applications"
 [ "$(uname -s)" = Darwin ] || parent="$HOME/.local/share"
-destination="${LEMMATA_INSTALL_DIRECTORY:-$parent/Lemmata}"
+destination="${LEMMATA_INSTALL_DIRECTORY:-$parent/Vezquill}"
+if [ -z "${LEMMATA_INSTALL_DIRECTORY:-}" ] && [ -d "$parent/Lemmata" ]; then
+  [ ! -e "$destination" ] || { echo 'Two installation folders exist. Set LEMMATA_INSTALL_DIRECTORY to select one.' >&2; exit 1; }
+  destination="$parent/Lemmata"
+fi
 case "$destination" in "$HOME"|/|"") echo 'Choose a dedicated installation folder';exit 1 ;; esac
 if [ -e "$destination" ] || [ -L "$destination" ]; then
   if [ -L "$destination" ] || [ ! -f "$destination/scripts/setup-wizard.cjs" ] || [ ! -f "$destination/package-lock.json" ] || [ ! -f "$destination/setup.sh" ]; then
@@ -21,11 +25,11 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
     fi
     exec /bin/bash "$destination/setup.sh" --uninstall </dev/tty
   fi
-  printf 'Resuming Lemmata setup from %s\n' "$destination"
+  printf 'Resuming Vezquill setup from %s\n' "$destination"
   exec /bin/bash "$destination/setup.sh" </dev/tty
 fi
 if [ "$action" = uninstall ]; then
-  printf 'No Lemmata installation at %s\n' "$destination"
+  printf 'No Vezquill installation at %s\n' "$destination"
   exit 0
 fi
 work=$(mktemp -d)

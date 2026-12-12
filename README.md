@@ -1,8 +1,8 @@
 <div align="center">
 
-  <img src="public/favicon.svg" width="72" height="72" alt="Lemmata logo" />
+  <img src="public/favicon.svg" width="72" height="72" alt="Vezquill logo" />
 
-  <h1>Lemmata</h1>
+  <h1>Vezquill</h1>
 
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
@@ -12,29 +12,29 @@
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
 
-  <p><a href="#install-lemmata"><strong>Install Lemmata</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#lemmata-assist">Lemmata Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Feature status</a></p>
+  <p><a href="#install-vezquill"><strong>Install Vezquill</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#vezquill-assist">Vezquill Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Feature status</a></p>
 
 </div>
 
 
 
-A personal LaTeX workspace with a CodeMirror editor, fast PDF preview and optional Lemmata Assist assistance. Run it locally in your browser. Your installed TeX distribution handles compilation; a separately configured AI provider handles AI requests.
+A personal LaTeX workspace with a CodeMirror editor, fast PDF preview and optional Vezquill Assist assistance. Run it locally in your browser. Your installed TeX distribution handles compilation; a separately configured AI provider handles AI requests.
 
 
 
-> **Lemmata is under active development.** It runs as a local web app and includes guided terminal installers for Windows and Apple Silicon macOS. It does not ship an EXE or DMG desktop application.
+> **Vezquill is under active development.** It runs as a local web app and includes guided terminal installers for Windows and Apple Silicon macOS. It does not ship an EXE or DMG desktop application.
 
 
 
-### Lemmata setup and engine switching
+### Vezquill setup and engine switching
 
 
 
-On startup, choose an engine in the shared setup screen, then run **Verify engine**. **Check welcome packages** tests the default document. Open **Tools → Lemmata setup & engine checks** any time to refresh detection, inspect executable paths or set a custom TeX bin directory. Mac users can choose MacTeX or BasicTeX guidance; Windows users can choose MiKTeX or TeX Live. Downloads and system installation remain explicit user actions. The initial welcome document uses only base LaTeX packages.
+On startup, choose an engine in the shared setup screen, then run **Verify engine**. **Check welcome packages** tests the default document. Open **Tools → Vezquill setup & engine checks** any time to refresh detection, inspect executable paths or set a custom TeX bin directory. Mac users can choose MacTeX or BasicTeX guidance; Windows users can choose MiKTeX or TeX Live. Downloads and system installation remain explicit user actions. The initial welcome document uses only base LaTeX packages.
 
 
 
-The app resolves each selected engine separately, launches a fresh process for each job and checks the response's engine identity. No app restart is required for engine changes. Installation discovery is repeated after Lemmata setup. Documents using packages/fonts not installed on your machine still need distribution-specific setup.
+The app resolves each selected engine separately, launches a fresh process for each job and checks the response's engine identity. No app restart is required for engine changes. Installation discovery is repeated after Vezquill setup. Documents using packages/fonts not installed on your machine still need distribution-specific setup.
 
 
 
@@ -42,7 +42,7 @@ An interactive terminal launch (`npm run dev` or `npm start`) asks for the defau
 
 
 
-Local API identifiers and preferences use Lemmata. Recognized browser preferences migrate on read, and legacy encrypted keys remain decryptable. Local scripts use environment names prefixed `LEMMATA_`.
+Existing installations keep their local API identifiers and preference keys. Recognized browser preferences migrate on read, and legacy encrypted keys remain decryptable. Local scripts use environment names prefixed `LEMMATA_`.
 
 
 
@@ -54,11 +54,11 @@ Local API identifiers and preferences use Lemmata. Recognized browser preference
 
 ### Missing package recovery
 
-A working compiler can still need extra `.sty`, `.cls`, TikZ/PGF `.code.tex` libraries or other LaTeX support files. When compilation reports one missing, Lemmata opens a recovery prompt with the exact filename. Choose **Find packages**, inspect the catalog match, then **Install packages & retry**. Lookup itself never installs. Ambiguous matches require a selection; missing custom journal files may have no catalog match and must be supplied with the template.
+A working compiler can still need extra `.sty`, `.cls`, TikZ/PGF `.code.tex` libraries or other LaTeX support files. When compilation reports one missing, Vezquill opens a recovery prompt with the exact filename. Choose **Find packages**, inspect the catalog match, then **Install packages & retry**. Lookup itself never installs. Ambiguous matches require a selection; missing custom journal files may have no catalog match and must be supplied with the template.
 
-The selected engine determines the package manager: MiKTeX uses `miktex packages`; TeX Live, TinyTeX, BasicTeX and MacTeX use `tlmgr`. File catalog contents map filenames to package IDs rather than guessing from filenames. MiKTeX catalog refresh is available in the dialog. Installation uses the configured repository and may include dependencies. Internet access, a compatible repository and writable installation folders are needed. Lemmata never requests an administrator password or runs `sudo`: administrator-only installations need the vendor package manager. System fonts, images, project `.tex` files and syntax errors are separate problems.
+The selected engine determines the package manager: MiKTeX uses `miktex packages`; TeX Live, TinyTeX, BasicTeX and MacTeX use `tlmgr`. File catalog contents map filenames to package IDs rather than guessing from filenames. MiKTeX catalog refresh is available in the dialog. Installation uses the configured repository and may include dependencies. Internet access, a compatible repository and writable installation folders are needed. Vezquill never requests an administrator password or runs `sudo`: administrator-only installations need the vendor package manager. System fonts, images, project `.tex` files and syntax errors are separate problems.
 
-Normal MiKTeX compile jobs disable its hidden/unattended installer for that invocation only; Lemmata presents its own approval prompt. Successful installation retries compilation; another missing dependency may produce another prompt. Recovery does not rewrite source. Installation events are recorded in the local audit log. Adding a package does not make a pre-existing distribution owned by the Lemmata uninstaller.
+Normal MiKTeX compile jobs disable its hidden/unattended installer for that invocation only; Vezquill presents its own approval prompt. Successful installation retries compilation; another missing dependency may produce another prompt. Recovery does not rewrite source. Installation events are recorded in the local audit log. Adding a package does not make a pre-existing distribution owned by the Vezquill uninstaller.
 
 Vendor references: [MiKTeX package commands](https://docs.miktex.org/manual/miktex-packages.html), [MiKTeX installer flags](https://docs.miktex.org/manual/miktex-pdftex.html), [TeX Live package manager](https://tug.org/texlive/tlmgr.html).
 
@@ -98,7 +98,7 @@ See the [development guide](docs/DEVELOPMENT.md) for the source layout and optio
 
 
 
-**Built-in paper review:** open Lemmata Assist and click the book icon. Choose source files, preview sharing, approve the destination and run a source-linked review. Web research is off by default. Review supports Gemini search grounding, OpenAI Responses web search and Claude web search; Claude is available in review, not general chat. Local review supports LM Studio/Ollama plus an optional token-protected Crawl4AI bridge for up to five explicitly approved URLs. No model can edit files automatically from this panel. Stale/unverifiable source anchors cannot be clicked, and external sources require confirmation.
+**Built-in paper review:** open Vezquill Assist and click the book icon. Choose source files, preview sharing, approve the destination and run a source-linked review. Web research is off by default. Review supports Gemini search grounding, OpenAI Responses web search and Claude web search; Claude is available in review, not general chat. Local review supports LM Studio/Ollama plus an optional token-protected Crawl4AI bridge for up to five explicitly approved URLs. No model can edit files automatically from this panel. Stale/unverifiable source anchors cannot be clicked, and external sources require confirmation.
 
 
 
@@ -114,18 +114,18 @@ Verification commands: `node scripts/workspace-regressions.cjs` and optional `no
 
 
 
-## Install Lemmata
+## Install Vezquill
 
-Lemmata runs privately on your own computer and opens in your usual browser. You do not need to install Node.js, npm or Git first.
+Vezquill runs privately on your own computer and opens in your usual browser. You do not need to install Node.js, npm or Git first.
 
 ### Windows
 
 1. Download and extract this repository as a ZIP file.
-2. Double-click **Lemmata Setup.cmd**.
+2. Double-click **Vezquill Setup.cmd**.
 3. In the setup window, choose the TeX option that suits your work. The descriptions explain each choice and the required storage.
-4. Choose a default engine after the check completes. Lemmata opens at `http://127.0.0.1:2303/`.
+4. Choose a default engine after the check completes. Vezquill opens at `http://127.0.0.1:2303/`.
 
-On first launch choose **Install** or **Install and run**. After installation, open **Lemmata** from Start or the desktop to launch the editor directly. Open **Lemmata Setup.cmd** to run, reinstall or uninstall it. To pin Lemmata to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
+On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
 On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. You can also reuse an existing distribution or choose TinyTeX.
 
@@ -133,7 +133,7 @@ On Windows x64, choose **MiKTeX — compiler tools only** for private pdfLaTeX, 
 
 1. Download and extract this repository as a ZIP file.
 2. Open Terminal in the extracted folder and run `bash ./setup.sh`. This source installation uses Terminal and works without an executable bit on the script.
-3. Follow the setup steps, then choose your default engine. Choose **TinyTeX** if you want Lemmata to install LaTeX packages from the editor. BasicTeX and MacTeX can require administrator approval in TeX Live Utility.
+3. Follow the setup steps, then choose your default engine. Choose **TinyTeX** if you want Vezquill to install LaTeX packages from the editor. BasicTeX and MacTeX can require administrator approval in TeX Live Utility.
 
 If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manager for your installed release in TeX Live Utility, then search again. For a writable installation, `tlmgr update --self` updates the manager. If the repository targets a different TeX Live year, upgrade the distribution or select a repository for your installed year.
 
@@ -145,19 +145,19 @@ Paste this command into PowerShell. It starts a fresh installer process with a t
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex"
 ```
 
-It downloads Lemmata, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Lemmata; closing it stops the local app.
+It downloads Vezquill, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Vezquill; closing it stops the local app.
 
-Rerun the same command to resume a recognized existing installation after a failure. Stop a running Lemmata server before rerunning setup. If Windows reports that your organization requires signed scripts, ask the device administrator about running the launcher.
+Rerun the same command to resume a recognized existing installation after a failure. Stop a running Vezquill server before rerunning setup. If Windows reports that your organization requires signed scripts, ask the device administrator about running the launcher.
 
 ### Choosing a TeX engine
 
-The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one, choose a TeX distribution from the menu. For most papers, **pdfLaTeX** is a good first choice. Choose **XeLaTeX** for system fonts or multilingual documents, and **LuaLaTeX** for documents made for LuaLaTeX. You can change this later in **Tools → Lemmata setup & engine checks**.
+The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one, choose a TeX distribution from the menu. For most papers, **pdfLaTeX** is a good first choice. Choose **XeLaTeX** for system fonts or multilingual documents, and **LuaLaTeX** for documents made for LuaLaTeX. You can change this later in **Tools → Vezquill setup & engine checks**.
 
-If a document needs an additional LaTeX package, Lemmata explains what is missing and asks before it installs anything.
+If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
-### Remove Lemmata
+### Remove Vezquill
 
-Stop Lemmata and open a terminal in its source folder. In Windows PowerShell run `& ".\Lemmata Setup.cmd" --uninstall`. On macOS/Linux run `bash ./setup.sh --uninstall`.
+Stop Vezquill and open a terminal in its source folder. In Windows PowerShell run `& ".\Vezquill Setup.cmd" --uninstall`. On macOS/Linux run `bash ./setup.sh --uninstall`.
 
 For a default bootstrap installation, you can also open the uninstall menu from any folder with the corresponding online command.
 
@@ -182,9 +182,9 @@ For a bootstrap download, cleanup verifies the source manifest before removing d
 <details>
 <summary>Advanced setup details</summary>
 
-Lemmata can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. Apple Silicon setup offers TinyTeX, BasicTeX and MacTeX.
+Vezquill can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. Apple Silicon setup offers TinyTeX, BasicTeX and MacTeX.
 
-To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Lemmata’s engine check. Lemmata checks `~/bin` for MiKTeX. If you installed it elsewhere, choose **Use an existing compiler directory** and enter its absolute bin path. Homebrew’s MiKTeX Console package uses Rosetta 2 on Apple Silicon. Lemmata preserves externally installed MiKTeX during uninstall. [MiKTeX macOS setup](https://miktex.org/howto/install-miktex-mac) · [Homebrew package requirements](https://formulae.brew.sh/cask/miktex-console)
+To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Vezquill’s engine check. Vezquill checks `~/bin` for MiKTeX. If you installed it elsewhere, choose **Use an existing compiler directory** and enter its absolute bin path. Homebrew’s MiKTeX Console package uses Rosetta 2 on Apple Silicon. Vezquill preserves externally installed MiKTeX during uninstall. [MiKTeX macOS setup](https://miktex.org/howto/install-miktex-mac) · [Homebrew package requirements](https://formulae.brew.sh/cask/miktex-console)
 
 </details>
 
@@ -194,7 +194,7 @@ To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Le
 
 
 
-- Node.js **22 or newer** and npm for the guided setup.
+- Node.js **22.13 or newer** and npm for the guided setup.
 
 - MiKTeX or TeX Live with the engines you want to use: `pdflatex`, `xelatex`, `lualatex`.
 
@@ -222,11 +222,11 @@ npm start
 
 
 
-Open `http://localhost:2303` for the landing page, or `http://localhost:2303/lemmata` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `LEMMATA_PORT` to use another port.
+Open `http://localhost:2303` for the landing page, or `http://localhost:2303/vezquill` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `LEMMATA_PORT` to use another port.
 
 
 
-Windows users can run **Lemmata Setup.cmd**. On macOS/Linux run `bash ./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Distribution installation may require administrator access and internet connectivity.
+Windows users can run **Vezquill Setup.cmd**. On macOS/Linux run `bash ./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Distribution installation may require administrator access and internet connectivity.
 
 
 
@@ -246,13 +246,13 @@ Windows users can run **Lemmata Setup.cmd**. On macOS/Linux run `bash ./setup.sh
 
 - Templates, a table generator and math/symbol tools.
 
-- Lemmata Assist beside the editor/PDF on wide workspaces, or in a slide-over on narrower ones. Resizable desktop panel with remembered width.
+- Vezquill Assist beside the editor/PDF on wide workspaces, or in a slide-over on narrower ones. Resizable desktop panel with remembered width.
 
 - A mobile welcome recommending tablet/desktop and landscape orientation. Continue here is remembered in browser storage until cleared.
 
 
 
-## Lemmata Assist
+## Vezquill Assist
 
 
 
@@ -385,7 +385,7 @@ This is designed as a trusted local workstation. Deploying to Vercel is not supp
 
 
 
-Word wrap is on by default; toggle it in the source toolbar. The project explorer has Files, Outline, History and search shortcuts; the top bar exposes Commands. Lemmata Assist settings have a Back to chat action, and Escape returns to chat. Engine setup is acknowledged once per local server run, survives refresh/new tabs, and returns on a new launcher run. Tools can reopen it anytime. Runtime environment variables, session cookie/header, saved preference names now use Lemmata. Recognized previous preferences are migrated without deleting rollback copies; legacy encrypted keys remain decryptable.
+Word wrap is on by default; toggle it in the source toolbar. The project explorer has Files, Outline, History and search shortcuts; the top bar exposes Commands. Vezquill Assist settings have a Back to chat action, and Escape returns to chat. Engine setup is acknowledged once per local server run, survives refresh/new tabs, and returns on a new launcher run. Tools can reopen it anytime. Runtime environment variables, session cookie/header, saved preference names now use Vezquill. Recognized previous preferences are migrated without deleting rollback copies; legacy encrypted keys remain decryptable.
 
 
 
@@ -397,7 +397,7 @@ The dark workspace uses amber accents, charcoal/steel surfaces and restrained gl
 
 
 
-- **Persistent review:** open Lemmata Assist → book icon → Persistent notes. Save source-anchored notes, reply, resolve/reopen, and retain AI findings. Use Save proposed change for later review after an Edit request to retain a focused patch, then apply or reject it from the notebook. Changed or ambiguous anchors do not silently jump. Revisions prevent concurrent-window overwrites.
+- **Persistent review:** open Vezquill Assist → book icon → Persistent notes. Save source-anchored notes, reply, resolve/reopen, and retain AI findings. Use Save proposed change for later review after an Edit request to retain a focused patch, then apply or reject it from the notebook. Changed or ambiguous anchors do not silently jump. Revisions prevent concurrent-window overwrites.
 
 - **Compiler repair:** compile first, expand Compiler repair pipeline in the assistant, inspect the errors, choose Prepare focused repair and send. This explicitly shares the displayed diagnostics and active source with the chosen provider. The proposed candidate is test-compiled locally without replacing the current PDF or applying source. Accept/reject inline, or save it for later review. A successful compilation is a syntax/build check, not proof the answer is correct.
 
@@ -423,7 +423,7 @@ Additional checks: `node scripts/review-visual-regressions.cjs` and `node script
 
 
 
-The local landing page at `/` uses an original high-DPI Canvas 2D orbital illustration and **Framer Motion** transitions. The `/lemmata` editor keeps source, PDF and assistant in their existing arrangement, with amber accents, steel surfaces, subtle transient glass, custom controls and a one-line growing chat input. Motion respects reduced-motion preferences; the landing canvas stops when offscreen or hidden and is destroyed when leaving the page. The PDF viewer continues using Canvas 2D, independently of the landing artwork.
+The local landing page at `/` uses an original high-DPI Canvas 2D orbital illustration and **Framer Motion** transitions. The `/vezquill` editor keeps source, PDF and assistant in their existing arrangement, with amber accents, steel surfaces, subtle transient glass, custom controls and a one-line growing chat input. Motion respects reduced-motion preferences; the landing canvas stops when offscreen or hidden and is destroyed when leaving the page. The PDF viewer continues using Canvas 2D, independently of the landing artwork.
 
 
 
@@ -441,7 +441,7 @@ Run `node scripts/journal-git-regressions.cjs` for bounded ZIP/dependency/report
 
 
 
-Lemmata is distributed as a local web app with guided setup. PDF.js, nested math renderers and development dependencies are included through the normal installation flow. The complete npm audit reported zero known advisories on 28 October 2026; that is not a guarantee of zero bugs or complete security.
+Vezquill is distributed as a local web app with guided setup. PDF.js, nested math renderers and development dependencies are included through the normal installation flow. The complete npm audit reported zero known advisories on 28 October 2026; that is not a guarantee of zero bugs or complete security.
 
 
 

@@ -53,7 +53,7 @@ function cleanupPreview(root,data){
   if(!output.restored)lines.push((output.original?'Restore original ':'Remove installed ')+output.name);
  }
  if(receipt.settings)lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
- if(fs.existsSync(path.join(root,'.lemmata-shortcuts.json')))lines.push('Remove recorded Lemmata shortcuts that still point to this installation.');
+ if(fs.existsSync(path.join(root,'.lemmata-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
  lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
  lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
  return lines.join('\n');
@@ -79,7 +79,7 @@ async function removeInstallation(root,data){
 async function main(){const root=path.resolve(__dirname,'..'),data=process.env.LEMMATA_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
  require('./setup-terminal.cjs').printBanner();
- await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Lemmata server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.LEMMATA_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
+ await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Vezquill server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.LEMMATA_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
  if(process.argv.includes('--confirmed-full-cleanup')){
   await removeInstallation(root,data);
   return;

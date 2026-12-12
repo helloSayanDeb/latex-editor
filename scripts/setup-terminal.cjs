@@ -28,7 +28,7 @@ async function choose(title,options){
  readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?25l');
  const render=()=>{
   const lines=frame(title,options,selected,process.stdout.columns||80,process.stdout.rows||24);
-  const styled=lines.map(line=>line.includes('█')||line.startsWith('╚')?paintLetters(line):line.startsWith(' >')||line==='✻ Lemmata'?amber(line):line);
+  const styled=lines.map(line=>line.includes('█')||line.startsWith('╚')?paintLetters(line):line.startsWith(' >')||line==='✻ Vezquill'?amber(line):line);
   process.stdout.write('\x1b[H\x1b[2J'+styled.join('\r\n'));
  };
  return new Promise((resolve,reject)=>{

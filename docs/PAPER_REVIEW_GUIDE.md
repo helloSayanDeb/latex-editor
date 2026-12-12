@@ -1,12 +1,12 @@
-# Research-backed paper review with Lemmata
+# Research-backed paper review with Vezquill
 
 27 October 2026. This guide separates reviewing the supplied draft from checking claims against retrieved sources. Neither an API key nor a local language model gives a chat application automatic web access.
 
 ## What works in the current application
 
-Lemmata Assist's ordinary chat supports Gemini, OpenAI, LM Studio and Ollama; it does not browse. The separate **built-in Paper review panel** supports those providers plus Claude and explicitly enabled research tools. Entering an API key alone does not activate research.
+Vezquill Assist's ordinary chat supports Gemini, OpenAI, LM Studio and Ollama; it does not browse. The separate **built-in Paper review panel** supports those providers plus Claude and explicitly enabled research tools. Entering an API key alone does not activate research.
 
-Open Lemmata Assist, then click the book icon labelled **Paper review**. Select up to ten `.tex` files (100,000 characters total), preview the source, choose a provider/model and approve sharing. When the provider matches Lemmata Assist, you can reuse its unlocked key by leaving the review key field blank; other cloud keys are entered in the panel and stay in memory. Changing the source or destination requires renewed approval.
+Open Vezquill Assist, then click the book icon labelled **Paper review**. Select up to ten `.tex` files (100,000 characters total), preview the source, choose a provider/model and approve sharing. When the provider matches Vezquill Assist, you can reuse its unlocked key by leaving the review key field blank; other cloud keys are entered in the panel and stay in memory. Changing the source or destination requires renewed approval.
 
 Leave **Enable web research** off for source-only feedback. Turn it on explicitly for cloud search or approved-URL local retrieval. The panel reports whether research actually ran and lists only evidence recorded by provider metadata or the crawler. Model-invented URLs do not become trusted citations. Findings jump to an exact quoted source line; changed/unverifiable locations are disabled. No source edits are applied. Cancel aborts the request. AI reports/crawler settings are not saved automatically and can be lost when the assistant closes or the project changes. Use Persistent notes to explicitly retain findings, source notes, replies and decisions with the project. Provider retention policies still apply to content you send remotely.
 
@@ -39,7 +39,7 @@ Do not present a model's assessment as peer review, proof validation or a public
 
 The built-in review panel enables tools only when its research toggle is on: Gemini uses Google Search grounding, OpenAI uses Responses `web_search`, and Claude uses its Messages web-search tool. Use an account/model that supports the selected tool. Cloud calls have a two-minute application timeout, bounded output, and tool-call limits where supported; these are not monetary spending caps. Review accepts no prior chat history or unselected project files.
 
-Keep keys in the panel's memory or reuse unlocked Lemmata Assist settings; never put keys in the draft or prompt. For this workflow, keys travel through the protected loopback review endpoint and then in the provider's authorization header, never in model context. They are not written to application logs/settings by the review endpoint. The following standalone examples are also useful for debugging a provider independently.
+Keep keys in the panel's memory or reuse unlocked Vezquill Assist settings; never put keys in the draft or prompt. For this workflow, keys travel through the protected loopback review endpoint and then in the provider's authorization header, never in model context. They are not written to application logs/settings by the review endpoint. The following standalone examples are also useful for debugging a provider independently.
 
 ### Gemini
 
@@ -79,13 +79,13 @@ const result = await client.responses.create({
 console.log(JSON.stringify(result, null, 2)); // Keep URL annotations, not only output_text.
 ```
 
-Inspect tool-call output to see whether a search actually ran. Preserve URL annotations and present citations clearly. Ordinary Lemmata Assist still uses its chat adapter; the review panel has a separate Responses adapter.
+Inspect tool-call output to see whether a search actually ran. Preserve URL annotations and present citations clearly. Ordinary Vezquill Assist still uses its chat adapter; the review panel has a separate Responses adapter.
 
 [Official OpenAI web-search guide](https://developers.openai.com/api/docs/guides/tools-web-search)
 
 ### Claude
 
-The review panel's Claude adapter uses the Messages API with `web_search_20250305` when research is enabled. Choose a model/account compatible with that tool; an OpenAI-compatible endpoint is not equivalent. General Lemmata Assist chat has no Claude adapter. Provider errors are shown without exposing the key.
+The review panel's Claude adapter uses the Messages API with `web_search_20250305` when research is enabled. Choose a model/account compatible with that tool; an OpenAI-compatible endpoint is not equivalent. General Vezquill Assist chat has no Claude adapter. Provider errors are shown without exposing the key.
 
 [Official Claude web-search guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
 
@@ -157,8 +157,8 @@ This example is for operator-approved URLs. It is **not** a hardened network ser
 
 ### Give the evidence to a local model
 
-1. Start LM Studio or Ollama and load a suitable instruction-following model. Use Lemmata's detected model list.
-2. In Lemmata Assist, choose that local provider. Check the displayed destination; use a loopback server for local inference.
+1. Start LM Studio or Ollama and load a suitable instruction-following model. Use Vezquill's detected model list.
+2. In Vezquill Assist, choose that local provider. Check the displayed destination; use a loopback server for local inference.
 3. Share only the section to review. Paste the relevant evidence records into the request with source IDs, URLs and dates.
 4. Start with two or three short sources. If the combined prompt exceeds the model's context, reduce it rather than silently dropping source metadata.
 5. Ask the model to cite only supplied source IDs. Require `needs_verification` when evidence is absent. Reject fabricated DOIs, URLs and quotations.
@@ -226,7 +226,7 @@ printf '%s' "$LEMMATA_CRAWL_TOKEN" | pbcopy
 
 Paste that token into **Paper review → Enable web research → Crawler access token**, not into chat. Use `http://127.0.0.1:8769`, enter up to five public HTTPS URLs and click **Check crawler**. The health check confirms the service/package; actual retrieval verifies browser readiness. Then approve source sharing and run review. Closing the terminal stops the bridge.
 
-Desktop installers carry the same Python script under the installation's `resources/research/crawl4ai-bridge.py` on Windows, or `Lemmata.app/Contents/Resources/research/crawl4ai-bridge.py` on macOS. Pass that script's full path to your research environment's Python instead of `scripts/crawl4ai-bridge.py`. Python/Crawl4AI remain optional installations; the app does not silently install system packages.
+Desktop installers carry the same Python script under the installation's `resources/research/crawl4ai-bridge.py` on Windows, or `Vezquill.app/Contents/Resources/research/crawl4ai-bridge.py` on macOS. Pass that script's full path to your research environment's Python instead of `scripts/crawl4ai-bridge.py`. Python/Crawl4AI remain optional installations; the app does not silently install system packages.
 
 The bundled bridge deliberately uses static text retrieval: JavaScript, frames, images/fonts/scripts and unapproved origins are blocked; approved public DNS addresses are pinned for browser requests. It requires HTTPS and normal TLS verification, limits pages/time/bytes, and strips credential environment variables before launching the browser. Some dynamic pages, cross-origin redirects, PDFs and IPv6-only sites will not work. It does not perform automatic discovery or robots-driven crawling; choose permitted public sources and respect their access policies. These controls are not an OS sandbox.
 

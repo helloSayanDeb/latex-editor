@@ -52,7 +52,7 @@ assert.equal(problems[0].file,'chapters/math.tex'); assert.equal(problems[0].lin
 assert.equal(problems[1].file,'main.tex'); assert.equal(problems[1].line,13);
 assert.equal(parseCompileLog('/usr/other/main.tex:3: error',Object.keys(files))[0].file,undefined);
 assert.equal(parseCompileLog('C:\\Temp\\job\\main.tex:3: error',Object.keys(files),'main.tex','C:\\Temp\\job')[0].file,'main.tex');
-assert.equal(parseCompileLog('pdflatex is not installed. Open Lemmata setup.',Object.keys(files))[0].severity,'error');
+assert.equal(parseCompileLog('pdflatex is not installed. Open Vezquill setup.',Object.keys(files))[0].severity,'error');
 console.log('PASS compiler file/line diagnostics, nested input stack, warning locations, no external path guessing and installation errors');
 const fontError=parseCompileLog('./main.tex:5: Package fontspec Error:\n\n(fontspec)                The font "Missing Family" cannot be found;\n(fontspec)                check its installation.\n\nFor immediate help type H.\nl.5 test',['main.tex']);
 assert.match(fontError[0].message,/Missing Family.*cannot be found/);assert.equal(fontError[0].file,'main.tex');assert.equal(fontError[0].line,5);

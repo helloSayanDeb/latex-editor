@@ -7,10 +7,10 @@ type Engine = 'pdflatex' | 'xelatex' | 'lualatex';
 type System = { platform: string; engineVersions: Record<Engine, string | null>; enginePaths: Record<Engine, string | null>; engineProblems?: Record<Engine, string | null>; tools?: Record<string, boolean>; settings?: { binDirectory?: string } };
 async function loadSystem(signal?: AbortSignal): Promise<System> {
   const response = await fetch('/api/system', { cache: 'no-store', signal });
-  if (!response.ok) throw new Error('Could not check TeX. Reload Lemmata and try again.');
+  if (!response.ok) throw new Error('Could not check TeX. Reload Vezquill and try again.');
   return response.json();
 }
-export function LemmataSetup({ engine, onChoose, onClose }: { engine: Engine; onChoose: (engine: Engine) => void; onClose: () => void }) {
+export function VezquillSetup({ engine, onChoose, onClose }: { engine: Engine; onChoose: (engine: Engine) => void; onClose: () => void }) {
   const [system, setSystem] = useState<System | null>(null);
   const [selection, setSelected] = useState<Engine | null>(null);
   const selected = selection || engine;
@@ -36,7 +36,7 @@ export function LemmataSetup({ engine, onChoose, onClose }: { engine: Engine; on
     return () => controller.abort();
   }, []);
   async function verify(probe: 'minimal' | 'welcome') {
-    setBusy(true); setVerified(false); setMessage('Compiling a test document. First-time Lemmata setup can take longer…');
+    setBusy(true); setVerified(false); setMessage('Compiling a test document. First-time Vezquill setup can take longer…');
     try {
       const response = await fetch('/api/system', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'verify', engine: selected, probe }) });
       const result = await response.json();
@@ -61,7 +61,7 @@ export function LemmataSetup({ engine, onChoose, onClose }: { engine: Engine; on
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <header><div><h2 id="lemmata-setup-title">Welcome to Lemmata</h2><p>Choose and verify your project’s TeX engine.</p></div><button ref={closeRef} className="btn-icon" aria-label="Close Lemmata setup" onClick={onClose}><X size={20} /></button></header>
+    <header><div><h2 id="lemmata-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div><button ref={closeRef} className="btn-icon" aria-label="Close Vezquill setup" onClick={onClose}><X size={20} /></button></header>
     <AccentPicker />
     <Dropdown label="Project engine" value={selected} disabled={busy} onChange={value => { setSelected(value as Engine); setVerified(false); }} options={(['pdflatex', 'xelatex', 'lualatex'] as Engine[]).map(value => ({ value, label: value, detail: system ? (system.engineVersions[value] || 'Not detected — set up TeX below') : 'Checking…' }))} />
     <p className="lemmata-setup-path">{system?.enginePaths[selected] || 'No executable found for this engine.'}</p>

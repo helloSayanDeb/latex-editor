@@ -1,4 +1,4 @@
-/* Lemmata's visual layer. Pane geometry and responsive behavior live in workspace.css. */
+/* Vezquill's visual layer. Pane geometry and responsive behavior live in workspace.css. */
 @font-face {
   font-family: 'Pretendard';
   src: url('/fonts/pretendard/PretendardVariable.woff2') format('woff2');
@@ -160,7 +160,7 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .mobile-welcome-eyebrow { color: var(--accent-text); }
 .mobile-welcome .mobile-welcome-note, .mobile-welcome-remember { color: var(--text-muted); }
 
-/* Proportions measured from the public editor preview; Lemmata keeps its pane order. */
+/* Proportions measured from the public editor preview; Vezquill keeps its pane order. */
 .workspace > header { min-height: 56px; padding: 10px 18px; }
 .workspace > header button, .tools-menu summary { font-size: 13px; line-height: 20px; }
 .workspace > header .btn-primary, .workspace > header .btn-secondary,

@@ -9,7 +9,15 @@ function save(root,data){
  }finally{fs.rmSync(temporary,{force:true});}
 }
 function record(root,component){const data=read(root);const previous=data.components.find(item=>item.id===component.id);if(previous)Object.assign(previous,component);else data.components.push({...component,createdAt:new Date().toISOString()});save(root,data);}
-function toolBase(root){const data=read(root);save(root,data);return path.join(process.platform==='win32'?(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local')):path.join(os.homedir(),'.local','share'),'Lemmata','toolchains',data.id);}
+function toolBase(root) {
+ const data = read(root);
+ save(root, data);
+ const local = process.platform === 'win32'
+  ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+  : path.join(os.homedir(), '.local', 'share');
+ const legacy = path.join(local, 'Lemmata', 'toolchains', data.id);
+ return fs.existsSync(legacy) ? legacy : path.join(local, 'Vezquill', 'toolchains', data.id);
+}
 function claim(root,id){
  if(!['tiny','texlive','miktex','node','npm-cache'].includes(id))throw new Error('Invalid managed component.');
  const target=path.join(toolBase(root),id);

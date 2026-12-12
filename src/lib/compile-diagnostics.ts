@@ -5,11 +5,11 @@ export function explainCompileFailure(log: string): string {
   // TeX wraps long error lines and repeats "(package)" on continuations.
   const flat=log.replace(/\r?\n\s*\([A-Za-z][\w.-]*\)\s*/g,' ').replace(/\s+/g,' ');
   let guidance='';
-  if (/can't find the format file|could not (?:find|load).*format|failed to (?:create|load).*format/i.test(flat)) return 'The engine started, but its format files are missing or could not be initialized. Repair or regenerate formats in the selected distribution manager, then verify the engine in Lemmata setup.\n\n' + log;
+  if (/can't find the format file|could not (?:find|load).*format|failed to (?:create|load).*format/i.test(flat)) return 'The engine started, but its format files are missing or could not be initialized. Repair or regenerate formats in the selected distribution manager, then verify the engine in Vezquill setup.\n\n' + log;
   if(/fontspec.{0,160}requires.{0,100}(?:XeTeX|LuaTeX)/i.test(flat)) guidance='This source uses fontspec and requires XeLaTeX or LuaLaTeX. Select a compatible engine in the toolbar and compile again.';
   else if(/fontspec.{0,300}cannot be found|font-not-found/i.test(flat)) guidance='A requested font could not be resolved. Check the family name and your TeX/system font installation or font cache. An installed TeX font can also be selected by its exact .otf filename. This is a font-availability problem, not evidence that the selected engine is missing.';
   else if(missingPackageFiles(log).length) guidance='A required TeX package or library is missing. Use Find packages in the recovery dialog to locate them, then approve installation and retry.';
-  else if(/File [^\r\n]+\.(?:sty|cls)[^\r\n]* not found|could not be found|not installed/i.test(log)) guidance='A required TeX package or class is missing. Open your distribution package manager (MiKTeX Console or TeX Live Utility/tlmgr), install the named package, then use Tools → Lemmata setup → Check again.';
+  else if(/File [^\r\n]+\.(?:sty|cls)[^\r\n]* not found|could not be found|not installed/i.test(log)) guidance='A required TeX package or class is missing. Open your distribution package manager (MiKTeX Console or TeX Live Utility/tlmgr), install the named package, then use Tools → Vezquill setup → Check again.';
   return guidance?guidance+'\n\n'+log:log;
 }
 

@@ -35,7 +35,7 @@ interface NavbarProps {
   onDeleteProject: (project: ProjectMetadata) => void;
   engine: 'pdflatex' | 'xelatex' | 'lualatex';
   onChangeEngine: (engine: 'pdflatex' | 'xelatex' | 'lualatex') => void;
-  onOpenLemmataSetup: () => void;
+  onOpenVezquillSetup: () => void;
   onOpenBuildSettings: () => void;
   onOpenCommands: () => void;
   onCompile: () => void;
@@ -61,7 +61,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onDeleteProject,
   engine,
   onChangeEngine,
-  onOpenLemmataSetup,
+  onOpenVezquillSetup,
   onOpenBuildSettings,
   onOpenCommands,
   onCompile,
@@ -229,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {eng === engine && <Check size={12} />}
                 </button>
               ))}
-              <button className="btn-secondary" onClick={() => { setEngineDropdown(false); onOpenLemmataSetup(); }}>Set up or repair TeX</button>
+              <button className="btn-secondary" onClick={() => { setEngineDropdown(false); onOpenVezquillSetup(); }}>Set up or repair TeX</button>
             </div>
           )}
         </div>
@@ -244,7 +244,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button onClick={onOpenBuildSettings}><SlidersHorizontal size={15}/>Project & build settings</button>
             <button onClick={onOpenCommands}><Search size={15} />Commands & project search</button>
             <button onClick={onOpenJournal}><FileText size={15}/>Journal templates & submission check</button>
-            <button onClick={onOpenLemmataSetup}><Cpu size={15} />Lemmata setup & engine checks</button>
+            <button onClick={onOpenVezquillSetup}><Cpu size={15} />Vezquill setup & engine checks</button>
             <button onClick={onOpenTableGen}><Table size={15} />Table generator</button>
             <button onClick={() => onOpenVisualEditor('equation')}><Sigma size={15}/>Visual equation & matrix editor</button>
             <button onClick={() => onOpenVisualEditor('table')}><Table size={15}/>Edit table at cursor</button>
@@ -269,7 +269,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           }}
         >
           <Mascot size={24} />
-          <span>Lemmata Assist</span>
+          <span>Vezquill Assist</span>
         </button>
       </div>
     </header>

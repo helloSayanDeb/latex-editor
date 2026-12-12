@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+brand=Vezquill
 cd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 if [ "${1:-}" = --uninstall ]; then
   shift
@@ -9,18 +10,19 @@ fi
 if [ -f .lemmata-install.json ] && [ "$(uname -s)" = Darwin ]; then
   id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json)
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
-  runtime="$HOME/.local/share/Lemmata/toolchains/$id/node/runtime/bin/node"
-  owner="$HOME/.local/share/Lemmata/toolchains/$id/node/.lemmata-owner"
+  if [ -d "$HOME/.local/share/Lemmata/toolchains/$id" ]; then brand=Lemmata; fi
+  runtime="$HOME/.local/share/$brand/toolchains/$id/node/runtime/bin/node"
+  owner="$HOME/.local/share/$brand/toolchains/$id/node/.lemmata-owner"
   if [ -x "$runtime" ] && [ -f "$owner" ] && [ "$(cat "$owner")" = "$id" ]; then export PATH="$(dirname "$runtime"):$PATH"; fi
 fi
-if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0])>=22?0:1)'; then
-  [ "$(uname -s)" = Darwin ] || { echo 'Install Node.js 22+ and retry.' >&2; exit 1; }
-  printf 'Download a private Node.js runtime for Lemmata (system tools unchanged)? [y/N] '
+if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuiltinModule("node:sqlite")?0:1)'; then
+  [ "$(uname -s)" = Darwin ] || { echo 'Install Node.js 22.13+ and retry.' >&2; exit 1; }
+  printf 'Download a private Node.js runtime for Vezquill (system tools unchanged)? [y/N] '
   read -r answer
   case "$answer" in y|Y|yes|YES) ;; *) exit 1 ;; esac
   if [ -f .lemmata-install.json ]; then id=$(/usr/bin/plutil -extract id raw -o - .lemmata-install.json); else id=$(uuidgen | tr '[:upper:]' '[:lower:]'); fi
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
-  target="$HOME/.local/share/Lemmata/toolchains/$id/node"
+  target="$HOME/.local/share/$brand/toolchains/$id/node"
   if [ -e "$target" ]; then
     [ ! -L "$target" ] && [ -f "$target/.lemmata-owner" ] && [ "$(cat "$target/.lemmata-owner")" = "$id" ] && [ ! -L "$target/runtime" ] ||
       { echo 'Private runtime ownership check failed.' >&2; exit 1; }

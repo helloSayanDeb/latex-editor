@@ -125,7 +125,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       const url = '/api/projects/' + projectId + '/reviews'; const state = await (await fetch(url)).json();
       const line = minimal.target.document.slice(0,minimal.target.from).split('\n').length;
       const quote = minimal.target.document.split('\n')[line - 1].slice(0,1000);
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'add', revision: state.revision, note: { file: minimal.target.file, line, quote, message: 'Source change proposed by Lemmata Assist. Recheck against current source before applying.', origin: 'ai', edit: { search, replace: minimal.code } } }) });
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'add', revision: state.revision, note: { file: minimal.target.file, line, quote, message: 'Source change proposed by Vezquill Assist. Recheck against current source before applying.', origin: 'ai', edit: { search, replace: minimal.code } } }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error);
       setVerification('Proposal saved in Paper review → Persistent notes.'); setSavedProposal(null);
     } catch (problem) { setVerification((problem as Error).message); }
@@ -187,7 +187,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     scopeRef.current = scope;
     requestEpoch.current++;
     setLoading(false); setPrompt(''); setEditSource(false); setSourceSharing('none'); setShowSourcePreview(false);
-    setMessages(conversations.current[scope] || [{ id: 'welcome', sender: 'assistant', content: 'Lemmata Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.', isAcademic: true, timestamp: new Date().toLocaleTimeString() }]);
+    setMessages(conversations.current[scope] || [{ id: 'welcome', sender: 'assistant', content: 'Vezquill Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.', isAcademic: true, timestamp: new Date().toLocaleTimeString() }]);
   }, [scope]);
   useEffect(() => { imageEpoch.current++; setImage(null); setImageError(''); setImagePreparing(false); }, [provider, modelName, baseUrl]);
 
@@ -404,7 +404,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <section id="lemmata-assist-panel" className="assist-panel" aria-label="Lemmata Assist" onPaste={pasteImage} onKeyDown={event => {
+    <section id="lemmata-assist-panel" className="assist-panel" aria-label="Vezquill Assist" onPaste={pasteImage} onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if ((event.target as HTMLElement).closest('.custom-select')?.querySelector('[aria-expanded="true"]')) return;
       if (showSettings) { event.preventDefault(); setShowSettings(false); return; }
@@ -418,7 +418,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <Mascot size={36} />
           </div>
           <div className="assistant-brand-copy">
-            <span className="text-sm font-bold text-white">Lemmata Assist</span>
+            <span className="text-sm font-bold text-white">Vezquill Assist</span>
             <div className="assistant-provider-line"><span className="badge-emerald">{provider}</span><span>Writing & LaTeX</span></div>
           </div>
         </div>
@@ -606,7 +606,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <button type="button" className="btn-icon assist-attach-image" aria-label="Attach reference image" title={imageHint} disabled={!imageAllowed || loading || imagePreparing} onClick={() => imageInput.current?.click()}><ImagePlus size={18} /></button>
             <textarea
               ref={composerInput}
-              aria-label="Message Lemmata Assist"
+              aria-label="Message Vezquill Assist"
               value={prompt}
               onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => {
@@ -620,7 +620,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   ? 'Describe a focused change…'
                   : selectedText
                   ? 'Ask about this selection…'
-                  : 'Ask Lemmata Assist…'
+                  : 'Ask Vezquill Assist…'
               }
               rows={1}
               className="input-dark flex-1 resize-none text-xs"

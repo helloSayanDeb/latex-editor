@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     const { action, projectId = 'default', pdfFile = 'main.pdf', page, x, y } = body;
 
     const cleanId = sanitizeProjectId(projectId);
-    if (!resolveTool('synctex')) return NextResponse.json({ ok: false, error: 'The SyncTeX command is missing from your TeX distribution. Install its synctex package/tool, then use Tools → Lemmata setup → Check again. PDF compilation can work without this navigation tool.' }, { status: 503 });
+    if (!resolveTool('synctex')) return NextResponse.json({ ok: false, error: 'The SyncTeX command is missing from your TeX distribution. Install its synctex package/tool, then use Tools → Vezquill setup → Check again. PDF compilation can work without this navigation tool.' }, { status: 503 });
     if (sanitizePath(pdfFile) !== pdfFile || !pdfFile.endsWith('.pdf')) {
       return NextResponse.json({ ok: false, error: 'Invalid SyncTeX filename' }, { status: 400 });
     }

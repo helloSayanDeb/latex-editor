@@ -65,7 +65,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
     }
 
     const reader = new FileReader();
-    const isImageOrPdf = ['.png', '.jpg', '.jpeg', '.pdf', '.svg'].some(ext =>
+    const isImageOrPdf = ['.eps', '.png', '.jpg', '.jpeg', '.pdf', '.svg'].some(ext =>
       file.name.toLowerCase().endsWith(ext)
     );
 

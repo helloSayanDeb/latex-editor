@@ -4,7 +4,7 @@ const base=process.env.LEMMATA_TEST_URL||'http://127.0.0.1:2306';
 (async()=>{
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1500,height:1000}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));let id;
  try {
-  await page.goto(base+'/lemmata');const setup=page.getByRole('button',{name:'Continue editing only'});if(await setup.isVisible({timeout:5000}))await setup.click();
+  await page.goto(base+'/vezquill');const setup=page.getByRole('button',{name:'Continue editing only'});if(await setup.isVisible({timeout:5000}))await setup.click();
   const source='\\documentclass{article}\n\\usepackage{esint}\n\\begin{document}\nMissing package recovery test: $\\oiint_A f$.\n\\end{document}';
   const created=await(await context.request.post(base+'/api/projects',{data:{name:'Package recovery QA '+Date.now(),files:{'main.tex':source}}})).json();assert(created.ok);id=created.id;
   const failure=await context.request.post(base+'/api/compile',{data:{engine:'pdflatex',projectId:id,files:{'main.tex':source}}});

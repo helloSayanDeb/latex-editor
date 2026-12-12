@@ -116,7 +116,7 @@ export default function LandingPage() {
       <header className="landing-nav">
         <Link href="/" className="landing-brand">
           <img src="/favicon.svg?v=20261028-amber" alt="" width={34} height={34}/>
-          <span>Lemmata</span>
+          <span>Vezquill</span>
           <small>{isLocalHost ? 'LOCAL WORKSPACE' : 'WEB SHOWCASE'}</small>
         </Link>
         <nav aria-label="Main navigation">
@@ -130,7 +130,7 @@ export default function LandingPage() {
             <button 
               className="landing-setup-btn"
               onClick={() => setIsSetupModalOpen(true)}
-              aria-label="How to install Lemmata locally"
+              aria-label="How to install Vezquill locally"
             >
               <Terminal size={13} />
               <span>Setup Guide</span>
@@ -138,16 +138,16 @@ export default function LandingPage() {
           )}
 
           {isLocalHost ? (
-            <Link href="/lemmata" className="landing-open">
+            <Link href="/vezquill" className="landing-open">
               Open workspace<ArrowUpRight size={15}/>
             </Link>
           ) : localAppRunning ? (
             <a 
-              href="http://localhost:2303/lemmata" 
+              href="http://localhost:2303/vezquill"
               className="landing-open is-online"
               target="_blank"
               rel="noreferrer noopener"
-              title="Launch local Lemmata on port 2303"
+              title="Launch local Vezquill on port 2303"
             >
               <span className="live-indicator-dot" />
               <span>Launch Local (2303)</span>
@@ -194,12 +194,12 @@ export default function LandingPage() {
           
           <div className="landing-hero-actions">
             {isLocalHost ? (
-              <Link href="/lemmata" className="landing-primary">
-                Enter Lemmata<ArrowRight size={17}/>
+              <Link href="/vezquill" className="landing-primary">
+                Enter Vezquill<ArrowRight size={17}/>
               </Link>
             ) : localAppRunning ? (
               <a 
-                href="http://localhost:2303/lemmata" 
+                href="http://localhost:2303/vezquill"
                 className="landing-primary is-online"
                 target="_blank"
                 rel="noreferrer noopener"
@@ -212,7 +212,7 @@ export default function LandingPage() {
                 onClick={handleWorkspaceAction} 
                 className="landing-primary"
               >
-                <span>Enter Lemmata</span>
+                <span>Enter Vezquill</span>
                 <ArrowRight size={17}/>
               </button>
             )}
@@ -341,7 +341,7 @@ export default function LandingPage() {
         {[
           ['What do I need installed?', 'Use an installed TeX distribution: MiKTeX or TeX Live on Windows, or MacTeX/BasicTeX on macOS. The workspace setup screen detects and verifies its engines. Source users also need the documented Node.js environment.'],
           ['Can I work offline?', 'Editing and compilation work offline once the required TeX packages and fonts are installed. A configured local model can provide offline AI. Cloud providers, remote Git operations and fresh web research require network access.'],
-          ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Enter Lemmata" to view 1-line setup instructions.'],
+          ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Enter Vezquill" to view 1-line setup instructions.'],
           ['Does AI change my paper automatically?', 'Ask mode explains. Edit mode proposes focused source changes for inline review. Compile accepts pending edits by design; saved proposals can also be reviewed later. Always inspect model-generated content.'],
         ].map(([question, answer]) => (
           <details key={question}>
@@ -356,12 +356,12 @@ export default function LandingPage() {
         <span className="landing-kicker">THE NEXT PAGE IS YOURS.</span>
         <h2>Make room<br/>for <em>your next idea.</em></h2>
         {isLocalHost ? (
-          <Link href="/lemmata" className="landing-primary">
+          <Link href="/vezquill" className="landing-primary">
             Open the workspace<ArrowRight size={17}/>
           </Link>
         ) : localAppRunning ? (
           <a 
-            href="http://localhost:2303/lemmata" 
+            href="http://localhost:2303/vezquill"
             className="landing-primary is-online"
             target="_blank"
             rel="noreferrer noopener"
@@ -378,11 +378,11 @@ export default function LandingPage() {
       </section>
 
       <div className="landing-wordmark" aria-hidden="true">
-        Lemmata<span>LOCAL LATEX / LIMITLESS IDEAS</span>
+        Vezquill<span>LOCAL LATEX / LIMITLESS IDEAS</span>
       </div>
 
       <footer className="landing-footer">
-        <Link href="/" className="landing-brand">Lemmata</Link>
+        <Link href="/" className="landing-brand">Vezquill</Link>
         <span>An open-source, local-first LaTeX workspace.</span>
         <a href="https://github.com/helloSayanDeb/latex-editor" target="_blank" rel="noopener noreferrer">
           Source on GitHub<ArrowUpRight size={13}/>

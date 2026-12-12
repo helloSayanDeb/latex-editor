@@ -1,6 +1,13 @@
-param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Lemmata/source'),[switch]$Uninstall)
+param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),[switch]$Uninstall)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+if (!$PSBoundParameters.ContainsKey('InstallDirectory')) {
+ $old=Join-Path $env:LOCALAPPDATA 'Lemmata/source'
+ if(Test-Path -LiteralPath $old){
+  if(Test-Path -LiteralPath $InstallDirectory){throw 'Two installation folders exist. Specify -InstallDirectory to select one.'}
+  $InstallDirectory=$old
+ }
+}
 $destination=[IO.Path]::GetFullPath($InstallDirectory)
 if($destination -eq [IO.Path]::GetPathRoot($destination) -or $destination -eq $env:USERPROFILE){throw 'Choose a dedicated installation folder.'}
 function Get-SourceHash([string]$File) {
@@ -10,7 +17,8 @@ function Get-SourceHash([string]$File) {
  finally {$stream.Dispose();$algorithm.Dispose()}
 }
 function Start-LemmataSetup {
- $launcher=Join-Path $destination 'Lemmata Setup.cmd'
+ $launcher=Join-Path $destination 'Vezquill Setup.cmd'
+ if(!(Test-Path -LiteralPath $launcher)){ $launcher=Join-Path $destination 'Lemmata Setup.cmd' }
  if($Uninstall -and -not (Test-Path -LiteralPath (Join-Path $destination 'scripts/uninstall-windows.ps1') -PathType Leaf)){
   $legacy=Join-Path $destination 'Lemmata Uninstall.cmd'
   if(-not (Test-Path -LiteralPath $legacy -PathType Leaf)){throw "Uninstall launcher missing from $destination."}
@@ -51,9 +59,9 @@ if(Test-Path -LiteralPath $destination){
  }
  $preserveWorkspace=$true
 }
-if($Uninstall){Write-Host "No Lemmata installation at $destination";return}
-Write-Host 'LEMMATA / DOWNLOAD AND SETUP'
-$commit=Invoke-RestMethod -Headers @{'User-Agent'='Lemmata-bootstrap'} 'https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main'
+if($Uninstall){Write-Host "No Vezquill installation at $destination";return}
+Write-Host 'VEZQUILL / DOWNLOAD AND SETUP'
+$commit=Invoke-RestMethod -Headers @{'User-Agent'='Vezquill-bootstrap'} 'https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main'
 if($commit.sha -notmatch '^[a-f0-9]{40}$'){throw 'Invalid repository revision'}
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null

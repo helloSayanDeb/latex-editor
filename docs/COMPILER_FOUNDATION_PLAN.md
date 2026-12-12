@@ -1,4 +1,4 @@
-# Lemmata compiler foundation repair plan
+# Vezquill compiler foundation repair plan
 
 Status: core repair implemented and Windows MiKTeX integration verified on 2026-10-29. Remaining coverage and scope are listed below; this is not a claim of universal compiler compatibility.
 
@@ -23,7 +23,7 @@ Real Apple Silicon and TeX Live/TinyTeX verification remains outstanding. Biber 
 
 TeXworks source inspected: src/TWApp.cpp (program discovery and engine definitions), src/utils/TypesetManager.cpp (root-document job ownership), src/document/TeXDocument.cpp (root directives). Official source: https://github.com/TeXworks/texworks . This is behavioral comparison, not copied implementation.
 
-The screenshot mixes plain TeX formats, LaTeX formats, ConTeXt workflows and auxiliary tools. Menu presence does not verify installed executables. Lemmata currently supports three LaTeX engines and automatic bibliography passes; expanding the menu alone would not add these workflows.
+The screenshot mixes plain TeX formats, LaTeX formats, ConTeXt workflows and auxiliary tools. Menu presence does not verify installed executables. Vezquill currently supports three LaTeX engines and automatic bibliography passes; expanding the menu alone would not add these workflows.
 
 REA: no connected REA tool or rea executable found in the initial checks. An existing rea-env.ps1 references Ghidra/JDK. Locate the original REA package before claiming REA analysis; source inspection is available independently.
 

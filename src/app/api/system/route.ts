@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (body.action !== 'verify' || !['pdflatex', 'xelatex', 'lualatex'].includes(body.engine)) throw new Error('Choose a supported engine to verify.');
-    const source = body.probe === 'welcome' ? WELCOME_LATEX_CONTENT : '\\documentclass{article}\n\\begin{document}Lemmata engine verification.\\end{document}';
+    const source = body.probe === 'welcome' ? WELCOME_LATEX_CONTENT : '\\documentclass{article}\n\\begin{document}Vezquill engine verification.\\end{document}';
     const response = await compileDocument(new NextRequest('http://localhost/api/compile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: body.engine, synctex: false, files: { 'main.tex': source } }) }));
     if (!response.ok) return NextResponse.json({ ok: false, ...(await response.json()) }, { status: response.status });
     await response.body?.cancel();

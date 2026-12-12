@@ -1,4 +1,4 @@
-/* Lemmata workspace theme: charcoal surfaces, amber actions and restrained glass. */
+/* Vezquill workspace theme: charcoal surfaces, amber actions and restrained glass. */
 @font-face { font-family: 'Instrument Sans'; src: url('/fonts/instrument-sans/InstrumentSans.ttf') format('truetype'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --lemmata-ink: #111110; --lemmata-night: #191816; --lemmata-smoke: #2a2926;

@@ -1,5 +1,5 @@
 {
-  "name": "lemmata",
+  "name": "vezquill",
   "version": "2.0.2",
   "private": true,
   "description": "High-performance personal LaTeX workstation with offline vector PDF preview and local AI assistant",
@@ -23,7 +23,7 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.36.4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "codemirror": "^6.0.2",
@@ -57,7 +57,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=22.13.0"
   },
   "overrides": {
     "katex": "$katex"

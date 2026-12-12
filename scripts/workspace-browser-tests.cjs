@@ -3,7 +3,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), fs = 
 const { chromium } = require(process.env.LEMMATA_PLAYWRIGHT_PATH || 'playwright');
 const base = process.env.LEMMATA_TEST_URL || 'http://127.0.0.1:2306';
 function pdfFixture() {
-  const text = 'BT /F1 18 Tf 80 700 Td (Lemmata navigation fixture) Tj ET';
+  const text = 'BT /F1 18 Tf 80 700 Td (Vezquill navigation fixture) Tj ET';
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
@@ -20,8 +20,8 @@ function pdfFixture() {
   let id, forwardCalls=0;
   try {
     const initialSystem = page.waitForResponse(response => response.url() === base + '/api/system');
-    await page.goto(base + '/lemmata');
-    if (!(await (await initialSystem).json()).setupAcknowledged) { await page.getByRole('button',{name:'Continue editing only'}).click({timeout:60000}); await page.getByRole('dialog',{name:'Welcome to Lemmata'}).waitFor({state:'hidden'}); }
+    await page.goto(base + '/vezquill');
+    if (!(await (await initialSystem).json()).setupAcknowledged) { await page.getByRole('button',{name:'Continue editing only'}).click({timeout:60000}); await page.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'}); }
     const response=await context.request.post(base+'/api/projects',{data:{name:'Workspace browser test '+Date.now(),files:{
       'main.tex':'\\documentclass{article}\n\\begin{document}\n\\section{Alpha}\\label{sec:alpha}\nIntro MAGIC_NEEDLE\n\\end{document}',
       'parts/results.tex':'\\section{Results}\\label{sec:results}\nMore MAGIC_NEEDLE\n\\eqref{eq:missing}',
@@ -60,7 +60,7 @@ function pdfFixture() {
     await page.keyboard.press('Control+Shift+p'); await page.getByRole('combobox',{name:'Find command'}).fill('no-such-command');
     await page.getByText('No matches.',{exact:true}).waitFor(); await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog',{name:'Workspace navigator'}).count(),0);
-    await page.getByRole('button',{name:/Lemmata Assist/}).first().click();
+    await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
     await page.getByRole('button',{name:'Open paper review'}).click();
     const review=page.getByRole('dialog',{name:'Paper review'});
     await review.waitFor();

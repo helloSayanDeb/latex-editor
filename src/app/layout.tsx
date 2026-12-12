@@ -7,7 +7,7 @@ import './premium.css';
 import 'katex/dist/katex.min.css';
 
 export const metadata: Metadata = {
-  title: 'Lemmata — High-Performance LaTeX Workstation',
+  title: 'Vezquill — High-Performance LaTeX Workstation',
   description:
     'Modern, offline-first personal LaTeX workstation with responsive PDF preview, local AI assistant, and multi-engine compilation.',
   icons: {

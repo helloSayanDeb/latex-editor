@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     engine = body.engine || 'pdflatex';
     if (!['pdflatex','xelatex','lualatex'].includes(engine)) throw new Error('Unsupported compiler.');
     const enginePath = resolveTool(engine);
-    if (!enginePath) throw new Error(`${engine} is not installed or could not be found. Open Tools → Lemmata setup, install a distribution or choose its bin directory, then Check again.`);
+    if (!enginePath) throw new Error(`${engine} is not installed or could not be found. Open Tools → Vezquill setup, install a distribution or choose its bin directory, then Check again.`);
     if (!files || typeof files !== 'object' || Array.isArray(files)) throw new Error('Project files are required.');
     validateCompileFiles(files);
     mainFile = resolveCompileDirectives(files, mainFile, engine);
@@ -62,10 +62,10 @@ export async function POST(req: NextRequest) {
       if (remaining <= 0) throw new Error('Compilation exceeded the two-minute job limit.');
       const executable = tool === engine ? enginePath : resolveCompanionTool(enginePath, tool);
       failedExecutable = executable || path.join(path.dirname(enginePath), tool);
-      if (!executable) throw new Error(`${tool} is unavailable. Open Lemmata setup to check your distribution.`);
+      if (!executable) throw new Error(`${tool} is unavailable. Open Vezquill setup to check your distribution.`);
       return runCompiler(executable,args,{cwd:tool === engine ? sourceDirectory : tmpDir,timeout:Math.min(90000, remaining),env,signal:req.signal});
     };
-    // Handle package consent in Lemmata instead of an invisible vendor prompt.
+    // Handle package consent in Vezquill instead of an invisible vendor prompt.
     const miktex = /MiKTeX/i.test(await getToolVersionAsync(engine) || '');
     const compile = () => run(engine,[...(miktex ? ['--disable-installer'] : []),'-no-shell-escape','-file-line-error','-interaction=nonstopmode','-halt-on-error','-output-directory=' + tmpDir,...(body.synctex === false ? [] : ['-synctex=1']), './' + path.basename(mainFile)]);
     let passes = 0;

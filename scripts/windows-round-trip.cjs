@@ -7,7 +7,7 @@ const {setTimeout: delay} = require('node:timers/promises');
 assert(process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted');
 const pty = require(path.join(process.env.RUNNER_TEMP, 'terminal/node_modules/node-pty'));
 const bootstrap = process.env.RUNTIME_KIND === 'published-bootstrap';
-const root = bootstrap ? path.join(process.env.LOCALAPPDATA,'Lemmata','source') : process.cwd();
+const root = bootstrap ? path.join(process.env.LOCALAPPDATA,'Vezquill','source') : process.cwd();
 const compiler = bootstrap ? 'miktex' : 'tiny';
 const compilerChoice = bootstrap ? '1\r' : '2\r';
 const env = {...process.env, NO_COLOR:'1'};
@@ -18,7 +18,7 @@ const ps = command => execFileSync('powershell.exe',['-NoProfile','-Command',com
 const setup = (download=false,run=false) => {
   const term = download
     ? pty.spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-Command','irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex'],{cwd:process.cwd(),env,cols:120,rows:48})
-    : pty.spawn('cmd.exe',['/d','/c','Lemmata Setup.cmd',...(run?['--run']:[])],{cwd:root,env,cols:120,rows:48});
+    : pty.spawn('cmd.exe',['/d','/c','Vezquill Setup.cmd',...(run?['--run']:[])],{cwd:root,env,cols:120,rows:48});
   let buffer = '', exitCode;
   let history = '';
   term.onData(chunk => {
@@ -63,10 +63,10 @@ async function main(){
   const owned = receipt.components.filter(item=>item.path);
   assert(owned.some(item=>item.id===compiler));
   assert.equal(owned.some(item=>item.id==='node'),privateNode);
-  const shortcuts=['Programs','DesktopDirectory'].map(folder=>path.join(ps("[Environment]::GetFolderPath('"+folder+"')"),'Lemmata.lnk'));
+  const shortcuts=['Programs','DesktopDirectory'].map(folder=>path.join(ps("[Environment]::GetFolderPath('"+folder+"')"),'Vezquill.lnk'));
   assert(shortcuts.every(file=>fs.existsSync(file)));
   async function launchShortcut() {
-  ps("Start-Process -WindowStyle Hidden -FilePath (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lemmata.lnk')");
+  ps("Start-Process -WindowStyle Hidden -FilePath (Join-Path ([Environment]::GetFolderPath('Programs')) 'Vezquill.lnk')");
   for(let n=0;n<120;n++){
     let page;
     try {page=await fetch('http://127.0.0.1:2303/',{signal:AbortSignal.timeout(3000)});} catch {}
@@ -110,7 +110,7 @@ async function main(){
   for(const output of ['node_modules','.next']) assert(!fs.existsSync(path.join(root,output)),output);
   if(!privateNode) assert(fs.existsSync(process.execPath));
   if(bootstrap){
-    assert(!fs.existsSync(path.join(root,'Lemmata Setup.cmd')));
+    assert(!fs.existsSync(path.join(root,'Vezquill Setup.cmd')));
     assert(fs.existsSync(path.join(root,'projects',created.id)));
   }
   const reopened=setup(bootstrap);

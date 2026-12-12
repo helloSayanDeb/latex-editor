@@ -13,7 +13,7 @@ const os = require('os');
 
 console.log('');
 console.log('  ╔═════════════════════════════════════════════════════════════════╗');
-console.log('  ║        Lemmata — Environment & Smoke Test Suite        ║');
+console.log('  ║        Vezquill — Environment & Smoke Test Suite        ║');
 console.log('  ╚═════════════════════════════════════════════════════════════════╝');
 console.log('');
 
@@ -100,7 +100,7 @@ Testing live typesetting of mathematical expression:
 
   const testTex = process.argv.includes('--advanced') ? advancedTex : String.raw`\documentclass{article}
 \begin{document}
-Lemmata compilation check.
+Vezquill compilation check.
 \[ E = mc^2 \]
 \begin{tabular}{lr}
 Check & Ready \\
