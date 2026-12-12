@@ -40,7 +40,7 @@ function distributions(platform=process.platform,arch=hostArch()){
  ];
  return [tiny];
 }
-async function download(url,file,maxBytes=100*1024*1024){
+async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file)){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
  const response=await fetch(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
  if(new URL(response.url).protocol!=='https:')throw new Error('Refusing a non-HTTPS download redirect.');
@@ -48,7 +48,6 @@ async function download(url,file,maxBytes=100*1024*1024){
  const total=Number(response.headers.get('content-length')||0);if(total>maxBytes)throw new Error('Download exceeds expected size.');
  let received=0;
  const size=bytes=>bytes<1024?bytes+' B':bytes<1024**2?Math.ceil(bytes/1024)+' KiB':(bytes/1024**2).toFixed(1)+' MiB';
- const label=path.basename(file);
  let lastUpdate=0;
  const progress=new (require('node:stream').Transform)({transform(chunk,encoding,done){
   received+=chunk.length;
@@ -64,21 +63,49 @@ async function download(url,file,maxBytes=100*1024*1024){
  console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
 }
 async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
+async function verifiedArchive(file, expected) {
+ const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+ if(!stat)return false;
+ if(!stat.isFile())throw new Error('Unexpected MiKTeX cache entry: '+file);
+ const digest=crypto.createHash('sha256');
+ for await(const chunk of fs.createReadStream(file))digest.update(chunk);
+ return digest.digest('hex')===expected;
+}
+
+async function fetchArchive(cache,name,expected){
+ const file=path.join(cache,name);
+ if(await verifiedArchive(file,expected))return;
+ const mirrors=['https://mirrors.ctan.org','https://ctan.math.illinois.edu','https://mirrors.mit.edu/CTAN'];
+ for(const [index,mirror] of mirrors.entries()){
+  const temporary=path.join(cache,crypto.randomUUID()+'.part');
+  try{
+   await download(mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),temporary,100*1024*1024,name);
+   if(!await verifiedArchive(temporary,expected))throw new Error('MiKTeX archive checksum mismatch');
+   fs.renameSync(temporary,file);
+   return;
+  }catch(error){
+   if(index===mirrors.length-1)throw new Error(`Could not download ${name}: ${error.message}. Choose MiKTeX again to reuse verified downloads.`);
+   console.log(`  Retrying ${name} on another mirror (${error.message}).`);
+  }finally{
+   fs.rmSync(temporary,{force:true});
+  }
+ }
+}
+
 async function install(id,root,settingsRoot=root){if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lemmata-download-'));try{
  if(id==='miktex'){
   const audit=require('./miktex-package-audit.cjs');
   const lock=audit.windowsPackageLock();
   const target=ledger.compilerAttempt(root,id);
   const names=Object.keys(lock);
-  console.log(`  Downloading ${names.length} MiKTeX archives to prepare the private compiler.`);
+  const cache=path.join(path.dirname(target),'archives');
+  fs.mkdirSync(cache,{recursive:true});
+  if(!fs.lstatSync(cache).isDirectory())throw new Error('Unexpected MiKTeX cache directory.');
+  console.log(`  Checking and downloading ${names.length} MiKTeX archives in ${cache}`);
   for(const name of names){
-   const file=path.join(dir,name);
-   await download('https://mirrors.ctan.org/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),file);
-   const digest=require('node:crypto').createHash('sha256');
-   for await(const chunk of fs.createReadStream(file))digest.update(chunk);
-   if(digest.digest('hex')!==lock[name])throw new Error('MiKTeX archive checksum mismatch: '+name+'. Obtain the latest Vezquill installer before retrying.');
+   await fetchArchive(cache,name,lock[name]);
   }
-  const bin=await audit.extractWindowsBinaries(dir,path.join(target,'distribution'));
+  const bin=await audit.extractWindowsBinaries(cache,path.join(target,'distribution'));
   for(const engine of engines){
    const result=await verifyEngine(engine,resolve(engine,[bin]));
    if(!result.ok)throw new Error('Private MiKTeX setup could not compile the '+engine+' verification document: '+result.error);

@@ -79,7 +79,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
       if (process.platform !== 'darwin' || !(error instanceof Error) || !unsupportedPackageCommand.test(error.message)) throw error;
       const bin = path.dirname(manager.enginePath);
       const mpm = {...manager,file:path.join(bin,'mpm'),prefix:[]};
-      if (!fs.existsSync(mpm.file)) throw error;
+      if (!fs.existsSync(/* turbopackIgnore: true */ mpm.file)) throw error;
       if (refresh) await run(mpm,['--update-db']);
       const report = await probe(path.join(bin,'initexmf'),'--report');
       const roots = Array.from(report.matchAll(/^(?:UserInstall|Root\d+):[ \t]*(.+)$/gm), match => match[1].trim());

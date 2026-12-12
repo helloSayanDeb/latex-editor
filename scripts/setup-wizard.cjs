@@ -50,6 +50,7 @@ async function main(){
   else await core.run('npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
   await core.run(process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options);
   await core.run(process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options);
+  ledger.complete(root,'npm-cache');
  }
  console.log('\n  2 / 5  Check actual PDF compilation');let results=await core.verifyAll(data);
  while(!results.every(result=>result.ok)){
@@ -73,6 +74,7 @@ async function main(){
  if(verified.length){const engine=await choose('Choose the default engine',verified.map(result=>({value:result.engine,label:result.engine,detail:result.engine==='pdflatex'?'Fast conventional documents; standard LaTeX fonts.':result.engine==='xelatex'?'Unicode, system/OpenType fonts and multilingual documents.':'Unicode/OpenType fonts and Lua-based typesetting.'})));const selected=verified.find(result=>result.engine===engine);require('./install-settings.cjs').write(root,data,{defaultEngine:engine,binDirectory:path.dirname(selected.file)});console.log(amber(verified.length===3?'\n  All three engines verified successfully.':'\n  Partial setup: '+verified.length+'/3 engines verified.'));}
  if(process.platform==='win32'&&!flags.has('--no-shortcut')){try{await require('./setup-shortcut.cjs').createShortcut(root);}catch(error){console.log('  Shortcut could not be created: '+error.message);}}
  ledger.complete(root,'workspace');
+ if(!verified.length)console.log('  Vezquill installed for editing only. PDF compilation requires a working TeX engine.');
  if(flags.has('--no-launch'))return;
  return launch();
 }
