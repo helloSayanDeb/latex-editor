@@ -3,7 +3,8 @@ set -euo pipefail
 case "$#:${1:-}" in
   0:) action=install ;;
   1:--uninstall) action=uninstall ;;
-  *) echo 'Usage: bash bootstrap.sh [--uninstall]' >&2; exit 2 ;;
+  1:--update) action=update ;;
+  *) echo 'Usage: bash bootstrap.sh [--uninstall|--update]' >&2; exit 2 ;;
 esac
 parent="$HOME/Applications"
 [ "$(uname -s)" = Darwin ] || parent="$HOME/.local/share"
@@ -25,14 +26,25 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
     fi
     exec /bin/bash "$destination/setup.sh" --uninstall </dev/tty
   fi
-  printf 'Resuming Vezquill setup from %s\n' "$destination"
-  exec /bin/bash "$destination/setup.sh" </dev/tty
+  if [ "$action" = install ] && [ -f "$destination/.vezquill-source.sha256" ] && [ -f "$destination/.next/BUILD_ID" ] && [ ! -f "$destination/scripts/update-source.cjs" ]; then
+    printf 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup) '
+    read -r answer </dev/tty
+    case "$answer" in ''|y|Y|yes|YES) action=update ;; esac
+  fi
+  if [ "$action" != update ]; then
+    exec /bin/bash "$destination/setup.sh" </dev/tty
+  fi
 fi
 if [ "$action" = uninstall ]; then
   printf 'No Vezquill installation at %s\n' "$destination"
   exit 0
 fi
-work=$(mktemp -d)
+if [ "$action" = update ]; then
+  [ -f "$destination/.vezquill-install.json" ] || { echo 'Update requires a managed installation.'; exit 1; }
+  work=$(mktemp -d "$(dirname "$destination")/.vezquill-update.XXXXXXXX")
+else
+  work=$(mktemp -d)
+fi
 trap 'rm -rf -- "$work"' EXIT
 curl --fail --location --proto '=https' https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main -o "$work/commit.json"
 if [ "$(uname -s)" = Darwin ]; then
@@ -50,6 +62,18 @@ mkdir -p -- "$(dirname "$destination")"
 mv -- "$work/source.sha256" "$source/.vezquill-source.sha256"
 manifest_hash=$(shasum -a 256 "$source/.vezquill-source.sha256" | cut -d ' ' -f1)
 destination="$(cd -- "$(dirname "$destination")" && pwd -P)/$(basename "$destination")"
+if [ "$action" = update ]; then
+  if [ "$(uname -s)" = Darwin ]; then
+    id=$(/usr/bin/plutil -extract id raw -o - "$destination/.vezquill-install.json")
+    [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
+    runtime="$HOME/.local/share/Vezquill/toolchains/$id/node"
+    if [ -x "$runtime/runtime/bin/node" ] && [ "$(cat "$runtime/.vezquill-owner")" = "$id" ]; then
+      export PATH="$runtime/runtime/bin:$PATH"
+    fi
+  fi
+  node "$source/scripts/update-source.cjs" "$destination" "$revision"
+  exit 0
+fi
 if [ "$(uname -s)" = Darwin ]; then
  /usr/bin/osascript -l JavaScript "$source/scripts/bootstrap-record.jxa" "$source" "$destination" "$revision" "$manifest_hash"
 else

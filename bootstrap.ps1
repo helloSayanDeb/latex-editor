@@ -1,4 +1,4 @@
-param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),[switch]$Uninstall)
+param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),[switch]$Uninstall,[switch]$Update)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 if (!$PSBoundParameters.ContainsKey('InstallDirectory')) {
@@ -38,9 +38,17 @@ if(Test-Path -LiteralPath $destination){
  }
  if((Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
-  Start-VezquillSetup
-  return
+  if($Uninstall){Start-VezquillSetup; return}
+  $record=Join-Path $destination '.vezquill-install.json'
+  if(!$Update -and (Test-Path -LiteralPath $record) -and !(Test-Path -LiteralPath (Join-Path $destination 'scripts/update-source.cjs'))){
+   $installed=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+   if($installed.sourceManifestHash -and ($installed.components | Where-Object { $_.id -eq 'workspace' -and $_.status -eq 'installed' })){
+    $Update=(Read-Host 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup)') -match '^(y|yes)?$'
+   }
+  }
+  if(!$Update){Start-VezquillSetup; return}
  }
+ if(!$Update){
  $papers=Join-Path $destination 'projects'
  if(Test-Path -LiteralPath $papers -PathType Container){
   $papersFolder=Get-Item -LiteralPath $papers
@@ -58,7 +66,9 @@ if(Test-Path -LiteralPath $destination){
   throw "The destination is occupied by an unrecognized folder or file: $destination. Choose a different InstallDirectory."
  }
  $preserveWorkspace=$true
+ }
 }
+if($Update -and !(Test-Path -LiteralPath (Join-Path $destination '.vezquill-install.json'))){throw 'Update requires a managed Vezquill installation.'}
 if($Uninstall){Write-Host "No Vezquill installation at $destination";return}
 Write-Host 'VEZQUILL / DOWNLOAD AND SETUP'
 $commit=Invoke-RestMethod -Headers @{'User-Agent'='Vezquill-bootstrap'} 'https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main'
@@ -84,6 +94,13 @@ try{
   (Get-SourceHash $file.FullName)+'  ./'+$relative
  }
  [IO.File]::WriteAllLines($manifest,[string[]]$entries,(New-Object Text.UTF8Encoding($false)))
+ if($Update){
+  $runtime=& (Join-Path $resolved 'scripts/setup-node.ps1') -Root $destination
+  $env:Path=(Split-Path -Parent $runtime)+';'+$env:Path
+  & $runtime (Join-Path $resolved 'scripts/update-source.cjs') $destination $commit.sha
+  if($LASTEXITCODE -ne 0){throw 'Update failed. Resolve the reported issue and retry.'}
+  return
+ }
  $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
  $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.vezquill-install.json') -Encoding UTF8
  if($preserveWorkspace){

@@ -8,7 +8,8 @@ async function main(){
  if(process.platform==='darwin'&&!['arm64','x64'].includes(core.hostArch()))throw new Error('Mac setup requires Apple Silicon or Intel x64.');
  if(process.platform==='win32'&&!['x64','arm64'].includes(core.hostArch()))throw new Error('Automatic setup requires Windows x64 or ARM64.');
  if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
- const components=ledger.read(root).components;
+ require('./update-source.cjs').registerBundle(root);
+ const {components,sourceManifestHash}=ledger.read(root);
  const workspace=components.find(item=>item.id==='workspace');
  const built=fs.existsSync(path.join(root,'.next','BUILD_ID')) && fs.existsSync(path.join(root,'node_modules','next','dist','bin','next'));
  const installed=built && workspace?.status==='installed';
@@ -21,7 +22,7 @@ async function main(){
  const interrupted=!installed && components.some(item=>item.id!=='node'||item.status!=='installed');
  const action=await choose('Vezquill setup',installed?[
   {value:'run',label:'Run Vezquill',detail:'Open the installed workstation.'},
-  {value:'repair',label:'Reinstall',detail:'Rebuild the workstation and check compilers.'},
+  {value:'repair',label:sourceManifestHash?'Reinstall latest':'Rebuild local files',detail:sourceManifestHash?'Download the latest main revision and rebuild. Keep papers, settings and compilers.':'This checkout or archive is unmanaged. Rebuild the current files and check compilers.'},
   {value:'remove',label:'Uninstall',detail:'Review and remove installed components.'},
  ]:interrupted?[
   {value:'resume',label:'Resume installation',detail:'Retry setup and verify the installed compilers.'},
@@ -38,6 +39,10 @@ async function main(){
   return core.run(process.execPath,[path.join(__dirname,'uninstall-wizard.cjs')]);
  }
  if(action==='run')return launch();
+ if(action==='repair' && sourceManifestHash){
+  if(process.platform==='win32')return core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'bootstrap.ps1'),'-InstallDirectory',root,'-Update']);
+  return core.run('/bin/bash',[path.join(root,'bootstrap.sh'),'--update'],{env:{...process.env,VEZQUILL_INSTALL_DIRECTORY:root}});
+ }
  if(action==='install')flags.add('--no-launch');
  if(!flags.has('--no-launch')){const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');await new Promise((resolve,reject)=>{const test=net.createServer();test.once('error',()=>reject(new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose VEZQUILL_PORT.`)));test.listen(port,'127.0.0.1',()=>test.close(resolve));});}
  ledger.record(root,{id:'workspace',kind:'workspace',status:'installing'});

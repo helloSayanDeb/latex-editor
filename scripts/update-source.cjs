@@ -1,0 +1,139 @@
+// Runs from the freshly extracted, commit-pinned archive, never from the live build.
+const fs = require('node:fs');
+const path = require('node:path');
+const net = require('node:net');
+const crypto = require('node:crypto');
+const ledger = require('./install-ledger.cjs');
+const { outputs } = require('./workspace-install.cjs');
+const { run } = require('./setup-core.cjs');
+const manifest = '.vezquill-source.sha256';
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const stat = file => fs.lstatSync(file, {throwIfNoEntry:false});
+
+function checkedPath(root, name) {
+  let file = root;
+  for (const part of name.split('/')) {
+    if (!part || part === '.' || part === '..' || /[\\:\x00-\x1f]/.test(part)) throw Error('Invalid source path.');
+    file = path.join(file, part);
+    if (stat(file)?.isSymbolicLink()) throw Error('Linked file or directory: '+file);
+  }
+  return file;
+}
+
+function inspect(root, expected) {
+  const bytes = fs.readFileSync(checkedPath(root, manifest));
+  if (expected && hash(bytes) !== expected) throw Error('Source manifest changed. Update stopped.');
+  const files = new Map();
+  for (const line of bytes.toString().split(/\r?\n/).filter(Boolean)) {
+    const match = /^([a-f0-9]{64})  \.\/(.+)$/.exec(line);
+    if (!match || /^(projects|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(match[2])) {
+      throw Error('Invalid source manifest.');
+    }
+    const [,digest,name] = match;
+    const file = checkedPath(root,name);
+    if (!stat(file)?.isFile() || hash(fs.readFileSync(file)) !== digest) {
+      throw Error('Missing or edited source. Preserve your changes before updating: '+file);
+    }
+    files.set(name,digest);
+  }
+  if (!files.has('package-lock.json') || !files.has('scripts/setup-wizard.cjs')) throw Error('Incomplete source archive.');
+  return {files,digest:hash(bytes)};
+}
+
+// Release archives ship a source manifest, but their final path and installation
+// ID are only known on the user's machine. Never adopt a developer checkout.
+function registerBundle(root) {
+  const receipt = ledger.read(root);
+  if (receipt.sourceManifestHash || stat(path.join(root,'.git')) ||
+      !stat(path.join(root,manifest)) || !stat(path.join(root,'START-HERE.txt'))) return;
+  const { files, digest } = inspect(root);
+  if (!files.has('START-HERE.txt') || !files.has('scripts/update-source.cjs') ||
+      !files.has(process.platform==='win32' ? 'bootstrap.ps1' : 'bootstrap.sh')) {
+    throw Error('Incomplete release bundle. Extract the entire archive and try again.');
+  }
+  ledger.save(root,{...receipt,sourceManifestHash:digest});
+}
+
+async function build(stage, cache) {
+  const options = {cwd:stage,env:{...process.env,CI:'1',NEXT_TELEMETRY_DISABLED:'1',npm_config_cache:cache}};
+  if (process.platform === 'win32') {
+    await run('powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options);
+  } else {
+    await run('npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
+  }
+  await run(process.execPath,['scripts/sync-pdf-assets.cjs'],options);
+  await run(process.execPath,['node_modules/next/dist/bin/next','build'],options);
+}
+
+async function update(root, stage, revision, prepare = build) {
+  if (!/^[a-f0-9]{40}$/.test(revision) || fs.realpathSync(root)!==root || stat(path.join(root,'.git'))) {
+    throw Error('Update requires a managed installation outside a Git checkout.');
+  }
+  const receipt = ledger.read(root);
+  if (!receipt.sourceManifestHash || !receipt.components.some(c=>c.id==='workspace' && c.status==='installed')) {
+    throw Error('Finish setup before updating.');
+  }
+  const cache = receipt.components.find(c=>c.id==='npm-cache');
+  if (!cache) throw Error('Missing managed npm cache.');
+  const cachePath = ledger.assertOwned(root,cache);
+  const server = net.createServer();
+  await new Promise((resolve,reject)=>{
+    server.once('error',()=>reject(Error('Stop the running Vezquill server before updating.')));
+    server.listen(Number(process.env.VEZQUILL_PORT || 2303),'127.0.0.1',resolve);
+  });
+  try {
+    const old = inspect(root,receipt.sourceManifestHash);
+    const fresh = inspect(stage);
+    const changed = [...new Set([...old.files.keys(),...fresh.files.keys()])]
+      .filter(name=>old.files.get(name)!==fresh.files.get(name));
+    console.log('Building Vezquill '+revision.slice(0,10)+' in a temporary folder...');
+    await prepare(stage,cachePath);
+    if (!stat(path.join(stage,'.next','standalone','server.js'))?.isFile()) throw Error('Incomplete build.');
+    inspect(root,receipt.sourceManifestHash);
+    inspect(stage,fresh.digest);
+    if (JSON.stringify(ledger.read(root))!==JSON.stringify(receipt)) throw Error('Installation changed during build. Retry.');
+    for (const name of changed) {
+      if (!old.files.has(name) && stat(checkedPath(root,name))) throw Error('Existing local file: '+name);
+    }
+    for (const name of outputs) {
+      if (!stat(checkedPath(stage,name))) continue;
+      if (!receipt.outputs?.some(item=>item.name===name)) throw Error('Untracked build output: '+name);
+      checkedPath(root,name);
+      changed.push(name);
+    }
+    changed.push(manifest);
+    const backup = fs.mkdtempSync(path.join(path.dirname(root),'.vezquill-rollback-'));
+    const moves = [];
+    function move(from,to) {
+      fs.mkdirSync(path.dirname(to),{recursive:true});
+      fs.renameSync(from,to);
+      moves.push([from,to]);
+    }
+    try {
+      for (const name of changed) {
+        const target = checkedPath(root,name);
+        const incoming = checkedPath(stage,name);
+        if (stat(target)) move(target,path.join(backup,name));
+        if (stat(incoming)) move(incoming,target);
+      }
+      ledger.save(root,{...receipt,revision,sourceManifestHash:fresh.digest});
+    } catch (error) {
+      try {
+        for (const [from,to] of moves.reverse()) fs.renameSync(to,from);
+      } catch {
+        throw Error('Rollback interrupted. Keep the recovery folder: '+backup);
+      }
+      fs.rmSync(backup,{recursive:true,force:true});
+      throw error;
+    }
+    console.log('Updated to '+revision.slice(0,10)+'. Open Vezquill to start the new build.');
+    try { fs.rmSync(backup,{recursive:true,force:true}); }
+    catch { console.warn('Previous build retained at '+backup); }
+  } finally { server.close(); }
+}
+
+if (require.main===module) {
+  update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3])
+    .catch(error=>{console.error(error.message);process.exitCode=1;});
+}
+module.exports={update,registerBundle};
