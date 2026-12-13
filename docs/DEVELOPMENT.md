@@ -8,6 +8,10 @@ Vezquill is a local Next.js workspace served in your browser. EXE/DMG packaging 
 - `/vezquill` opens the editor. The dashboard passes the selected project ID in the `project` query parameter.
 - On Windows, run `node scripts/windows-runtime-regression.cjs` to exercise disposable uninstall fixtures, including launcher removal. Run `node scripts/wizard-regressions.cjs` to check menu sizing and private TeX Live profiles.
 
+## Windows release testing
+
+Run **Actions → Windows installer round trip → Run workflow** on GitHub before a Windows release. This manual workflow checks installation, launch, removal and reinstallation on disposable Windows runners. The published bootstrap case downloads from `main` even when you select another branch.
+
 ## Source layout
 
 | Directory | Purpose |

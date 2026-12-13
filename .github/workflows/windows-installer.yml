@@ -1,15 +1,5 @@
 name: Windows installer round trip
 on:
-  push:
-    branches: [main, test/macos-installer-check]
-    paths:
-      - '.github/workflows/windows-installer.yml'
-      - 'scripts/**'
-      - 'Vezquill Setup.cmd'
-      - 'bootstrap.ps1'
-      - 'src/app/api/projects/**'
-      - 'src/lib/project-store.ts'
-      - 'src/proxy.ts'
   workflow_dispatch:
 permissions:
   contents: read
