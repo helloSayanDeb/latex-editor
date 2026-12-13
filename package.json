@@ -9,8 +9,8 @@
     "start": "node scripts/launch-local.cjs start",
     "lint": "eslint",
     "test": "node scripts/smoke-test.js",
-    "prebuild": "node scripts/sync-pdf-assets.cjs",
-    "predev": "node scripts/sync-pdf-assets.cjs",
+    "prebuild": "node scripts/sync-pdf-assets.cjs && node scripts/demo-assets.cjs",
+    "predev": "node scripts/sync-pdf-assets.cjs && node scripts/demo-assets.cjs",
     "qa": "node scripts/qa-check.cjs",
     "setup": "node scripts/setup-wizard.cjs"
   },
@@ -47,7 +47,8 @@
   },
   "devDependencies": {
     "eslint": "^9",
-    "eslint-config-next": "^16.4.3"
+    "eslint-config-next": "^16.4.3",
+    "texlive": "1.2.0"
   },
   "keywords": [
     "latex",

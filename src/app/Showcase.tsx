@@ -236,7 +236,7 @@ export default function Showcase() {
           <span className="landing-kicker">01 / THE WORKSPACE</span>
           <span>A tool that stays out of the way.</span>
         </div>
-        <WorkspaceDemo stage={demoStage} onStageChange={setDemoStage}/>
+        <WorkspaceDemo install={()=>setIsSetupModalOpen(true)} stage={demoStage} onStageChange={setDemoStage}/>
       </section>
 
       {/* Capabilities Section */}

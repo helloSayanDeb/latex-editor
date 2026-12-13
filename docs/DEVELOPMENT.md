@@ -8,6 +8,12 @@ Vezquill is a local Next.js workspace served in your browser. EXE/DMG packaging 
 - `/vezquill` opens the editor. The dashboard passes the selected project ID in the `project` query parameter.
 - On Windows, run `node scripts/windows-runtime-regression.cjs` to exercise disposable uninstall fixtures, including launcher removal. Run `node scripts/wizard-regressions.cjs` to check menu sizing and private TeX Live profiles.
 
+## Browser demo
+
+Use `npm ci` with development dependencies and `npm run build` or `npm run dev` for the public site. Both prepare PDF.js and run `scripts/demo-assets.cjs` to stage the pinned compiler, its license and a compressed article bundle under `public/vendor/tex-demo/`. Direct `next build` skips this preparation. The guided local installer omits these development dependencies.
+
+Run `node scripts/landing-demo-browser-tests.cjs` with Playwright and `VEZQUILL_TEST_URL` pointing to a running test instance. The test reads the downloaded PDF to verify edits and checks the missing-package prompt, setup handoff and syntax-error recovery.
+
 ## Windows release testing
 
 Run **Actions → Windows installer round trip → Run workflow** on GitHub before a Windows release. This manual workflow checks installation, launch, removal and reinstallation on disposable Windows runners. The published bootstrap case downloads from `main` even when you select another branch.

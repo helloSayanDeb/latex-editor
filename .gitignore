@@ -85,3 +85,4 @@ out/
 .vezquill-source.sha256
 .lemmata-backup-*/
 .vezquill-backup-*/
+/public/vendor/tex-demo/
