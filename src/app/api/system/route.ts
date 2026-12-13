@@ -39,10 +39,11 @@ export async function GET() {
     runId: process.env.VEZQUILL_RUN_ID || 'direct-server',
     setupAcknowledged: process.env.VEZQUILL_SETUP_ACKNOWLEDGED === '1',
     platform: process.platform,
+    managed: process.env.VEZQUILL_MANAGED==='1' && process.connected,
     canOpenUninstaller: Boolean(canOpenUninstaller()),
     uninstallCommand: process.platform === 'win32' && process.env.VEZQUILL_DATA_DIR
       ? "& '" + path.join(process.env.VEZQUILL_DATA_DIR, 'Vezquill Setup.cmd').replaceAll("'", "''") + "' --uninstall"
-      : null,
+      : process.env.VEZQUILL_DATA_DIR ? "bash '"+path.join(process.env.VEZQUILL_DATA_DIR,'setup.sh').replaceAll("'","'\\''")+"' --uninstall" : null,
     arch: process.arch,
     nodeVersion: process.version,
     cpus: os.cpus().length,
@@ -98,6 +99,34 @@ export async function POST(req: NextRequest) {
     if (body.action === 'drive-protection') {
       return NextResponse.json({ok: true, protection: await driveProtection()});
     }
+    if(body.action==='maintenance'){
+      if(process.env.VEZQUILL_MANAGED!=='1'||!process.connected||!process.send||!process.env.VEZQUILL_RUN_ID||body.runId!==process.env.VEZQUILL_RUN_ID||
+        req.headers.get('origin')!=='http://'+req.headers.get('host')||req.headers.get('sec-fetch-site')!=='same-origin'||body.confirmStop!==true)
+        return NextResponse.json({error:'Restart from managed setup.'},{status:403});
+      const version=body.version;
+      if(version!==null && (typeof version!=='string'||!/^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(version)))
+        return NextResponse.json({error:'Invalid version.'},{status:400});
+      process.send({action:'maintain',version});
+      return NextResponse.json({ok:true});
+    }
+    if(body.action==='storage'){
+      const base=process.env.VEZQUILL_DATA_DIR;
+      if(!base)return NextResponse.json({error:'Start from setup.'},{status:400});
+      const size=async(folder:string):Promise<number>=>{
+        let total=0;
+        const dir=await fs.promises.opendir(/*turbopackIgnore: true*/ folder);
+        for await(const entry of dir){
+          const file=path.join(folder,entry.name);
+          if(entry.isDirectory()) total+=await size(file);
+          else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file)).size;
+        }
+        return total;
+      };
+      const disk=await fs.promises.statfs(/*turbopackIgnore: true*/ base);
+      let tools=0;
+      for(const dir of JSON.parse(process.env.VEZQUILL_TOOLS||'[]')) tools+=await size(dir);
+      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize});
+    }
     if (body.action === 'open-uninstaller') {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||
           req.headers.get('origin') !== 'http://' + req.headers.get('host') ||
@@ -114,6 +143,10 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === 'configure') {
       const next = settings();
+      if(body.backupMinutes!==undefined){
+        if(![1,5,15,30].includes(body.backupMinutes))throw Error('Invalid backup interval.');
+        next.backupMinutes=body.backupMinutes;
+      }
       if (body.binDirectory !== undefined) {
         if (typeof body.binDirectory !== 'string' || (body.binDirectory && (!path.isAbsolute(body.binDirectory) || !fs.statSync(body.binDirectory).isDirectory()))) throw new Error('Enter an existing absolute TeX bin directory.');
         next.binDirectory = body.binDirectory;

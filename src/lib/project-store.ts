@@ -36,6 +36,14 @@ export interface SnapshotItem {
 
 import { PROJECTS_DIR } from './data-path';
 import { lockWorkspace } from './workspace-lock';
+function snapshotInterval(){
+  try{
+    const minutes=JSON.parse(fs.readFileSync(settingsFile(PROJECTS_DIR,'..'),'utf8')).backupMinutes;
+    if([1,5,15,30].includes(minutes))return minutes*60000;
+  }catch{/* Use the default until setup writes settings. */}
+  return 300_000;
+}
+
 function defaultEngine(): ProjectMetadata['engine'] {
   try {
     const value = JSON.parse(fs.readFileSync(settingsFile(PROJECTS_DIR, '..'), 'utf8')).defaultEngine;
@@ -235,7 +243,7 @@ export function saveProject(
   }
   if (previous && updates.size) {
     const deletion = [...updates.values()].includes(null);
-    if (deletion || Date.now()-(previous.metadata.backupAt ?? 0) >= 300_000) {
+    if (deletion || Date.now()-(previous.metadata.backupAt ?? 0) >= snapshotInterval()) {
       createSnapshot(cleanId,{type:'auto',name:deletion?'Before file removal':'Automatic recovery point',
         files:previousFiles,activeFile:previous.metadata.mainFile});
       metadata.backupAt=Date.now();

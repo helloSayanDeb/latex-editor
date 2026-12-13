@@ -189,6 +189,9 @@ export function LiveDemo({stage, source, edit, install}: {
          <button onClick={()=>change(source.slice(0,suggestion.start)+suggestion.after+source.slice(suggestion.start+suggestion.before.length))}>Accept suggestion</button>
        </>}<button onClick={install}>Advanced review</button></div>:
       <div className="demo-task-actions">
+        <a download="main.tex" href={'data:text/plain;charset=utf-8,'+encodeURIComponent(source)}>Download source</a>
+        <button onClick={()=>starter('\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}')}>Series starter</button>
+        <button onClick={()=>starter('\\int_0^1 x^2\\,dx = \\frac{1}{3}')}>Integral starter</button>
         <button aria-pressed={currentMath===equation} onClick={()=>starter(equation)}>Equation starter</button>
         <button aria-pressed={currentMath===matrix} onClick={()=>starter(matrix)}>Matrix starter</button>
       </div>}

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  turbopack: { root: process.cwd() },
+  outputFileTracingRoot: process.cwd(),
   async redirects() {
     return [{ source: '/lemmata', destination: '/vezquill', permanent: true }];
   },

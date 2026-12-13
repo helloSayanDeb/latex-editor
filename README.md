@@ -54,11 +54,14 @@ The demo runs in your browser and keeps edits in the current tab only. It suppor
 
 ### What's new in 2.0.4
 
-This is a local development version. The published downloads below still point to 2.0.3.
+This is a development version. The published downloads below still point to 2.0.3.
 
-- **Local dashboard** — Check for updates compares the installed version with the latest published GitHub release on request. The button is disabled offline. It does not install anything or send project information.
+- **Local dashboard** — Check for updates compares the installed version with the latest published GitHub release on request. The button is disabled offline. The check sends no project information. Managed installations offer **Update now** for a newer stable release after confirmation. Save work in every tab first. Follow the terminal and reopen the app after completion. The updater checks the release asset against GitHub's SHA-256 digest, resumes partial downloads where supported and builds separately before replacing files. **Repair installation** rebuilds the current verified source. Modified or missing source files require manual recovery.
+- **Dashboard** ? Import ZIP projects, open snapshot history, choose a snapshot interval and export a diagnostic report under **Diagnostics and storage**.
+- **Workbench** ? Use Ctrl/Cmd+Shift+P for project replacement, paired environment renaming, focus mode and additional shortcuts. Use F12 over a known reference or custom command to open its definition. Tabs and positions are saved in this browser.
+- **Website** ? The demo exports source and includes series and integral examples. See the footer for the guide, troubleshooting and changelog.
 - **Recovery** — Setup can roll back an interrupted managed update. The editor checks for external file changes before saving. Use **Save my edits as a copy** to keep both versions after a conflict.
-- **Snapshots** — On the first changed save after five minutes and before removing a file, the editor saves the previous files. Open snapshot history to compare and restore them. The newest 50 automatic snapshots share the project's disk and are deleted with the project. Keep separate backups.
+- **Snapshots** — On the first changed save after the configured interval (five minutes by default) and before removing a file, the editor saves the previous files. Open snapshot history to compare and restore them. The newest 50 automatic snapshots share the project's disk and are deleted with the project. Keep separate backups.
 - **Citations** — Search by key, author, title, publication year or DOI. The index understands nested fields, quoted values, string concatenation, earlier string definitions and same-file cross-references.
 - **Journal presets** — In **Tools → Journal templates & submission check**, choose a main file, compiler and required files. Save a named preset in the current browser and reapply it to another submission.
 

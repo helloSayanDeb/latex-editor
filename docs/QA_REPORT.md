@@ -4,6 +4,10 @@
 
 Windows x64 checks include a production build, TypeScript, lint, and installer and project recovery tests. The update fixture terminates a child process after the new build directory is moved, then tests rollback. This simulates process loss. Physical power loss and native macOS and Linux restarts remain unverified.
 
+The Windows 2.0.4 maintenance run used an isolated installation with a borrowed Node runtime and its own npm cache and MiKTeX. The dashboard reached the live GitHub 2.0.3 release and completed a repair. A local release fixture exercised a partial download, SHA-256 verification, extraction, rebuild and replacement. A corrupt archive was rejected in a separate regression test. No public 2.0.4 release was required.
+
+The missing-package dialog installed booktabs, multirow, esint and geometry with approval. The corrected sample loaded amsmath before esint, rendered a PDF and compiled again after the simulated upgrade without downloading more packages. Native checks covered all three engines. The uninstaller removed tracked outputs, tools, cache and unchanged source while retaining test papers. Website tests use the public build with browser TeX assets.
+
 The dashboard browser test uses a simulated release response and switches the browser offline. The Windows native TeX test uses a disposable MiKTeX copy and checks PDF-to-source navigation using text positions from the actual PDF.
 
 ## 2.0.3 verification

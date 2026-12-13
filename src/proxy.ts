@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { checkLocalBoundary, validSession, SESSION_COOKIE, MAX_REQUEST_BYTES } from './lib/local-access';
 export function proxy(request: NextRequest) {
   // Allow landing page showcase and its assets when deployed publicly (e.g. Vercel)
-  if (request.nextUrl.pathname === '/') {
+  if (['/','/guide','/changes','/troubleshooting'].includes(request.nextUrl.pathname)) {
     const isVercelOrRemote = process.env.VERCEL || !['localhost', '127.0.0.1', '[::1]'].includes((request.headers.get('host') || '').split(':')[0]);
     if (isVercelOrRemote) {
       const response = NextResponse.next();

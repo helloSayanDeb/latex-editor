@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
+import {hoverTooltip} from '@codemirror/view';
+import {definitions,targetAt} from '@/lib/workbench-tools';
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState, StateField, StateEffect, Annotation, Prec, Compartment } from '@codemirror/state';
 import { findHighlights } from '@/lib/editor-search';
@@ -139,8 +141,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     useEffect(() => {
       viewRef.current?.dispatch({ effects: wrapConfig.current.reconfigure(wordWrap ? EditorView.lineWrapping : []) });
     }, [wordWrap]);
+    const custom=useRef<ReturnType<typeof definitions>>([]);
     const index = useRef<ProjectIndex>({ citations: [], labels: [] });
-    useEffect(() => { index.current = buildProjectIndex(projectFiles); }, [projectFiles]);
+    useEffect(() => { index.current = buildProjectIndex(projectFiles);custom.current=definitions(projectFiles); }, [projectFiles]);
     const readyCallback = useRef(onReady);
     useEffect(() => { readyCallback.current = onReady; }, [onReady]);
     useEffect(() => {
@@ -319,6 +322,17 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       const startState = EditorState.create({
         doc: initialValue,
         extensions: [
+          hoverTooltip((view,pos)=>{
+            const line=view.state.doc.lineAt(pos);
+            const target=targetAt(line.text,pos-line.from,index.current,custom.current);
+            if(!target)return null;
+            return {pos,above:true,create(){
+              const dom=document.createElement('div');
+              dom.style.cssText='max-width:340px;padding:8px;white-space:normal;overflow-wrap:anywhere';
+              dom.textContent=target.detail+' / '+target.file+' ? '+target.line+' (F12)';
+              return {dom};
+            }};
+          }),
           basicSetup,
           wrapConfig.current.of(wordWrap ? EditorView.lineWrapping : []),
           StreamLanguage.define(stex),
@@ -328,7 +342,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             override: [(context: CompletionContext) => {
               const prefix = context.state.sliceDoc(Math.max(0, context.pos - 1500), context.pos);
               const reference = referenceContext(prefix);
-              if (!reference) return completeFromList(latexCompletions)(context);
+              const env=prefix.match(/\\(?:begin|end)\{([\w*-]*)$/);
+              if(env)return {from:context.pos-env[1].length,options:['equation','align','align*','itemize','enumerate','figure','table','tabular','abstract','document','pmatrix','cases'].map(label=>({label}))};
+              if (!reference) return completeFromList([...latexCompletions,...custom.current.map(c=>({label:c.key,detail:c.detail}))])(context);
               const used = prefix.match(/\{([^{}]*)$/)?.[1].split(',').slice(0, -1).map(key => key.trim()) || [];
               const entries = index.current[reference.kind].filter(entry => !used.includes(entry.key));
               const unique = new Map(entries.map(entry => [entry.key, entry]));

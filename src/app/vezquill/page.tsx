@@ -32,7 +32,9 @@ import { WorkspaceNavigator, type WorkspaceCommand } from '@/components/modals/W
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
-import { referenceDiagnostics } from '@/lib/project-index';
+import { WorkbenchTools } from '@/components/editor/WorkbenchTools';
+import { definitions,environmentPair,targetAt } from '@/lib/workbench-tools';
+import { buildProjectIndex,referenceDiagnostics } from '@/lib/project-index';
 import { MobileWelcome } from '@/components/MobileWelcome';
 import { StatusBar } from '@/components/StatusBar';
 import { FileTree } from '@/components/sidebar/FileTree';
@@ -75,6 +77,10 @@ export default function WorkspacePage() {
   const [projects, setProjects] = useState<ProjectMetadata[]>([]);
   const [currentProject, setCurrentProject] = useState<ProjectMetadata | null>(null);
   const [files, setFiles] = useState<Record<string, string>>({});
+  const [tools,showTools]=useState<'keys'|'replace'|null>(null);
+  const [focus,setFocus]=useState(false);
+  const [tabs,setTabs]=useState<string[]>([]);
+  const [baseline,setBaseline]=useState<Record<string,string>>({});
   const [activeFile, setActiveFile] = useState<string>('main.tex');
   const [engine, setEngine] = useState<'pdflatex' | 'xelatex' | 'lualatex'>('pdflatex');
   const [vezquillSetupOpen, setVezquillSetupOpen] = useState(false);
@@ -382,7 +388,18 @@ export default function WorkspacePage() {
         setConflictedProject(null);
         setFiles(data.project.files || {});
         const main = data.project.metadata.mainFile || 'main.tex';
-        setActiveFile(main);
+        setBaseline(data.project.files||{});
+        setTabs([main]);setActiveFile(main);
+        try{
+          const session=JSON.parse(localStorage.getItem('vezquill-session-'+id)||'null');
+          const valid=(name:string)=>Object.hasOwn(data.project.files,name)&&!data.project.files[name].startsWith('data:');
+          if(session&&valid(session.activeFile)){
+            setActiveFile(session.activeFile);
+            setTabs(session.tabs.filter(valid));
+            setEditorWidth(Math.max(20,Math.min(80,Number(session.editorWidth)||50)));
+            setSourceJump({file:session.activeFile,project:id,line:session.cursorLine||1,column:session.cursorCol||1});
+          }
+        }catch{}
         setCursorLine(1);
         setCursorCol(1);
         setSelectedText('');
@@ -411,7 +428,15 @@ export default function WorkspacePage() {
           setProjects(data.projects);
           const requested = new URLSearchParams(window.location.search).get('project');
           const selected = data.projects.find((item: ProjectMetadata) => item.id === requested);
-          void openInitialProject(selected?.id ?? data.projects[0].id);
+          const tool=new URLSearchParams(window.location.search).get('tool');
+          void openInitialProject(selected?.id ?? data.projects[0].id).then(()=>{
+            if(tool==='import')setJournalOpen(true);
+            if(tool==='history'||tool==='import'){
+              const clean=new URL(window.location.href);clean.searchParams.delete('tool');
+              window.history.replaceState(window.history.state,'',clean);
+            }
+            if(tool==='history')setSnapshotDrawerOpen(true);
+          });
         }
       })
       .catch(() => setWorkspaceError('Could not load projects. Please reload to try again.'));
@@ -460,6 +485,7 @@ export default function WorkspacePage() {
               autoCompile: currentProject.autoCompile === true,
               files: updatedFiles,
           });
+          setBaseline(updatedFiles);
           setSavedVersion(value => value + 1);
           if (revision === saveRevision.current) {
             setWorkspaceError('');
@@ -484,6 +510,7 @@ export default function WorkspacePage() {
   // Switch active file
   const handleSelectFile = (fileName: string) => {
     if (fileName === activeFile) return;
+    setTabs(prev=>[...new Set([...prev,fileName])]);
     setActiveFile(fileName);
     setCursorLine(1);
     setCursorCol(1);
@@ -810,7 +837,43 @@ export default function WorkspacePage() {
     return () => window.removeEventListener('keydown', handleGlobalKeys);
   }, []);
 
+  useEffect(()=>{
+    if(currentProject&&!isLoadingProject){
+      try{localStorage.setItem('vezquill-session-'+currentProject.id,JSON.stringify({activeFile,tabs,editorWidth,cursorLine,cursorCol}));}catch{}
+    }
+  },[currentProject,isLoadingProject,activeFile,tabs,editorWidth,cursorLine,cursorCol]);
+
+  const goDefinition=useEffectEvent(()=>{
+    const view=editorRef.current?.getEditorView();
+    if(!view)return;
+    const pos=view.state.selection.main.head,line=view.state.doc.lineAt(pos);
+    const target=targetAt(line.text,pos-line.from,buildProjectIndex(files),definitions(files));
+    if(target)jumpToSource(target.file,target.line);
+    else setWorkspaceError('Place the cursor on a reference, citation or project command.');
+  });
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{
+      if(e.key==='Escape')setFocus(false);
+      if(e.key==='F12'&&(e.target as Element)?.closest?.('.cm-editor')){e.preventDefault();goDefinition();}
+    };
+    window.addEventListener('keydown',key);
+    return ()=>window.removeEventListener('keydown',key);
+  },[]);
+
   const commands: WorkspaceCommand[] = [
+    {id:'focus',label:'Toggle distraction-free writing',run:()=>{setFocus(v=>!v);}},
+    {id:'replace-all',label:'Replace across project',run:()=>showTools('replace')},
+    {id:'keys',label:'Customize keyboard shortcuts',run:()=>showTools('keys')},
+    {id:'rename-env',label:'Rename matching environment',run:()=>{
+      const view=editorRef.current?.getEditorView();
+      if(!view)return;
+      const pair=environmentPair(view.state.doc.toString(),view.state.selection.main.head);
+      if(!pair)return setWorkspaceError('Place your cursor inside a matching environment.');
+      const insert=window.prompt('Rename both environment tags',pair[0].name);
+      if(!insert)return;
+      if(!/^[a-zA-Z][\w@*-]*$/.test(insert))return setWorkspaceError('Invalid environment name.');
+      view.dispatch({changes:pair.map(t=>({from:t.start,to:t.end,insert}))});
+    }},
     { id: 'build-settings', label: 'Project & build settings', run: () => setBuildSettingsOpen(true) },
     { id: 'fullscreen', label: 'Toggle fullscreen', shortcut: 'F11', run: toggleFullscreen },
     { id: 'compile', label: 'Compile document', shortcut: 'Ctrl/Cmd + Enter', run: handleCompile, disabled: isCompiling || isLoadingProject },
@@ -827,8 +890,9 @@ export default function WorkspacePage() {
   ];
 
   return (
-    <div className="workspace select-none" inert={gitBusy || undefined}>
+    <div className={'workspace select-none'+(focus?' writing-only':'')} inert={gitBusy || undefined}>
       {dialog}
+      <WorkbenchTools mode={tools} files={files} commands={commands} close={()=>showTools(null)} apply={next=>{setFiles(next);scheduleSave(next);}}/>
       {navigatorMode && <WorkspaceNavigator key={navigatorMode} mode={navigatorMode} files={files} commands={commands} onJump={jumpToSource} onClose={() => setNavigator(null)} />}
       {/* Top Navbar */}
       <Navbar
@@ -978,13 +1042,15 @@ export default function WorkspacePage() {
           {/* Editor Tab Bar */}
           <div className="source-tabbar glass-panel flex items-center justify-between px-3 py-1.5 border-b border-white/5 z-10">
             <div className="flex items-center gap-1.5 overflow-x-auto">
-              <div className="flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>{activeFile}</span>
-              </div>
+              {Array.from(new Set([...tabs,activeFile])).filter(file=>Object.hasOwn(files,file)).map(file=><span className="file-chip" key={file}>
+                <button aria-pressed={activeFile===file} onClick={()=>handleSelectFile(file)}>{file}{isModified&&files[file]!==baseline[file]?' \u2022':''}</button>
+                {file!==activeFile&&<button aria-label={'Close '+file} onClick={()=>setTabs(prev=>prev.filter(f=>f!==file))}>&times;</button>}
+              </span>)}
             </div>
 
             <div className="flex items-center gap-1">
+              <button className="btn-icon" aria-label="Workspace commands" title="Commands (Ctrl+Shift+P)" onClick={()=>setNavigator('commands')}>&gt;_</button>
+              {focus&&<button onClick={()=>setFocus(false)}>Exit focus</button>}
               <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('vezquill_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
               <button onClick={handleFormatCode} disabled={isLoadingProject || !activeFile.endsWith('.tex')} className="btn-icon" title="Format Code (Ctrl + Shift + F)" aria-label="Format Code"><AlignLeft size={15} /></button>
               <button
@@ -1048,7 +1114,7 @@ export default function WorkspacePage() {
         />
         {/* PDF Preview Pane (Right Half) */}
         <section className="preview-pane" aria-label="PDF preview" style={{position: 'relative'}}>
-          <PDFViewer
+          <PDFViewer sessionKey={currentProject?"vezquill-page-"+currentProject.id:undefined}
             problemControls={<>
               {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}
               {problems.length > 0 && <div className="pdf-problem-actions">{(['all', 'error', 'warning'] as const).map(filter => <button key={filter} aria-pressed={problemsOpen && problemFilter === filter} onClick={() => {setProblemFilter(filter);setProblemsOpen(true);}}>{filter === 'all' ? 'All' : filter === 'error' ? 'Errors' : 'Warnings'}</button>)}</div>}</>}

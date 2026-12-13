@@ -299,6 +299,7 @@ export default function Showcase() {
       </div>
 
       <footer className="landing-footer">
+        <Link href="/guide">User guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link>
         <Link href="/" className="landing-brand">Vezquill</Link>
         <span>An open-source, local-first LaTeX workspace.</span>
         <a href="https://github.com/helloSayanDeb/latex-editor" target="_blank" rel="noopener noreferrer">

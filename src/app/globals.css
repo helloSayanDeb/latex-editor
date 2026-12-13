@@ -345,3 +345,21 @@ html, body {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
   background: #0b0e14;
 }
+
+.work-tools {margin:auto;background:var(--bg-panel,#191919);color:inherit;border:1px solid #b99055;border-radius:14px;padding:24px;width:min(92vw,600px);max-height:80dvh;overflow:auto}
+.work-tools::backdrop{background:#0009}
+.work-tools h2{font-size:1.3rem;margin:12px 0}
+.work-tools label,.file-chip{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.work-tools label{margin:10px 0}
+.work-tools input,.work-tools select{padding:6px;background:#222;color:white;max-width:60%}
+.work-tools pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#e5bb7b}
+.file-chip{white-space:nowrap;padding:4px 8px;font-size:13px}
+.file-chip [aria-pressed=true]{color:var(--accent-text);border-bottom:1px solid}
+.writing-only .source-pane{position:fixed!important;inset:0!important;z-index:60;background:var(--bg-base,#161616);display:flex!important;width:100%!important}
+.landing-footer,.demo-task-actions{flex-wrap:wrap}
+.demo-task-actions a{align-self:center;color:inherit;text-decoration:underline}
+.guide-page{max-width:760px;margin:auto;padding:clamp(20px,6vw,70px) 24px;line-height:1.7;overflow-y:auto;height:100dvh}
+.guide-page a{color:var(--accent-text,#ebb96f);text-decoration:underline}
+.guide-page h1{font-size:2rem;margin:24px 0}
+.guide-page h2{border-top:1px solid #8885;padding-top:18px;margin:24px 0 8px;font-size:1.3rem}
+.guide-page nav{display:flex;gap:16px;flex-wrap:wrap}

@@ -21,6 +21,7 @@ import { capturePDFPosition } from '@/lib/pdf-position';
 import { Mascot } from '../Mascot';
 
 interface PDFViewerProps {
+  sessionKey?:string;
   problemControls?: React.ReactNode;
   pdfBlob: Blob | null;
   isCompiling: boolean;
@@ -29,6 +30,7 @@ interface PDFViewerProps {
 }
 
 export const PDFViewer: React.FC<PDFViewerProps> = ({
+  sessionKey,
   problemControls,
   pdfBlob,
   isCompiling,
@@ -94,13 +96,19 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
 
   useEffect(() => {
     if (!pdfDoc || !pagesContainerRef.current || !containerRef.current) return;
-    const position = capturePDFPosition(containerRef.current, pagesContainerRef.current, scaleRef.current);
+    let position = capturePDFPosition(containerRef.current, pagesContainerRef.current, scaleRef.current);
+    if(!position&&sessionKey){
+      try{
+        const page=Number(localStorage.getItem(sessionKey));
+        if(Number.isInteger(page)&&page>1)position={page,offset:0,horizontal:0};
+      }catch{}
+    }
     const renderer = new PDFPageRenderer(pdfDoc, pagesContainerRef.current, containerRef.current,
       scaleRef.current, (page, x, y) => syncCallback.current?.(page, x, y), setRenderError);
     rendererRef.current = renderer;
     renderer.initialize(position).catch(error => setRenderError(error.message));
     return () => { renderer.destroy(); rendererRef.current = null; };
-  }, [pdfDoc]);
+  }, [pdfDoc,sessionKey]);
 
   useEffect(() => { rendererRef.current?.setScale(scale); }, [scale]);
   useEffect(() => { rendererRef.current?.setDark(darkPaper); }, [darkPaper, pdfDoc]);
@@ -224,7 +232,10 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           const pages = pagesContainerRef.current?.querySelectorAll<HTMLElement>('[data-page-num]');
           const top = container.getBoundingClientRect().top;
           const visible = Array.from(pages || []).find(page => page.getBoundingClientRect().bottom > top + container.clientHeight * .4);
-          if (visible) setCurrentPage(Number(visible.dataset.pageNum));
+          if(visible){
+            setCurrentPage(Number(visible.dataset.pageNum));
+            try{if(sessionKey)localStorage.setItem(sessionKey,String(visible.dataset.pageNum));}catch{}
+          }
         }}
         className="pdf-pages flex-1 overflow-y-auto overflow-x-auto p-6 flex flex-col relative"
         style={{

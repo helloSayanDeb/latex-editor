@@ -13,8 +13,9 @@ import type { ProjectMetadata } from '@/lib/project-store';
 import '@/app/dashboard.css';
 
 type System = {
+  managed:boolean;
   engines: Record<string, boolean>;
-  settings: { defaultEngine?: ProjectMetadata['engine'] };
+  settings: { backupMinutes?: number; defaultEngine?: ProjectMetadata['engine'] };
   runId: string;
   canOpenUninstaller: boolean;
   platform: string;
@@ -36,25 +37,44 @@ function subscribeNetwork(change:()=>void) {
   return ()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};
 }
 
-function UpdateCheck() {
+function UpdateCheck({system}:{system:System|null}) {
+  const [last,setLast]=useState('');
+  useEffect(()=>{queueMicrotask(()=>{try {setLast(localStorage.getItem('vezquill-checked')||'');}catch{}});},[]);
+  const [notice,setNotice]=useState('');
+  async function maintain(target:string|null){
+    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+(target?'install v'+target:'rebuild this installation')+'? Follow progress in the setup terminal and reopen Vezquill when finished.'))return;
+    setBusy(true);
+    try{
+      await api('/api/system',{action:'maintenance',runId:system.runId,confirmStop:true,version:target});
+      setNotice('Server stopping. Follow the setup terminal, then reopen Vezquill.');
+    }catch(e){setError((e as Error).message);setBusy(false);}
+  }
   const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
   const [busy,setBusy]=useState(false);
-  const [result,setResult]=useState<{available:string;newer:boolean} | null>(null);
+  const [result,setResult]=useState<{available:string;newer:boolean;notes?:string} | null>(null);
   const [error,setError]=useState('');
   async function check(){
     if(!navigator.onLine || busy)return;
     setBusy(true); setError(''); setResult(null);
-    try { setResult(await api('/api/updates',{})); }
+    try { setResult(await api('/api/updates',{}));
+      const now=new Date().toLocaleString();
+      setLast(now);
+      try{localStorage.setItem('vezquill-checked',now);}catch{} }
     catch(problem){ setError((problem as Error).message); }
     finally {setBusy(false);}
   }
+  if(notice)return <p role="status">{notice}</p>;
   return <div className="home-actions dashboard-updates" aria-live="polite">
     <span>Installed v{version}</span>
     <button className="btn-secondary" disabled={!online || busy} onClick={check}>
       {busy?'Checking GitHub…':'Check for updates'}
     </button>
+    {last && <small>Last checked {last}</small>}
+    {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)}>Repair installation</button>}
     {!online?'Offline — connect to check releases.':error || (result && <>
       <span>Latest release v{result.available} · {result.newer?'Update available':'No newer release'}</span>
+      {result.notes && <details><summary>Release notes</summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result.notes}</p></details>}
+      {result.newer && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}
       {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}
     </>)}
   </div>;
@@ -105,6 +125,17 @@ export default function Dashboard() {
     } catch (problem) { report(problem as Error); }
   }
 
+  const [usage,setUsage]=useState('');
+  async function diagnose(){
+    setUsage('Measuring workspace...');
+    try{
+      const health=await api('/api/system');
+      setSystem(health);
+      const {workspace,tools,free}=await api('/api/system',{action:'storage'});
+      const summary='Workspace including projects '+(workspace/1048576).toFixed(1)+' MiB / managed tools and caches '+(tools/1048576).toFixed(1)+' MiB / '+(free/1073741824).toFixed(1)+' GiB free';
+      setUsage(summary);
+    }catch(e){setUsage((e as Error).message);}
+  }
   const command = system?.uninstallCommand;
   return <main className="local-home">
     <div className="home-frame">
@@ -112,13 +143,14 @@ export default function Dashboard() {
       {stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
         <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
       </section> : <>
-        <UpdateCheck/>
+        <UpdateCheck system={system}/>
         <section className="home-heading">
           <div className="home-intro">
           <span className="plate-label">01 / Local workspace</span>
           <h1>Your workspace</h1>
           <div className="home-actions">
           <Link className="btn-secondary" href="/vezquill">Open editor <ArrowUpRight size={16}/></Link>
+          <Link className="btn-secondary" href="/vezquill?tool=import">Import ZIP</Link>
           <button className="btn-primary" disabled={creating} onClick={createProject}><Plus size={16}/> New project</button>
           </div></div>
           <PaperStudy/>
@@ -139,6 +171,19 @@ export default function Dashboard() {
             <button className="btn-secondary" onClick={() => setSettings(true)}>Check engines</button>
           </aside>
         </div>
+        <details className="storage-note"><summary>Backups and packages</summary>
+          <p>Automatic snapshots share the project drive. Export a ZIP from the editor for an independent backup.</p>
+          <label>Snapshot interval <select className="btn-secondary" value={system?.settings.backupMinutes||5} disabled={!system} onChange={e=>void api('/api/system',{action:'configure',backupMinutes:Number(e.target.value)}).then(refresh).catch(report)}>{[1,5,15,30].map(n=><option key={n} value={n}>{n} min</option>)}</select></label>
+          {papers.map(p=><p key={p.id}><Link href={'/vezquill?tool=history&project='+encodeURIComponent(p.id)}>Snapshot history / {p.name}</Link></p>)}
+          <p>Open engine setup to check welcome packages. Compiling a paper finds missing packages and asks before installation.</p>
+          <button className="btn-secondary" onClick={()=>setSettings(true)}>Engine and package checks</button>
+        </details>
+        <details className="storage-note"><summary>Diagnostics and storage</summary>
+          <p>Refresh compiler detection and measure workspace files. To verify PDF compilation, choose Check engines.</p>
+          <button className="btn-secondary" onClick={diagnose}>Run diagnostics</button>
+          <p role="status">{usage}</p>
+          {usage.startsWith('Workspace including')&&<a download="vezquill-diagnostics.json" href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({version,platform:system?.platform,engines:system?.engines,usage},null,2))}>Export diagnostic report</a>}
+        </details>
         <details className="storage-note" onToggle={event => {
           if (!event.currentTarget.open || system?.platform !== 'win32') return;
           setProtection('Checking…');
@@ -154,7 +199,7 @@ export default function Dashboard() {
         {command && <details><summary>Uninstall Vezquill</summary>
           <p>Save your work first. The uninstaller lists the components it will remove and keeps your papers.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
-          <p>For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in PowerShell.</p>
+          <p>For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in {system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
           <code>{command}</code>
           <button className="btn-secondary" onClick={async () => {
             try { await navigator.clipboard.writeText(command); setFeedback('Copied'); }
