@@ -96,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="workspace-topbar glass-panel w-full flex items-center justify-between px-3 py-2 z-30 select-none border-b border-white/10">
       {/* Left: Logo & Project selector */}
       <div className="flex items-center gap-3">
-        <a href="/" target="_blank" rel="noopener" aria-label="Open local dashboard in a new tab"><Logo size="md" /></a>
+        <a className="dashboard-brand-link" href="/" target="_blank" rel="noopener" aria-label="Open local dashboard in a new tab"><Logo size="md" /></a>
 
         <div className="h-5 w-px bg-white/10 mx-1 hidden sm:block" />
 

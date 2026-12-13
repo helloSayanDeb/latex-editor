@@ -1,24 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { presenceMarker, presencePath } from './lib/workspace-presence';
 import { checkLocalBoundary, validSession, SESSION_COOKIE, MAX_REQUEST_BYTES } from './lib/local-access';
 export function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === presencePath) {
-    const origin = 'https://vezquill.vercel.app';
-    if (request.headers.get('host') !== 'localhost:2303' || request.headers.get('origin') !== origin ||
-        !process.env.VEZQUILL_SESSION_TOKEN || !['GET', 'OPTIONS'].includes(request.method)) {
-      return new NextResponse(null, { status: 403 });
-    }
-    const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET',
-      'Access-Control-Allow-Private-Network': 'true', 'Cache-Control': 'no-store', Vary: 'Origin' };
-    return request.method === 'OPTIONS' ? new NextResponse(null, { status: 204, headers })
-      : NextResponse.json({ service: presenceMarker }, { headers });
-  }
   // Allow landing page showcase and its assets when deployed publicly (e.g. Vercel)
   if (request.nextUrl.pathname === '/') {
     const isVercelOrRemote = process.env.VERCEL || !['localhost', '127.0.0.1', '[::1]'].includes((request.headers.get('host') || '').split(':')[0]);
     if (isVercelOrRemote) {
       const response = NextResponse.next();
-      const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' http://localhost:* http://127.0.0.1:* https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
+      const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
       response.headers.set('Content-Security-Policy', csp);
       response.headers.set('X-Content-Type-Options', 'nosniff');
       response.headers.set('X-Frame-Options', 'DENY');

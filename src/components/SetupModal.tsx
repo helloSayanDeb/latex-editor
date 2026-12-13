@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { workspaceIsRunning } from '@/lib/workspace-presence';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -11,11 +10,7 @@ import {
   ExternalLink, 
   Download, 
   Sparkles, 
-  RefreshCw, 
-  Laptop, 
-  ArrowRight,
   ShieldCheck,
-  CheckCircle2,
   HardDrive
 } from 'lucide-react';
 
@@ -24,17 +19,13 @@ export type OperatingSystem = 'windows' | 'macos' | 'linux';
 interface SetupModalProps {
   isOpen: boolean;
   onClose: () => void;
-  isLocalServerActive?: boolean;
+  mobile?: boolean;
 }
 
-export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: SetupModalProps) {
+export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps) {
   const [detectedOs, setDetectedOs] = useState<OperatingSystem>('windows');
   const [activeOs, setActiveOs] = useState<OperatingSystem>('windows');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [isProbing, setIsProbing] = useState(false);
-  const [probeFound, setProbeFound] = useState(isLocalServerActive);
-  const [probeAttempted, setProbeAttempted] = useState(false);
-
   const dialog = useRef<HTMLDivElement>(null);
   const [manualCopy, setManualCopy] = useState(false);
 
@@ -64,11 +55,6 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
     setActiveOs(os);
   }, []);
 
-  // Sync internal probe status with prop if provided
-  useEffect(() => {
-    setProbeFound(isLocalServerActive);
-  }, [isLocalServerActive]);
-
   // Handle escape key to close modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -89,16 +75,6 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
-
-  // Local loopback heartbeat check
-  const checkLocalApp = async () => {
-    setIsProbing(true);
-    setProbeAttempted(true);
-
-    const found = await workspaceIsRunning();
-    setProbeFound(found);
-    setIsProbing(false);
-  };
 
   const copyToClipboard = async (text: string, key: string, button: HTMLButtonElement) => {
     setCopiedKey(null);
@@ -156,55 +132,8 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 Vezquill is a <em>local engine</em>.
               </h2>
               <p>
-                Write in your browser and compile with pdfLaTeX, XeLaTeX or LuaLaTeX on your computer. Your papers stay on this device unless you choose to share them.
+                {mobile ? "The full workspace requires a desktop computer. Choose a desktop operating system below, or try the live demo on this device." : "Write in your browser and compile with pdfLaTeX, XeLaTeX or LuaLaTeX on your computer."}
               </p>
-            </div>
-
-            {/* Local Server Live Status / Detection Banner */}
-            <div className={`setup-status-card ${probeFound ? 'is-online' : 'is-standby'}`}>
-              <div className="setup-status-info">
-                <div className="setup-status-indicator">
-                  {probeFound ? (
-                    <CheckCircle2 size={18} className="text-emerald-400" />
-                  ) : (
-                    <Laptop size={18} />
-                  )}
-                </div>
-                <div>
-                  <div className="setup-status-title">
-                    {probeFound ? 'Vezquill is running' : 'No workspace detected on port 2303'}
-                  </div>
-                  <div className="setup-status-sub">
-                    {probeFound 
-                      ? 'Connected to local loopback (http://localhost:2303). Ready to launch.' 
-                      : 'Follow the steps below to start Vezquill on your machine.'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="setup-status-action">
-                {!probeFound && <a className="manual-workspace" href="http://localhost:2303/" target="_blank" rel="noopener noreferrer">Open local workspace manually <ExternalLink size={13}/></a>}
-                {probeFound ? (
-                  <a 
-                    href="http://localhost:2303/"
-                    className="setup-launch-btn"
-                    target="_blank"
-                    rel="noreferrer noopener"
-                  >
-                    <span>Open local workspace</span>
-                    <ArrowRight size={14} />
-                  </a>
-                ) : (
-                  <button 
-                    className="setup-probe-btn" 
-                    onClick={checkLocalApp} 
-                    disabled={isProbing}
-                  >
-                    <RefreshCw size={13} className={isProbing ? 'spin-icon' : ''} />
-                    <span>{isProbing ? 'Checking…' : probeAttempted ? 'Check Again' : 'Check Local (2303)'}</span>
-                  </button>
-                )}
-              </div>
             </div>
 
             {manualCopy && <p role="status">Clipboard access failed. Copy the selected command manually.</p>}
@@ -227,7 +156,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 onClick={() => setActiveOs('windows')}
               >
                 <span>Windows</span>
-                {detectedOs === 'windows' && <span className="os-detected-badge">Detected</span>}
+                {!mobile && detectedOs === 'windows' && <span className="os-detected-badge">Detected</span>}
               </button>
               <button 
                 role="tab"
@@ -237,7 +166,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 onClick={() => setActiveOs('macos')}
               >
                 <span>macOS</span>
-                {detectedOs === 'macos' && <span className="os-detected-badge">Detected</span>}
+                {!mobile && detectedOs === 'macos' && <span className="os-detected-badge">Detected</span>}
               </button>
               <button 
                 role="tab"
@@ -247,7 +176,7 @@ export function SetupModal({ isOpen, onClose, isLocalServerActive = false }: Set
                 onClick={() => setActiveOs('linux')}
               >
                 <span>Linux / Git</span>
-                {detectedOs === 'linux' && <span className="os-detected-badge">Detected</span>}
+                {!mobile && detectedOs === 'linux' && <span className="os-detected-badge">Detected</span>}
               </button>
             </div>
 

@@ -46,6 +46,8 @@ Vendor references: [MiKTeX package commands](https://docs.miktex.org/manual/mikt
 
 ### Try LaTeX in the browser
 
+The public website makes no background checks for local services. On desktop, choose **Open workspace** and then **Open local workspace** to visit `http://localhost:2303/` after starting Vezquill. On mobile, choose **Try live demo**.
+
 On the public website, scroll to **The workspace → Write**. Edit the sample article, try a matrix, or press **Compile** (Ctrl/⌘ + Enter). The preview rebuilds after you pause typing. **Download PDF** saves the last successful build. **Build** displays compiler errors and warnings for the same draft. **Refine** offers rule-based wording suggestions for plain text. Accepting a change recompiles the document. Drag the divider to resize the panes, zoom or fit the PDF, and double-click a page for fullscreen.
 
 The demo runs in your browser and keeps edits in the current tab only. It supports a single small article with basic LaTeX and `amsmath`, up to 12,000 source characters and five pages. For missing packages or custom files, save `main.tex` from the prompt and choose **Install Vezquill**. Closing or refreshing the page discards the draft.
@@ -199,7 +201,7 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:2303` for the landing page, or `http://localhost:2303/vezquill` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `VEZQUILL_PORT` to use another port.
+Open `http://localhost:2303` for the local dashboard, or `http://localhost:2303/vezquill` for the editor. For development, use `npm run dev`. These commands bind to loopback and generate a private session token for the local API. Use these launchers rather than invoking `next start`/`next dev` directly. Set `VEZQUILL_PORT` to use another port.
 
 Windows users can run **Vezquill Setup.cmd**. On macOS/Linux run `bash ./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Distribution installation may require administrator access and internet connectivity.
 

@@ -3,7 +3,6 @@ import { PaperStudy } from '@/components/PaperStudy';
 import { useRef, useState, useEffect } from 'react';
 import { motion, useReducedMotion, useScroll } from 'framer-motion';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
-import { workspaceIsRunning } from '@/lib/workspace-presence';
 import { SetupModal } from '@/components/SetupModal';
 import Link from 'next/link';
 import {
@@ -48,32 +47,17 @@ export default function Showcase() {
   const [demoStage, setDemoStage] = useState<DemoStage>('write');
   const [isLocalHost, setIsLocalHost] = useState(false);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
-  const [localAppRunning, setLocalAppRunning] = useState(false);
+  const chooser = useRef<HTMLDialogElement>(null);
+  const [mobile,setMobile] = useState(false);
 
-  // Detect environment & probe local app presence
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const hostname = window.location.hostname;
-    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-    setIsLocalHost(isLocal);
-
-    // If running in cloud showcase (e.g. Vercel), passively probe if the user has localhost:2303 booted
-    if (!isLocal) {
-      let cancelled = false;
-      const checkLocal = async () => {
-        const running = await workspaceIsRunning();
-        if (!cancelled) setLocalAppRunning(running);
-      };
-
-      checkLocal();
-      const interval = setInterval(checkLocal, 8000);
-      return () => {
-        cancelled = true;
-        clearInterval(interval);
-      };
-    } else {
-      setLocalAppRunning(true);
-    }
+    setIsLocalHost(['localhost','127.0.0.1','[::1]'].includes(location.hostname));
+    const narrow = window.matchMedia('(max-width: 760px)');
+    const update = () => setMobile(narrow.matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    update();
+    narrow.addEventListener('change',update);
+    return () => narrow.removeEventListener('change',update);
   }, []);
 
   const openDemo = (stage: DemoStage) => {
@@ -84,12 +68,7 @@ export default function Showcase() {
     });
   };
 
-  const handleWorkspaceAction = (e?: React.MouseEvent) => {
-    if (!isLocalHost) {
-      e?.preventDefault();
-      setIsSetupModalOpen(true);
-    }
-  };
+  const handleWorkspaceAction = () => mobile ? openDemo('write') : chooser.current?.showModal();
 
   const { scrollYProgress } = useScroll({ container });
 
@@ -127,25 +106,9 @@ export default function Showcase() {
             <Link href="/vezquill" className="landing-open">
               Open workspace<ArrowUpRight size={15}/>
             </Link>
-          ) : localAppRunning ? (
-            <a
-              href="http://localhost:2303/"
-              className="landing-open is-online"
-              target="_blank"
-              rel="noreferrer noopener"
-              title="Launch local Vezquill on port 2303"
-            >
-              <span className="live-indicator-dot" />
-              <span>Launch Local (2303)</span>
-              <ArrowUpRight size={14} />
-            </a>
           ) : (
-            <button
-              onClick={() => setIsSetupModalOpen(true)}
-              className="landing-open"
-              aria-label="Open workspace setup instructions"
-            >
-              <span>Open workspace</span>
+            <button onClick={handleWorkspaceAction} className="landing-open">
+              <span>{mobile ? "Try live demo" : "Open workspace"}</span>
               <ArrowUpRight size={15}/>
             </button>
           )}
@@ -177,28 +140,18 @@ export default function Showcase() {
               <Link href="/vezquill" className="landing-primary">
                 Enter Vezquill<ArrowRight size={17}/>
               </Link>
-            ) : localAppRunning ? (
-              <a
-                href="http://localhost:2303/"
-                className="landing-primary is-online"
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                <span>Enter Local Workspace</span>
-                <ArrowRight size={17}/>
-              </a>
             ) : (
               <button
-                onClick={handleWorkspaceAction}
+                onClick={() => mobile ? openDemo('write') : setIsSetupModalOpen(true)}
                 className="landing-primary"
               >
-                <span>Set up Vezquill</span>
+                <span>{mobile ? "Try Vezquill" : "Install Vezquill"}</span>
                 <ArrowRight size={17}/>
               </button>
             )}
 
-            <a href="#workspace-preview" className="landing-secondary">
-              Explore the workspace<ArrowUpRight size={15}/>
+            <a href={mobile ? "#features" : "#workspace-preview"} className="landing-secondary">
+              {mobile ? "Explore features" : "Explore the workspace"}<ArrowUpRight size={15}/>
             </a>
           </div>
 
@@ -224,7 +177,7 @@ export default function Showcase() {
         </motion.div>
 
         <div className="landing-hero-readout">
-          <span><i/>WORKSPACE / {isLocalHost ? 'READY' : localAppRunning ? 'LOCAL ACTIVE' : 'LOCAL ENGINE'}</span>
+          <span><i/>WORKSPACE / {isLocalHost ? 'READY' : 'LOCAL ENGINE'}</span>
           <span>pdfLaTeX · XeLaTeX · LuaLaTeX</span>
           <span>LOCAL COMPILATION</span>
         </div>
@@ -341,19 +294,9 @@ export default function Showcase() {
           <Link href="/vezquill" className="landing-primary">
             Open the workspace<ArrowRight size={17}/>
           </Link>
-        ) : localAppRunning ? (
-          <a
-            href="http://localhost:2303/"
-            className="landing-primary is-online"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            <span>Open Local Workspace (2303)</span>
-            <ArrowRight size={17}/>
-          </a>
         ) : (
           <button onClick={handleWorkspaceAction} className="landing-primary">
-            <span>Open the workspace</span>
+            <span>{mobile ? "Try live demo" : "Open the workspace"}</span>
             <ArrowRight size={17}/>
           </button>
         )}
@@ -371,11 +314,23 @@ export default function Showcase() {
         </a>
       </footer>
 
-      {/* Interactive Setup Modal for Vercel/Remote Visitors */}
+      <dialog className="workspace-chooser" ref={chooser} aria-labelledby="chooser-title">
+        <button className="chooser-close" aria-label="Close workspace chooser" onClick={()=>chooser.current?.close()}>&times;</button>
+        <span className="landing-kicker">LOCAL WORKSPACE</span>
+        <h2 id="chooser-title">Open Vezquill</h2>
+        <p>Start Vezquill on this computer, then open your workspace in a new tab.</p>
+        <a className="landing-primary" href="http://localhost:2303/" target="_blank" rel="noopener noreferrer"
+          onClick={()=>chooser.current?.close()}>Open local workspace <ArrowUpRight size={16}/></a>
+        <small>localhost:2303 &middot; No background connection checks</small>
+        <div>
+          <button onClick={()=>{chooser.current?.close();setIsSetupModalOpen(true);}}>Install Vezquill</button>
+          <button onClick={()=>{chooser.current?.close();openDemo('write');}}>Try live demo</button>
+        </div>
+      </dialog>
       <SetupModal
         isOpen={isSetupModalOpen}
         onClose={() => setIsSetupModalOpen(false)}
-        isLocalServerActive={localAppRunning}
+        mobile={mobile}
       />
     </motion.main>
   );

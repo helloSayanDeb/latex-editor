@@ -398,3 +398,12 @@
   .setup-step-content { overflow-wrap: anywhere; }
   .landing-req-link { flex-shrink: 0; }
 }
+.workspace-chooser { margin:auto; width:min(440px,92vw); padding:32px; background:#141517; border:1px solid #e9bb8138; border-radius:16px; color:#faf5eb; }
+.workspace-chooser::backdrop { background:#000b; }
+.workspace-chooser .chooser-close { position:absolute; right:14px; top:12px; font-size:24px; padding:4px 10px; }
+.workspace-chooser h2 { margin:20px 0 10px; font-size:30px; }
+.workspace-chooser p { color:#c8c3ba; line-height:1.55; margin-bottom:22px; }
+.workspace-chooser small { display:block; margin:12px 0 22px; color:#b7afa5; }
+.workspace-chooser > div { border-top:1px solid #ffffff22; padding-top:18px; display:flex; flex-wrap:wrap; gap:22px; color:var(--accent); }
+.workspace-chooser button { cursor:pointer; }
+.workspace-chooser button:hover { text-decoration:underline; }
