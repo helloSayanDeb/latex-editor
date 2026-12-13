@@ -35,8 +35,13 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuilt
   fi
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installing
   curl --fail --location --proto '=https' https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt -o "$target/sums"
-  asset=$(awk '$2 ~ /^node-v24[.].*-darwin-arm64[.]tar[.]gz$/ {print $2;exit}' "$target/sums")
-  case "$asset" in node-v24.*-darwin-arm64.tar.gz) ;; *) echo 'Official archive unavailable';exit 1 ;; esac
+  case "$(uname -m)" in
+    arm64) arch=arm64 ;;
+    x86_64) arch=x64 ;;
+    *) echo 'Unsupported Mac architecture.' >&2; exit 1 ;;
+  esac
+  asset=$(awk -v arch="$arch" '$2 ~ ("^node-v24[.][0-9]+[.][0-9]+-darwin-" arch "[.]tar[.]gz$") {print $2;exit}' "$target/sums")
+  [ -n "$asset" ] || { echo 'Official archive unavailable';exit 1; }
   curl --fail --location --proto '=https' "https://nodejs.org/dist/latest-v24.x/$asset" -o "$target/node.tar.gz"
   expected=$(awk -v file="$asset" '$2==file {print $1}' "$target/sums")
   actual=$(shasum -a 256 "$target/node.tar.gz" | awk '{print $1}')

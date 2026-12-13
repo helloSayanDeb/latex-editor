@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root
 async function main(){
  if(Number(process.versions.node.split('.')[0])<22)throw new Error('Use Node.js 22 or newer.');
  if(flags.has('--check')){const results=await core.verifyAll(data);if(!results.every(result=>result.ok))process.exitCode=1;return;}
- if(process.platform==='darwin'&&core.hostArch()!=='arm64')throw new Error('Automatic Mac setup targets Apple Silicon. Configure an existing compiler directory manually.');
+ if(process.platform==='darwin'&&!['arm64','x64'].includes(core.hostArch()))throw new Error('Mac setup requires Apple Silicon or Intel x64.');
  if(process.platform==='win32'&&!['x64','arm64'].includes(core.hostArch()))throw new Error('Automatic setup requires Windows x64 or ARM64.');
  if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
  const components=ledger.read(root).components;

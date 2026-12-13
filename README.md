@@ -18,7 +18,7 @@
 
 A personal LaTeX workspace with a CodeMirror editor, fast PDF preview and optional Vezquill Assist. Run it locally in your browser. Your installed TeX distribution handles compilation; a separately configured AI provider handles AI requests.
 
-> **Vezquill is under active development.** It runs as a local web app and includes guided terminal installers for Windows and Apple Silicon macOS. It does not ship an EXE or DMG desktop application.
+> **Vezquill is under active development.** It runs as a local web app and includes guided terminal installers for Windows, macOS and Linux. It does not ship an EXE or DMG desktop application.
 
 ## Vezquill setup and engine switching
 
@@ -87,11 +87,19 @@ Verification commands: `node scripts/workspace-regressions.cjs` and optional `no
 
 ## Install Vezquill
 
-Vezquill runs privately on your own computer and opens in your usual browser. You do not need to install Node.js, npm or Git first.
+Download the **2.0.3** package for your system and extract it to a writable folder you plan to keep. Setup requires internet access. Windows and macOS offer a private Node.js download if needed. On Linux, install Node.js 22.13 or newer and npm first.
+
+| System | Download | Start setup |
+| --- | --- | --- |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.3/Vezquill-2.0.3-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.3/Vezquill-2.0.3-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.3/Vezquill-2.0.3-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+
+Choose **Install and run** to open the dashboard. Reopen the same launcher to run, reinstall or uninstall. See the [release notes and SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.3).
 
 ### Windows
 
-1. Download and extract this repository as a ZIP file.
+1. Extract the Windows ZIP using **Extract All**.
 2. Double-click **Vezquill Setup.cmd**.
 3. In the setup window, choose the TeX option that suits your work. The descriptions explain each choice and the required storage.
 4. Choose a default engine after the check completes. Vezquill opens at `http://127.0.0.1:2303/`.
@@ -100,13 +108,19 @@ On first launch choose **Install** or **Install and run**. After installation, o
 
 On Windows x64, choose **MiKTeX** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. The smaller Windows MiKTeX base uses 155 archives. TinyTeX starts with TinyTeX-0 and adds the essentials for all three engines. Select **TeX Live** and choose **Minimal** for three engines, SyncTeX and on-demand packages, or **Full** for a larger offline collection (roughly 5 to 7 GB to download). Both use a private portable installation. You can also reuse an existing distribution.
 
-### Apple Silicon Mac
+### macOS
 
-1. Download and extract this repository as a ZIP file.
+1. Double-click the macOS archive to extract it.
 2. Open Terminal in the extracted folder and run `bash ./setup.sh`. This source installation uses Terminal and works without an executable bit on the script.
 3. Follow the setup steps, then choose your default engine. Choose **TinyTeX** if you want Vezquill to install LaTeX packages from the editor. BasicTeX and MacTeX can require administrator approval in TeX Live Utility.
 
 If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manager for your installed release in TeX Live Utility, then search again. For a writable installation, `tlmgr update --self` updates the manager. If the repository targets a different TeX Live year, upgrade the distribution or select a repository for your installed year.
+
+### Linux
+
+1. Install [Node.js](https://nodejs.org/) with npm. Node.js 24 LTS is recommended. Check with `node --version` and `npm --version`.
+2. Extract the Linux archive, open Terminal in the extracted folder and run `bash ./setup.sh`.
+3. Use an existing TeX distribution, choose TinyTeX, or continue in editing-only mode.
 
 ### One-line Windows install
 
@@ -163,7 +177,7 @@ For a bootstrap download, cleanup verifies the source manifest before removing d
 <details>
 <summary>Advanced setup details</summary>
 
-Vezquill can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. Apple Silicon setup offers TinyTeX, BasicTeX and MacTeX.
+Vezquill can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. macOS setup offers TinyTeX, BasicTeX and MacTeX.
 
 To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Vezquill’s engine check. Vezquill checks `~/bin` for MiKTeX. If you installed it elsewhere, choose **Use an existing compiler directory** and enter its absolute bin path. Homebrew’s MiKTeX Console package uses Rosetta 2 on Apple Silicon. Vezquill preserves externally installed MiKTeX during uninstall. [MiKTeX macOS setup](https://miktex.org/howto/install-miktex-mac) · [Homebrew package requirements](https://formulae.brew.sh/cask/miktex-console)
 
