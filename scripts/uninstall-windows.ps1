@@ -9,7 +9,7 @@ function Get-SourceHash([string]$File) {
  finally {$stream.Dispose();$algorithm.Dispose()}
 }
 function Test-WinGetPackage([string]$Id) {
- & winget.exe list --exact --id $Id --accept-source-agreements --disable-interactivity | Out-Host
+ & winget.exe list --exact --id $Id --accept-source-agreements --disable-interactivity | Out-Null
  if($LASTEXITCODE -eq 0){return $true}
  # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
  if($LASTEXITCODE -eq -1978335212){return $false}
@@ -122,9 +122,9 @@ try{
   if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
   $packages=@()
   if(Get-Command winget.exe -ErrorAction SilentlyContinue){
-   Write-Host 'Shared Windows programs (ownership unknown)'
    try {$packages=@(Get-LegacyTools)} catch {Write-Warning $_.Exception.Message}
   }
+  if($packages.Count){Write-Host 'Shared Windows programs (ownership unknown)'}
   if($result -eq 44 -and $packages.Count){
    for($i=0;$i -lt $packages.Count;$i++){Write-Host ("  "+($i+1)+". "+$packages[$i].Label)}
    $selection=(Read-Host 'Also remove shared programs? Enter numbers separated by spaces, or press Enter to keep all').Trim()
@@ -159,4 +159,5 @@ try{
  if($helperExe -and (Test-Path -LiteralPath $helperExe)){Remove-Item -LiteralPath $helperExe -Force}
  if($helperDir -and (Test-Path -LiteralPath $helperDir)){[IO.Directory]::Delete($helperDir,$false)}
 }
+if($result -eq 0){Write-Host 'Vezquill cleanup finished.'}
 exit $result

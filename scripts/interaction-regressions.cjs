@@ -24,8 +24,14 @@ assert.match(contextualPrompt('Fix this', { mode: 'edit', fullDocument: document
 const values = { 'previous_ai_config': '{"provider":"gemini"}' };
 global.localStorage = { ...values, getItem: key => values[key] ?? null, setItem: (key, value) => { values[key] = value; } };
 const { readPreference } = load('src/lib/preferences.ts');
-assert.equal(readPreference('vezquill_ai_config'), values.previous_ai_config);
-assert.equal(values.vezquill_ai_config, values.previous_ai_config);
+assert.equal(readPreference('vezquill_ai_config'), null);
+values.lemmata_ai_config = '{"provider":"gemini","apiKey":"test-secret"}';
+assert.equal(JSON.parse(readPreference('vezquill_ai_config')).apiKey, 'test-secret');
+assert.equal(values.vezquill_ai_config, '{"provider":"gemini"}');
+assert.equal(values.lemmata_ai_config, values.vezquill_ai_config);
+values.vezquill_ai_profiles = '{"gemini":{"apiKey":"temporary","encryptedKey":"saved"}}';
+readPreference('vezquill_ai_profiles');
+assert.equal(values.vezquill_ai_profiles, '{"gemini":{"encryptedKey":"saved"}}');
 assert.equal(readPreference('vezquill_other'), null);
 delete global.localStorage;
 console.log('PASS focused patches, ambiguous/stale/out-of-selection rejection, preserved unrelated source, Ask/Edit modes and preference migration');

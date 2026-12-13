@@ -21,6 +21,12 @@ const core=require('./setup-core.cjs');
   const profile=core.texLiveProfile('C:/Private tools/TeX',size);
   assert(profile.startsWith('selected_scheme scheme-'+size+'\n'));
   assert(profile.includes('TEXDIR C:/Private tools/TeX\n'));
+  for(const key of ['TEXMFLOCAL','TEXMFSYSVAR','TEXMFSYSCONFIG','TEXMFVAR','TEXMFCONFIG','TEXMFHOME']){
+   assert(profile.includes(key+' C:/Private tools/TeX/texmf-'),key+' must stay private');
+  }
+  for(const option of ['docfiles','srcfiles']){
+   assert.equal(profile.includes('tlpdbopt_install_'+option+' 0\n'),size==='minimal');
+  }
   assert(profile.includes('instopt_adjustpath 0\n') && profile.includes('instopt_portable 1\n'));
  }
  assert.throws(()=>core.texLiveProfile('C:/TeX','other'),/valid TeX Live/);

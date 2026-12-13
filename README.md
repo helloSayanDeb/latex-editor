@@ -7,7 +7,8 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/helloSayanDeb/latex-editor?color=68aa87" /></a>
+<a href="#whats-new-in-203"><img alt="Source version 2.0.3" src="https://img.shields.io/badge/source-v2.0.3-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/latest"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/helloSayanDeb/latex-editor?color=68aa87" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -18,7 +19,7 @@
 
 
 
-A personal LaTeX workspace with a CodeMirror editor, fast PDF preview and optional Vezquill Assist assistance. Run it locally in your browser. Your installed TeX distribution handles compilation; a separately configured AI provider handles AI requests.
+A personal LaTeX workspace with a CodeMirror editor, fast PDF preview and optional Vezquill Assist. Run it locally in your browser. Your installed TeX distribution handles compilation; a separately configured AI provider handles AI requests.
 
 
 
@@ -62,7 +63,16 @@ Normal MiKTeX compile jobs disable its hidden/unattended installer for that invo
 
 Vendor references: [MiKTeX package commands](https://docs.miktex.org/manual/miktex-packages.html), [MiKTeX installer flags](https://docs.miktex.org/manual/miktex-pdftex.html), [TeX Live package manager](https://tug.org/texlive/tlmgr.html).
 
-### New in 2.0.2
+### What's new in 2.0.3
+
+- **Local dashboard.** Open [your workspace](http://127.0.0.1:2303/) after launch to create a project, resume a paper or check your TeX engines.
+- **Smaller Windows installs.** MiKTeX and TinyTeX start with a compact package set. TeX Live offers Minimal and Full. The editor asks for approval before installing each newly discovered group of packages.
+- **Windows cleanup.** The installer tracks private tools and keeps your papers. The launcher can now finish successfully when uninstall removes its own batch file.
+- **Storage and privacy.** The dashboard explains local file storage and checks BitLocker status on Windows. An unknown result means protection could not be verified.
+
+See [installation](#install-vezquill), [removal](#remove-vezquill) and [verification notes](docs/QA_REPORT.md).
+
+### Earlier changes in 2.0.2
 
 
 
@@ -156,6 +166,12 @@ The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one,
 If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
 At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. If a retry reveals another missing package, you can review and approve the next group.
+
+### Storage and privacy
+
+Open **Storage and privacy** on the dashboard to check Windows BitLocker protection for the project drive. **Unknown** means Windows could not confirm the status. Vezquill never changes drive settings.
+
+Papers, snapshots and reviews are ordinary files for compatibility with TeX and Git. Drive encryption protects data when the volume is locked. Vezquill does not provide end-to-end encryption. The browser connects to the local server over loopback HTTP. Browser preferences and optional password-encrypted AI keys are separate from the installation folder and may remain after uninstall.
 
 ### Remove Vezquill
 
@@ -423,11 +439,11 @@ Additional checks: `node scripts/review-visual-regressions.cjs` and `node script
 
 
 
-## Current source: orbital interface and submission workflow
+## Interface and submission workflow
 
 
 
-The local landing page at `/` uses an original high-DPI Canvas 2D orbital illustration and **Framer Motion** transitions. The `/vezquill` editor keeps source, PDF and assistant in their existing arrangement, with amber accents, steel surfaces, subtle transient glass, custom controls and a one-line growing chat input. Motion respects reduced-motion preferences; the landing canvas stops when offscreen or hidden and is destroyed when leaving the page. The PDF viewer continues using Canvas 2D, independently of the landing artwork.
+The public website and local dashboard share interactive SVG line drawings. On localhost, / opens the dashboard and /vezquill opens the editor. The editor pairs CodeMirror with a PDF.js preview and an optional assistant. The interface respects reduced-motion preferences.
 
 
 

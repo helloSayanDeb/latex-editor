@@ -3,7 +3,6 @@ import { PaperStudy } from '@/components/PaperStudy';
 import { useRef, useState, useEffect } from 'react';
 import { motion, useReducedMotion, useScroll } from 'framer-motion';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
-import { OrbitalHero } from '@/components/OrbitalHero';
 import { workspaceIsRunning } from '@/lib/workspace-presence';
 import { SetupModal } from '@/components/SetupModal';
 import Link from 'next/link';
@@ -18,9 +17,7 @@ import {
   Sigma,
   Sparkles,
   Terminal,
-  Laptop,
-  CheckCircle2,
-  ExternalLink
+  Laptop
 } from 'lucide-react';
 import './landing.css';
 
@@ -157,14 +154,7 @@ export default function Showcase() {
 
       {/* Hero Section */}
       <section className="landing-hero">
-        <div className="landing-orbit" aria-hidden="true">
-          <div className="orbit-halo"/>
-          <div className="orbit-ring orbit-ring-one"/>
-          <div className="orbit-ring orbit-ring-two"/>
-          <span className="orbit-core">λ</span>
-          <span className="orbit-coordinate">SOURCE / IDEAS / FORM</span>
-          <i className="orbit-dot"/>
-          <OrbitalHero/>
+        <div className="plate-art" aria-hidden="true">
           <PaperStudy/>
         </div>
 
@@ -176,7 +166,7 @@ export default function Showcase() {
         >
           <div className="landing-kicker">
             <span/>
-            {isLocalHost ? 'LOCAL COMPILER CONNECTED' : 'LOCAL-FIRST NATIVE LATEX'}
+            {isLocalHost ? 'LOCAL WORKSPACE' : 'LOCAL-FIRST NATIVE LATEX'}
           </div>
 
           <h1>Room to think.<br/><em>Precision to publish.</em></h1>
@@ -285,6 +275,7 @@ export default function Showcase() {
           <span className="landing-kicker">03 / A CLEARER PROCESS</span>
           <h2>Stay with<br/><em>the thought.</em></h2>
           <p>One workspace. Your editor, preview and assistant remain within reach.</p>
+          <PaperStudy/>
         </div>
         <ol>
           {[
@@ -318,7 +309,7 @@ export default function Showcase() {
         <div>
           <span className="landing-kicker">LOCAL BY DESIGN</span>
           <h2>A quiet workspace.<br/><em>A clear boundary.</em></h2>
-          <p>Projects and compilation stay on your machine. Cloud AI receives only the content you approve; local model servers can keep inference on-device. Fresh web research still needs internet.</p>
+          <p>Projects are stored as ordinary local files. Vezquill does not encrypt them. Cloud AI receives only the content you approve; local model servers can keep inference on-device. Fresh web research still needs internet.</p>
         </div>
       </section>
 
@@ -343,6 +334,7 @@ export default function Showcase() {
 
       {/* Call to Action Section */}
       <section className="landing-cta">
+        <PaperStudy/>
         <span className="landing-kicker">THE NEXT PAGE IS YOURS.</span>
         <h2>Make room<br/>for <em>your next idea.</em></h2>
         {isLocalHost ? (

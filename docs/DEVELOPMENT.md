@@ -2,6 +2,12 @@
 
 Vezquill is a local Next.js workspace served in your browser. EXE/DMG packaging is no longer included. Editing runs in CodeMirror, PDF parsing runs in a PDF.js worker, and an installed TeX distribution performs compilation. Source and PDF stay side by side; the assistant docks when space permits.
 
+## Local routes
+
+- `/` opens the dashboard on loopback hosts. Use `/?showcase` to preview the public website locally.
+- `/vezquill` opens the editor. The dashboard passes the selected project ID in the `project` query parameter.
+- On Windows, run `node scripts/windows-runtime-regression.cjs` to exercise disposable uninstall fixtures, including launcher removal. Run `node scripts/wizard-regressions.cjs` to check menu sizing and private TeX Live profiles.
+
 ## Source layout
 
 | Directory | Purpose |

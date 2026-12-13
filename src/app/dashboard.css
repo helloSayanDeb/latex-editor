@@ -46,15 +46,12 @@
   border-bottom: 1px solid #383632;
   background: radial-gradient(ellipse at 48% 100%, #eeb66a0e, transparent 65%);
 }
-.home-heading .paper-study { width: clamp(160px, 23vw, 260px); color: #ecbd83; margin-right: auto; }
 .home-grid h2 { display: flex; align-items: center; gap: 12px; }
 .home-grid h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg,#ecbd8366,transparent); }
 @media (max-width: 900px) {
-  .home-heading .paper-study { width: 125px; }
   .home-heading h1 { width: auto; }
 }
 @media (max-width: 740px) {
-  .home-heading .paper-study { width: 25%; margin-right: 0; }
   .home-heading h1 { width: 70%; }
   .home-heading > .btn-primary, .home-heading > .btn-secondary { flex: 1; justify-content: center; }
 }

@@ -2,6 +2,8 @@ import { settingsFile } from '@/lib/settings-file';
 import { NextRequest, NextResponse } from 'next/server';
 import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
 import os from 'os';
+import { execFile } from 'node:child_process';
+import { PROJECTS_DIR } from '@/lib/data-path';
 import fs from 'fs';
 import path from 'path';
 import { readRequestJSON } from '@/lib/request-limits';
@@ -65,9 +67,37 @@ export async function GET() {
   });
 }
 
+let pendingProtection: Promise<string> | undefined;
+function driveProtection() {
+  if (process.platform !== 'win32') return Promise.resolve('unknown');
+  // Resolve the volume containing the project tree, including mounted volumes.
+  // No browser-supplied path, script or elevation request.
+  return pendingProtection ??= new Promise<string>(resolve => {
+    const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
+    const script = `
+      $ErrorActionPreference = 'Stop'
+      $volume = Get-Volume -FilePath $env:VEZQUILL_PROJECT_PATH
+      if (!$volume.DriveLetter) { exit 1 }
+      $status = Get-BitLockerVolume -MountPoint ($volume.DriveLetter + ':')
+      if ($status.ProtectionStatus -eq 'On' -and $status.VolumeStatus -eq 'FullyEncrypted') { 'on' }
+      elseif ($status.ProtectionStatus -eq 'Off') { 'off' }
+    `;
+    execFile(shell, ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: { ...process.env, VEZQUILL_PROJECT_PATH: fs.realpathSync(PROJECTS_DIR) },
+      windowsHide: true, timeout: 8000, maxBuffer: 8192,
+    }, (error, stdout) => {
+      const value = stdout?.trim();
+      resolve(!error && (value === 'on' || value === 'off') ? value : 'unknown');
+    });
+  }).catch(() => 'unknown').finally(() => { pendingProtection = undefined; });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await readRequestJSON(req);
+    if (body.action === 'drive-protection') {
+      return NextResponse.json({ok: true, protection: await driveProtection()});
+    }
     if (body.action === 'open-uninstaller') {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||
           req.headers.get('origin') !== 'http://' + req.headers.get('host') ||

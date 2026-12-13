@@ -22,11 +22,15 @@ try {
  .catch(error=>{console.error(error);process.exitCode=1;});`;
  fs.writeFileSync(path.join(scripts,'uninstall-wizard.cjs'),wizard);
  const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
- const manifest=fs.readdirSync(scripts).map(name=>hash(fs.readFileSync(path.join(scripts,name)))+'  ./scripts/'+name+'\n').join('');
+ const batch=path.join(root,'Vezquill Setup.cmd');
+ fs.copyFileSync(path.join(__dirname,'..','Vezquill Setup.cmd'),batch);
+ fs.copyFileSync(path.join(__dirname,'setup-windows.ps1'),path.join(scripts,'setup-windows.ps1'));
+ const manifest=hash(fs.readFileSync(batch))+'  ./Vezquill Setup.cmd\n'+fs.readdirSync(scripts).map(name=>hash(fs.readFileSync(path.join(scripts,name)))+'  ./scripts/'+name+'\n').join('');
  fs.writeFileSync(path.join(root,'.vezquill-source.sha256'),manifest);
  fs.writeFileSync(path.join(root,'.vezquill-install.json'),JSON.stringify({schema:1,id,root,sourceManifestHash:hash(manifest),components:[{id:'node',kind:'directory',path:target,status:'installed'}]}));
- const result=spawnSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(scripts,'uninstall-windows.ps1')],{env:{...process.env,LOCALAPPDATA:local,TMP:temp,TEMP:temp},encoding:'utf8',windowsHide:true,timeout:30000});
+ const result=spawnSync(process.env.ComSpec,['/d','/s','/c','""Vezquill Setup.cmd" --uninstall"'],{windowsVerbatimArguments:true,cwd:root,env:{...process.env,LOCALAPPDATA:local,TMP:temp,TEMP:temp},encoding:'utf8',windowsHide:true,timeout:30000});
  assert.equal(result.status,0,result.stderr||result.error?.message);
+ assert(!fs.existsSync(batch));assert.doesNotMatch(result.stderr,/batch file cannot be found/i);
  assert(!fs.existsSync(target));assert(!fs.existsSync(scripts));assert(!fs.existsSync(path.join(root,'.vezquill-install.json')));
  assert.deepEqual(fs.readdirSync(temp),[]);
  console.log('PASS private Node, bootstrap scripts, receipt and temporary helper removed synchronously');

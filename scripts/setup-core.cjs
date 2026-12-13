@@ -102,7 +102,14 @@ const texLiveSizes=[
 function texLiveProfile(destination,size){
  if(!texLiveSizes.some(option=>option.value===size))throw new Error('Choose a valid TeX Live installation size.');
  if(/[\r\n]/.test(destination))throw new Error('Invalid installation directory.');
- return ['selected_scheme scheme-'+size,'TEXDIR '+destination.replaceAll('\\','/'),
+ // Portable mode alone still defaults the system trees to C:/texlive.
+ const tree=destination.replaceAll('\\','/');
+ return ['selected_scheme scheme-'+size,'TEXDIR '+tree,
+  'TEXMFLOCAL '+tree+'/texmf-local',
+  'TEXMFSYSVAR '+tree+'/texmf-var','TEXMFSYSCONFIG '+tree+'/texmf-config',
+  'TEXMFVAR '+tree+'/texmf-var','TEXMFCONFIG '+tree+'/texmf-config',
+  'TEXMFHOME '+tree+'/texmf-local',
+  ...(size==='minimal'?['tlpdbopt_install_docfiles 0','tlpdbopt_install_srcfiles 0']:[]),
   'instopt_adjustpath 0','instopt_letter 0','instopt_portable 1',''].join('\n');
 }
 async function prepareWindowsTeX(bin,distribution,minimal){
@@ -111,7 +118,8 @@ async function prepareWindowsTeX(bin,distribution,minimal){
    const manager=path.join(tree,'texmf-dist','scripts','texlive','tlmgr.pl');
    if(minimal){
     const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
-    const options={cwd:tree,env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}};
+    // TeX Live post-install scripts invoke perl by name, even when tlmgr was launched directly.
+    const options={cwd:tree,env:{...process.env,PATH:[bin,path.dirname(perl),process.env.PATH].join(path.delimiter)}};
     await run(perl,[manager,'install',...packages],options);
    }
    fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
@@ -174,12 +182,35 @@ async function install(id,root,settingsRoot=root,size){
   return;
  }
  if(id==='texlive'){
-  const destination=path.join(ledger.compilerAttempt(root,'texlive'),'distribution');
+  const newTree=()=>path.join(ledger.compilerAttempt(root,'texlive'),'distribution');
   const profile=path.join(dir,'install.profile');
-  fs.writeFileSync(profile,texLiveProfile(destination,size));
+
   const file=path.join(dir,'texlive.zip');
   await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);
-  await powershell('param([string]$Archive,[string]$Destination,[string]$Profile)\nExpand-Archive -LiteralPath $Archive -DestinationPath $Destination\n$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1\nif(-not $entry){throw "Installer entry point missing"}\n& $entry.FullName --no-gui --profile $Profile\nexit $LASTEXITCODE',['-Archive',file,'-Destination',path.join(dir,'unpacked'),'-Profile',profile],dir);
+  let destination;
+  for(let attempt=0;attempt<2;attempt++){
+   destination=newTree();
+   fs.writeFileSync(profile,texLiveProfile(destination,size));
+   try{
+    await powershell(`param([string]$Archive,[string]$Destination,[string]$Profile)
+$ErrorActionPreference='Stop'
+Set-Location -LiteralPath $PSScriptRoot
+Expand-Archive -LiteralPath $Archive -DestinationPath $Destination
+$entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1
+if(-not $entry){throw "Installer entry point missing"}
+& $entry.FullName --no-gui --profile $Profile
+exit $LASTEXITCODE`,['-Archive',file,'-Destination',path.join(dir,'unpacked-'+attempt),'-Profile',profile],dir);
+    // The Windows batch launcher can return success after a failed download.
+    if(!fs.existsSync(path.join(destination,'tlpkg','texlive.profile')) ||
+       !resolve('kpsewhich',[path.join(destination,'bin','windows')]))
+     throw new Error('TeX Live base installation incomplete. Check the repository download messages.');
+    break;
+   }catch(error){
+    if(attempt || error.message.includes('cancelled') || !fs.existsSync(path.join(dir,'installation.profile')))throw error;
+    console.log('  TeX Live download incomplete. Retrying once in a fresh directory.');
+    fs.unlinkSync(path.join(dir,'installation.profile'));
+   }
+  }
   const bin=path.join(destination,'bin','windows');
   await prepareWindowsTeX(bin,'TeX Live',size==='minimal');
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});

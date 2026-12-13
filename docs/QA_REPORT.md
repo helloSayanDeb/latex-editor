@@ -1,4 +1,16 @@
-# Quality assurance — 28 October 2026
+# Vezquill 2.0.3 verification
+
+13 December 2026 | Windows x64
+
+- Production build passed. All 19 current QA groups passed, including TypeScript and lint checks. Lint reported 49 warnings and no errors.
+- Chromium checks at 1366 and 375 pixels covered dashboard and showcase layout, engine settings, storage status and workflow navigation. The desktop check also opened a new project in the editor.
+- Windows regression fixtures covered removal of a running batch launcher, interrupted setup without Node, and simulated shared-tool removal failures.
+- A private TeX Live Minimal trial compiled with pdfLaTeX, XeLaTeX and LuaLaTeX. The installer removed the trial compiler and its ownership record. Full was checked through profile tests only.
+- Windows denied the drive protection query. The dashboard displayed Unknown. The On and Off results were not verified on live drives.
+
+This run did not repeat the macOS or Linux installation tests. Earlier reports below refer to different test suites.
+
+## Quality assurance — 28 October 2026
 
 
 

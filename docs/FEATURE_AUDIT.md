@@ -1,6 +1,6 @@
 # Implementation status
 
-Last reviewed: 28 October 2026. Current source changes are unreleased; historical installer checks below refer to v2.0.2. This document describes the current implementation and the scope of previous verification. Passing a check does not establish every input, platform, model or security scenario.
+For version 2.0.3, see the [verification report](QA_REPORT.md) and [installation guide](../README.md#install-vezquill). The audit below records earlier checks from 28 October 2026.
 
 ## Implemented and checked
 
@@ -75,7 +75,7 @@ Production build and focused lint pass (the local image-preview component has a 
 Regression checks cover supported structure round trips, refusal of advanced layouts, bounded saved notes/replies/patches, revision conflicts and opt-in compiler context. These checks do not establish universal TeX parsing, model correctness or an OS sandbox. Review storage is intentionally excluded from source compilation and ordinary source ZIP export.
 
 
-## Orbital source update verification
+## Historical orbital interface checks
 
 The source adds separate landing (`/`) and editor (`/vezquill`) routes, an original high-DPI Canvas 2D landing illustration with Framer Motion, compact growing chat input and consistent amber selections. Full review reports and approved source snapshots can be explicitly saved/reloaded, independently of notebook notes. Journal ZIP import creates a new project with path/size/type checks. Submission preflight inspects static dependencies, missing files, references and a user-supplied checklist; it does not certify journal compliance. Remote Git adds noninteractive OS-credential authentication, fetch, normal push, fast-forward pull and explicit merge/resolution/abort. Worktree changes reload the editor after flushing saves; private review/snapshot/cache folders and project metadata are excluded from new commits.
 
