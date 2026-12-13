@@ -1,4 +1,12 @@
-# Vezquill 2.0.3 verification
+# Vezquill verification
+
+## 2.0.4 local build
+
+Windows x64 checks include a production build, TypeScript, lint, and installer and project recovery tests. The update fixture terminates a child process after the new build directory is moved, then tests rollback. This simulates process loss. Physical power loss and native macOS and Linux restarts remain unverified.
+
+The dashboard browser test uses a simulated release response and switches the browser offline. The Windows native TeX test uses a disposable MiKTeX copy and checks PDF-to-source navigation using text positions from the actual PDF.
+
+## 2.0.3 verification
 
 13 December 2026 | Windows x64
 

@@ -21,10 +21,28 @@ export function maskLatex(source: string): string {
     });
 }
 
+// Split at delimiters only outside quoted or brace-protected values.
+function splitBib(text:string, delimiter:string) {
+  const parts:string[]=[];
+  let start=0,depth=0,quoted=false;
+  for(let i=0;i<text.length;i++){
+    const char=text[i];
+    if(char==='\\'){i++;continue;}
+    if(char==='{')depth++;
+    else if(char==='}')depth=Math.max(0,depth-1);
+    else if(!depth && char==='"')quoted=!quoted;
+    else if(!depth && !quoted && char===delimiter){parts.push(text.slice(start,i).trim());start=i+1;}
+  }
+  parts.push(text.slice(start).trim());
+  return parts;
+}
+
 function bibliography(source: string, file: string): ProjectEntry[] {
   source = source.replace(/^[ \t]*%[^\r\n]*/gm, text => ' '.repeat(text.length));
   const lineAt = lineLookup(source);
   const result: ProjectEntry[] = [];
+  const macros=new Map<string,string>();
+  const records=new Map<string,Map<string,string>>();
   // Entries need balanced braces: a nested title must not become a new citation.
   let position = 0;
   while (position < source.length && result.length < 5000) {
@@ -36,7 +54,7 @@ function bibliography(source: string, file: string): ProjectEntry[] {
     for (; cursor < source.length; cursor++) {
       if (source[cursor] === '\\') { cursor++; continue; }
       const char = source[cursor];
-      if (char === '"' && depth === 1) quote = !quote;
+      if (char === '"' && depth === 1 && !braceDepth) quote = !quote;
       if (open === '(' && !quote) {
         if (char === '{') braceDepth++;
         if (char === '}') braceDepth--;
@@ -47,15 +65,33 @@ function bibliography(source: string, file: string): ProjectEntry[] {
     }
     if (depth !== 0) break;
     position = cursor + 1;
-    if (/^(comment|string|preamble)$/i.test(start[1])) continue;
+    if (/^(comment|preamble)$/i.test(start[1])) continue;
     const body = source.slice(bodyStart, cursor);
-    const key = body.match(/^\s*([^\s,{}()]+)\s*,/)?.[1]; if (!key) continue;
-    const fields: string[] = [];
-    for (const name of ['author', 'year', 'title']) {
-      const value = body.match(new RegExp(`\\b${name}\\s*=\\s*(?:\\{([^]*?)\\}\\s*(?:,|$)|"([^]*?)"|([0-9]+))`, 'i'));
-      if (value) fields.push((value[1] || value[2] || value[3]).replace(/[{}]/g, '').replace(/\s+/g, ' ').slice(0, 180));
+    const parts=splitBib(body,',');
+    const definition=/^string$/i.test(start[1]);
+    const key=definition?'':parts.shift()!;
+    if(!definition && !/^[^\s,{}()]+$/.test(key))continue;
+    const fields=new Map<string,string>();
+    for(const part of parts){
+      const equals=part.indexOf('=');
+      if(equals<1)continue;
+      const name=part.slice(0,equals).trim().toLowerCase();
+      let value='';
+      for(const token of splitBib(part.slice(equals+1),'#')){
+        value+=token.startsWith('{')||token.startsWith('"')?token.slice(1,-1):macros.get(token.toLowerCase())??token;
+        if(value.length>=512)break;
+      }
+      (definition?macros:fields).set(name,value.replace(/[{}]/g,'').replace(/\s+/g,' ').slice(0,180));
     }
-    result.push({ key, file, line: lineAt(start.index), detail: fields.join(' · ') || start[1] });
+    if(definition)continue;
+    records.set(key,fields);
+    result.push({key,file,line:lineAt(start.index),detail:start[1]});
+  }
+  for(const entry of result){
+    const f=records.get(entry.key)!;
+    const parent=records.get(f.get('crossref')||'');
+    entry.detail=[f.get('author')||f.get('editor')||parent?.get('editor'),f.get('year')||f.get('date')||parent?.get('year'),
+      f.get('title'), f.get('journal')||f.get('booktitle')||parent?.get('title'),f.get('doi')].filter(Boolean).join(' · ')||entry.detail;
   }
   return result;
 }

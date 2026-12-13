@@ -40,6 +40,7 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await page.getByRole('button', { name: /Vezquill Assist/ }).first().click(); await notebook(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Close paper review' }).click();
     await page.getByRole('button', { name: 'Assistant settings' }).click(); await page.getByPlaceholder('Enter API Key...').fill('studio-fixture-key'); await page.getByRole('button', { name: 'Back to chat' }).click();
     await page.getByRole('button', { name: /^Compile/ }).first().click(); await page.locator('.problem-row').filter({ hasText: 'Undefined control sequence' }).waitFor({ timeout: 60000 });
+    await page.getByRole('button', { name: 'Assistant settings' }).click();
     await page.locator('.repair-controls > summary').click(); await page.getByRole('button', { name: 'Prepare focused repair' }).click();
     let modelCalls = 0;
     await page.route('https://generativelanguage.googleapis.com/**', route => {

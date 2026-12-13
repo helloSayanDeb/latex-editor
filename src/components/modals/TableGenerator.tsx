@@ -3,7 +3,7 @@
 import { Checkbox } from '../Checkbox';
 import { escapeLatexText } from '@/lib/latex-text';
 import React, { useState } from 'react';
-import { Table, Check, X, Plus, Trash2 } from 'lucide-react';
+import { Table, Check, X, Plus } from 'lucide-react';
 
 interface TableGeneratorProps {
   isOpen: boolean;
@@ -16,7 +16,6 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
   onClose,
   onInsertTable,
 }) => {
-  const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
   const [useBooktabs, setUseBooktabs] = useState(true);
   const [alignments, setAlignments] = useState<('l' | 'c' | 'r')[]>(['l', 'c', 'c']);
@@ -38,7 +37,6 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
   };
 
   const addRow = () => {
-    setRows(r => r + 1);
     setTableData(prev => [...prev, new Array(cols).fill('')]);
   };
 
@@ -63,7 +61,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
 
     tableData.forEach((row, rIdx) => {
       const rowSlice = row.slice(0, cols);
-      const rowStr = rowSlice.map((cell, cIdx) => (rIdx === 0 ? `\\textbf{${escapeLatexText(cell)}}` : escapeLatexText(cell))).join(' & ');
+      const rowStr = rowSlice.map((cell) => (rIdx === 0 ? `\\textbf{${escapeLatexText(cell)}}` : escapeLatexText(cell))).join(' & ');
       code += `${rowStr} \\\\\n`;
 
       if (rIdx === 0) {

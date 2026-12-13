@@ -1,4 +1,5 @@
 'use client';
+import { useEffectEvent } from 'react';
 import { RestoreAccent } from '@/components/AccentPicker';
 import { readPreference } from '@/lib/preferences';
 
@@ -15,11 +16,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   FileCode,
-  Sparkles,
   AlertTriangle,
   X,
   Copy,
-  Check,
   Search,
   AlignLeft,
   WrapText,
@@ -114,7 +113,10 @@ export default function WorkspacePage() {
   const panesRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
-  const [assistantWidth, setAssistantWidth] = useState(360);
+  const [assistantWidth, setAssistantWidth] = useState(()=>{
+    try { const saved=Number(readPreference('vezquill_assistant_width')); if(saved>=320 && saved<=480)return saved; } catch {}
+    return 360;
+  });
   const assistantDocked = workbenchWidth >= 1040;
   const assistantMaxWidth = Math.min(480, Math.max(320, workbenchWidth - 680));
   const effectiveAssistantWidth = Math.min(assistantWidth, assistantMaxWidth);
@@ -136,7 +138,6 @@ export default function WorkspacePage() {
   const [compileDurationMs, setCompileDurationMs] = useState<number>(0);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string}|null>(null);
-  useEffect(()=>setPackageRecovery(null),[currentProject?.id,engine]);
   const [compileLog, setCompileLog] = useState<string>('');
   const [compilerProblems, setCompilerProblems] = useState<CompileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
@@ -180,7 +181,6 @@ export default function WorkspacePage() {
   useEffect(() => {
     editorRef.current?.previewAIEdit(null);
     diffTarget.current = null;
-    setDiffState({ isOpen: false, originalText: '', suggestedText: '' });
     lastAIEdit.current = null;
   }, [activeFile, currentProject?.id]);
   const saveQueue = useRef(new SaveQueue());
@@ -189,11 +189,12 @@ export default function WorkspacePage() {
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [savedVersion, setSavedVersion] = useState(0);
   const saveRevision = useRef(0);
+  const diskBaselines = useRef(new Map<string,string>());
   const diskRevisions = useRef(new Map<string, number>());
   const putProject = useCallback(async (id: string, body: object) => {
     const response = await fetch('/api/projects/' + id, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'If-Match': '"' + diskRevisions.current.get(id) + '"' },
+      headers: { 'Content-Type': 'application/json', 'X-Vezquill-Baseline':diskBaselines.current.get(id) || '', 'If-Match': '"' + diskRevisions.current.get(id) + '"' },
       body: JSON.stringify(body),
     });
     const result = await response.json();
@@ -202,6 +203,7 @@ export default function WorkspacePage() {
       setWorkspaceError(result.error);
     }
     if (!response.ok || !result.ok) throw new Error(result.error || 'Saving failed. Your edits remain in this tab.');
+    diskBaselines.current.set(id,result.fingerprint);
     diskRevisions.current.set(id, result.metadata.revision);
     return result;
   }, []);
@@ -221,10 +223,6 @@ export default function WorkspacePage() {
     if (!container) return;
     const observer = new ResizeObserver(([entry]) => setWorkbenchWidth(entry.contentRect.width));
     observer.observe(container);
-    try {
-      const saved = Number(readPreference('vezquill_assistant_width'));
-      if (saved >= 320 && saved <= 480) setAssistantWidth(saved);
-    } catch { /* Layout remains usable without browser storage. */ }
     return () => observer.disconnect();
   }, []);
 
@@ -239,7 +237,14 @@ export default function WorkspacePage() {
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-controls="vezquill-assist-panel"]')?.focus());
   };
 
-  useEffect(() => { setFormatMessage(''); }, [activeFile, currentProject?.id]);
+  const editorKey=JSON.stringify([activeFile,currentProject?.id]);
+  const [lastEditorKey,setLastEditorKey]=useState(editorKey);
+  if(lastEditorKey!==editorKey){
+    setLastEditorKey(editorKey);
+    setFormatMessage('');
+    setDiffState({isOpen:false,originalText:'',suggestedText:''});
+  }
+  if(packageRecovery && (packageRecovery.engine!==engine || packageRecovery.project!==(currentProject?.id||'default')))setPackageRecovery(null);
 
   useEffect(() => {
     const narrow = window.matchMedia('(max-width: 760px)');
@@ -327,7 +332,11 @@ export default function WorkspacePage() {
         setCompileLog(errData.log || 'Compilation failed.');
         if(errData.missingPackages?.length) setPackageRecovery({files:errData.missingPackages,engine:targetEngine,project:projId});
         setCompilerProblems(errData.diagnostics || parseCompileLog(errData.log || 'Compilation failed.', Object.keys(targetFiles), mainFile));
-        setDiagnosticSource({ ...targetFiles }); setProblemsOpen(false);
+        setDiagnosticSource({ ...targetFiles });
+        if(!errData.missingPackages?.length){
+          setProblemFilter('all');
+          setProblemsOpen(true);
+        }
       }
     } catch (err) {
       if (revision !== compileRevision.current) return;
@@ -362,7 +371,13 @@ export default function WorkspacePage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load project.');
       if (data.ok && data.project) {
         setPdfBlob(null);
+        diskBaselines.current.set(id,data.fingerprint);
         diskRevisions.current.set(id, data.project.metadata.revision ?? 0);
+        if (currentProject && currentProject.id !== id) {
+          const location=new URL(window.location.href);
+          location.searchParams.set('project',id);
+          window.history.replaceState(window.history.state,'',location);
+        }
         setCurrentProject(data.project.metadata);
         setConflictedProject(null);
         setFiles(data.project.files || {});
@@ -386,6 +401,7 @@ export default function WorkspacePage() {
     }
   };
 
+  const openInitialProject = useEffectEvent(loadProject);
   // Fetch projects on initial load
   useEffect(() => {
     fetch('/api/projects')
@@ -395,7 +411,7 @@ export default function WorkspacePage() {
           setProjects(data.projects);
           const requested = new URLSearchParams(window.location.search).get('project');
           const selected = data.projects.find((item: ProjectMetadata) => item.id === requested);
-          loadProject(selected?.id ?? data.projects[0].id);
+          void openInitialProject(selected?.id ?? data.projects[0].id);
         }
       })
       .catch(() => setWorkspaceError('Could not load projects. Please reload to try again.'));
@@ -1033,7 +1049,9 @@ export default function WorkspacePage() {
         {/* PDF Preview Pane (Right Half) */}
         <section className="preview-pane" aria-label="PDF preview" style={{position: 'relative'}}>
           <PDFViewer
-            problemControls={problems.length > 0 && <div className="pdf-problem-actions">{(['all', 'error', 'warning'] as const).map(filter => <button key={filter} aria-pressed={problemsOpen && problemFilter === filter} onClick={() => {setProblemFilter(filter);setProblemsOpen(true);}}>{filter === 'all' ? 'All' : filter === 'error' ? 'Errors' : 'Warnings'}</button>)}</div>}
+            problemControls={<>
+              {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}
+              {problems.length > 0 && <div className="pdf-problem-actions">{(['all', 'error', 'warning'] as const).map(filter => <button key={filter} aria-pressed={problemsOpen && problemFilter === filter} onClick={() => {setProblemFilter(filter);setProblemsOpen(true);}}>{filter === 'all' ? 'All' : filter === 'error' ? 'Errors' : 'Warnings'}</button>)}</div>}</>}
             pdfBlob={pdfBlob}
             isCompiling={isCompiling}
             onSyncTexJump={handleSyncTexFromPDF}

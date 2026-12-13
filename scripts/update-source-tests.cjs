@@ -56,6 +56,25 @@ async function test(){
     assert.equal(read('.next/BUILD_ID'),'previous');
     assert.equal(read('scripts/setup-wizard.cjs'),'old');
     assert.equal(ledger.read(root).sourceManifestHash,original);
+    source(stage,'new');
+    const crash=require('node:child_process').spawnSync(process.execPath,['-e',`
+      const fs=require('node:fs'),path=require('node:path');
+      const [root,stage,revision]=process.argv.slice(1);
+      const rename=fs.renameSync;
+      fs.renameSync=(from,to)=>{
+        rename(from,to);
+        if(to===path.join(root,'.next')) process.exit(77);
+      };
+      require('./scripts/update-source.cjs').update(root,stage,revision,async()=>{});
+    `,root,stage,revision],{cwd:path.dirname(__dirname)});
+    assert.equal(crash.status,77,crash.stderr.toString());
+    assert(ledger.read(root).pendingUpdate);
+    assert(require('./update-source.cjs').recoverUpdate(root));
+    assert.equal(read('.next/BUILD_ID'),'previous');
+    assert.equal(read('old.txt'),'old');
+    assert.equal(read('scripts/setup-wizard.cjs'),'old');
+    assert(!require('./update-source.cjs').recoverUpdate(root));
+    source(stage,'new');
     await update(root,stage,revision,build);
     assert.equal(read('new.txt'),'new');
     assert.equal(fs.existsSync(path.join(root,'old.txt')),false);

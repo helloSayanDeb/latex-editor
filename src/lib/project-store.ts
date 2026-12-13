@@ -3,7 +3,7 @@ import { commitProjectFiles, recoverProjectSave } from './project-transaction';
 import fs from 'fs';
 import { buildRecipe, type BuildRecipe } from './build-settings';
 import path from 'path';
-import { sanitizePath, sanitizeProjectId, validateFilename } from './security';
+import { sanitizeProjectId, validateFilename } from './security';
 import { logAuditEvent } from './audit-logger';
 
 export interface ProjectMetadata {
@@ -12,6 +12,7 @@ export interface ProjectMetadata {
   createdAt: string;
   updatedAt: string;
   revision?: number;
+  backupAt?: number;
   engine: 'pdflatex' | 'xelatex' | 'lualatex';
   mainFile: string;
   buildRecipe?: BuildRecipe;
@@ -182,7 +183,8 @@ export function saveProject(
   if (data.autoCompile !== undefined && typeof data.autoCompile !== 'boolean') throw new Error('Invalid automatic compilation setting.');
   const projDir = path.join(PROJECTS_DIR, cleanId);
   recoverProjectSave(projDir);
-  const previousFiles = fs.existsSync(path.join(projDir, 'project.json')) ? getProject(cleanId)?.files || {} : {};
+  const previous = fs.existsSync(path.join(projDir, 'project.json')) ? getProject(cleanId) : null;
+  const previousFiles = previous?.files || {};
   fs.mkdirSync(projDir, { recursive: true });
 
   const metaPath = path.join(projDir, 'project.json');
@@ -231,6 +233,14 @@ export function saveProject(
   for (const name of Object.keys(previousFiles)) {
     if (!Object.hasOwn(data.files, name)) updates.set(name, null);
   }
+  if (previous && updates.size) {
+    const deletion = [...updates.values()].includes(null);
+    if (deletion || Date.now()-(previous.metadata.backupAt ?? 0) >= 300_000) {
+      createSnapshot(cleanId,{type:'auto',name:deletion?'Before file removal':'Automatic recovery point',
+        files:previousFiles,activeFile:previous.metadata.mainFile});
+      metadata.backupAt=Date.now();
+    }
+  }
   updates.set('project.json', JSON.stringify(metadata, null, 2));
   commitProjectFiles(projDir, updates);
   logAuditEvent({
@@ -270,6 +280,7 @@ export function getSnapshotsDir(projectId: string): string {
     throw new Error('Project not found');
   }
   const snapDir = path.join(PROJECTS_DIR, cleanId, '.snapshots');
+  if (fs.lstatSync(snapDir,{throwIfNoEntry:false})?.isSymbolicLink()) throw Error('Linked snapshot directory.');
   if (!fs.existsSync(snapDir)) {
     fs.mkdirSync(snapDir, { recursive: true });
   }
@@ -321,7 +332,11 @@ export function createSnapshot(
 
   const jsonStr = JSON.stringify(snapData);
   snapData.sizeBytes = Buffer.byteLength(jsonStr, 'utf-8');
-  fs.writeFileSync(filePath, jsonStr, 'utf-8');
+  const temp=filePath+'.tmp';
+  try {
+    fs.writeFileSync(temp, JSON.stringify(snapData), {flag:'wx',flush:true});
+    fs.renameSync(temp,filePath);
+  } finally { fs.rmSync(temp,{force:true}); }
 
   if (snapshot.type === 'auto') {
     pruneAutoSnapshots(projectId, 50);

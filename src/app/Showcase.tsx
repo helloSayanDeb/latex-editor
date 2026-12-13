@@ -1,6 +1,7 @@
 'use client';
 import { PaperStudy } from '@/components/PaperStudy';
-import { useRef, useState, useEffect } from 'react';
+import Image from 'next/image';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { motion, useReducedMotion, useScroll } from 'framer-motion';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
 import { SetupModal } from '@/components/SetupModal';
@@ -45,20 +46,11 @@ const features = [
 export default function Showcase() {
   const container = useRef<HTMLElement>(null), reduced = useReducedMotion();
   const [demoStage, setDemoStage] = useState<DemoStage>('write');
-  const [isLocalHost, setIsLocalHost] = useState(false);
   const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
   const chooser = useRef<HTMLDialogElement>(null);
-  const [mobile,setMobile] = useState(false);
-
-  useEffect(() => {
-    setIsLocalHost(['localhost','127.0.0.1','[::1]'].includes(location.hostname));
-    const narrow = window.matchMedia('(max-width: 760px)');
-    const update = () => setMobile(narrow.matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent)
-      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-    update();
-    narrow.addEventListener('change',update);
-    return () => narrow.removeEventListener('change',update);
-  }, []);
+  const isLocalHost = useSyncExternalStore(subscribeScreen,()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname),()=>false);
+  const mobile = useSyncExternalStore(subscribeScreen,()=>window.matchMedia('(max-width: 760px)').matches ||
+    /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1),()=>false);
 
   const openDemo = (stage: DemoStage) => {
     setDemoStage(stage);
@@ -80,7 +72,7 @@ export default function Showcase() {
       {/* Navigation Header */}
       <header className="landing-nav">
         <Link href="/" className="landing-brand">
-          <img src="/favicon.svg?v=20261028-amber" alt="" width={34} height={34}/>
+          <Image unoptimized src="/favicon.svg?v=20261028-amber" alt="" width={34} height={34}/>
           <span>Vezquill</span>
           <small>{isLocalHost ? 'LOCAL WORKSPACE' : 'WEB SHOWCASE'}</small>
         </Link>
@@ -334,4 +326,10 @@ export default function Showcase() {
       />
     </motion.main>
   );
+}
+
+function subscribeScreen(change:()=>void){
+  const query=window.matchMedia('(max-width: 760px)');
+  query.addEventListener('change',change);
+  return ()=>query.removeEventListener('change',change);
 }

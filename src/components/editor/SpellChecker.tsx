@@ -17,20 +17,23 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
   const [index, setIndex] = useState(0);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [error, setError] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [ignored, setIgnored] = useState<string[]>([]);
+  const [checking, setChecking] = useState(isEnabled);
+  const [ignored, setIgnored] = useState<string[]>(()=>{
+    try {const values=JSON.parse(readPreference('vezquill-spelling-ignored')||'[]');return Array.isArray(values)?values:[];}catch{return [];}
+  });
   const [open, setOpen] = useState(false);
   const getter = useRef(getEditorView);
   useEffect(() => { getter.current = getEditorView; });
-  useEffect(() => {
-    try { setIgnored(JSON.parse(readPreference('vezquill-spelling-ignored') || '[]')); } catch { /* Empty dictionary if storage is unavailable. */ }
-  }, []);
+  const [checked,setChecked]=useState({documentText,documentKey,isEnabled,ignored});
+  if(checked.documentText!==documentText || checked.documentKey!==documentKey || checked.isEnabled!==isEnabled || checked.ignored!==ignored){
+    setChecked({documentText,documentKey,isEnabled,ignored});
+    setIssues([]);setIndex(0);setError('');setChecking(isEnabled);
+  }
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const view = getter.current();
     view?.dispatch({ effects: setSpelling.of([]) });
-    setIssues([]); setIndex(0); setError(''); setChecking(isEnabled);
     if (isEnabled) timer = setTimeout(async () => {
       try {
         const response = await fetch('/api/spelling', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document: documentText, ignored }), signal: controller.signal });
@@ -48,9 +51,10 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
     return () => { clearTimeout(timer); controller.abort(); };
   }, [isEnabled, documentText, documentKey, ignored]);
   const issue = issues[index];
+  const [previousIssue,setPreviousIssue]=useState(issue);
+  if(previousIssue!==issue){setPreviousIssue(issue);setSuggestions([]);}
   useEffect(() => {
     const controller = new AbortController();
-    setSuggestions([]);
     if (isEnabled && open && issue) {
       void fetch('/api/spelling', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: issue.word }), signal: controller.signal })
         .then(response => response.json()).then(data => { if (!controller.signal.aborted) setSuggestions(data.suggestions || []); })

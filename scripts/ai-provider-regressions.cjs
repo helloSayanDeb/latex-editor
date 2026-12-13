@@ -9,7 +9,7 @@ const {sendAIPrompt}=load('src/lib/ai-providers.ts'); const {localAIBase,localMo
   assert.equal(localAIBase('lmstudio','http://localhost:1234/'),'http://127.0.0.1:1234/v1'); assert.equal(localAIBase('ollama','http://localhost:11434/api/'),'http://127.0.0.1:11434'); assert.throws(()=>localAIBase('lmstudio','https://example.com')); console.log('PASS: normalized root endpoints, IPv4 and remote-address rejection');
   const original=global.fetch;
   try {
-    global.fetch=async(url,opts)=> {assert.match(url,/\/api\/tags$/);return {ok:true,json:async()=>({models:[{name:'llama-test:latest'},{model:'qwen-test:latest'}]})}};
+    global.fetch=async(url)=> {assert.match(url,/\/api\/tags$/);return {ok:true,json:async()=>({models:[{name:'llama-test:latest'},{model:'qwen-test:latest'}]})}};
     assert.deepEqual(await localModels('ollama'),['llama-test:latest','qwen-test:latest']);
     global.fetch=async(url,opts)=>{if(url.endsWith('/models'))return {ok:true,json:async()=>({data:[{id:'embed-test'},{id:'chat-test'}]})}; const body=JSON.parse(opts.body); assert.equal(body.model,'chat-test');assert.match(body.messages[1].content,/selected equation/);return {ok:true,json:async()=>({choices:[{message:{content:'valid latex'}}]})}};
     assert.equal(await sendAIPrompt({provider:'lmstudio'},'fix equation',{selectedText:'selected equation'}),'valid latex'); console.log('PASS: LM Studio discovery excludes embeddings and sends discovered model');

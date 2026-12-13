@@ -8,6 +8,7 @@ async function main(){
  if(process.platform==='darwin'&&!['arm64','x64'].includes(core.hostArch()))throw new Error('Mac setup requires Apple Silicon or Intel x64.');
  if(process.platform==='win32'&&!['x64','arm64'].includes(core.hostArch()))throw new Error('Automatic setup requires Windows x64 or ARM64.');
  if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
+ require('./update-source.cjs').recoverUpdate(root);
  require('./update-source.cjs').registerBundle(root);
  const {components,sourceManifestHash}=ledger.read(root);
  const workspace=components.find(item=>item.id==='workspace');

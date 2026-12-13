@@ -1,5 +1,4 @@
 'use client';
-import { readPreference } from '@/lib/preferences';
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Monitor, Tablet, Smartphone } from 'lucide-react';

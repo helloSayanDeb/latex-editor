@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { GitBranch, GitCommit, Check, RefreshCw, Plus, FileText } from 'lucide-react';
+import { GitBranch, GitCommit, RefreshCw, Plus } from 'lucide-react';
 import { GitRemote } from '../modals/GitRemote';
 
 interface GitPanelProps {
@@ -24,16 +24,16 @@ export const GitPanel: React.FC<GitPanelProps> = ({ projectId, savedVersion, bef
   const [statusMsg, setStatusMsg] = useState('');
   const statusRevision = useRef(0);
 
-  const fetchStatus = async () => {
+  const fetchStatus = async (signal?:AbortSignal) => {
     const revision = ++statusRevision.current;
     try {
       const res = await fetch('/api/git', {
-        method: 'POST',
+        method: 'POST', signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'status', projectId }),
       });
       const data = await res.json();
-      if (revision !== statusRevision.current) return;
+      if (signal?.aborted || revision !== statusRevision.current) return;
       if (data.ok) {
         setIsRepo(true);
         setBranch(data.branch);
@@ -42,18 +42,19 @@ export const GitPanel: React.FC<GitPanelProps> = ({ projectId, savedVersion, bef
         setIsRepo(false);
       }
     } catch {
-      if (revision === statusRevision.current) setIsRepo(false);
+      if (!signal?.aborted && revision === statusRevision.current) setIsRepo(false);
     }
   };
 
-  useEffect(() => {
-    setCommitOpen(false);
-    setCommitMsg('');
-    setStatusMsg('');
-    fetchStatus();
-  }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => { void fetchStatus(); }, [savedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [previousProject,setPreviousProject]=useState(projectId);
+  if(previousProject!==projectId){
+    setPreviousProject(projectId);setCommitOpen(false);setCommitMsg('');setStatusMsg('');
+  }
+  useEffect(()=>{
+    const controller = new AbortController();
+    const timer=setTimeout(()=>void fetchStatus(controller.signal),50);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[projectId,savedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInit = async () => {
     setLoading(true);

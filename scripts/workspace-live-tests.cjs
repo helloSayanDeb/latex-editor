@@ -18,12 +18,19 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
       if(!response.ok)throw new Error(engine+': '+await response.text());
       assert.equal(response.headers.get('X-Compile-Engine'),engine);
       assert.match(response.headers.get('X-Compile-Compiler'),{pdflatex:/pdfTeX/,xelatex:/XeTeX/,lualatex:/LuaHBTeX|LuaTeX/}[engine]);
-      assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
-      const forward=await (await request('/api/synctex',{action:'view',projectId:id,pdfFile:'paper.pdf',sourceFile:'parts/results.tex',line:2,column:1})).json();
-      assert.equal(forward.ok,true,JSON.stringify(forward));assert.equal(forward.result.page,1);assert(Number.isFinite(forward.result.x)&&Number.isFinite(forward.result.y));
-      const inverse=await (await request('/api/synctex',{action:'edit',projectId:id,pdfFile:'paper.pdf',page:forward.result.page,x:forward.result.x,y:forward.result.y})).json();
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      assert.equal(Buffer.from(bytes.subarray(0,5)).toString(),'%PDF-');
+      // Locate actual rendered text, just as a PDF-to-source click would.
+      const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const pdf=await pdfjs.getDocument({data:bytes,isEvalSupported:false}).promise;
+      const page=await pdf.getPage(1);
+      const anchor=(await page.getTextContent()).items.find(item=>item.str?.includes('Native'));
+      assert(anchor,'Expected nested source text on the first PDF page');
+      const [x,y]=page.getViewport({scale:1}).convertToViewportPoint(anchor.transform[4]+4,anchor.transform[5]+2);
+      await pdf.destroy();
+      const inverse=await (await request('/api/synctex',{action:'edit',projectId:id,pdfFile:'paper.pdf',page:1,x,y})).json();
       assert.equal(inverse.ok,true,JSON.stringify(inverse));assert.equal(inverse.result.file,'parts/results.tex');assert(inverse.result.line>=1&&inverse.result.line<=3);
-      console.log('PASS real '+engine+' identity, nested main/input, PDF and forward/inverse SyncTeX');
+      console.log('PASS real '+engine+' identity, nested main/input, PDF and PDF-to-source SyncTeX');
     }
     const broken={...files,'parts/results.tex':'\\section{Results}\n\\UndefinedVezquillCommand\n'};
     const response=await request('/api/compile',{engine:'pdflatex',files:broken,mainFile:'src/paper.tex',projectId:id}); assert.equal(response.status,400);

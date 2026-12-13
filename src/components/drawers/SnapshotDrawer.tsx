@@ -2,7 +2,7 @@
 
 import { SnapshotComparison } from './SnapshotComparison';
 import React, { useState, useEffect } from 'react';
-import { History, X, Plus, RotateCcw, Trash2, ShieldCheck, Clock, HardDrive } from 'lucide-react';
+import { History, X, Plus, RotateCcw, Trash2, Clock, HardDrive } from 'lucide-react';
 import type { SnapshotItem } from '@/lib/project-store';
 import { useAppDialog } from '../AppDialog';
 
@@ -51,10 +51,9 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      setComparing(null);
-      fetchSnapshots();
-    }
+    if (!isOpen)return;
+    const frame=requestAnimationFrame(()=>{setComparing(null);void fetchSnapshots();});
+    return ()=>cancelAnimationFrame(frame);
   }, [isOpen, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreateManual = async () => {

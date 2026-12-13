@@ -59,7 +59,7 @@ try {
   console.log(`  ✓ Found primary TeX engine: ${versionOut}`);
   pdflatexFound = true;
   passedChecks++;
-} catch (e) {
+} catch {
   console.error(`  ✕ 'pdflatex' command not found in system PATH.`);
   console.error(`    Remedy: Install MiKTeX (Windows), MacTeX (macOS), or TeX Live (Linux).`);
 }

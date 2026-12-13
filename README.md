@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="#whats-new-in-203"><img alt="Source version 2.0.3" src="https://img.shields.io/badge/source-v2.0.3-ecbd83" /></a>
+<a href="#whats-new-in-204"><img alt="Source version 2.0.4" src="https://img.shields.io/badge/source-v2.0.4-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -51,6 +51,16 @@ The public website makes no background checks for local services. On desktop, ch
 On the public website, scroll to **The workspace → Write**. Edit the sample article, try a matrix, or press **Compile** (Ctrl/⌘ + Enter). The preview rebuilds after you pause typing. **Download PDF** saves the last successful build. **Build** displays compiler errors and warnings for the same draft. **Refine** offers rule-based wording suggestions for plain text. Accepting a change recompiles the document. Drag the divider to resize the panes, zoom or fit the PDF, and double-click a page for fullscreen.
 
 The demo runs in your browser and keeps edits in the current tab only. It supports a single small article with basic LaTeX and `amsmath`, up to 12,000 source characters and five pages. For missing packages or custom files, save `main.tex` from the prompt and choose **Install Vezquill**. Closing or refreshing the page discards the draft.
+
+### What's new in 2.0.4
+
+This is a local development version. The published downloads below still point to 2.0.3.
+
+- **Local dashboard** — Check for updates compares the installed version with the latest published GitHub release on request. The button is disabled offline. It does not install anything or send project information.
+- **Recovery** — Setup can roll back an interrupted managed update. The editor checks for external file changes before saving. Use **Save my edits as a copy** to keep both versions after a conflict.
+- **Snapshots** — On the first changed save after five minutes and before removing a file, the editor saves the previous files. Open snapshot history to compare and restore them. The newest 50 automatic snapshots share the project's disk and are deleted with the project. Keep separate backups.
+- **Citations** — Search by key, author, title, publication year or DOI. The index understands nested fields, quoted values, string concatenation, earlier string definitions and same-file cross-references.
+- **Journal presets** — In **Tools → Journal templates & submission check**, choose a main file, compiler and required files. Save a named preset in the current browser and reapply it to another submission.
 
 ### What's new in 2.0.3
 

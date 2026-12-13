@@ -50,11 +50,11 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const scaleRef = useRef(scale);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
 
+  if(!pdfBlob && pdfDoc){setPdfDoc(null);setNumPages(0);setRenderError('');}
+
   // Load PDF Document when blob changes
   useEffect(() => {
     if (!pdfBlob) {
-      setPdfDoc(null);
-      setNumPages(0);
       if (pagesContainerRef.current) {
         pagesContainerRef.current.innerHTML = '';
       }
@@ -66,8 +66,8 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
 
     async function loadDocument() {
       try {
-        setRenderError('');
         const pdfjs = await loadPDFJS();
+        if(active)setRenderError('');
         if (!pdfjs || !active) return;
         const arrayBuffer = await pdfBlob!.arrayBuffer();
         if (!active) return;

@@ -4,7 +4,6 @@ import { Mascot } from './Mascot';
 import React, { useEffect, useState } from 'react';
 import {
   Play,
-  Sparkles,
   Download,
   FolderOpen,
   Plus,

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  HardDrive,
   FileCode,
   ShieldCheck,
 } from 'lucide-react';
@@ -39,7 +38,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   compileDurationMs,
   errorMessage,
   onOpenLog,
-  snapshotCount = 0,
   problemCount = 0,
   onOpenProblems,
 }) => {
@@ -93,7 +91,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <button
             onClick={onOpenLog}
             className="flex items-center gap-1 text-rose-400 font-medium hover:underline cursor-pointer"
-            title="Click to inspect compilation log"
+            title={errorMessage || "Click to inspect compilation log"}
           >
             <AlertCircle size={12} />
             <span>Compilation failed (View log)</span>

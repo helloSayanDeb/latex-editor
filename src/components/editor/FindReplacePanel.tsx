@@ -48,8 +48,9 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     }
   }, [isOpen]);
 
-  // Recalculate matches when search term or text changes
+  // Coalesce changes and read CodeMirror after the document transaction.
   useEffect(() => {
+    const frame=requestAnimationFrame(()=>{
     if (!isOpen || !findText) {
       setSearchError('');
       setMatches([]);
@@ -81,7 +82,9 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     } else {
       setCurrentMatchIndex(-1);
     }
-  }, [findText, caseSensitive, useRegex, wholeWord, isOpen, documentText, documentKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    });
+    return ()=>cancelAnimationFrame(frame);
+  }, [findText, replaceText, caseSensitive, useRegex, wholeWord, isOpen, documentText, documentKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const view = getEditorView();

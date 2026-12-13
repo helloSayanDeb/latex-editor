@@ -23,13 +23,13 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
   documentText,
 }) => {
   const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [counted,setCounted]=useState<string|null>(null);
+  const loading=counted!==documentText;
 
   useEffect(() => {
     if (!isOpen) return;
 
     let active = true;
-    setLoading(true);
 
     fetch('/api/wordcount', {
       method: 'POST',
@@ -40,11 +40,11 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
       .then(data => {
         if (active) {
           setStats(data);
-          setLoading(false);
+          setCounted(documentText);
         }
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (active) setCounted(documentText);
       });
 
     return () => {

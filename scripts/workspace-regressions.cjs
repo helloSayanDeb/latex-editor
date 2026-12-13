@@ -7,6 +7,14 @@ function load(file) {
   return mod.exports;
 }
 const { buildProjectIndex, referenceContext, referenceDiagnostics, maskLatex } = load('src/lib/project-index.ts');
+const advanced = buildProjectIndex({'sources.bib':[
+  '@string{venue="Journal of " # {Physics}}',
+  '@inproceedings{alpha,title={Nested {A, B}},crossref={parent},doi="10.123/example"}',
+  '@proceedings(parent,editor="Smith, Ann",year=2025,title=venue)',
+  '@article{beta,author="Ada",date={2024-05},journal=venue,title={A} # " study"}'
+].join('\n')}).citations;
+assert.match(advanced[0].detail,/Smith, Ann.*2025.*Nested A, B.*Journal of Physics.*10.123/);
+assert.match(advanced[2].detail,/Ada.*2024-05.*A study.*Journal of Physics/);
 const files = {
   'main.tex': String.raw`\section{Intro}\label{sec:intro}
 % \label{commented}

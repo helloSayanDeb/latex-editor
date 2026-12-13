@@ -332,6 +332,15 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               const used = prefix.match(/\{([^{}]*)$/)?.[1].split(',').slice(0, -1).map(key => key.trim()) || [];
               const entries = index.current[reference.kind].filter(entry => !used.includes(entry.key));
               const unique = new Map(entries.map(entry => [entry.key, entry]));
+              if(reference.kind==='citations'){
+                const query=reference.fragment.toLowerCase().split(/\s+/).filter(Boolean);
+                const options=[...unique.values()].filter(entry=>{
+                  const text=(entry.key+' '+entry.detail).toLowerCase();
+                  return query.every(term=>text.includes(term));
+                }).sort((a,b)=>Number(b.key.toLowerCase().startsWith(query[0]||''))-Number(a.key.toLowerCase().startsWith(query[0]||'')))
+                  .map(entry=>({label:entry.key,type:'constant',detail:entry.detail.slice(0,90),info:entry.detail+'\n'+entry.file+':'+entry.line}));
+                return {from:context.pos-reference.fragment.length,filter:false,options};
+              }
               return { from: context.pos - reference.fragment.length, validFor: /^[^{}\s,]*$/, options: [...unique.values()].map(entry => ({
                 label: entry.key, type: 'constant', detail: entry.detail.slice(0, 90), info: `${entry.detail}\n${entry.file}:${entry.line}`,
               })) };

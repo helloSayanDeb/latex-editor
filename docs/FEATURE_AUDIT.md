@@ -1,6 +1,6 @@
 # Implementation status
 
-For version 2.0.3, see the [verification report](QA_REPORT.md) and [installation guide](../README.md#install-vezquill). The audit below records earlier checks from 28 October 2026.
+For version 2.0.4, see the [verification report](QA_REPORT.md) and [installation guide](../README.md#install-vezquill). The audit below records earlier checks from 28 October 2026.
 
 ## Implemented and checked
 
@@ -30,7 +30,7 @@ For version 2.0.3, see the [verification report](QA_REPORT.md) and [installation
 - Git remote synchronization/conflict resolution is implemented and tested against disposable local bare remotes. Actual hosted Git credentials and macOS native behavior remain unverified. Real-time collaborative track changes are not implemented.
 - Citation/label completion now indexes project BibTeX keys, inline bibliography entries and labels with lightweight parsing; arbitrary TeX/BibTeX macros are not fully interpreted. Find/replace highlights all nonempty matches and distinguishes the active match.
 - Template customization is limited; presets are not publisher-certified submission formats.
-- Project rename is available in Project & build settings. Transactional multi-file writes, multi-client conflict resolution and storage quotas remain absent.
+- Project saves now use a rollback journal, revision checks and file fingerprints. Users can preserve conflicting edits in a copy. Automatic conflict merging and storage quotas remain absent.
 - Word counts and spell-check exclusions use heuristics, not a complete TeX parser. English spelling is not grammar checking.
 - Accessibility, cross-browser behavior, every provider/model, macOS DMG installation and native compilation on a Mac have not been exhaustively tested. Full lint now exits successfully with no errors; reviewed performance/reset and minor unused-code warnings remain. The local access guard uses Next.js's current proxy convention.
 

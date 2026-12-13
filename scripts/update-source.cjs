@@ -65,10 +65,43 @@ async function build(stage, cache) {
   await run(process.execPath,['node_modules/next/dist/bin/next','build'],options);
 }
 
+function recoverUpdate(root) {
+  const receipt=ledger.read(root);
+  const pending=receipt.pendingUpdate;
+  if(!pending)return false;
+  if(!/^\.vezquill-rollback-[a-zA-Z0-9]{6}$/.test(pending.folder)) throw Error('Invalid update recovery folder.');
+  const backup=checkedPath(path.dirname(root),pending.folder);
+  const raw=fs.readFileSync(checkedPath(backup,'plan.json'));
+  if(hash(raw)!==pending.digest) throw Error('Update journal changed. Keep '+backup+' for recovery.');
+  const plan=JSON.parse(raw);
+  try { process.kill(plan.pid,0); throw Error('An update is still running.'); }
+  catch(error){ if(error.code!=='ESRCH' && plan.pid!==process.pid)throw error; }
+  for(const [i,item] of [...plan.items.entries()].reverse()){
+    const target=checkedPath(root,item.name);
+    const old=checkedPath(backup,'old-'+i);
+    const discard=checkedPath(backup,'discard-'+i);
+    if(item.existed && !stat(old))continue;
+    if(stat(target) && stat(old)?.isFile() && stat(target).isFile() && hash(fs.readFileSync(old))===hash(fs.readFileSync(target)))continue;
+    if(stat(target)){
+      if(!item.incoming || stat(discard) || (item.digest && hash(fs.readFileSync(target))!==item.digest)){
+        throw Error('Unexpected file during recovery. Preserve '+target+' and '+backup);
+      }
+      fs.renameSync(target,discard);
+    }
+    if(item.existed)fs.renameSync(old,target);
+  }
+  delete receipt.pendingUpdate;
+  ledger.save(root,receipt);
+  fs.rmSync(backup,{recursive:true,force:true,maxRetries:3});
+  console.log('Restored the previous build after an interrupted update.');
+  return true;
+}
+
 async function update(root, stage, revision, prepare = build) {
   if (!/^[a-f0-9]{40}$/.test(revision) || fs.realpathSync(root)!==root || stat(path.join(root,'.git'))) {
     throw Error('Update requires a managed installation outside a Git checkout.');
   }
+  recoverUpdate(root);
   const receipt = ledger.read(root);
   if (!receipt.sourceManifestHash || !receipt.components.some(c=>c.id==='workspace' && c.status==='installed')) {
     throw Error('Finish setup before updating.');
@@ -103,27 +136,33 @@ async function update(root, stage, revision, prepare = build) {
     }
     changed.push(manifest);
     const backup = fs.mkdtempSync(path.join(path.dirname(root),'.vezquill-rollback-'));
-    const moves = [];
-    function move(from,to) {
-      fs.mkdirSync(path.dirname(to),{recursive:true});
-      fs.renameSync(from,to);
-      moves.push([from,to]);
-    }
+    const plan=JSON.stringify({pid:process.pid,items:changed.map(name=>({
+      name,existed:!!stat(checkedPath(root,name)),incoming:!!stat(checkedPath(stage,name)),
+      digest:fresh.files.get(name) || (name===manifest?fresh.digest:null)
+    }))});
+    fs.writeFileSync(path.join(backup,'plan.json'),plan,{flag:'wx',flush:true});
+    ledger.save(root,{...receipt,pendingUpdate:{folder:path.basename(backup),digest:hash(plan)}});
     try {
-      for (const name of changed) {
+      for (const [i,name] of changed.entries()) {
         const target = checkedPath(root,name);
         const incoming = checkedPath(stage,name);
-        if (stat(target)) move(target,path.join(backup,name));
-        if (stat(incoming)) move(incoming,target);
+        if (stat(target)) {
+          const old=path.join(backup,'old-'+i);
+          // Keep launch scripts readable throughout replacement.
+          if (stat(target).isFile() && stat(incoming)?.isFile()) {
+            fs.writeFileSync(old+'.tmp',fs.readFileSync(target),{flag:'wx',mode:stat(target).mode,flush:true});
+            fs.renameSync(old+'.tmp',old);
+          }
+          else fs.renameSync(target,old);
+        }
+        if (stat(incoming)) {
+          fs.mkdirSync(path.dirname(target),{recursive:true});
+          fs.renameSync(incoming,target);
+        }
       }
       ledger.save(root,{...receipt,revision,sourceManifestHash:fresh.digest});
     } catch (error) {
-      try {
-        for (const [from,to] of moves.reverse()) fs.renameSync(to,from);
-      } catch {
-        throw Error('Rollback interrupted. Keep the recovery folder: '+backup);
-      }
-      fs.rmSync(backup,{recursive:true,force:true});
+      recoverUpdate(root);
       throw error;
     }
     console.log('Updated to '+revision.slice(0,10)+'. Open Vezquill to start the new build.');
@@ -136,4 +175,4 @@ if (require.main===module) {
   update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3])
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }
-module.exports={update,registerBundle};
+module.exports={update,registerBundle,recoverUpdate};

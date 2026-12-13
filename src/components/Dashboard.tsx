@@ -1,7 +1,9 @@
 'use client';
 
 import { PaperStudy } from '@/components/PaperStudy';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
+import { version } from '../../package.json';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronRight, Copy, FileText, Plus, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
@@ -28,7 +30,38 @@ async function api(url: string, body?: object) {
   return data;
 }
 
+function subscribeNetwork(change:()=>void) {
+  window.addEventListener('online',change);
+  window.addEventListener('offline',change);
+  return ()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};
+}
+
+function UpdateCheck() {
+  const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
+  const [busy,setBusy]=useState(false);
+  const [result,setResult]=useState<{available:string;newer:boolean} | null>(null);
+  const [error,setError]=useState('');
+  async function check(){
+    if(!navigator.onLine || busy)return;
+    setBusy(true); setError(''); setResult(null);
+    try { setResult(await api('/api/updates',{})); }
+    catch(problem){ setError((problem as Error).message); }
+    finally {setBusy(false);}
+  }
+  return <div className="home-actions dashboard-updates" aria-live="polite">
+    <span>Installed v{version}</span>
+    <button className="btn-secondary" disabled={!online || busy} onClick={check}>
+      {busy?'Checking GitHub…':'Check for updates'}
+    </button>
+    {!online?'Offline — connect to check releases.':error || (result && <>
+      <span>Latest release v{result.available} · {result.newer?'Update available':'No newer release'}</span>
+      {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}
+    </>)}
+  </div>;
+}
+
 export default function Dashboard() {
+  const router=useRouter();
   const [papers, setPapers] = useState<ProjectMetadata[]>([]);
   const [system, setSystem] = useState<System | null>(null);
   const [settings, setSettings] = useState(false);
@@ -39,11 +72,11 @@ export default function Dashboard() {
   const [creating, setCreating] = useState(false);
   const { ask, dialog } = useAppDialog();
   const report = (problem: Error) => setError(problem.message);
-  const refresh = () => api('/api/system').then(setSystem).catch(report);
+  const refresh = useCallback(() => api('/api/system').then(setSystem).catch((e:Error)=>setError(e.message)),[]);
   useEffect(() => {
     void refresh();
     void api('/api/projects').then(data => setPapers(data.projects)).catch(report);
-  }, []);
+  }, [refresh]);
 
   async function createProject() {
     const name = await ask({title:'New project', message:'Choose a name for your local paper.', input:true, confirmLabel:'Create project'});
@@ -51,7 +84,7 @@ export default function Dashboard() {
     setCreating(true);
     try {
       const { id } = await api('/api/projects', { name });
-      window.location.assign('/vezquill?project=' + encodeURIComponent(id));
+      router.push('/vezquill?project=' + encodeURIComponent(id));
     } catch (problem) {
       report(problem as Error);
       setCreating(false);
@@ -79,6 +112,7 @@ export default function Dashboard() {
       {stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
         <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
       </section> : <>
+        <UpdateCheck/>
         <section className="home-heading">
           <div className="home-intro">
           <span className="plate-label">01 / Local workspace</span>

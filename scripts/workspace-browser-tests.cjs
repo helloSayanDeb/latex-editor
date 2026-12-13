@@ -17,7 +17,7 @@ function pdfFixture() {
   const browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1500,height:1000}}), page=await context.newPage();
   const errors=[]; page.on('pageerror',error=>errors.push(error.message));
-  let id, forwardCalls=0;
+  let id;
   try {
     const initialSystem = page.waitForResponse(response => response.url() === base + '/api/system');
     await page.goto(base + '/vezquill');

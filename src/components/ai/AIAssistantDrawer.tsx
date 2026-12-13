@@ -1,6 +1,7 @@
 'use client';
 import { readPreference } from '@/lib/preferences';
 
+import NextImage from 'next/image';
 import React, { useState, useEffect, useRef } from 'react';
 import { Dropdown } from '@/components/Dropdown';
 import { Checkbox } from '@/components/Checkbox';
@@ -17,17 +18,12 @@ import {
   Send,
   X,
   Settings,
-  Key,
-  Bot,
   Copy,
   Check,
   FileText,
-  AlertCircle,
-  HelpCircle,
   ImagePlus,
   Trash2,
   ChevronDown,
-  SlidersHorizontal,
   BookOpen,
   ArrowLeft,
 } from 'lucide-react';
@@ -189,7 +185,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setLoading(false); setPrompt(''); setEditSource(false); setSourceSharing('none'); setShowSourcePreview(false);
     setMessages(conversations.current[scope] || [{ id: 'welcome', sender: 'assistant', content: 'Vezquill Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.', isAcademic: true, timestamp: new Date().toLocaleTimeString() }]);
   }, [scope]);
-  useEffect(() => { imageEpoch.current++; setImage(null); setImageError(''); setImagePreparing(false); }, [provider, modelName, baseUrl]);
+  const imageScope=JSON.stringify([provider,modelName,baseUrl]);
+  const [lastImageScope,setLastImageScope]=useState(imageScope);
+  if(lastImageScope!==imageScope){
+    setLastImageScope(imageScope); setImage(null); setImageError(''); setImagePreparing(false);
+  }
+  useEffect(()=>{ imageEpoch.current++; },[imageScope]);
 
   const attachImage = async (file?: File) => {
     if (!file || !imageAllowed || loading) return;
@@ -215,7 +216,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   // Load config on mount
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    const frame=requestAnimationFrame(()=>{
     try {
       profiles.current = JSON.parse(readPreference('vezquill_ai_profiles') || '{}');
       // Remove any plaintext keys saved by an older build; keep them only in this tab.
@@ -239,6 +240,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         profiles.current[savedProvider] = { ...parsed, modelName: savedModel };
       }
     } catch {}
+    });
+    return ()=>cancelAnimationFrame(frame);
   }, []);
 
   const changeProvider = (value: string) => {
@@ -256,8 +259,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   useEffect(() => {
     if (!isOpen || !isLocal) return;
     const controller = new AbortController();
-    setModelsLoading(true); setModelsError(''); setModels([]);
     const timer = setTimeout(async () => {
+      setModelsLoading(true); setModelsError(''); setModels([]);
       try {
         const query = new URLSearchParams({ provider, ...(baseUrl ? { baseUrl } : {}) });
         const response = await fetch(`/api/ai/local?${query}`, { signal: controller.signal });
@@ -542,7 +545,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     wordBreak: 'break-word',
                   }}
                 >
-                  {msg.image && <img className="assist-message-image" src={`data:image/png;base64,${msg.image.data}`} alt="Attached reference" />}
+                  {msg.image && <NextImage unoptimized width={msg.image.width} height={msg.image.height} className="assist-message-image" src={`data:image/png;base64,${msg.image.data}`} alt="Attached reference" />}
                   {msg.sender === 'assistant' ? <ChatMarkdown content={msg.content} /> : <div className="whitespace-pre-wrap">{msg.content}</div>}
 
                   {/* Actions for assistant messages containing code */}
@@ -599,7 +602,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           {verification && <p className="repair-verification" role="status">{verification}</p>}
           {savedProposal && <button className="btn-secondary save-proposal" onClick={saveProposal}>Save proposed change for later review</button>}
           {settingsMessage && <p className="px-3 text-xs text-amber-300" role="status">{settingsMessage}</p>}
-          {image && <div className="assist-image-preview"><img src={`data:image/png;base64,${image.data}`} alt="Reference ready to send" /><span>Reference image<small>{image.width} × {image.height} · metadata removed</small></span><button type="button" className="btn-icon" aria-label="Remove reference image" onClick={() => setImage(null)}><Trash2 size={15} /></button></div>}
+          {image && <div className="assist-image-preview"><NextImage unoptimized width={image.width} height={image.height} src={`data:image/png;base64,${image.data}`} alt="Reference ready to send" /><span>Reference image<small>{image.width} × {image.height} · metadata removed</small></span><button type="button" className="btn-icon" aria-label="Remove reference image" onClick={() => setImage(null)}><Trash2 size={15} /></button></div>}
           {imageError && <p className="assist-image-error" role="alert">{imageError}</p>}
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
             <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void attachImage(file); }} />

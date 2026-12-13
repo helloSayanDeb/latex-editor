@@ -23,8 +23,12 @@ interface SetupModalProps {
 }
 
 export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps) {
-  const [detectedOs, setDetectedOs] = useState<OperatingSystem>('windows');
-  const [activeOs, setActiveOs] = useState<OperatingSystem>('windows');
+  const [detectedOs] = useState<OperatingSystem>(() => {
+    if(typeof navigator==='undefined')return 'windows';
+    const platform=(navigator as Navigator & {userAgentData?:{platform?:string}}).userAgentData?.platform || navigator.userAgent;
+    return /mac|darwin/i.test(platform)?'macos':/linux|x11/i.test(platform)?'linux':'windows';
+  });
+  const [activeOs,setActiveOs]=useState(detectedOs);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const [manualCopy, setManualCopy] = useState(false);
@@ -35,25 +39,6 @@ export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps)
     dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();
     return () => { if (opener instanceof HTMLElement) opener.focus(); };
   }, [isOpen]);
-
-  // Client-side detection of user's operating system
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const ua = window.navigator.userAgent.toLowerCase();
-    const platform = (window.navigator as unknown as { userAgentData?: { platform?: string } }).userAgentData?.platform?.toLowerCase() || '';
-
-    let os: OperatingSystem = 'windows';
-    if (/mac|darwin/.test(ua) || /mac/.test(platform)) {
-      os = 'macos';
-    } else if (/linux|x11/.test(ua) || /linux/.test(platform)) {
-      os = 'linux';
-    } else {
-      os = 'windows';
-    }
-
-    setDetectedOs(os);
-    setActiveOs(os);
-  }, []);
 
   // Handle escape key to close modal
   useEffect(() => {

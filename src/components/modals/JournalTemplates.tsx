@@ -10,17 +10,48 @@ export function JournalTemplates({ files, mainFile, engine, onClose, onImport, o
   const reduced = useReducedMotion();
   const [imported,setImported] = useState<Record<string,string>|null>(null), [skipped,setSkipped] = useState<string[]>([]), [name,setName] = useState('Journal template'), [main,setMain] = useState(mainFile);
   const [required,setRequired] = useState(''), [items,setItems] = useState<PreflightItem[]|null>(null), [busy,setBusy] = useState(false), [error,setError] = useState('');
+  const [compiler,setCompiler]=useState(engine);
+  const [profile,setProfile]=useState('');
+  const [profiles,setProfiles]=useState<Record<string,{main:string;engine:string;required:string}>>(()=>{
+    try { return JSON.parse(localStorage.getItem('vezquill-journal-presets')||'{}') || {}; } catch {return {};}
+  });
   const source = imported || files;
+  function saveProfile(remove=false){
+    const key=profile.trim();
+    if(!key)return;
+    const next={...profiles,[key]:{main,engine:compiler,required}};
+    if(remove)delete next[key];
+    try {
+      localStorage.setItem('vezquill-journal-presets',JSON.stringify(next));
+      setProfiles(next); setError('');
+      if(remove)setProfile('');
+    } catch {setError('This browser could not save the preset.');}
+  }
+  function applyProfile(key:string){
+    const preset=profiles[key];
+    if(!preset)return;
+    setProfile(key);setItems(null);setRequired(preset.required);setCompiler(preset.engine);
+    if(Object.hasOwn(source,preset.main)){setMain(preset.main);setError('');}
+    else setError('Select a main file. This template does not include '+preset.main);
+  }
   async function inspect() { setBusy(true); setError(''); try { const response = await fetch('/api/templates/preflight',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:source,mainFile:main,required:required.split(/\r?\n/).map(item=>item.trim()).filter(Boolean)})}); const value = await response.json(); if (!response.ok) throw new Error(value.error); setItems(value.items); } catch (problem) { setError((problem as Error).message); } finally { setBusy(false); } }
   return createPortal(<div className="visual-backdrop"><motion.section className="journal-panel" role="dialog" aria-modal="true" aria-labelledby="journal-title" initial={reduced?false:{opacity:0,y:14,scale:.985}} animate={{opacity:1,y:0,scale:1}} onKeyDown={event=>{
     if(event.key==='Escape'&&!busy){event.stopPropagation();onClose();}
-    if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
+    if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('summary,button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
   }}><header><div><span className="studio-eyebrow">TEMPLATE / SUBMISSION STUDIO</span><h2 id="journal-title">Prepare the next submission</h2><p>Import a journal ZIP from a source you trust. Compiling it runs its TeX instructions on your computer.</p></div><button autoFocus className="btn-icon" disabled={busy} onClick={onClose} aria-label="Close journal templates"><X size={20}/></button></header>
     <div className="journal-columns"><div className="journal-controls"><label className="journal-upload"><Upload size={24}/><strong>Bring your journal template</strong><span>ZIP · UTF-8 sources · up to 20 MB</span><input aria-label="Journal template ZIP" type="file" accept=".zip,application/zip" disabled={busy} onChange={async event=>{const file=event.target.files?.[0];if(!file)return;setError('');setBusy(true);try{if(file.size>20*1024*1024)throw new Error('Choose a ZIP smaller than 20 MB.');const value=unpackTemplate(new Uint8Array(await file.arrayBuffer()));setImported(value.files);setSkipped(value.skipped);setMain(Object.keys(value.files).find(name=>/(^|\/)main\.tex$/.test(name))||Object.keys(value.files).find(name=>name.endsWith('.tex'))!);setItems(null);setName(file.name.replace(/\.zip$/i,''));}catch(problem){setError((problem as Error).message);}finally{setBusy(false);event.target.value='';}}}/></label>
     {imported&&<><label>New project name<input className="input-dark" maxLength={100} value={name} onChange={event=>setName(event.target.value)}/></label><p>{Object.keys(imported).length} supported files ready. The existing project is preserved.</p>{skipped.length>0&&<details><summary>{skipped.length} unsupported files excluded</summary><pre>{skipped.join('\n')}</pre></details>}<button className="btn-secondary" disabled={busy} onClick={()=>{setImported(null);setMain(mainFile);setItems(null);}}>Use current project instead</button></>}
+    <details><summary>Journal presets</summary>
+      <p>Save the main file, compiler and checklist in this browser. Manuscript contents are excluded.</p>
+      {Object.keys(profiles).map(key=><button key={key} type="button" className="btn-secondary" onClick={()=>applyProfile(key)}>{key}</button>)}
+      <label>Preset name<input className="input-dark" maxLength={64} value={profile} onChange={e=>setProfile(e.target.value)}/></label>
+      <button className="btn-secondary" disabled={!profile.trim()} onClick={()=>saveProfile()}>{Object.hasOwn(profiles,profile.trim())?'Update preset':'Save preset'}</button>
+      {Object.hasOwn(profiles,profile.trim())&&<button className="btn-secondary" onClick={()=>saveProfile(true)}>Delete preset</button>}
+    </details>
+    <Dropdown label="Compiler for new project" value={compiler} options={['pdflatex','xelatex','lualatex'].map(value=>({value,label:value}))} onChange={setCompiler}/>
     <Dropdown label="Main source file" value={main} disabled={busy} options={Object.keys(source).filter(file=>file.endsWith('.tex')).map(file=>({value:file,label:file}))} onChange={value=>{setMain(value);setItems(null);}}/>
     <label>Required submission files <small>(one relative path per line)</small><textarea className="input-dark" rows={3} placeholder={'cover-letter.tex\nreferences.bib\nfigures/result.png'} value={required} onChange={event=>{setRequired(event.target.value);setItems(null);}}/></label>
     <button className="btn-secondary" disabled={busy} onClick={inspect}>{busy?'Working…':'Run submission preflight'}</button>
-    {imported&&<button className="btn-primary" disabled={busy||!name.trim()} onClick={async()=>{setBusy(true);setError('');try{const response=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,engine,mainFile:main,files:imported})});const value=await response.json();if(!response.ok)throw new Error(value.error);await onImport(value.id);onClose();}catch(problem){setError((problem as Error).message);}finally{setBusy(false);}}}>Create project from template</button>}
+    {imported&&<button className="btn-primary" disabled={busy||!name.trim()} onClick={async()=>{setBusy(true);setError('');try{const response=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,engine:compiler,mainFile:main,files:imported})});const value=await response.json();if(!response.ok)throw new Error(value.error);await onImport(value.id);onClose();}catch(problem){setError((problem as Error).message);}finally{setBusy(false);}}}>Create project from template</button>}
     </div><div className="journal-results" aria-live="polite">{error&&<p role="alert" className="workspace-error">{error}</p>}{items?<><div className="journal-summary"><span>{items.filter(item=>item.state==='missing').length} missing</span><span>{items.filter(item=>item.state==='manual').length} to verify</span><span>{items.filter(item=>item.state==='available').length} available</span></div>{items.map((item,index)=><article key={index} data-state={item.state}><div>{item.state==='available'?<Check size={15}/>:<AlertTriangle size={15}/>}<strong>{item.name}</strong><small>{item.kind} · {item.state}</small></div><p>{item.detail}</p>{!imported&&item.file&&item.line&&<button className="btn-secondary" onClick={()=>{onJump(item.file!,item.line!);onClose();}}>{item.file}:{item.line} · Show source</button>}</article>)}{!items.length&&<p>No static dependencies were found.</p>}</>:<div className="journal-empty"><Check size={32}/><h3>A deliberate final check.</h3><p>Inspect class and package availability, referenced files, font declarations and your submission checklist.</p><p>Publisher ZIPs can contain custom packages. Review imported source before compiling.</p></div>}</div></div><footer>Preflight is a static check. Dynamic paths, journal rules and font shaping need manual review and a successful compile. No packages are installed automatically.</footer></motion.section></div>,document.body);
 }
