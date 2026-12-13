@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Play, RotateCcw } from 'lucide-react';
+import { FileText, Play, RotateCcw } from 'lucide-react';
 import { loadPDFJS } from '@/lib/pdfjs-loader';
+import { DemoPreview } from './DemoPreview';
+import type { DemoStage } from './WorkspaceDemo';
 import './live-demo.css';
 
 const equation = String.raw`E = mc^2`;
@@ -21,27 +23,27 @@ Every idea starts with a question. Give it a little structure, and see where it 
 
 \end{document}`;
 
-function compile(source: string, signal: AbortSignal): Promise<Uint8Array> {
+function compile(source: string, signal: AbortSignal): Promise<{pdf:Uint8Array;warnings:string[]}> {
   return new Promise((resolve, reject) => {
     const worker = new Worker('/vendor/demo-runner.js');
     const timeout = setTimeout(() => finish('Compilation timed out. Check your source or try a shorter example.'), 20000);
     const cancel = () => finish('Cancelled');
-    function finish(error?: string, pdf?: Uint8Array) {
+    function finish(error?: string, pdf?: Uint8Array, warnings:string[]=[]) {
       clearTimeout(timeout);
       signal.removeEventListener('abort', cancel);
       worker.terminate();
-      if (pdf) resolve(pdf);
+      if (pdf) resolve({pdf,warnings});
       else reject(new Error(error || 'The browser compiler could not start.'));
     }
     signal.addEventListener('abort', cancel, {once:true});
-    worker.onmessage = ({data}) => finish(data.error, data.pdf);
+    worker.onmessage = ({data}) => finish(data.error, data.pdf, data.warnings);
     worker.onerror = () => finish('Unable to start the browser compiler. Reload to retry.');
     worker.postMessage(source);
   });
 }
 
-export function LiveDemo({source, edit, install}: {
-  source: string; edit: (source:string)=>void; install: ()=>void;
+export function LiveDemo({stage, source, edit, install}: {
+  stage: DemoStage; source: string; edit: (source:string)=>void; install: ()=>void;
 }) {
   const preview = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +56,10 @@ export function LiveDemo({source, edit, install}: {
   const [download, setDownload] = useState('');
   const [unsupported, setUnsupported] = useState(false);
   const [scroll, setScroll] = useState(0);
+  const [warnings,setWarnings]=useState<string[]>([]);
+  const [revision,setRevision]=useState(0);
+  const [rejected,setRejected]=useState<number[]>([]);
+  const suggestion = proseSuggestions(source).find(item=>!rejected.includes(item.start));
   const title = source.match(/\\title\{([^{}]*)\}/)?.[1] || 'Untitled article';
   const sections = Array.from(source.matchAll(/\\section\*?\{([^{}]*)\}/g),m=>m[1]);
   const currentMath = source.match(/\\\[([\s\S]*?)\\\]/)?.[1].trim();
@@ -77,10 +83,11 @@ export function LiveDemo({source, edit, install}: {
     async function build() {
       setError('');
       setUnsupported(false);
+      setWarnings([]);
       setStatus('Compiling in this browser...');
       try {
         if (source.length > 12000) throw Error('This demo supports up to 12,000 characters.');
-        const pdf = await compile(source, signal);
+        const {pdf,warnings:messages} = await compile(source, signal);
         if (signal.aborted) return;
         const viewer = await loadPDFJS();
         if (signal.aborted) return;
@@ -94,7 +101,7 @@ export function LiveDemo({source, edit, install}: {
           for (let n=1; n<=doc.numPages; n++) {
             const page = await doc.getPage(n);
             const size = page.getViewport({scale:1});
-            const viewport = page.getViewport({scale:Math.min(950/size.width,1400/size.height)});
+            const viewport = page.getViewport({scale:Math.min(1650/size.width,2200/size.height)});
             const canvas = document.createElement('canvas');
             canvas.width = Math.ceil(viewport.width);
             canvas.height = Math.ceil(viewport.height);
@@ -104,6 +111,8 @@ export function LiveDemo({source, edit, install}: {
           }
           if (signal.aborted) return;
           preview.current?.replaceChildren(pages);
+          setWarnings(messages);
+          setRevision(n=>n+1);
           setDownload(URL.createObjectURL(new Blob([pdf.slice()],{type:'application/pdf'})));
           setStatus('PDF ready. Edit main.tex to rebuild automatically.');
           lastNotice.current='';
@@ -128,6 +137,7 @@ export function LiveDemo({source, edit, install}: {
   },[active,source,attempt]);
 
   function change(next:string) {
+    setRejected([]); setWarnings([]);
     setError('');
     setUnsupported(false);
     setStatus('Waiting for edits...');
@@ -143,7 +153,7 @@ export function LiveDemo({source, edit, install}: {
     }
   }
   function rebuild(){ setActive(true); setAttempt(n=>n+1); }
-  return <div id="demo-panel" role="tabpanel" aria-labelledby="demo-tab-write" className="landing-console demo-console live-demo">
+  return <div id="demo-panel" role="tabpanel" aria-labelledby={"demo-tab-"+stage} className="landing-console demo-console live-demo">
     <div className="landing-console-bar"><span className="console-dot"/><strong>{title}</strong>
       <button className="demo-reset" aria-label="Reset example" onClick={()=>{change(initialSource);rebuild();editor.current?.scrollTo(0,0);}}><RotateCcw size={13}/>Reset</button>
       <button className="live-compile" onClick={rebuild}><Play size={12}/>Compile</button>
@@ -162,20 +172,26 @@ export function LiveDemo({source, edit, install}: {
             onKeyDown={event=>{if ((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();rebuild();}}}/>
         </div>
       </div>
-      <div className="live-output">
-        <div className="live-toolbar"><span>{error&&download?'LAST GOOD PDF':'PDF PREVIEW'}</span>
-          {download&&<a href={download} download="vezquill-demo.pdf"><Download size={13}/>Download PDF</a>}</div>
-        <div className="live-pages" ref={preview} aria-label="Compiled PDF"><p>Preparing preview...</p></div>
-      </div>
+
+      <DemoPreview preview={preview} revision={revision} download={download} stale={!!error||!status.startsWith('PDF ready')}/>
     </div>
     <div className="demo-task">
-      <div aria-live="polite"><small>{error?'COMPILATION STOPPED':'WRITE / LIVE PREVIEW'}</small>
+      <div aria-live="polite"><small>{error?'COMPILATION STOPPED':stage==='write'?'WRITE / LIVE PREVIEW':stage==='build'?'BUILD / COMPILER REPORT':'REFINE / LOCAL SUGGESTIONS'}</small>
         <p>{error||status}</p>{unsupported&&<button onClick={install}>Open setup guide</button>}
+
+        {stage==='build' && warnings.map(w=><p key={w}>{w}</p>)}
+        {stage==='build' && !error && !warnings.length && status.startsWith('PDF ready') && <p>No compiler warnings.</p>}
+        {stage==='refine' && <p>{suggestion?<><del>{suggestion.before}</del> → <strong>{suggestion.after}</strong></>:'No more local suggestions. Try “in order to” in a paragraph.'}</p>}
       </div>
+      {stage==='build'?<div className="demo-task-actions"><button onClick={rebuild}>Recompile</button><button onClick={install}>Full workspace</button></div>:
+       stage==='refine'?<div className="demo-task-actions">{suggestion && <>
+         <button onClick={()=>setRejected([...rejected,suggestion.start])}>Reject suggestion</button>
+         <button onClick={()=>change(source.slice(0,suggestion.start)+suggestion.after+source.slice(suggestion.start+suggestion.before.length))}>Accept suggestion</button>
+       </>}<button onClick={install}>Advanced review</button></div>:
       <div className="demo-task-actions">
         <button aria-pressed={currentMath===equation} onClick={()=>starter(equation)}>Equation starter</button>
         <button aria-pressed={currentMath===matrix} onClick={()=>starter(matrix)}>Matrix starter</button>
-      </div>
+      </div>}
     </div>
     <dialog ref={dialog} aria-labelledby="demo-limit-title" className="demo-limit">
       <h3 id="demo-limit-title">Need more than the browser demo?</h3>
@@ -186,4 +202,26 @@ export function LiveDemo({source, edit, install}: {
         <button onClick={()=>{dialog.current?.close();install();}}>Install Vezquill</button></div>
     </dialog>
   </div>;
+}
+
+function proseSuggestions(source:string) {
+  const rules:Record<string,string> = {
+    'starts with':'begins with', 'in order to':'to', 'due to the fact that':'because',
+    'at this point in time':'now', 'a large number of':'many', 'make use of':'use'
+  };
+  const items=[];
+  let offset=0, body=false;
+  for(const line of source.split('\n')) {
+    if(line.includes('\\end{document}')) break;
+    if(body && !/[\\$%{}]/.test(line)) {
+      for(const match of line.matchAll(/\b(starts with|in order to|due to the fact that|at this point in time|a large number of|make use of)\b/gi)){
+        const before=match[0], replacement=rules[before.toLowerCase()];
+        const after=/^[A-Z]/.test(before)?replacement[0].toUpperCase()+replacement.slice(1):replacement;
+        items.push({start:offset+match.index,before,after});
+      }
+    }
+    if(line.includes('\\begin{document}')) body=true;
+    offset+=line.length+1;
+  }
+  return items;
 }
