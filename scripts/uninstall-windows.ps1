@@ -2,6 +2,29 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $env:VEZQUILL_WINDOWS_LAUNCHER='1'
 Set-Location -LiteralPath $root
+try { if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } } catch {}
+function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
+function Write-VqStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
+ if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
+ else { Write-Host "$Mark  $Text" }
+}
+function Write-VqBanner {
+ $B=[string][char]0x2588
+ $B5=($B*5); $B4=($B*4); $B3=($B*3)
+ $lines=@(
+  "$B   $B  $B5  $B5   $B3   $B   $B  $B3  $B      $B    ",
+  "$B   $B  $B         $B   $B   $B  $B   $B   $B   $B      $B    ",
+  "$B   $B  $B4     $B    $B   $B  $B   $B   $B   $B      $B    ",
+  " $B $B   $B       $B     $B $B $B  $B   $B   $B   $B      $B    ",
+  "  $B    $B5  $B5   $B3    $B3   $B3  $B5  $B5",
+  "                         $B"
+ )
+ foreach($line in $lines){
+  if(Test-VqColor){ Write-Host ("$([char]27)[38;2;255;180;94m$line$([char]27)[0m") }
+  else { Write-Host $line }
+ }
+ Write-VqStep ([string][char]0x25C6) 'Uninstall Vezquill'
+}
 function Get-SourceHash([string]$File) {
  $stream=[IO.File]::OpenRead($File)
  $algorithm=[Security.Cryptography.SHA256]::Create()
@@ -59,10 +82,11 @@ if(-not $runtime){
  if($data -and (@($data.components | Where-Object {$_ -and $_.id -ne 'node'}).Count -or $data.outputs -or $data.settings)){
   throw 'A working Node runtime is required to restore the recorded application and compiler components. Rerun setup to repair the runtime.'
  }
+ Write-VqBanner
  $files=@()
  if($data.sourceManifestHash){
   $manifest=Join-Path $root '.vezquill-source.sha256'
-if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $root '.lemmata-source.sha256'))){$manifest=Join-Path $root '.lemmata-source.sha256'}
+  if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $root '.lemmata-source.sha256'))){$manifest=Join-Path $root '.lemmata-source.sha256'}
   if((Get-SourceHash $manifest) -ne $data.sourceManifestHash){throw 'Source manifest changed.'}
   foreach($line in [IO.File]::ReadAllLines($manifest)){
    if($line -notmatch '^([a-f0-9]{64})  [.]/(.+)$'){throw 'Invalid source manifest'}
@@ -79,7 +103,7 @@ if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $
    }
   }
  }
- Write-Host "Remove the interrupted installation from $root ($($files.Count) downloaded source files). Saved papers are kept."
+ Write-VqStep ([string][char]0x2502) "Remove the interrupted installation from $root ($($files.Count) downloaded source files). Saved papers are kept." '2'
  $packages=@()
  if($args -contains '--legacy-tools'){$packages=@(Get-LegacyTools);Write-Host 'The listed shared programs will also be removed.'}
  if((Read-Host 'Continue? [y/N]') -notin @('y','yes')){exit 0}
@@ -95,7 +119,7 @@ if(!(Test-Path -LiteralPath $manifest) -and (Test-Path -LiteralPath (Join-Path $
  foreach($file in $files){Remove-Item -LiteralPath $file -Force}
  if($data.sourceManifestHash){Remove-Item -LiteralPath $manifest}
  if(Test-Path -LiteralPath $record){Remove-Item -LiteralPath $record}
- Write-Host 'Removed recorded files from interrupted setup.'
+ Write-VqStep ([string][char]0x25C7) 'Removed recorded files from interrupted setup.' '38;2;166;216;181'
  exit 0
 }
 $helperDir=$null
@@ -106,6 +130,7 @@ function Copy-UninstallRuntime([string]$runtimePath,[string]$directory){
  Copy-Item -LiteralPath $runtimePath -Destination $exe
  return $exe
 }
+$cleaned=$false
 try{
  if($component -and $runtime -eq (Join-Path $component.path 'runtime/node.exe') -and $args -notcontains '--list'){
   $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('vezquill-uninstall-'+[guid]::NewGuid())
@@ -116,16 +141,23 @@ try{
  if($args -notcontains '--legacy-tools'){
   & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
   $result=$LASTEXITCODE
+  if($result -eq 0 -and ($args -notcontains '--list')){ $cleaned=$true }
+ } else {
+  Write-VqBanner
  }
- if($result -in @(43,44)){
-  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd()))"
+ if($result -eq 48){
+  $result=0
+ }
+ elseif($result -in @(43,44,46,47)){
+  $settingsMode=if($result -eq 46){'keep'}elseif($result -eq 47){'overwrite'}else{''}
+  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd(),process.argv[1]||undefined))" $settingsMode
   if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
   $packages=@()
   if(Get-Command winget.exe -ErrorAction SilentlyContinue){
    try {$packages=@(Get-LegacyTools)} catch {Write-Warning $_.Exception.Message}
   }
-  if($packages.Count){Write-Host 'Shared Windows programs (ownership unknown)'}
-  if($result -eq 44 -and $packages.Count){
+  if($packages.Count){Write-VqStep ([string][char]0x25B2) 'Shared Windows programs (ownership unknown)' '38;2;251;191;36'}
+  if($result -in @(44,46,47) -and $packages.Count){
    for($i=0;$i -lt $packages.Count;$i++){Write-Host ("  "+($i+1)+". "+$packages[$i].Label)}
    $selection=(Read-Host 'Also remove shared programs? Enter numbers separated by spaces, or press Enter to keep all').Trim()
    $selected=@()
@@ -147,17 +179,20 @@ try{
    $helperExe=Copy-UninstallRuntime $runtime $helperDir
    $runtime=$helperExe
   }
-  & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --confirmed-full-cleanup
+  $cleanupArgs=@('--confirmed-full-cleanup')
+  if($settingsMode){$cleanupArgs+="--settings-mode=$settingsMode"}
+  & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @cleanupArgs
   $result=$LASTEXITCODE
   if($result -eq 0){
    Remove-LegacyTools $packages
    & $runtime -e "require('./scripts/bootstrap-source.cjs').removeSource(process.cwd())"
    $result=$LASTEXITCODE
+   if($result -eq 0 -and ($args -notcontains '--list')){ $cleaned=$true }
   }
  }
 }finally{
  if($helperExe -and (Test-Path -LiteralPath $helperExe)){Remove-Item -LiteralPath $helperExe -Force}
  if($helperDir -and (Test-Path -LiteralPath $helperDir)){[IO.Directory]::Delete($helperDir,$false)}
 }
-if($result -eq 0){Write-Host 'Vezquill cleanup finished.'}
+if($cleaned){Write-VqStep ([string][char]0x25C7) 'Vezquill cleanup finished.' '38;2;166;216;181'}
 exit $result

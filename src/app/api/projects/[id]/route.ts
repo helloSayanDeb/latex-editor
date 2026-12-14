@@ -1,4 +1,4 @@
-import { readRequestJSON } from '@/lib/request-limits';
+import { notifyServerActivity, readRequestJSON } from '@/lib/request-limits';
 import { NextRequest, NextResponse } from 'next/server';
 import { getProject, saveProject, deleteProject } from '@/lib/project-store';
 
@@ -57,6 +57,7 @@ export async function PUT(
       autoCompile: body.autoCompile,
       files: body.files || {},
     });
+    notifyServerActivity();
     return NextResponse.json({ ok: true, metadata, fingerprint:fingerprint(getProject(id)!) });
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });

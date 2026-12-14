@@ -278,6 +278,71 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert(!fs.existsSync(path.join(freshDl,'.vezquill-install.json')));
    fs.rmSync(freshDl,{recursive:true,force:true});
    assert.equal(ledger.findOrphanToolchains([stdRoot,freshRoot]).length,0);
+
+   // Verify pre-flight settings guard never leaves partial MiKTeX/cache/workspace state, and test keep/overwrite/--confirmed-full-cleanup
+   const makeInstallFixture=(name,initialSettings)=>{
+    const inst=path.join(tcRoot,name);fs.mkdirSync(inst,{recursive:true});
+    if(initialSettings!==null)fs.writeFileSync(path.join(inst,'vezquill-settings.json'),initialSettings);
+    const comp=ledger.claim(inst,'miktex'),nc=ledger.claim(inst,'npm-cache'),nd=ledger.claim(inst,'node');
+    fs.writeFileSync(path.join(comp,'compiler.bin'),'x');
+    fs.writeFileSync(path.join(nc,'pkg.tgz'),'x');
+    fs.writeFileSync(path.join(nd,'node.exe'),'x');
+    workspace.prepare(inst);
+    fs.mkdirSync(path.join(inst,'node_modules'));fs.mkdirSync(path.join(inst,'.next'));
+    fs.mkdirSync(path.join(inst,'projects'));fs.writeFileSync(path.join(inst,'projects','keep.tex'),'keep');
+    assert.equal(settings.inspectSettings(inst,inst),'none');
+    settings.write(inst,inst,{defaultEngine:'pdflatex'});
+    assert.equal(settings.inspectSettings(inst,inst),'clean');
+    fs.writeFileSync(path.join(inst,'vezquill-settings.json'),JSON.stringify({defaultEngine:'xelatex',backupMinutes:15}));
+    return {inst,comp,nc,nd};
+   };
+   const fStrict=makeInstallFixture('preflight-strict','{"pre":1}');
+   assert.equal(settings.inspectSettings(fStrict.inst,fStrict.inst),'changed');
+   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst).includes('(keep or remove choice)'));
+   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'keep').includes('Keep modified settings at'));
+   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'overwrite').includes('Restore pre-setup settings at'));
+   await assert.rejects(removeInstallation(fStrict.inst,fStrict.inst),/changed after setup/);
+   // Pre-flight failure must NOT delete MiKTeX, npm-cache, node_modules, .next, or node!
+   assert(fs.existsSync(fStrict.comp),'Pre-flight settings guard must keep compiler intact on strict failure');
+   assert(fs.existsSync(fStrict.nc),'Pre-flight settings guard must keep npm-cache intact on strict failure');
+   assert(fs.existsSync(fStrict.nd),'Pre-flight settings guard must keep node intact on strict failure');
+   assert(fs.existsSync(path.join(fStrict.inst,'node_modules')));
+   assert(fs.existsSync(path.join(fStrict.inst,'.next')));
+   // Now remove with settingsMode: 'keep'
+   await removeInstallation(fStrict.inst,fStrict.inst,{settingsMode:'keep'});
+   assert(!fs.existsSync(fStrict.comp)&&!fs.existsSync(fStrict.nc)&&!fs.existsSync(fStrict.nd));
+   assert(!fs.existsSync(path.join(fStrict.inst,'node_modules'))&&!fs.existsSync(path.join(fStrict.inst,'.next')));
+   assert.equal(JSON.parse(fs.readFileSync(path.join(fStrict.inst,'vezquill-settings.json'),'utf8')).backupMinutes,15);
+   assert.equal(ledger.read(fStrict.inst).settings,undefined);
+   assert(fs.existsSync(path.join(fStrict.inst,'projects','keep.tex')));
+
+   // Overwrite when original === null deletes modified settings; overwrite when original !== null restores pre-setup settings
+   const fOverNull=makeInstallFixture('preflight-over-null',null);
+   await removeInstallation(fOverNull.inst,fOverNull.inst,{settingsMode:'overwrite'});
+   assert(!fs.existsSync(path.join(fOverNull.inst,'vezquill-settings.json')));
+   assert(!fs.existsSync(fOverNull.comp)&&!fs.existsSync(fOverNull.nc)&&!fs.existsSync(fOverNull.nd));
+   const fOverOrig=makeInstallFixture('preflight-over-orig','{"pre":2}');
+   await removeInstallation(fOverOrig.inst,fOverOrig.inst,{settingsMode:'overwrite'});
+   assert.equal(fs.readFileSync(path.join(fOverOrig.inst,'vezquill-settings.json'),'utf8'),'{"pre":2}');
+
+   // Non-interactive --confirmed-full-cleanup preserves modified settings safely via 'keep'
+   const cliCopy=path.join(tcRoot,'cli-copy');fs.mkdirSync(path.join(cliCopy,'scripts'),{recursive:true});
+   for(const f of ['uninstall-wizard.cjs','install-ledger.cjs','setup-core.cjs','install-settings.cjs','setup-terminal.cjs','setup-banner.cjs','brand-path.cjs','workspace-install.cjs']){
+    fs.copyFileSync(path.join(__dirname,f),path.join(cliCopy,'scripts',f));
+   }
+   fs.writeFileSync(path.join(cliCopy,'scripts','select-engine.cjs'),'module.exports={};');
+   const cliComp=ledger.claim(cliCopy,'miktex'),cliCache=ledger.claim(cliCopy,'npm-cache');
+   workspace.prepare(cliCopy);
+   fs.mkdirSync(path.join(cliCopy,'node_modules'));fs.mkdirSync(path.join(cliCopy,'.next'));
+   settings.write(cliCopy,cliCopy,{defaultEngine:'pdflatex'});
+   fs.writeFileSync(path.join(cliCopy,'vezquill-settings.json'),'{"defaultEngine":"lualatex","backupMinutes":30}');
+   const cliOut=require('node:child_process').spawnSync(process.execPath,[path.join(cliCopy,'scripts','uninstall-wizard.cjs'),'--confirmed-full-cleanup'],{
+    env:{...process.env,VEZQUILL_DATA_DIR:cliCopy,VEZQUILL_PORT:'0',NO_COLOR:'1'},
+    encoding:'utf8',windowsHide:true,timeout:15000,
+   });
+   assert.equal(cliOut.status,0,cliOut.stderr||cliOut.stdout);
+   assert(!fs.existsSync(cliComp)&&!fs.existsSync(cliCache)&&!fs.existsSync(path.join(cliCopy,'node_modules')));
+   assert.equal(JSON.parse(fs.readFileSync(path.join(cliCopy,'vezquill-settings.json'),'utf8')).backupMinutes,30);
   }finally{
    if(prevLocalAppData===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=prevLocalAppData;
    if(prevHome===undefined)delete process.env.HOME;else process.env.HOME=prevHome;

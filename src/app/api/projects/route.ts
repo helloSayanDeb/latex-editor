@@ -1,4 +1,4 @@
-import { readRequestJSON } from '@/lib/request-limits';
+import { notifyServerActivity, readRequestJSON } from '@/lib/request-limits';
 import { NextRequest, NextResponse } from 'next/server';
 import { listProjects, saveProject, ensureDefaultProject, WELCOME_LATEX_CONTENT, WELCOME_BIB_CONTENT, defaultEngine } from '@/lib/project-store';
 import { sanitizeProjectId } from '@/lib/security';
@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       autoCompile: body.autoCompile,
       files,
     });
+    notifyServerActivity();
 
     logAuditEvent({
       action: 'create_project',

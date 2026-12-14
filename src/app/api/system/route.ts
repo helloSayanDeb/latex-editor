@@ -1,5 +1,7 @@
 import { purgePreviews } from '@/lib/preview-retention';
-import { acquireJob } from '@/lib/request-limits';
+import { acquireJob, readRequestJSON } from '@/lib/request-limits';
+import { SESSION_COOKIE, validSession } from '@/lib/local-access';
+import { getLifecycleManager } from '@/lib/server-lifecycle';
 import { settingsFile } from '@/lib/settings-file';
 import { NextRequest, NextResponse } from 'next/server';
 import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
@@ -8,7 +10,6 @@ import { execFile } from 'node:child_process';
 import { PROJECTS_DIR } from '@/lib/data-path';
 import fs from 'fs';
 import path from 'path';
-import { readRequestJSON } from '@/lib/request-limits';
 import { POST as compileDocument } from '../compile/route';
 import { WELCOME_LATEX_CONTENT } from '@/lib/welcome-document';
 const settingsPath = () => settingsFile(process.env.VEZQUILL_DATA_DIR || process.cwd());
@@ -21,8 +22,37 @@ function canOpenUninstaller() {
     process.connected && typeof process.send === 'function';
 }
 
+function canStopServer() {
+  return Boolean(
+    process.connected &&
+    typeof process.send === 'function' &&
+    (process.env.VEZQUILL_MANAGED === '1' ||
+      process.env.VEZQUILL_IDLE_SHUTDOWN === '1' ||
+      process.env.VEZQUILL_WINDOWS_LAUNCHER === '1' ||
+      process.env.VEZQUILL_CAN_STOP_SERVER === '1')
+  );
+}
+
+function checkMutationBoundary(req: NextRequest): { status: number; error: string } | null {
+  const token = process.env.VEZQUILL_SESSION_TOKEN;
+  if (token && !validSession(req.headers.get('x-vezquill-token') || req.cookies.get(SESSION_COOKIE)?.value, token)) {
+    return { status: 401, error: 'Local session expired. Reload the workstation page.' };
+  }
+  const host = req.headers.get('host');
+  const origin = req.headers.get('origin');
+  const site = req.headers.get('sec-fetch-site');
+  if (origin && (!host || origin !== 'http://' + host)) {
+    return { status: 403, error: 'Cross-origin requests are not allowed.' };
+  }
+  if (site && !['same-origin', 'none'].includes(site)) {
+    return { status: 403, error: 'Cross-site requests are not allowed.' };
+  }
+  return null;
+}
+
 export async function GET() {
   configureCompilerEnvironment();
+  getLifecycleManager().noteActivity();
 
   // Share concurrent checks from the navbar and setup screen; do not block the server.
   const health = await (pendingVersions ||= Promise.all(['pdflatex', 'xelatex', 'lualatex', 'bibtex', 'biber', 'synctex', 'git', 'makeindex'].map(inspectTool)).finally(() => { pendingVersions = null; }));
@@ -42,6 +72,8 @@ export async function GET() {
     setupAcknowledged: process.env.VEZQUILL_SETUP_ACKNOWLEDGED === '1',
     platform: process.platform,
     managed: process.env.VEZQUILL_MANAGED==='1' && process.connected,
+    canStopServer: canStopServer(),
+    idleShutdown: process.env.VEZQUILL_IDLE_SHUTDOWN === '1',
     canOpenUninstaller: Boolean(canOpenUninstaller()),
     uninstallCommand: process.platform === 'win32' && process.env.VEZQUILL_DATA_DIR
       ? "& '" + path.join(process.env.VEZQUILL_DATA_DIR, 'Vezquill Setup.cmd').replaceAll("'", "''") + "' --uninstall"
@@ -98,6 +130,32 @@ function driveProtection() {
 export async function POST(req: NextRequest) {
   try {
     const body = await readRequestJSON(req);
+    if (body.action === 'heartbeat' || body.action === 'bye') {
+      const boundaryError = checkMutationBoundary(req);
+      if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
+      const lifecycle = getLifecycleManager();
+      const result = body.action === 'heartbeat'
+        ? lifecycle.heartbeat(body.clientId)
+        : lifecycle.bye(body.clientId);
+      return NextResponse.json({ ok: true, ...result });
+    }
+    if (body.action === 'shutdown') {
+      const boundaryError = checkMutationBoundary(req);
+      if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
+      if (!canStopServer()) {
+        return NextResponse.json({ ok: false, error: 'Start Vezquill from the Desktop launcher or npm start to stop the server.' }, { status: 403 });
+      }
+      if (body.confirm !== true) {
+        return NextResponse.json({ ok: false, error: 'Confirmation is required to stop the server.' }, { status: 400 });
+      }
+      if (body.runId !== undefined && process.env.VEZQUILL_RUN_ID && body.runId !== process.env.VEZQUILL_RUN_ID) {
+        return NextResponse.json({ ok: false, error: 'Server run mismatch. Reload and retry.' }, { status: 403 });
+      }
+      getLifecycleManager().markShuttingDown();
+      process.send!({ action: 'shutdown' });
+      return NextResponse.json({ ok: true, stopping: true });
+    }
+    getLifecycleManager().noteActivity();
     if (body.action === 'drive-protection') {
       return NextResponse.json({ok: true, protection: await driveProtection()});
     }

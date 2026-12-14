@@ -394,3 +394,8 @@ html, body {
 .paper-library :focus-visible,.paper-tools :focus-visible{outline:2px solid var(--accent-text,#ffbd71);outline-offset:2px}
 
 .library-filters a{font-size:13px;color:var(--accent-text,#efbd83);padding:5px}
+
+.server-stopped-shell{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:#101112;color:#f4efe7}
+.server-stopped-card{max-width:520px;margin-top:24px;padding:22px 24px;border:1px solid #373634;border-radius:14px;background:#1b1c1d}
+.server-stopped-card h1{margin:0 0 8px;font-size:1.35rem;font-weight:600;color:var(--accent-text,#ffb45e)}
+.server-stopped-card p{margin:0;color:#c8c2b8;line-height:1.55}

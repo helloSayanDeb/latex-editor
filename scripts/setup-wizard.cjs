@@ -1,6 +1,10 @@
 const fs=require('node:fs'),path=require('node:path');
 const ledger=require('./install-ledger.cjs');
-const core=require('./setup-core.cjs'),{choose,question,amber,printBanner}=require('./setup-terminal.cjs');
+const core=require('./setup-core.cjs');
+const {
+ choose,question,pressEnter,confirmChoice,amber,printBanner,renderHeader,
+ spinTask,showNote,showOutro,logStep,logSuccess,logInfo,logWarn,loadClack,
+}=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
 
 async function runChildWizard(scriptArgs, cwd) {
@@ -35,7 +39,6 @@ async function main(){
  if(flags.has('--check')){const results=await core.verifyAll(data);if(!results.every(result=>result.ok))process.exitCode=1;return;}
  if(process.platform==='darwin'&&!['arm64','x64'].includes(core.hostArch()))throw new Error('Mac setup requires Apple Silicon or Intel x64.');
  if(process.platform==='win32'&&!['x64','arm64'].includes(core.hostArch()))throw new Error('Automatic setup requires Windows x64 or ARM64.');
- if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
  const updater=require('./update-source.cjs');
  updater.recoverUpdate(root);
 
@@ -47,15 +50,13 @@ async function main(){
  const preInstalled=preBuilt && preWorkspace?.status==='installed';
  const preInterrupted=!preInstalled && Boolean(preReceipt?.components.some(item=>item.id!=='node'||item.status!=='installed'));
 
- if(flags.has('--run')&&preInstalled)return launch(root,data);
+ if(flags.has('--run')&&preInstalled)return launch(root,data,{desktop:true});
+ if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
 
  const bundleInfo=!isStandardRoot&&!preInstalled&&!preInterrupted?updater.parseBundleInfo(root):null;
  if(bundleInfo){
-  const greeting=' Welcome to Vezquill ';
-  const border='─'.repeat(greeting.length);
-  console.log(amber(`╭${border}╮\n│${greeting}│\n╰${border}╯`));
-  printBanner();
-  await question('A LaTeX editor for proofs, lemmas & everything between.\nPress Enter to continue.');
+  await renderHeader('Welcome to Vezquill');
+  await pressEnter('A LaTeX editor for proofs, lemmas & everything between.','Press Enter to continue.');
 
   const stdPkg=path.join(standardRoot,'package.json');
   const stdHasFiles=fs.existsSync(stdPkg)&&fs.existsSync(path.join(standardRoot,'scripts','setup-wizard.cjs'));
@@ -72,7 +73,7 @@ async function main(){
     {value:'uninstall-standard',label:'Uninstall standard installation',detail:`Review and remove the installation in ${standardRoot}.`},
     {value:'portable',label:'Install here instead (Portable)',detail:`Keep this extracted folder (${root}) as a separate portable installation.`},
    ]);
-   if(choice==='run-standard')return launch(standardRoot,standardRoot);
+   if(choice==='run-standard')return launch(standardRoot,standardRoot,{desktop:flags.has('--run')});
    if(choice==='uninstall-standard'){
     if(process.platform==='win32'&&process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'&&fs.existsSync(path.join(standardRoot,'scripts','uninstall-windows.ps1'))){
      process.exitCode=45;
@@ -83,18 +84,19 @@ async function main(){
    if(choice==='update-standard'){
     const result=await updater.installBundle(root,standardRoot);
     if(result.mode==='copied'){
-     console.log(`\n  Updated files at ${standardRoot}. Continuing setup there...`);
+     await logInfo(`Updated files at ${standardRoot}. Continuing setup there...`);
      return runChildWizard([path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],standardRoot);
     }
     if(process.platform==='win32'&&!flags.has('--no-shortcut')){
-     try{await require('./setup-shortcut.cjs').createShortcut(standardRoot);}catch(error){console.log('  Shortcut could not be created: '+error.message);}
+     try{await require('./setup-shortcut.cjs').createShortcut(standardRoot);}catch(error){await logWarn('Shortcut could not be created: '+error.message);}
     }
-    console.log(amber(`\n  Standard installation updated to v${bundleInfo.version} at ${standardRoot}.`));
+    await showNote(`Standard installation updated to v${bundleInfo.version}\nLocation: ${standardRoot}`,'Update complete');
     const next=await choose('Standard installation ready',[
      {value:'run',label:'Run Vezquill',detail:'Open the updated workstation.'},
      {value:'done',label:'Finish',detail:'Exit setup. You may delete this extracted folder.'},
     ]);
-    if(next==='run')return launch(standardRoot,standardRoot);
+    if(next==='run')return launch(standardRoot,standardRoot,{desktop:flags.has('--run')});
+    await showOutro('Setup complete. You may delete this extracted folder.');
     return;
    }
   }else{
@@ -104,7 +106,7 @@ async function main(){
    ]);
    if(choice==='install-standard'){
     await updater.installBundle(root,standardRoot);
-    console.log(`\n  Copied application files to ${standardRoot}. You may delete this extracted folder after setup finishes.`);
+    await logSuccess(`Copied application files to ${standardRoot}. You may delete this extracted folder after setup finishes.`);
     return runChildWizard([path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],standardRoot);
    }
   }
@@ -115,13 +117,10 @@ async function main(){
  const workspace=components.find(item=>item.id==='workspace');
  const built=fs.existsSync(path.join(root,'.next','BUILD_ID')) && fs.existsSync(path.join(root,'node_modules','next','dist','bin','next'));
  const installed=built && workspace?.status==='installed';
- if(flags.has('--run')&&installed)return launch(root,data);
+ if(flags.has('--run')&&installed)return launch(root,data,{desktop:true});
  if(!bundleInfo){
-  const greeting=' Welcome to Vezquill ';
-  const border='─'.repeat(greeting.length);
-  console.log(amber(`╭${border}╮\n│${greeting}│\n╰${border}╯`));
-  printBanner();
-  await question('A LaTeX editor for proofs, lemmas & everything between.\nPress Enter to continue.');
+  await renderHeader('Welcome to Vezquill');
+  await pressEnter('A LaTeX editor for proofs, lemmas & everything between.','Press Enter to continue.');
  }
  const orphans=ledger.findOrphanToolchains([root,standardRoot]);
  const orphanBytes=orphans.reduce((sum,item)=>sum+item.sizeBytes,0);
@@ -139,17 +138,14 @@ async function main(){
   {value:'both',label:'Install and run',detail:'Open Vezquill after setup.'},
  ]);
  if(action==='orphans'){
-  console.log('\nOrphaned toolchains:');
-  for(const item of orphans){
-   console.log(`  - ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.components.join(', ')||'empty'} · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`);
-  }
-  const ans=(await question('\nRemove these unused toolchain folders? [y/N]')).toLowerCase();
-  if(['y','yes'].includes(ans)){
+  await showNote(orphans.map(item=>`- ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.components.join(', ')||'empty'} · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`).join('\n'),'Orphaned toolchains');
+  if(await confirmChoice('Remove these unused toolchain folders?',{initialValue:false})){
    for(const item of orphans){
     ledger.removeOrphanToolchain(item.path,[root,standardRoot]);
-    console.log(`  Removed ${item.id} (${ledger.formatBytes(item.sizeBytes)})`);
+    await logSuccess(`Removed ${item.id} (${ledger.formatBytes(item.sizeBytes)})`);
    }
   }
+  await showOutro('Toolchain check finished.');
   return;
  }
  if(action==='remove'){
@@ -159,7 +155,7 @@ async function main(){
   }
   return core.run(process.execPath,[path.join(__dirname,'uninstall-wizard.cjs')]);
  }
- if(action==='run')return launch(root,data);
+ if(action==='run')return launch(root,data,{desktop:flags.has('--run')});
  if(action==='repair' && sourceManifestHash){
   if(process.platform==='win32')return core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'bootstrap.ps1'),'-InstallDirectory',root,'-Update']);
   return core.run('/bin/bash',[path.join(root,'bootstrap.sh'),'--update'],{env:{...process.env,VEZQUILL_INSTALL_DIRECTORY:root}});
@@ -167,21 +163,26 @@ async function main(){
  if(action==='install')flags.add('--no-launch');
  if(!flags.has('--no-launch')){const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');if(!await core.isPortAvailable(port))throw new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose VEZQUILL_PORT.`);}
  ledger.record(root,{id:'workspace',kind:'workspace',status:'installing'});
- console.log('  1 / 5  Prepare the application');
+ await logStep('1 / 5  Prepare the application');
  if(!flags.has('--skip-build')){
   require('./workspace-install.cjs').prepare(root);
   const cache=ledger.claim(root,'npm-cache');
-  const options={cwd:root,env:{...process.env,CI:'1',NEXT_TELEMETRY_DISABLED:'1',npm_config_cache:cache},stdio:['ignore','inherit','inherit']};
-  if(process.platform==='win32')await core.run('powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options);
-  else await core.run('npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
-  await core.run(process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options);
-  await core.run(process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options);
+  const options={cwd:root,env:{...process.env,CI:'1',NEXT_TELEMETRY_DISABLED:'1',npm_config_cache:cache}};
+  if(process.platform==='win32')await core.runWithTaskLog('Installing application dependencies (npm ci)','powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options);
+  else await core.runWithTaskLog('Installing application dependencies (npm ci)','npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
+  // Stage B transition: @clack/prompts is now inside node_modules.
+  await loadClack();
+  await core.runWithTaskLog('Syncing offline PDF assets',process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options);
+  await core.runWithTaskLog('Building Vezquill production bundle',process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options);
   ledger.complete(root,'npm-cache');
+ }else{
+  await loadClack();
  }
- console.log('\n  2 / 5  Check actual PDF compilation');let results=await core.verifyAll(data);
+ await logStep('2 / 5  Check actual PDF compilation');let results=await core.verifyAll(data);
  while(!results.every(result=>result.ok)){
-  console.log('\n  Available disk space and package sizes vary. Estimates below include growth, not a guaranteed download size.');
-  try{const free=fs.statfsSync(data);console.log('  Free space on the data volume: '+Math.round(Number(free.bavail)*Number(free.bsize)/1024**3)+' GB');}catch{}
+  let freeLine='';
+  try{const free=fs.statfsSync(data);freeLine=' · Free space: '+Math.round(Number(free.bavail)*Number(free.bsize)/1024**3)+' GB';}catch{}
+  await logInfo('Available disk space and package sizes vary. Estimates below include growth, not a guaranteed download size.'+freeLine);
   const reusable=core.existingVezquillTexBins(data);
   const choice=await choose('Choose a TeX distribution',[
    ...core.distributions(),
@@ -220,38 +221,86 @@ async function main(){
      {value:'no',label:'Back',detail:'No download or installation.'}
     ]);
     if(confirmation==='no')continue;
-    console.log('  3 / 5  Download / install - vendor progress follows');
+    await logStep('3 / 5  Download / install');
     await core.install(choice,root,data,size);
    }
-   console.log('\n  4 / 5  Verify all three engines again');results=await core.verifyAll(data);
-  }catch(error){console.error('\n  Installation/check failed: '+error.message+'\n  You can retry, choose an existing directory or continue editing.');}
+   await logStep('4 / 5  Verify all three engines again');results=await core.verifyAll(data);
+  }catch(error){await logWarn('Installation/check failed: '+error.message+' — You can retry, choose an existing directory or continue editing.');}
  }
  const verified=results.filter(result=>result.ok);
- if(verified.length){const engine=await choose('Choose the default engine',verified.map(result=>({value:result.engine,label:result.engine,detail:result.engine==='pdflatex'?'Fast conventional documents; standard LaTeX fonts.':result.engine==='xelatex'?'Unicode, system/OpenType fonts and multilingual documents.':'Unicode/OpenType fonts and Lua-based typesetting.'})));const selected=verified.find(result=>result.engine===engine);require('./install-settings.cjs').write(root,data,{defaultEngine:engine,binDirectory:path.dirname(selected.file)});console.log(amber(verified.length===3?'\n  All three engines verified successfully.':'\n  Partial setup: '+verified.length+'/3 engines verified.'));}
- if(process.platform==='win32'&&!flags.has('--no-shortcut')){try{await require('./setup-shortcut.cjs').createShortcut(root);}catch(error){console.log('  Shortcut could not be created: '+error.message);}}
+ if(verified.length){
+  const engine=await choose('Choose the default engine',verified.map(result=>({value:result.engine,label:result.engine,detail:result.engine==='pdflatex'?'Fast conventional documents; standard LaTeX fonts.':result.engine==='xelatex'?'Unicode, system/OpenType fonts and multilingual documents.':'Unicode/OpenType fonts and Lua-based typesetting.'})));
+  const selected=verified.find(result=>result.engine===engine);
+  require('./install-settings.cjs').write(root,data,{defaultEngine:engine,binDirectory:path.dirname(selected.file)});
+  await logSuccess(verified.length===3?'All three engines verified successfully.':`Partial setup: ${verified.length}/3 engines verified.`);
+ }
+ if(process.platform==='win32'&&!flags.has('--no-shortcut')){try{await require('./setup-shortcut.cjs').createShortcut(root);}catch(error){await logWarn('Shortcut could not be created: '+error.message);}}
  ledger.complete(root,'workspace');
- if(!verified.length)console.log('  Vezquill installed for editing only. PDF compilation requires a working TeX engine.');
- if(flags.has('--no-launch'))return;
- return launch(root,data);
+ if(!verified.length)await logInfo('Vezquill installed for editing only. PDF compilation requires a working TeX engine.');
+ if(flags.has('--no-launch')){
+  await showNote(`Install root: ${root}\nSaved papers: ${path.resolve(data,'projects')}${verified.length?`\nVerified engines: ${verified.map(r=>r.engine).join(', ')}`:'\nCompiler status: Editing-only'}`,'Vezquill installed');
+  await showOutro('Setup complete.');
+  return;
+ }
+ return launch(root,data,{desktop:flags.has('--run')});
 }
-async function launch(targetRoot=root,targetData=data){
- console.log('\n  5 / 5  Start Vezquill and open your browser');
+async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run')}={}){
  const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');
  const url=`http://127.0.0.1:${port}/`;
  const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
  const available=await core.isPortAvailable(port);
  if(!available){
   const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);
-  if(page?.ok && page.headers.get('x-vezquill-installation')===ledger.read(targetRoot).id)return openBrowser();
+  if(page?.ok && page.headers.get('x-vezquill-installation')===ledger.read(targetRoot).id){
+   if(desktop){
+    await renderHeader('Opening Vezquill…');
+    await logSuccess(`Already running at ${url}`);
+   }
+   await openBrowser();
+   if(desktop)await showOutro('Opened Vezquill in your browser.');
+   return;
+  }
   throw new Error(`Another application is using port ${port}. Choose VEZQUILL_PORT or stop that application.`);
  }
- const child=require('node:child_process').spawn(process.execPath,[path.join(targetRoot,'scripts','launch-local.cjs'),'start','--no-engine-prompt',...(core.readSettings(targetData).defaultEngine?['--setup-verified']:[])],{cwd:targetRoot,stdio:'inherit',windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:targetData}});
+ const verifiedFlag=core.readSettings(targetData).defaultEngine?['--setup-verified']:[];
+ if(desktop){
+  printBanner();
+  const clack=await loadClack();
+  if(clack)clack.prompts.intro(amber(' Opening Vezquill… '));
+  else await logStep('Opening Vezquill…');
+  await new Promise((resolve,reject)=>{
+   const launcher=require('node:child_process').spawn(process.execPath,[path.join(targetRoot,'scripts','launch-local.cjs'),'start','--detached','--idle-shutdown','--no-engine-prompt',...verifiedFlag],{cwd:targetRoot,stdio:['ignore','pipe','pipe'],windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:targetData}});
+   let errOut='';
+   launcher.stderr?.on('data',c=>{errOut+=c.toString('utf8');});
+   launcher.once('error',reject);
+   launcher.once('exit',code=>{
+    if(code===0)resolve();
+    else reject(new Error(errOut.trim()||`Background launcher failed (${code}).`));
+   });
+  });
+  await spinTask(`Starting local server at ${url}...`,async()=>{
+   let ready=false;
+   for(let i=0;i<120;i++){
+    try{const response=await fetch(url,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}
+    await new Promise(resolve=>setTimeout(resolve,500));
+   }
+   if(!ready){
+    const logHint=path.join(targetData,'.vezquill-server.log');
+    throw new Error(`Local server did not become ready. Check ${logHint}`);
+   }
+  },{successMessage:`Ready at ${url}`});
+  await openBrowser();
+  await showOutro('Vezquill is open in your browser (background server · auto-closes after 25 min idle).');
+  return;
+ }
+ await logStep('5 / 5  Start Vezquill and open your browser');
+ const child=require('node:child_process').spawn(process.execPath,[path.join(targetRoot,'scripts','launch-local.cjs'),'start','--no-engine-prompt',...verifiedFlag],{cwd:targetRoot,stdio:'inherit',windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:targetData}});
  let exited=false;child.once('error',error=>{exited=true;console.error(error.message);});child.once('exit',code=>{
   exited=true;
   if(code===42 && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1')process.exitCode=42;
  });
  const stop=()=>{child.kill();};process.once('SIGINT',stop);process.once('SIGTERM',stop);
- try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();console.log(amber('\n  Vezquill is ready: '+url+'\n  Keep this terminal open. Ctrl+C stops the server.'));await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
+ try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();await showNote(`Vezquill is ready: ${url}\nKeep this terminal open. Ctrl+C stops the server.`,'Workstation running');await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }
 if(require.main===module)main().catch(error=>{console.error('\n  '+error.message);process.exitCode=1;});
 module.exports={main};

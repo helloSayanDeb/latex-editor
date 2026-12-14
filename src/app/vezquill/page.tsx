@@ -10,6 +10,8 @@ import { minimalAIEdit, validEditTarget, type AIEditTarget } from '@/lib/ai-conv
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useAppDialog } from '@/components/AppDialog';
+import { useServerSession } from '@/components/BackupSession';
+import { Logo } from '@/components/Logo';
 import { SaveQueue } from '@/lib/save-queue';
 import {
   Maximize2,
@@ -90,6 +92,9 @@ export default function WorkspacePage() {
   const [vezquillSetupOpen, setVezquillSetupOpen] = useState(false);
   const [visualTarget, setVisualTarget] = useState<VisualTarget | null>(null);
   const [serverRun, setServerRun] = useState('');
+  const [canStopServer, setCanStopServer] = useState(false);
+  const [serverStopped, setServerStopped] = useState(false);
+  const { stopHeartbeat } = useServerSession();
   const [wordWrap, setWordWrap] = useState(true);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -99,8 +104,11 @@ export default function WorkspacePage() {
     fetch('/api/system', { signal: abort.signal }).then(response => response.json()).then(data => {
       if (abort.signal.aborted) return;
       setServerRun(data.runId);
+      setCanStopServer(Boolean(data.managed || data.canStopServer));
       setVezquillSetupOpen(!data.setupAcknowledged);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (!abort.signal.aborted) window.dispatchEvent(new Event('vezquill:system-ready'));
+    });
     return () => { abort.abort(); cancelAnimationFrame(frame); };
   }, []);
   const closeVezquillSetup = async () => {
@@ -978,6 +986,56 @@ export default function WorkspacePage() {
     { id: 'export', label: 'Export project ZIP', run: handleExportZip },
   ];
 
+  const handleStopServer = async () => {
+    if (!canStopServer) return;
+    if (gitBusyRef.current || isLoadingProject) {
+      setWorkspaceError('Wait for the current project operation to finish before stopping the server.');
+      return;
+    }
+    try {
+      let revision;
+      do {
+        revision = saveRevision.current;
+        await saveQueue.current.flush();
+      } while (revision !== saveRevision.current);
+    } catch (error) {
+      setWorkspaceError('Could not save pending edits before stopping. ' + (error as Error).message);
+      return;
+    }
+    const confirmed = await ask({
+      title: 'Stop Vezquill server?',
+      message: 'Pending edits are saved. The local background server will stop cleanly. You can reopen Vezquill anytime from the Desktop icon.',
+      confirmLabel: 'Stop server',
+    });
+    if (!confirmed) return;
+    try {
+      const response = await fetch('/api/system', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'shutdown', confirm: true, runId: serverRun }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not stop server.');
+      stopHeartbeat();
+      setServerStopped(true);
+    } catch (error) {
+      setWorkspaceError((error as Error).message);
+    }
+  };
+
+  if (serverStopped) {
+    return (
+      <div className="server-stopped-shell">
+        <RestoreAccent />
+        <Logo />
+        <section className="server-stopped-card" role="status">
+          <h1>Vezquill server stopped</h1>
+          <p>Vezquill server stopped. You can close this tab or reopen anytime from the Desktop icon.</p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className={'workspace select-none'+(focus?' writing-only':'')} inert={gitBusy || undefined}>
       {dialog}
@@ -1072,6 +1130,8 @@ export default function WorkspacePage() {
         aiOpen={aiDrawerOpen}
         onOpenAI={() => setAiDrawerOpen(open => !open)}
         onResetDefault={handleResetToDefault}
+        canStopServer={canStopServer}
+        onStopServer={handleStopServer}
       />
 
       <div className="workspace-toolbar">

@@ -5,14 +5,15 @@ const {execFileSync} = require('node:child_process');
 
 // Audit the actual offline repository before passing it to the installer.
 // The zzdb archives describe the entire catalog, including unselected packages.
-async function inventory(repository, selected) {
+async function inventory(repository, selected, onItem) {
  const archives = selected ?? fs.readdirSync(repository).filter(name => /\.(tar\.(lzma|xz|bz2)|cab)$/i.test(name)).sort();
  if (archives.some(name => !/^[a-z0-9][a-z0-9_.+-]*\.(?:tar\.(?:lzma|xz|bz2)|cab)$/i.test(name))) throw new Error('Invalid package archive name.');
  const editor = archives.find(name => /texworks/i.test(name));
  if (editor) throw new Error('Repository includes TeXworks: '+editor);
  if (!archives.some(name => /^miktex-pdftex-bin-x64/i.test(name))) throw new Error('Missing Windows pdfTeX package.');
  const lock = {};
- for (const name of archives) {
+ for (const [index, name] of archives.entries()) {
+  onItem?.(index + 1, archives.length, name);
   const file = path.join(repository,name);
   if (!fs.lstatSync(file).isFile()) throw new Error('Unexpected package entry: '+name);
   const listing = execFileSync('tar',['-tf',file],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
@@ -37,22 +38,27 @@ function windowsCompilerArchives(repository) {
 function windowsPackageLock(){
  return {...require('./miktex-windows-binaries.lock.json'),...require('./miktex-windows-config.lock.json'),...require('./miktex-windows-latex.lock.json')};
 }
-async function extractWindowsBinaries(repository,destination) {
+async function extractWindowsBinaries(repository,destination,hooks={}) {
  const expected=windowsPackageLock();
  const names=Object.keys(expected);
- const actual=await inventory(repository,names);
+ hooks.onPhase?.('Verifying '+names.length+' MiKTeX archive checksums...');
+ const actual=await inventory(repository,names,(i,total,name)=>hooks.onVerify?.(i,total,name));
  for(const name of names) {
   if(actual[name]!==expected[name])throw new Error('MiKTeX archive checksum mismatch: '+name);
  }
  fs.mkdirSync(destination);
- for(const name of names){
+ hooks.onPhase?.('Extracting '+names.length+' MiKTeX archives...');
+ for(const [index,name] of names.entries()){
+  hooks.onExtract?.(index+1,names.length,name);
   const isCatalog=name==='miktex-zzdb3-2.9.tar.lzma';
   const folder=isCatalog?path.join(destination,'texmf','miktex','config'):destination;
   execFileSync('tar',['-xf',path.join(repository,name),'-C',folder,...(isCatalog?['package-manifests.ini']:[])],{windowsHide:true});
  }
+ hooks.onPhase?.('Configuring portable MiKTeX...');
  const {bin}=require('./miktex-portable.cjs').configurePortableRoot(destination);
  require('./miktex-portable.cjs').configureFonts(destination);
  for(const action of ['--set-config-value=[MPM]AutoInstall=0','--update-fndb','--mklinks']){
+  hooks.onPhase?.('Running initexmf '+action+'...');
   execFileSync(path.join(bin,'initexmf.exe'),[action],{cwd:destination,windowsHide:true,timeout:120000});
  }
  return bin;

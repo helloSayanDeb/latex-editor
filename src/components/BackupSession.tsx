@@ -1,6 +1,7 @@
 'use client';
 import {Dropdown} from './Dropdown';
-import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {usePathname} from 'next/navigation';
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 export async function read(url:string,body?:object){
   const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
   const data=await r.json();
@@ -13,13 +14,58 @@ export async function archive(id:string){
   if(!r.ok)throw Error('Could not export '+project.metadata.name);
   return r.blob();
 }
-type Schedule={dir:FileSystemDirectoryHandle|null;setDir:(d:FileSystemDirectoryHandle|null)=>void;minutes:number;setMinutes:(n:number)=>void;status:string;setStatus:(message:string)=>void;backup:(folder:FileSystemDirectoryHandle)=>Promise<void>};
+type Schedule={
+  dir:FileSystemDirectoryHandle|null;
+  setDir:(d:FileSystemDirectoryHandle|null)=>void;
+  minutes:number;
+  setMinutes:(n:number)=>void;
+  status:string;
+  setStatus:(message:string)=>void;
+  backup:(folder:FileSystemDirectoryHandle)=>Promise<void>;
+  stopHeartbeat:()=>void;
+};
 const ScheduleContext=createContext<Schedule|null>(null);
+const HEARTBEAT_INTERVAL_MS=45_000;
+
+function getOrCreateTabId():string{
+  try{
+    const existing=sessionStorage.getItem('vezquill-tab-id')||'';
+    if(/^[a-zA-Z0-9_-]{8,128}$/.test(existing))return existing;
+    const next=typeof crypto.randomUUID==='function'
+      ?crypto.randomUUID()
+      :`${Date.now().toString(36)}-${Math.random().toString(36).slice(2,14)}`;
+    sessionStorage.setItem('vezquill-tab-id',next);
+    return next;
+  }catch{
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,14)}`;
+  }
+}
+
+export function useServerSession(){
+  const ctx=useContext(ScheduleContext);
+  return {
+    stopHeartbeat:ctx?.stopHeartbeat??(()=>{
+      if(typeof window!=='undefined')window.dispatchEvent(new Event('vezquill:server-stopped'));
+    }),
+  };
+}
+
 export function BackupSession({children}:{children:ReactNode}){
+  const pathname=usePathname();
   const [dir,setDir]=useState<FileSystemDirectoryHandle|null>(null);
   const [minutes,setMinutes]=useState(60);
   const [status,setStatus]=useState('');
+  const [serverStopped,setServerStopped]=useState(false);
   const active=useRef(false);
+  const stopHeartbeat=useCallback(()=>{
+    setServerStopped(true);
+    if(typeof window!=='undefined')window.dispatchEvent(new Event('vezquill:server-stopped'));
+  },[]);
+  useEffect(()=>{
+    const onStop=()=>setServerStopped(true);
+    window.addEventListener('vezquill:server-stopped',onStop);
+    return ()=>window.removeEventListener('vezquill:server-stopped',onStop);
+  },[]);
   async function backup(folder:FileSystemDirectoryHandle){
     if(active.current)return;
     active.current=true;
@@ -42,7 +88,92 @@ export function BackupSession({children}:{children:ReactNode}){
     const timer=setInterval(()=>void backup(dir),minutes*60000);
     return ()=>clearInterval(timer);
   },[dir,minutes]);
-  return <ScheduleContext.Provider value={{dir,setDir,minutes,setMinutes,status,setStatus,backup}}>{children}</ScheduleContext.Provider>;
+  useEffect(()=>{
+    if(serverStopped)return;
+    const host=window.location.hostname;
+    const isLocalHost=host==='localhost'||host==='127.0.0.1'||host==='[::1]';
+    const isShowcase=new URLSearchParams(window.location.search).has('showcase');
+    const isWorkstation=pathname==='/vezquill'||(pathname==='/'&&!isShowcase);
+    if(!isLocalHost||!isWorkstation)return;
+
+    const clientId=getOrCreateTabId();
+    let disposed=false;
+    let started=false;
+    let byeSent=false;
+    let lastBeatAt=0;
+    let timer:ReturnType<typeof setInterval>|null=null;
+    let fallbackTimer:ReturnType<typeof setTimeout>|null=null;
+
+    const sendHeartbeat=async()=>{
+      if(disposed)return;
+      lastBeatAt=Date.now();
+      try{
+        await fetch('/api/system',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'heartbeat',clientId}),
+          keepalive:true,
+        });
+      }catch{/* Ignore transient errors if server stopped. */}
+    };
+
+    const startLoop=()=>{
+      if(disposed||started)return;
+      started=true;
+      if(fallbackTimer){clearTimeout(fallbackTimer);fallbackTimer=null;}
+      void sendHeartbeat();
+      timer=setInterval(()=>{void sendHeartbeat();},HEARTBEAT_INTERVAL_MS);
+    };
+
+    const sendBye=()=>{
+      if(disposed||byeSent||!started)return;
+      byeSent=true;
+      try{
+        if(typeof navigator.sendBeacon==='function'){
+          const payload=new Blob([JSON.stringify({action:'bye',clientId})],{type:'application/json'});
+          if(navigator.sendBeacon('/api/system',payload))return;
+        }
+        void fetch('/api/system',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'bye',clientId}),
+          keepalive:true,
+        });
+      }catch{/* Ignore unload network errors. */}
+    };
+
+    const onSystemReady=()=>startLoop();
+    const onVisibilityChange=()=>{
+      if(!disposed&&started&&document.visibilityState==='visible'&&Date.now()-lastBeatAt>=15_000){
+        void sendHeartbeat();
+      }
+    };
+    const onPageShow=()=>{
+      if(!disposed&&byeSent){
+        byeSent=false;
+        if(started)void sendHeartbeat();
+      }
+    };
+
+    window.addEventListener('vezquill:system-ready',onSystemReady,{once:true});
+    document.addEventListener('visibilitychange',onVisibilityChange);
+    window.addEventListener('pagehide',sendBye);
+    window.addEventListener('beforeunload',sendBye);
+    window.addEventListener('pageshow',onPageShow);
+    fallbackTimer=setTimeout(startLoop,2500);
+
+    return ()=>{
+      disposed=true;
+      window.removeEventListener('vezquill:system-ready',onSystemReady);
+      document.removeEventListener('visibilitychange',onVisibilityChange);
+      window.removeEventListener('pagehide',sendBye);
+      window.removeEventListener('beforeunload',sendBye);
+      window.removeEventListener('pageshow',onPageShow);
+      if(timer)clearInterval(timer);
+      if(fallbackTimer)clearTimeout(fallbackTimer);
+    };
+  },[pathname,serverStopped]);
+  return <ScheduleContext.Provider value={{dir,setDir,minutes,setMinutes,status,setStatus,backup,stopHeartbeat}}>{children}</ScheduleContext.Provider>;
 }
 export function Backups(){
   const {dir,setDir,minutes,setMinutes,status,setStatus,backup}=useContext(ScheduleContext)!;

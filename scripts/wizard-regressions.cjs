@@ -52,6 +52,22 @@ const core=require('./setup-core.cjs');
   try{
    for(let i=0;i<5;i++)assert.equal(await core.isPortAvailable(busyPort),true);
   }finally{probing=false;await hammer;}
-  console.log('PASS wizard architecture menus, preserved settings, missing/broken compiler checks, socket-safe port probes and installer allowlist');
+  const term=require('./setup-terminal.cjs');
+  assert.equal(typeof term.hasClack,'function');
+  assert.equal(term.hasClack(),true,'Expected @clack/prompts to resolve in repo workspace');
+  const clack=await term.loadClack();
+  assert(clack && clack.prompts && clack.core);
+  assert(!clack.core.settings.aliases.has(' '),'Spacebar alias must be cleared to prevent accidental menu cancel');
+  if(!process.stdin.isTTY||!process.stdout.isTTY){
+   await assert.rejects(term.choose('Non-TTY',[{value:'a',label:'A'}]),/Run setup in a terminal/);
+  }
+  let dynamicCount=0;
+  const spinVal=await term.spinTask('Unit spin',async()=>{dynamicCount=42;return 'ok';},{successMessage:v=>`done:${v}:${dynamicCount}`});
+  assert.equal(spinVal,'ok');
+  const progVal=await term.progressTask('Unit prog',2,async prog=>{prog.advance(1,'half');prog.advance(1,'full');return 99;},{stopMessage:v=>`prog:${v}`});
+  assert.equal(progVal,99);
+  const logVal=await term.logTask('Unit log',async task=>{task.message('line 1');return 'logged';},{successMessage:v=>`log:${v}`});
+  assert.equal(logVal,'logged');
+  console.log('PASS wizard architecture menus, preserved settings, missing/broken compiler checks, socket-safe port probes, Clack TUI helpers and installer allowlist');
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-wizard-check-'))fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

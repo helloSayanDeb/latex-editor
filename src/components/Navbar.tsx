@@ -22,6 +22,7 @@ import {
   Trash2,
   Search,
   SlidersHorizontal,
+  Power,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useOutsideDismiss } from './Dropdown';
@@ -53,6 +54,8 @@ interface NavbarProps {
   onOpenAI: () => void;
   aiOpen: boolean;
   onResetDefault: () => void;
+  canStopServer?: boolean;
+  onStopServer?: () => Promise<void> | void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -80,6 +83,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAI,
   aiOpen,
   onResetDefault,
+  canStopServer = false,
+  onStopServer,
 }) => {
   const [searchHint, setSearchHint] = useState(0);
   useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; const timer = setInterval(() => setSearchHint(value => (value + 1) % 3), 2800); return () => clearInterval(timer); }, []);
@@ -91,7 +96,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [engineVersions, setEngineVersions] = useState<Record<string,string | null> | null>(null);
   useEffect(() => {
     let active = true;
-    fetch('/api/system').then(res => res.json()).then(data => { if (active && data.ok) setEngineVersions(data.engineVersions); }).catch(() => {});
+    fetch('/api/system').then(res => res.json()).then(data => {
+      if (active && data.ok) {
+        setEngineVersions(data.engineVersions);
+      }
+    }).catch(() => {});
     return () => { active = false; };
   }, [engineDropdown]);
 
@@ -257,6 +266,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button onClick={onOpenWordCount}><BarChart3 size={15} />Word & equation count</button>
             <button onClick={onExportZip}><Download size={15} />Export project ZIP</button>
             <button onClick={onResetDefault}><RotateCcw size={15} />Reset welcome document</button>
+            {canStopServer && onStopServer && <button onClick={() => void onStopServer()}><Power size={15} />Stop server</button>}
           </div>
         </details>
         <button onClick={onOpenSnapshots} className="btn-icon" title="Snapshots & Version Rollback" aria-label="Version history"><History size={16} /></button>

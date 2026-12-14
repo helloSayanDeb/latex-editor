@@ -1,8 +1,16 @@
 const fs=require('node:fs'),path=require('node:path');
-const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),{choose,question}=require('./setup-terminal.cjs');
+const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),installSettings=require('./install-settings.cjs');
+const {choose,question,confirmChoice,renderHeader,spinTask,showNote,showOutro,logSuccess,logInfo,logWarn}=require('./setup-terminal.cjs');
 const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
 const compilerIds=['tiny','texlive','miktex','basictex','mactex'];
 function removeLocal(root,relative){if(![...generated,'projects','vezquill-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}
+function removeServerLog(data){
+ try{
+  const logFile=path.join(path.resolve(data),'.vezquill-server.log');
+  const st=fs.lstatSync(logFile,{throwIfNoEntry:false});
+  if(st&&!st.isSymbolicLink()&&st.isFile())fs.rmSync(logFile,{force:true,maxRetries:3});
+ }catch{}
+}
 async function removeComponent(root,item){
  if(item.kind==='directory'){
   if(!fs.existsSync(item.path)){ledger.forget(root,item.id);return;}
@@ -14,14 +22,15 @@ async function removeComponent(root,item){
    const child=require('node:child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});
    await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
    child.unref();
-   console.log('Node removal will start after this uninstaller exits. If it fails, see '+request+'.log');
+   await logInfo('Node removal will start after this uninstaller exits. If it fails, see '+request+'.log');
    return;
   }
-  fs.rmSync(target,{recursive:true,force:true,maxRetries:3});ledger.forget(root,item.id);return;
+  await spinTask(`Removing ${item.id}...`,async()=>{fs.rmSync(target,{recursive:true,force:true,maxRetries:3});ledger.forget(root,item.id);},{successMessage:`Removed ${item.id}`});
+  return;
  }
  if(item.kind==='winget'&&item.id==='miktex'&&item.packageId==='MiKTeX.MiKTeX'&&process.platform==='win32'){
   const silent=process.argv.includes('--confirmed-full-cleanup');
-  console.log('Removing the recorded MiKTeX installation with its Windows uninstaller.');
+  await logInfo('Removing the recorded MiKTeX installation with its Windows uninstaller.');
   await core.run('winget',['uninstall','--exact','--id',item.packageId,...(silent?['--silent','--disable-interactivity']:['--interactive']),'--accept-source-agreements']);
   ledger.forget(root,item.id);
   return;
@@ -37,11 +46,11 @@ async function removeComponent(root,item){
   const changedReceipts=await require('./mac-package-state.cjs').reconcileReceipts(item,core.run);
   if(changedReceipts.length)throw new Error('TeX package receipts changed since installation: '+changedReceipts.join(', '));
   await require('./mac-package-state.cjs').removeBackups(item,core.run);
-  ledger.forget(root,item.id);console.log('Removed recorded compiler directories and package receipts.');return;
+  ledger.forget(root,item.id);await logSuccess('Removed recorded compiler directories and package receipts.');return;
  }
  throw new Error('This component cannot be safely removed automatically.');
 }
-function cleanupPreview(root,data){
+function cleanupPreview(root,data,settingsMode){
  const receipt=ledger.read(root);
  const lines=['Uninstall this installation',root];
  for(const item of receipt.components){
@@ -52,13 +61,43 @@ function cleanupPreview(root,data){
  for(const output of receipt.outputs||[]){
   if(!output.restored)lines.push((output.original?'Restore original ':'Remove installed ')+output.name);
  }
- if(receipt.settings)lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
+ if(receipt.settings){
+  let status='clean';
+  try{status=installSettings.inspectSettings(root,data);}catch{status='changed';}
+  if(status==='changed'){
+   if(settingsMode==='keep')lines.push('Keep modified settings at '+receipt.settings.file);
+   else if(settingsMode==='overwrite')lines.push((receipt.settings.original===null?'Remove modified settings at ':'Restore pre-setup settings at ')+receipt.settings.file);
+   else lines.push('Modified settings at '+receipt.settings.file+' (keep or remove choice)');
+  }else{
+   lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
+  }
+ }
  if(fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
  lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
  lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
  return lines.join('\n');
 }
-async function removeInstallation(root,data){
+async function resolveSettingsMode(root,data,{interactive=true,defaultChangedMode='keep'}={}){
+ const status=installSettings.inspectSettings(root,data);
+ if(status!=='changed')return 'strict';
+ if(!interactive)return defaultChangedMode;
+ const receipt=ledger.read(root);
+ const file=receipt.settings?.file||path.resolve(data,'vezquill-settings.json');
+ const choice=await choose(`Application settings modified after setup (${path.basename(file)})`,[
+  {value:'keep',label:'Keep modified settings (Recommended)',detail:`Preserve your edited settings in ${file} alongside saved papers while removing Vezquill components.`},
+  {value:'overwrite',label:'Remove settings anyway',detail:receipt.settings?.original===null?`Delete modified ${file} and continue uninstall.`:`Restore pre-setup settings at ${file} and continue uninstall.`},
+  {value:'cancel',label:'Cancel uninstall',detail:'Exit without removing any compilers, caches, build artifacts or settings.'},
+ ]);
+ return choice==='cancel'?null:choice;
+}
+async function removeInstallation(root,data,options={}){
+ const settingsMode=options?.settingsMode??'strict';
+ if(!['strict','keep','overwrite'].includes(settingsMode))throw new Error('Invalid settings restore mode: '+settingsMode);
+ // Pre-flight settings check BEFORE removing any compiler, cache, shortcut, or build artifact.
+ const settingsStatus=installSettings.inspectSettings(root,data);
+ if(settingsStatus==='changed'&&settingsMode==='strict'){
+  installSettings.restore(root,data,{mode:'strict'});
+ }
  const failures=[];
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
@@ -68,20 +107,30 @@ async function removeInstallation(root,data){
  for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache')){
   await attempt(item.id,()=>removeComponent(root,item));
  }
- if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>require('./workspace-install.cjs').restore(root));
- else console.log('No ownership record for build outputs. Legacy or untracked files are retained.');
- await attempt('settings',()=>require('./install-settings.cjs').restore(root,data));
+ if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>spinTask('Restoring workspace build outputs...',async()=>require('./workspace-install.cjs').restore(root),{successMessage:'Removed workspace build outputs'}));
+ else await logInfo('No ownership record for build outputs. Legacy or untracked files are retained.');
+ await attempt('settings',()=>installSettings.restore(root,data,{mode:settingsMode}));
+ removeServerLog(data);
  if(failures.length)throw new Error(failures.join('\n'));
  const runtime=entries.find(item=>item.id==='node');
  if(runtime)await removeComponent(root,runtime);
  if(entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
 }
+function parseSettingsModeArg(argv){
+ const flag=argv.find(arg=>arg.startsWith('--settings-mode='));
+ if(!flag)return null;
+ const mode=flag.slice('--settings-mode='.length);
+ if(!['strict','keep','overwrite'].includes(mode))throw new Error('Invalid --settings-mode value.');
+ return mode;
+}
 async function main(){const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
- require('./setup-terminal.cjs').printBanner();
+ await renderHeader('Uninstall Vezquill',root);
  if(!await core.isPortAvailable(Number(process.env.VEZQUILL_PORT||2303)).catch(()=>false))throw new Error('Stop the Vezquill server before cleanup. The configured port is occupied.');
+ const explicitMode=parseSettingsModeArg(process.argv);
  if(process.argv.includes('--confirmed-full-cleanup')){
-  await removeInstallation(root,data);
+  const settingsMode=explicitMode??await resolveSettingsMode(root,data,{interactive:false,defaultChangedMode:'keep'});
+  await removeInstallation(root,data,{settingsMode});
   return;
  }
  let advanced=process.argv.includes('--individual');
@@ -89,13 +138,15 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
   let choice;
   if(!advanced){
    if(process.platform==='win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'){
-    process.exitCode=44;
+    const mode=await resolveSettingsMode(root,data,{interactive:true});
+    if(mode===null){await showOutro('Uninstall cancelled. Nothing was removed.');process.exitCode=48;return;}
+    process.exitCode=mode==='keep'?46:mode==='overwrite'?47:44;
     return;
    }
-   console.log(cleanupPreview(root,data));
+   await showNote(cleanupPreview(root,data),'Planned cleanup');
    const answer=(await question('Remove listed items? [y/N] or A for individual options:')).toLowerCase();
    if(answer==='a'){advanced=true;continue;}
-   if(!['y','yes'].includes(answer))return;
+   if(!['y','yes'].includes(answer)){await showOutro('Uninstall cancelled.');return;}
    choice='all';
   }else{
    const orphans=ledger.findOrphanToolchains([root]);
@@ -110,31 +161,51 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
     {value:'done',label:'Finish',detail:'Leave remaining files in place.'}
    ]);
   }
-  if(choice==='done')break;
+  if(choice==='done'){await showOutro('Cleanup finished.');break;}
   try{if(choice==='all'){
-   await removeInstallation(root,data);
+   const settingsMode=await resolveSettingsMode(root,data,{interactive:true});
+   if(settingsMode===null){await showOutro('Uninstall cancelled. Nothing was removed.');return;}
+   await removeInstallation(root,data,{settingsMode});
    if(require('./bootstrap-source.cjs').removeSource(root)){
-    console.log('Downloaded source removed. Additional files are kept in '+root);
-   }else console.log('Cleanup finished. Source checkout kept in '+root);
-   console.log('Saved project location: '+path.resolve(data,'projects'));
+    await showNote('Downloaded source removed. Additional files are kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');
+   }else{
+    await showNote('Source checkout kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');
+   }
+   await showOutro('Vezquill cleanup finished.');
    break;
   }else if(choice==='orphans'){
    const orphans=ledger.findOrphanToolchains([root]);
-   for(const item of orphans)console.log(`  - ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`);
-   if(['y','yes'].includes((await question('Remove listed orphaned toolchains? [y/N]')).toLowerCase())){
-    for(const item of orphans){ledger.removeOrphanToolchain(item.path,[root]);console.log('Removed '+item.id);}
+   await showNote(orphans.map(item=>`- ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`).join('\n'),'Orphaned toolchains');
+   if(await confirmChoice('Remove listed orphaned toolchains?',{initialValue:false})){
+    for(const item of orphans){ledger.removeOrphanToolchain(item.path,[root]);await logSuccess('Removed '+item.id);}
    }
   }else if(choice==='generated'){
-   if(!ledger.read(root).outputs){console.log('No recorded build outputs to remove.');continue;}
+   if(!ledger.read(root).outputs){await logInfo('No recorded build outputs to remove.');continue;}
    if(await choose('Remove the installed build and restore previous files?',[
     {value:'yes',label:'Remove installed build',detail:'Restore the files saved before setup.'},
     {value:'no',label:'Keep installed build',detail:'Return to cleanup options.'},
-   ])==='yes')require('./workspace-install.cjs').restore(root);
+   ])==='yes')await spinTask('Restoring workspace build outputs...',async()=>require('./workspace-install.cjs').restore(root),{successMessage:'Restored workspace build outputs'});
   }
-  else if(choice==='settings'||choice==='papers'){const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';if(await question('Type '+phrase+' to confirm:')!==phrase)continue;removeLocal(data,choice==='papers'?'projects':'vezquill-settings.json');}
-  else{const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));if(!entries.length){console.log('No setup-owned components recorded. Nothing external was removed.');continue;}const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);if(id==='back')continue;if(!['y','yes'].includes((await question('Remove '+id+'? [y/N]')).toLowerCase()))continue;await removeComponent(root,entries.find(item=>item.id===id));}
-  console.log('Selected cleanup completed.');if(choice==='node')break;}catch(error){console.error('Cleanup stopped: '+error.message);}
+  else if(choice==='settings'||choice==='papers'){
+   const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';
+   if(await question('Type '+phrase+' to confirm:')!==phrase)continue;
+   removeLocal(data,choice==='papers'?'projects':'vezquill-settings.json');
+   if(choice==='settings'){
+    const rec=ledger.read(root);
+    if(rec.settings){delete rec.settings;ledger.save(root,rec);}
+   }
+   await logSuccess(choice==='papers'?'Deleted saved projects and papers.':'Reset application settings.');
+  }
+  else{
+   const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));
+   if(!entries.length){await logInfo('No setup-owned components recorded. Nothing external was removed.');continue;}
+   const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);
+   if(id==='back')continue;
+   if(!await confirmChoice('Remove '+id+'?',{initialValue:false}))continue;
+   await removeComponent(root,entries.find(item=>item.id===id));
+  }
+  await logSuccess('Selected cleanup completed.');if(choice==='node')break;}catch(error){await logWarn('Cleanup stopped: '+error.message);}
  }
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={removeLocal,removeComponent,removeInstallation,cleanupPreview};
+module.exports={removeLocal,removeComponent,removeInstallation,cleanupPreview,resolveSettingsMode};

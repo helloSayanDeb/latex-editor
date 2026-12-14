@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto'),net=require('node:net');
 const ledger=require('./install-ledger.cjs');
+const term=require('./setup-terminal.cjs');
 const engines=['pdflatex','xelatex','lualatex'];
 function settingsPath(root){return require('./brand-path.cjs')(root,'vezquill-settings.json');}
 function readSettings(root){try{return JSON.parse(fs.readFileSync(settingsPath(root),'utf8'));}catch{return {};}}
@@ -13,15 +14,44 @@ function run(file,args,options={}){return new Promise((resolve,reject)=>{
  process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  child.once('error',error=>{cleanup();reject(error);});child.once('exit',(code,signal)=>{cleanup();if(code===0)resolve();else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));});
 });}
+async function runWithTaskLog(title,file,args,options={}){
+ return term.logTask(title,async task=>{
+  await new Promise((resolve,reject)=>{
+   const child=cp.spawn(file,args,{stdio:['ignore','pipe','pipe'],windowsHide:true,...options});
+   const cleanup=()=>{process.removeListener('SIGINT',cancel);process.removeListener('SIGTERM',cancel);};
+   const cancel=()=>{child.kill();cleanup();reject(new Error('Setup cancelled. The vendor may have partially installed files; retry or use its repair tools.'));};
+   process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
+   let carry='';
+   const pushChunk=chunk=>{
+    const text=(carry+chunk.toString('utf8')).replace(/\r/g,'\n');
+    const lines=text.split('\n');
+    carry=lines.pop()||'';
+    for(const line of lines){const cleanLine=line.trim();if(cleanLine)task.message(cleanLine);}
+   };
+   child.stdout?.on('data',pushChunk);
+   child.stderr?.on('data',pushChunk);
+   child.once('error',error=>{cleanup();reject(error);});
+   child.once('exit',(code,signal)=>{
+    if(carry.trim())task.message(carry.trim());
+    cleanup();
+    if(code===0)resolve();
+    else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));
+   });
+  });
+ });
+}
 async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Vezquill engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];env.PATH=[path.dirname(file),env.PATH].filter(Boolean).join(path.delimiter);await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:5*60*1000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
 async function verifyAll(root){
  const dirs=candidates(root),results=[];
  const userBin=path.join(os.homedir(),'bin');
  if(process.platform==='darwin'&&fs.existsSync(path.join(userBin,'miktex')))dirs.push(userBin);
+ const interactive=process.stdout.isTTY&&!process.argv.includes('--check');
  for(const engine of engines){
-  const result=await verifyEngine(engine,resolve(engine,dirs));
+  const result=interactive
+   ?await term.spinTask(`Checking ${engine}...`,()=>verifyEngine(engine,resolve(engine,dirs)),{successMessage:r=>`${r.ok?'PASS':'FAIL'} ${r.engine}${r.ok?' — actual PDF generated':' — '+r.error}`})
+   :await verifyEngine(engine,resolve(engine,dirs));
   results.push(result);
-  console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);
+  if(!interactive)console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);
  }
  return results;
 }
@@ -43,7 +73,7 @@ function distributions(platform=process.platform,arch=hostArch()){
  ];
  return [tiny];
 }
-async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file)){
+async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file),hooks={}){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
  const response=await fetch(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
  if(new URL(response.url).protocol!=='https:')throw new Error('Refusing a non-HTTPS download redirect.');
@@ -51,21 +81,49 @@ async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file
  const total=Number(response.headers.get('content-length')||0);if(total>maxBytes)throw new Error('Download exceeds expected size.');
  let received=0;
  const size=bytes=>bytes<1024?bytes+' B':bytes<1024**2?Math.ceil(bytes/1024)+' KiB':(bytes/1024**2).toFixed(1)+' MiB';
+ const runTransfer=async onChunk=>{
+  const progressStream=new (require('node:stream').Transform)({transform(chunk,encoding,done){
+   received+=chunk.length;
+   if(received>maxBytes){done(new Error('Download exceeds expected size.'));return;}
+   onChunk(received,total);
+   done(null,chunk);
+  }});
+  await require('node:stream/promises').pipeline(require('node:stream').Readable.fromWeb(response.body),progressStream,fs.createWriteStream(file));
+ };
+ if(hooks.silent){
+  await runTransfer((r,t)=>hooks.onProgress?.(r,t));
+  return received;
+ }
+ if(process.stdout.isTTY&&term.hasClack()){
+  if(total>0){
+   let lastPct=0;
+   await term.progressTask(`Downloading ${label}`,100,async prog=>{
+    await runTransfer((r,t)=>{
+     const pct=Math.min(100,Math.floor((r/t)*100));
+     if(pct>lastPct){prog.advance(pct-lastPct,`${size(r)} / ${size(t)}`);lastPct=pct;}
+    });
+    if(lastPct<100)prog.advance(100-lastPct,size(received));
+   },{stopMessage:()=>`Downloaded ${label} (${size(received)})`});
+  }else{
+   await term.spinTask(`Downloading ${label}`,async msg=>{
+    let lastUpdate=0;
+    await runTransfer(r=>{if(Date.now()-lastUpdate>=250){lastUpdate=Date.now();msg(`${label}: ${size(r)}`);}});
+   },{successMessage:()=>`Downloaded ${label} (${size(received)})`});
+  }
+  return received;
+ }
  let lastUpdate=0;
- const progress=new (require('node:stream').Transform)({transform(chunk,encoding,done){
-  received+=chunk.length;
-  if(received>maxBytes){done(new Error('Download exceeds expected size.'));return;}
+ await runTransfer((r,t)=>{
   if(process.stdout.isTTY && Date.now()-lastUpdate>=250){
-   process.stdout.write(`\r  ${label}: ${size(received)}${total?' / '+size(total):''}`);
+   process.stdout.write(`\r  ${label}: ${size(r)}${t?' / '+size(t):''}`);
    lastUpdate=Date.now();
   }
-  done(null,chunk);
- }});
- await require('node:stream/promises').pipeline(require('node:stream').Readable.fromWeb(response.body),progress,fs.createWriteStream(file));
+ });
  if(process.stdout.isTTY)require('node:readline').clearLine(process.stdout,0);
  console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
+ return received;
 }
-async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
+async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer','powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
 async function verifiedArchive(file, expected) {
  const stat=fs.lstatSync(file,{throwIfNoEntry:false});
  if(!stat)return false;
@@ -75,24 +133,25 @@ async function verifiedArchive(file, expected) {
  return digest.digest('hex')===expected;
 }
 
-async function fetchArchive(cache,name,expected){
+async function fetchArchive(cache,name,expected,hooks={}){
  const file=path.join(cache,name);
- if(await verifiedArchive(file,expected))return;
+ if(await verifiedArchive(file,expected))return false;
  const mirrors=['https://mirrors.ctan.org','https://ctan.math.illinois.edu','https://mirrors.mit.edu/CTAN'];
  for(const [index,mirror] of mirrors.entries()){
   const temporary=path.join(cache,crypto.randomUUID()+'.part');
   try{
-   await download(mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),temporary,100*1024*1024,name);
+   await download(mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),temporary,100*1024*1024,name,{silent:true,...hooks});
    if(!await verifiedArchive(temporary,expected))throw new Error('MiKTeX archive checksum mismatch');
    fs.renameSync(temporary,file);
-   return;
+   return true;
   }catch(error){
    if(index===mirrors.length-1)throw new Error(`Could not download ${name}: ${error.message}. Choose MiKTeX again to reuse verified downloads.`);
-   console.log(`  Retrying ${name} on another mirror (${error.message}).`);
+   hooks.onRetry?.(name,error.message);
   }finally{
    fs.rmSync(temporary,{force:true});
   }
  }
+ return true;
 }
 
 const texLiveSizes=[
@@ -120,13 +179,16 @@ async function prepareWindowsTeX(bin,distribution,minimal){
     const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
     // TeX Live post-install scripts invoke perl by name, even when tlmgr was launched directly.
     const options={cwd:tree,env:{...process.env,PATH:[bin,path.dirname(perl),process.env.PATH].join(path.delimiter)}};
-    await run(perl,[manager,'install',...packages],options);
+    await runWithTaskLog(`Installing ${distribution} base packages`,perl,[manager,'install',...packages],options);
    }
    fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
    if(!resolve('synctex',[bin]))throw new Error(distribution+' setup is missing SyncTeX.');
    for(const engine of engines){
-    const result=await verifyEngine(engine,resolve(engine,[bin]));
-    if(!result.ok)throw new Error(distribution+' verification failed for '+engine+': '+result.error);
+    await term.spinTask(`Verifying ${engine}...`,async()=>{
+     const result=await verifyEngine(engine,resolve(engine,[bin]));
+     if(!result.ok)throw new Error(distribution+' verification failed for '+engine+': '+result.error);
+     return result;
+    },{successMessage:`Verified ${engine}`});
    }
 }
 async function install(id,root,settingsRoot=root,size){
@@ -140,14 +202,27 @@ async function install(id,root,settingsRoot=root,size){
   const cache=path.join(path.dirname(target),'archives');
   fs.mkdirSync(cache,{recursive:true});
   if(!fs.lstatSync(cache).isDirectory())throw new Error('Unexpected MiKTeX cache directory.');
-  console.log(`  Checking and downloading ${names.length} MiKTeX archives in ${cache}`);
-  for(const name of names){
-   await fetchArchive(cache,name,lock[name]);
-  }
-  const bin=await audit.extractWindowsBinaries(cache,path.join(target,'distribution'));
+  await term.logInfo(`MiKTeX archive cache: ${cache}`);
+  await term.progressTask(`Downloading & verifying ${names.length} MiKTeX archives`,names.length,async prog=>{
+   for(const [index,name] of names.entries()){
+    prog.message(`[${index+1}/${names.length}] ${name}`);
+    await fetchArchive(cache,name,lock[name],{onRetry:(_n,err)=>prog.message(`[${index+1}/${names.length}] Retrying ${name} (${err})`)});
+    prog.advance(1,`[${index+1}/${names.length}] ${name}`);
+   }
+  },{stopMessage:`Verified all ${names.length} MiKTeX archives`});
+  const bin=await term.logTask('Extracting MiKTeX & configuring portable root',async task=>{
+   return audit.extractWindowsBinaries(cache,path.join(target,'distribution'),{
+    onPhase:msg=>task.message(msg),
+    onVerify:(i,total,name)=>{if(i===1||i%15===0||i===total)task.message(`Verified checksum ${i}/${total}: ${name}`);},
+    onExtract:(i,total,name)=>{if(i===1||i%10===0||i===total)task.message(`Extracted ${i}/${total}: ${name}`);},
+   });
+  },{limit:6,successMessage:'MiKTeX binaries extracted and initialized'});
   for(const engine of engines){
-   const result=await verifyEngine(engine,resolve(engine,[bin]));
-   if(!result.ok)throw new Error('Private MiKTeX setup could not compile the '+engine+' verification document: '+result.error);
+   await term.spinTask(`Verifying ${engine}...`,async()=>{
+    const result=await verifyEngine(engine,resolve(engine,[bin]));
+    if(!result.ok)throw new Error('Private MiKTeX setup could not compile the '+engine+' verification document: '+result.error);
+    return result;
+   },{successMessage:`Verified ${engine}`});
   }
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
   ledger.complete(root,id,{binDirectory:bin});
@@ -158,14 +233,20 @@ async function install(id,root,settingsRoot=root,size){
   const assetName=process.platform==='win32'?'TinyTeX-0-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
   const headers={'User-Agent':'Vezquill-setup'};
   if(process.env.GITHUB_ACTIONS==='true'&&process.env.VEZQUILL_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.VEZQUILL_RELEASE_TOKEN;
-  const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw new Error('Could not read official TinyTeX release metadata (HTTP '+response.status+').');
-  const asset=(await response.json()).assets?.find(item=>item.name===assetName);
-  if(!asset||!/^sha256:[a-f0-9]{64}$/.test(asset.digest||'')||!asset.browser_download_url.startsWith('https://github.com/rstudio/tinytex-releases/releases/download/'))throw new Error('The release is missing a verifiable TinyTeX archive.');
-  const archive=path.join(dir,assetName);await download(asset.browser_download_url,archive,1024**3);
-  const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(archive))hash.update(chunk);
-  if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
-  if(process.platform==='win32')await run(archive,['-y'],{cwd:target});else await run('tar',['-xJf',archive,'-C',target]);
+  const asset=await term.spinTask('Fetching TinyTeX release metadata...',async()=>{
+   const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,signal:AbortSignal.timeout(30000)});
+   if(!response.ok)throw new Error('Could not read official TinyTeX release metadata (HTTP '+response.status+').');
+   const found=(await response.json()).assets?.find(item=>item.name===assetName);
+   if(!found||!/^sha256:[a-f0-9]{64}$/.test(found.digest||'')||!found.browser_download_url.startsWith('https://github.com/rstudio/tinytex-releases/releases/download/'))throw new Error('The release is missing a verifiable TinyTeX archive.');
+   return found;
+  },{successMessage:`Resolved ${assetName}`});
+  const archive=path.join(dir,assetName);await download(asset.browser_download_url,archive,1024**3,assetName);
+  await term.spinTask('Verifying TinyTeX SHA-256 digest...',async()=>{
+   const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(archive))hash.update(chunk);
+   if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
+  },{successMessage:'TinyTeX checksum verified'});
+  if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target});
+  else await runWithTaskLog('Extracting TinyTeX archive','tar',['-xJf',archive,'-C',target]);
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){
@@ -176,7 +257,18 @@ async function install(id,root,settingsRoot=root,size){
  if(id==='basictex'||id==='mactex'){
   const macPackage=require('./mac-package-state.cjs');
   macPackage.checkInstallLocation();
-  const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('Could not obtain official package metadata.');const meta=await response.json();if(!/^[a-f0-9]{64}$/.test(meta.sha256)||!/^https:\/\//.test(meta.url))throw new Error('Missing package checksum.');const file=path.join(dir,'distribution.pkg');await download(meta.url,file,8*1024**3);const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');console.log('  Checksum verified. macOS may ask for your administrator password.');
+  const meta=await term.spinTask(`Fetching ${id} package metadata...`,async()=>{
+   const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{signal:AbortSignal.timeout(30000)});
+   if(!response.ok)throw new Error('Could not obtain official package metadata.');
+   const parsed=await response.json();
+   if(!/^[a-f0-9]{64}$/.test(parsed.sha256)||!/^https:\/\//.test(parsed.url))throw new Error('Missing package checksum.');
+   return parsed;
+  },{successMessage:`Resolved ${id} installer`});
+  const file=path.join(dir,'distribution.pkg');await download(meta.url,file,8*1024**3,`${id}.pkg`);
+  await term.spinTask('Verifying package SHA-256 checksum...',async()=>{
+   const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);
+   if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');
+  },{successMessage:'Checksum verified. macOS may ask for your administrator password.'});
   await macPackage.installRecorded(root,id,()=>run('sudo',['/usr/sbin/installer','-pkg',file,'-target','/']));
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:'/Library/TeX/texbin'});
   return;
@@ -186,7 +278,7 @@ async function install(id,root,settingsRoot=root,size){
   const profile=path.join(dir,'install.profile');
 
   const file=path.join(dir,'texlive.zip');
-  await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file);
+  await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file,100*1024*1024,'install-tl.zip');
   let destination;
   for(let attempt=0;attempt<2;attempt++){
    destination=newTree();
@@ -207,7 +299,7 @@ exit $LASTEXITCODE`,['-Archive',file,'-Destination',path.join(dir,'unpacked-'+at
     break;
    }catch(error){
     if(attempt || error.message.includes('cancelled') || !fs.existsSync(path.join(dir,'installation.profile')))throw error;
-    console.log('  TeX Live download incomplete. Retrying once in a fresh directory.');
+    await term.logWarn('TeX Live download incomplete. Retrying once in a fresh directory.');
     fs.unlinkSync(path.join(dir,'installation.profile'));
    }
   }
@@ -263,4 +355,4 @@ async function isPortAvailable(port,host='127.0.0.1'){
   if(server.listening)await new Promise(resolve=>server.close(()=>resolve()));
  }
 }
-module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,existingVezquillTexBins,isPortAvailable};
+module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};

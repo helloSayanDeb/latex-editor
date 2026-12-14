@@ -37,18 +37,34 @@ function write(root,data,patch) {
  delete entry.pending;
  ledger.save(root,receipt);
 }
-function restore(root,data) {
+function inspectSettings(root,data) {
+ const receipt=ledger.read(root), entry=receipt.settings;
+ if(!entry)return 'none';
+ if(!fs.existsSync(data)||require('./brand-path.cjs')(fs.realpathSync(data),'vezquill-settings.json')!==entry.file)throw new Error('Choose the recorded settings directory: '+path.dirname(entry.file));
+ const current=digest(contents(entry.file));
+ const original=entry.original===null?null:Buffer.from(entry.original,'base64');
+ if(current===digest(original) || current===entry.installed || current===entry.pending)return 'clean';
+ return 'changed';
+}
+function restore(root,data,options={}) {
+ const mode=options?.mode??'strict';
+ if(!['strict','keep','overwrite'].includes(mode))throw new Error('Invalid settings restore mode: '+mode);
  const receipt=ledger.read(root), entry=receipt.settings;
  if(!entry)return;
  if(!fs.existsSync(data)||require('./brand-path.cjs')(fs.realpathSync(data),'vezquill-settings.json')!==entry.file)throw new Error('Choose the recorded settings directory: '+path.dirname(entry.file));
  const current=digest(contents(entry.file));
+ if(mode==='keep'){
+  delete receipt.settings;
+  ledger.save(root,receipt);
+  return;
+ }
  const original=entry.original===null?null:Buffer.from(entry.original,'base64');
  if(current!==digest(original)){
-  if(current!==entry.installed && current!==entry.pending)throw new Error('Settings changed after setup. Back them up and resolve the saved version before retrying: '+entry.file);
-  if(original===null)fs.unlinkSync(entry.file);
+  if(mode==='strict' && current!==entry.installed && current!==entry.pending)throw new Error('Settings changed after setup. Back them up and resolve the saved version before retrying: '+entry.file);
+  if(original===null){if(current!==null)fs.unlinkSync(entry.file);}
   else replace(entry.file,original);
  }
  delete receipt.settings;
  ledger.save(root,receipt);
 }
-module.exports={write,restore};
+module.exports={write,restore,inspectSettings};

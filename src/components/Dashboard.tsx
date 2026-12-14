@@ -10,8 +10,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { version } from '../../package.json';
 import Link from 'next/link';
-import { ArrowUpRight, Copy, Plus, Settings } from 'lucide-react';
+import { ArrowUpRight, Copy, Plus, Power, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
+import { useServerSession } from '@/components/BackupSession';
 import { useAppDialog } from '@/components/AppDialog';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import type { ProjectMetadata } from '@/lib/project-store';
@@ -19,6 +20,8 @@ import '@/app/dashboard.css';
 
 type System = {
   managed:boolean;
+  canStopServer?: boolean;
+  idleShutdown?: boolean;
   engines: Record<string, boolean>;
   settings: { previewDays?:number; backupMinutes?: number; defaultEngine?: ProjectMetadata['engine'] };
   runId: string;
@@ -123,14 +126,22 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [stopped, setStopped] = useState(false);
+  const [serverStopped, setServerStopped] = useState(false);
+  const [stoppingServer, setStoppingServer] = useState(false);
+  const { stopHeartbeat } = useServerSession();
   useEffect(()=>{if(feedback){const timer=setTimeout(()=>setFeedback(''),4000);return ()=>clearTimeout(timer);}},[feedback]);
   const [protection, setProtection] = useState('Checking…');
   const [creating, setCreating] = useState(false);
   const { ask, dialog } = useAppDialog();
   const report = (problem: Error) => setError(problem.message);
-  const refresh = useCallback(() => api('/api/system').then(setSystem).catch((e:Error)=>setError(e.message)),[]);
+  const refresh = useCallback(() => api('/api/system').then(data => {
+    setSystem(data);
+    return data;
+  }).catch((e:Error)=>{setError(e.message);return null;}).finally(()=>{
+    window.dispatchEvent(new Event('vezquill:system-ready'));
+  }),[]);
   useEffect(() => {
-    void refresh().then(()=>api('/api/system',{action:'purge-previews'})).catch(report);
+    void refresh().then(data => data ? api('/api/system',{action:'purge-previews'}) : null).catch(report);
 
   }, [refresh]);
 
@@ -158,8 +169,28 @@ export default function Dashboard() {
     if (!answer) return;
     try {
       await api('/api/system', { action:'open-uninstaller', runId:system.runId, confirmStop:true });
+      stopHeartbeat();
       setStopped(true);
     } catch (problem) { report(problem as Error); }
+  }
+
+  async function stopServer() {
+    if (!system || (!system.managed && !system.canStopServer) || stoppingServer) return;
+    const answer = await ask({
+      title: 'Stop Vezquill server?',
+      message: 'Save your work in all editor tabs first. The local background server will stop cleanly. You can reopen Vezquill anytime from the Desktop icon.',
+      confirmLabel: 'Stop server',
+    });
+    if (!answer) return;
+    setStoppingServer(true);
+    try {
+      await api('/api/system', { action: 'shutdown', confirm: true, runId: system.runId });
+      stopHeartbeat();
+      setServerStopped(true);
+    } catch (problem) {
+      report(problem as Error);
+      setStoppingServer(false);
+    }
   }
 
   const [support,setSupport]=useState('');
@@ -194,8 +225,10 @@ export default function Dashboard() {
   const command = system?.uninstallCommand;
   return <main className="local-home">
     <RestoreAccent/>{feedback&&<div className="workspace-toast" role="status">{feedback}</div>}<div className="home-frame">
-      <header><Logo />{!stopped && <button className="btn-secondary" onClick={() => setSettings(true)}><Settings size={16}/> Settings</button>}</header>
-      {stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
+      <header><Logo />{!stopped && !serverStopped && <div className="home-actions">{(system?.managed || system?.canStopServer) && <button className="btn-secondary" disabled={stoppingServer} onClick={stopServer}><Power size={16}/> {stoppingServer ? 'Stopping…' : 'Stop server'}</button>}<button className="btn-secondary" onClick={() => setSettings(true)}><Settings size={16}/> Settings</button></div>}</header>
+      {serverStopped ? <section className="server-stopped-card" role="status"><h1>Vezquill server stopped</h1>
+        <p>Vezquill server stopped. You can close this tab or reopen anytime from the Desktop icon.</p>
+      </section> : stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
         <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
       </section> : <>
         <UpdateCheck system={system}/>
@@ -270,7 +303,7 @@ export default function Dashboard() {
         {command && <details className="uninstall-area"><summary>Uninstall Vezquill</summary>
           <p>Save your work first. The uninstaller lists the components it will remove and keeps your papers.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
-          <p>For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in {system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
+          <p>{system?.idleShutdown || system?.canStopServer ? 'For manual removal, click Stop server first, then run this in ' : 'For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in '}{system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
           <code>{command}</code>
           <button className="btn-secondary" onClick={async () => {
             try { await navigator.clipboard.writeText(command); setFeedback('Copied'); }

@@ -1,6 +1,29 @@
 param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),[switch]$Uninstall,[switch]$Update)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+try { if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } } catch {}
+function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
+function Write-VqStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
+ if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
+ else { Write-Host "$Mark  $Text" }
+}
+function Write-VqBanner([string]$Title) {
+ $B=[string][char]0x2588
+ $B5=($B*5); $B4=($B*4); $B3=($B*3)
+ $lines=@(
+  "$B   $B  $B5  $B5   $B3   $B   $B  $B3  $B      $B    ",
+  "$B   $B  $B         $B   $B   $B  $B   $B   $B   $B      $B    ",
+  "$B   $B  $B4     $B    $B   $B  $B   $B   $B   $B      $B    ",
+  " $B $B   $B       $B     $B $B $B  $B   $B   $B   $B      $B    ",
+  "  $B    $B5  $B5   $B3    $B3   $B3  $B5  $B5",
+  "                         $B"
+ )
+ foreach($line in $lines){
+  if(Test-VqColor){ Write-Host ("$([char]27)[38;2;255;180;94m$line$([char]27)[0m") }
+  else { Write-Host $line }
+ }
+ Write-VqStep ([string][char]0x25C6) $Title
+}
 if (!$PSBoundParameters.ContainsKey('InstallDirectory')) {
  $old=Join-Path $env:LOCALAPPDATA 'Lemmata/source'
  if(Test-Path -LiteralPath $old){
@@ -43,6 +66,8 @@ if(Test-Path -LiteralPath $destination){
   if(!$Update -and (Test-Path -LiteralPath $record) -and !(Test-Path -LiteralPath (Join-Path $destination 'scripts/update-source.cjs'))){
    $installed=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
    if($installed.sourceManifestHash -and ($installed.components | Where-Object { $_.id -eq 'workspace' -and $_.status -eq 'installed' })){
+    Write-VqBanner 'Vezquill updater'
+    Write-VqStep ([string][char]0x2502) 'An existing managed Vezquill installation was detected.' '2'
     $Update=(Read-Host 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup)') -match '^(y|yes)?$'
    }
   }
@@ -70,17 +95,24 @@ if(Test-Path -LiteralPath $destination){
 }
 if($Update -and !(Test-Path -LiteralPath (Join-Path $destination '.vezquill-install.json'))){throw 'Update requires a managed Vezquill installation.'}
 if($Uninstall){Write-Host "No Vezquill installation at $destination";return}
-Write-Host 'VEZQUILL / DOWNLOAD AND SETUP'
+Write-VqBanner 'Download & setup'
+Write-VqStep ([string][char]0x2502) "Destination: $destination" '2'
+Write-VqStep ([string][char]0x25CB) 'Checking latest main revision...' '2'
 $commit=Invoke-RestMethod -Headers @{'User-Agent'='Vezquill-bootstrap'} 'https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main'
 if($commit.sha -notmatch '^[a-f0-9]{40}$'){throw 'Invalid repository revision'}
+Write-VqStep ([string][char]0x25C7) ("Revision $($commit.sha.Substring(0,10))") '38;2;166;216;181'
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 $work=Join-Path $parent ('vezquill-source-'+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 try{
  $archive=Join-Path $work 'source.zip'
+ Write-VqStep ([string][char]0x25CB) 'Downloading source archive...' '2'
  Invoke-WebRequest -UseBasicParsing ('https://codeload.github.com/helloSayanDeb/latex-editor/zip/'+$commit.sha) -OutFile $archive
+ $sizeMB=[Math]::Round((Get-Item -LiteralPath $archive).Length/1MB,2)
+ Write-VqStep ([string][char]0x25C7) ("Downloaded source archive ($sizeMB MB)") '38;2;166;216;181'
  $extract=Join-Path $work 'extract'
+ Write-VqStep ([string][char]0x25CB) 'Extracting & verifying SHA-256 manifest...' '2'
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  [IO.Compression.ZipFile]::ExtractToDirectory($archive,$extract)
  $source=Join-Path $extract ('latex-editor-'+$commit.sha)
@@ -94,6 +126,7 @@ try{
   (Get-SourceHash $file.FullName)+'  ./'+$relative
  }
  [IO.File]::WriteAllLines($manifest,[string[]]$entries,(New-Object Text.UTF8Encoding($false)))
+ Write-VqStep ([string][char]0x25C7) ("Verified SHA-256 manifest ($($entries.Count) files)") '38;2;166;216;181'
  if($Update){
   $runtime=& (Join-Path $resolved 'scripts/setup-node.ps1') -Root $destination
   $env:Path=(Split-Path -Parent $runtime)+';'+$env:Path
@@ -119,6 +152,7 @@ try{
    throw
   }
  }else{[IO.Directory]::Move($resolved,$destination)}
+ Write-VqStep ([string][char]0x25C7) "Staged Vezquill source to $destination" '38;2;166;216;181'
 }finally{
  $resolved=(Resolve-Path -LiteralPath $work).Path
  if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('vezquill-source-')){throw 'Unexpected cleanup path'}
