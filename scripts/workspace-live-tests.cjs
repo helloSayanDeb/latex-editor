@@ -28,9 +28,14 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
       assert(anchor,'Expected nested source text on the first PDF page');
       const [x,y]=page.getViewport({scale:1}).convertToViewportPoint(anchor.transform[4]+4,anchor.transform[5]+2);
       await pdf.destroy();
+      const mapId=response.headers.get('X-SyncTeX-Map');
+      const forward=await (await request('/api/synctex',{action:'view',mapId,projectId:id,pdfFile:'paper.pdf',file:'parts/results.tex',line:2,column:2})).json();
+      assert.equal(forward.ok,true,JSON.stringify(forward));assert.equal(forward.result.page,1);
+      const stale=await request('/api/synctex',{action:'view',mapId:'expired',projectId:id,pdfFile:'paper.pdf',file:'parts/results.tex',line:2,column:2});
+      assert.equal(stale.status,409);
       const inverse=await (await request('/api/synctex',{action:'edit',projectId:id,pdfFile:'paper.pdf',page:1,x,y})).json();
       assert.equal(inverse.ok,true,JSON.stringify(inverse));assert.equal(inverse.result.file,'parts/results.tex');assert(inverse.result.line>=1&&inverse.result.line<=3);
-      console.log('PASS real '+engine+' identity, nested main/input, PDF and PDF-to-source SyncTeX');
+      console.log('PASS real '+engine+' identity, nested main/input, PDF, bidirectional SyncTeX and stale map rejection');
     }
     const broken={...files,'parts/results.tex':'\\section{Results}\n\\UndefinedVezquillCommand\n'};
     const response=await request('/api/compile',{engine:'pdflatex',files:broken,mainFile:'src/paper.tex',projectId:id}); assert.equal(response.status,400);

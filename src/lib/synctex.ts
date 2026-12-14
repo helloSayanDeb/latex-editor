@@ -53,3 +53,16 @@ export function querySyncTexEdit(
     return null;
   }
 }
+
+export function querySyncTexView(dir:string,pdf:string,file:string,line:number,column:number){
+  configureCompilerEnvironment();
+  const tool=resolveTool('synctex');
+  if(!tool)return null;
+  const {root}=JSON.parse(fs.readFileSync(path.join(dir,'source-root.json'),'utf8'));
+  const source=path.join(root,file).replaceAll('\\','/');
+  const output=execFileSync(tool,['view','-i',line+':'+column+':'+source,'-o',pdf],{cwd:dir,encoding:'utf8',timeout:5000,windowsHide:true});
+  const page=Number(output.match(/^Page:(\d+)/m)?.[1]);
+  const x=Number(output.match(/^x:([\d.-]+)/m)?.[1]);
+  const y=Number(output.match(/^y:([\d.-]+)/m)?.[1]);
+  return page>0&&Number.isFinite(x)&&Number.isFinite(y)?{page,x,y}:null;
+}

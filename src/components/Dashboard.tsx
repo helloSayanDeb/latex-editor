@@ -1,5 +1,6 @@
 'use client';
 
+import { MissingPackages } from './modals/MissingPackages';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
@@ -15,7 +16,7 @@ import '@/app/dashboard.css';
 type System = {
   managed:boolean;
   engines: Record<string, boolean>;
-  settings: { backupMinutes?: number; defaultEngine?: ProjectMetadata['engine'] };
+  settings: { previewDays?:number; backupMinutes?: number; defaultEngine?: ProjectMetadata['engine'] };
   runId: string;
   canOpenUninstaller: boolean;
   platform: string;
@@ -94,7 +95,7 @@ export default function Dashboard() {
   const report = (problem: Error) => setError(problem.message);
   const refresh = useCallback(() => api('/api/system').then(setSystem).catch((e:Error)=>setError(e.message)),[]);
   useEffect(() => {
-    void refresh();
+    void refresh().then(()=>api('/api/system',{action:'purge-previews'})).catch(report);
     void api('/api/projects').then(data => setPapers(data.projects)).catch(report);
   }, [refresh]);
 
@@ -125,6 +126,21 @@ export default function Dashboard() {
     } catch (problem) { report(problem as Error); }
   }
 
+  const [support,setSupport]=useState('');
+  const [missing,setMissing]=useState<string[]>([]);
+  const [packageStatus,setPackageStatus]=useState('');
+  const [manual,setManual]=useState(false);
+  useEffect(()=>{queueMicrotask(()=>{try{setManual(localStorage.getItem('vezquill-manual-packages')==='1');}catch{}});},[]);
+  const packageEngine=system?.settings.defaultEngine||'pdflatex';
+  async function checkPackages(){
+    const files=support.trim().split(/[,\s]+/).filter(Boolean).map(name=>name.includes('.')?name:name+'.sty');
+    setPackageStatus('Checking...');
+    try{
+      const result=await api('/api/packages',{action:'check',engine:packageEngine,files});
+      setMissing(result.missing);
+      setPackageStatus(result.missing.length?'':'All requested files are available.');
+    }catch(e){setPackageStatus((e as Error).message);}
+  }
   const [usage,setUsage]=useState('');
   async function diagnose(){
     setUsage('Measuring workspace...');
@@ -175,6 +191,12 @@ export default function Dashboard() {
           <p>Automatic snapshots share the project drive. Export a ZIP from the editor for an independent backup.</p>
           <label>Snapshot interval <select className="btn-secondary" value={system?.settings.backupMinutes||5} disabled={!system} onChange={e=>void api('/api/system',{action:'configure',backupMinutes:Number(e.target.value)}).then(refresh).catch(report)}>{[1,5,15,30].map(n=><option key={n} value={n}>{n} min</option>)}</select></label>
           {papers.map(p=><p key={p.id}><Link href={'/vezquill?tool=history&project='+encodeURIComponent(p.id)}>Snapshot history / {p.name}</Link></p>)}
+          <h3>Manage packages / {packageEngine}</h3>
+          <p>Enter up to eight style names or filenames. Missing files trigger a catalog search that may use the internet. Installation requires approval.</p>
+          <label>Support files <input className="input-dark" placeholder="geometry, booktabs.sty" value={support} onChange={e=>setSupport(e.target.value)}/></label>
+          <button className="btn-secondary" disabled={!support.trim()||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button>
+          <p role="status">{packageStatus}</p>
+          <label><input type="checkbox" checked={manual} onChange={e=>{setManual(e.target.checked);try{localStorage.setItem('vezquill-manual-packages',e.target.checked?'1':'0');}catch{}}}/> Ask before searching package catalogs in the editor</label>
           <p>Open engine setup to check welcome packages. Compiling a paper finds missing packages and asks before installation.</p>
           <button className="btn-secondary" onClick={()=>setSettings(true)}>Engine and package checks</button>
         </details>
@@ -192,6 +214,15 @@ export default function Dashboard() {
           }).catch(() => setProtection('Unknown'));
         }}><summary>Storage and privacy</summary>
           {system?.platform === 'win32' && <p role="status">Project drive · BitLocker protection · {protection}</p>}
+          <label>Clear generated PDF and SyncTeX caches on dashboard visits <select className="btn-secondary" value={system?.settings.previewDays||0} onChange={e=>void api('/api/system',{action:'configure',previewDays:Number(e.target.value)}).then(refresh).catch(report)}>
+            <option value={0}>Keep until cleared</option>{[1,7,30].map(n=><option key={n} value={n}>After {n} days</option>)}
+          </select></label>
+          <button className="btn-secondary" onClick={async()=>{
+            if(!window.confirm('Clear recorded preview caches? Recompile to restore PDF navigation. Source files and snapshots are kept.'))return;
+            try{const result=await api('/api/system',{action:'purge-previews',confirm:true});setFeedback('Cleared '+result.removed+' preview caches.');}catch(e){report(e as Error);}
+          }}>Clear preview caches</button>
+          <p role="status">{feedback}</p>
+          <p>Package searches may contact a TeX repository. Update checks contact GitHub only on request. Both are optional.</p>
           <p>Papers, snapshots and reviews are saved as ordinary files in the local projects folder. Vezquill does not encrypt them. Anyone with access to those files can read them.</p>
           <p>Drive encryption protects stored files while the drive is locked. It does not prevent access from an unlocked session. The browser connects over local HTTP without end-to-end encryption.</p>
           <p>Compilation runs locally. Cloud AI requests send the selected content to your provider. Uninstall keeps your projects.</p>
@@ -211,6 +242,7 @@ export default function Dashboard() {
     {settings && <VezquillSetup engine={system?.settings.defaultEngine || 'pdflatex'}
       onChoose={defaultEngine => { void api('/api/system',{action:'configure',defaultEngine}).then(refresh).catch(report); }}
       onClose={() => {setSettings(false); void refresh();}}/>}
+    {missing.length>0&&<MissingPackages dashboard files={missing} engine={packageEngine} onClose={()=>setMissing([])} onUpload={()=>{}} onInstalled={items=>{setMissing([]);setPackageStatus('Verified '+items.join(', '));}}/>}
     {dialog}
   </main>;
 }

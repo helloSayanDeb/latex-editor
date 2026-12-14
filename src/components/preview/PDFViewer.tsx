@@ -21,6 +21,7 @@ import { capturePDFPosition } from '@/lib/pdf-position';
 import { Mascot } from '../Mascot';
 
 interface PDFViewerProps {
+  jump?:{page:number;x:number;y:number}|null;
   sessionKey?:string;
   problemControls?: React.ReactNode;
   pdfBlob: Blob | null;
@@ -30,7 +31,7 @@ interface PDFViewerProps {
 }
 
 export const PDFViewer: React.FC<PDFViewerProps> = ({
-  sessionKey,
+  sessionKey,jump,
   problemControls,
   pdfBlob,
   isCompiling,
@@ -48,6 +49,8 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const [renderError, setRenderError] = useState('');
   const syncCallback = useRef(onSyncTexJump);
   useEffect(() => { syncCallback.current = onSyncTexJump; }, [onSyncTexJump]);
+  const [highlight,showChanges]=useState(false);
+  const history=useRef<{key?:string;samples:Map<number,import('@/lib/pdf-change-map').PageSample>}>({samples:new Map()});
   const rendererRef = useRef<PDFPageRenderer | null>(null);
   const scaleRef = useRef(scale);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
@@ -103,8 +106,10 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         if(Number.isInteger(page)&&page>1)position={page,offset:0,horizontal:0};
       }catch{}
     }
+    const previous=history.current.key===sessionKey?history.current.samples:new Map();
+    history.current={key:sessionKey,samples:new Map()};
     const renderer = new PDFPageRenderer(pdfDoc, pagesContainerRef.current, containerRef.current,
-      scaleRef.current, (page, x, y) => syncCallback.current?.(page, x, y), setRenderError);
+      scaleRef.current, (page, x, y) => syncCallback.current?.(page, x, y), setRenderError,previous,history.current.samples);
     rendererRef.current = renderer;
     renderer.initialize(position).catch(error => setRenderError(error.message));
     return () => { renderer.destroy(); rendererRef.current = null; };
@@ -145,6 +150,20 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
     }
   };
 
+  useEffect(()=>{
+    if(!jump)return;
+    const frame=requestAnimationFrame(()=>{
+      const target=pagesContainerRef.current?.querySelector<HTMLElement>('[data-page-num="'+jump.page+'"]');
+      if(!target)return;
+      const marker=document.createElement('span');
+      marker.className='pdf-sync-marker';
+      marker.style.left=jump.x*scaleRef.current+'px';
+      marker.style.top=jump.y*scaleRef.current+'px';
+      target.append(marker);marker.scrollIntoView({block:'center',inline:'nearest'});
+      setTimeout(()=>marker.remove(),1600);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[jump]);
   const handleDownload = () => {
     if (!pdfBlob) return;
     const url = URL.createObjectURL(pdfBlob);
@@ -157,7 +176,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
 
 
   return (
-    <div className={`relative flex flex-col h-full bg-[#07080c] overflow-hidden select-none ${className}`}>
+    <div className={`relative flex flex-col h-full ${highlight?"pdf-diff":""} bg-[#07080c] overflow-hidden select-none ${className}`}>
       {/* Top Toolbar */}
       <div
         className="pdf-toolbar glass-panel flex items-center justify-between px-3 py-1.5 z-20"
@@ -180,6 +199,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           </div>
 
           {problemControls}
+          <button className="btn-icon" title="Highlight changes on previously rendered pages at the same zoom" aria-label="Highlight PDF changes" aria-pressed={highlight} onClick={()=>showChanges(v=>!v)}>&#916;</button>
           {numPages > 0 && (
             <span className="pdf-page-count text-xs text-slate-400 font-mono">
               {numPages} {numPages === 1 ? 'Page' : 'Pages'}
@@ -193,7 +213,12 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
             <ZoomOut size={15} />
           </button>
           <span className="text-xs font-mono text-slate-300 w-12 text-center">
-            {Math.round(scale * 100)}%
+            <button title="Set zoom percentage" onClick={()=>{
+              const raw=window.prompt('Zoom percentage (20 to 300)',String(Math.round(scale*100)));
+              if(raw===null)return;
+              const percent=Number(raw);
+              if(Number.isFinite(percent)&&percent>=20&&percent<=300){setFitMode(null);setScale(percent/100);}
+            }}>{Math.round(scale * 100)}%</button>
           </span>
           <button onClick={handleZoomIn} className="btn-icon" title="Zoom In">
             <ZoomIn size={15} />

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
-import { lookupPackages, installPackages } from '@/lib/package-manager';
+import { missingStyles, lookupPackages, installPackages } from '@/lib/package-manager';
 import { logAuditEvent } from '@/lib/audit-logger';
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
@@ -9,6 +9,7 @@ export async function POST(request: NextRequest) {
   if (!release) return NextResponse.json({error:'Another compiler or package operation is running. Try again when it finishes.'},{status:429});
   try {
     const body=await readRequestJSON(request,16*1024);
+    if(body.action==='check')return NextResponse.json({missing:await missingStyles(body.engine,body.files),ok:true});
     if (body.action==='lookup') return NextResponse.json(await lookupPackages(body.engine,body.files,body.refresh===true));
     if (body.action==='install' && body.approved===true) {
       const result=await installPackages(body.token,body.packages);

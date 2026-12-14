@@ -1,3 +1,4 @@
+import {markChanges,type PageSample} from './pdf-change-map';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import type { PageViewport } from 'pdfjs-dist/types/src/display/display_utils';
 import { syncTexPoint } from './pdf-coordinates';
@@ -24,6 +25,7 @@ export class PDFPageRenderer {
     private doc: PDFDocumentProxy, private host: HTMLElement, private scroll: HTMLElement,
     private scale: number, private onJump: (page: number, x: number, y: number) => void,
     private onError: (message: string) => void,
+    private previous=new Map<number,PageSample>(), private samples=new Map<number,PageSample>(),
   ) {
     this.observer = new IntersectionObserver(records => {
       for (const record of records) {
@@ -131,6 +133,12 @@ export class PDFPageRenderer {
       entry.canvas?.remove();
       entry.canvas = canvas;
       entry.wrapper.prepend(canvas);
+      const number=entry.page.pageNumber;
+      const sample=markChanges(canvas,entry.wrapper,scale,this.previous.get(number));
+      if(sample){
+        this.samples.set(number,sample);
+        if(this.samples.size>64)this.samples.delete(this.samples.keys().next().value!);
+      }
       entry.renderedScale = scale;
       entry.lastUsed = performance.now();
       entry.wrapper.dataset.renderedScale = String(scale);

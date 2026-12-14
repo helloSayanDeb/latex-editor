@@ -2,6 +2,11 @@
 
 ## 2.0.4 local build
 
+Windows verification also covered grouped installation of booktabs, multirow and geometry in a single approved operation, dashboard installation of esint, 121% zoom, visible PDF changes, chapter isolation, cross-tab warnings and clearing preview caches. Forward and reverse SyncTeX were checked with all three engines, including rejection of an expired map.
+
+Run `scripts/grouped-packages-browser-tests.cjs` only against a disposable, freshly installed MiKTeX environment. Set `VEZQUILL_TEST_URL` to its loopback address and `VEZQUILL_TEST_DISPOSABLE=yes`. The test approves real package installation into that distribution.
+
+
 Windows x64 checks include a production build, TypeScript, lint, and installer and project recovery tests. The update fixture terminates a child process after the new build directory is moved, then tests rollback. This simulates process loss. Physical power loss and native macOS and Linux restarts remain unverified.
 
 The Windows 2.0.4 maintenance run used an isolated installation with a borrowed Node runtime and its own npm cache and MiKTeX. The dashboard reached the live GitHub 2.0.3 release and completed a repair. A local release fixture exercised a partial download, SHA-256 verification, extraction, rebuild and replacement. A corrupt archive was rejected in a separate regression test. No public 2.0.4 release was required.

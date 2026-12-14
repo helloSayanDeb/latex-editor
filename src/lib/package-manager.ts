@@ -63,6 +63,19 @@ async function probe(file: string, query: string): Promise<string> {
   const { stdout } = await execute(file, [query], { cwd, env: compilerEnvironment(process.env, cwd), windowsHide: true, timeout: 8000, maxBuffer: 256 * 1024 });
   return stdout.trim();
 }
+export async function missingStyles(engine:string,input:unknown){
+  if(!Array.isArray(input)||!input.length||input.length>8||input.some(f=>typeof f!=='string'||!PACKAGE_FILE.test(f)))throw Error('Enter one to eight support filenames.');
+  const manager=await selectedManager(engine);
+  const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
+  if(!tool)throw Error('Package checks require kpsewhich.');
+  const missing:string[]=[];
+  for(const file of new Set(input as string[])){
+    try{if(!await probe(tool,file))missing.push(file);}
+    catch(error){if((error as {code?:number}).code===1)missing.push(file);else throw error;}
+  }
+  return missing;
+}
+
 export async function lookupPackages(engine: string, input: unknown, refresh = false) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 8 || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
   const files = [...new Set(input as string[])], manager = await selectedManager(engine);
@@ -70,11 +83,20 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');
   }
   let matches: Record<string,string[]>;
+  const sizes:Record<string,number>={};
   let legacy = false;
   if (manager.kind === 'MiKTeX') {
     try {
       if (refresh) await run(manager, ['update-package-database']);
-      matches = miktexFilePackages(await run(manager, ['list','--template','{id}|{runFiles}\n']), files);
+      const catalog=await run(manager,['list','--template','{id}|{size}|{runFiles}\n']).catch(error=>{
+        if(!/argument not found|invalid template|unknown field/i.test(error.message))throw error;
+        return run(manager,['list','--template','{id}|{runFiles}\n']);
+      });
+      const normalized=catalog.replace(/^([^|\r\n]+)\|(\d+)\|/gm,(_,id,bytes)=>{
+        if(PACKAGE_ID.test(id))sizes[id]=Number(bytes);
+        return id+'|';
+      });
+      matches=miktexFilePackages(normalized,files);
     } catch (error) {
       if (process.platform !== 'darwin' || !(error instanceof Error) || !unsupportedPackageCommand.test(error.message)) throw error;
       const bin = path.dirname(manager.enginePath);
@@ -101,7 +123,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
   const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
-  return { token, distribution:manager.kind, matches, packages, note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  return { token, distribution:manager.kind, matches, packages, sizes:Object.fromEntries(packages.filter(id=>sizes[id]>0).map(id=>[id,sizes[id]])), note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
 export async function installPackages(token: unknown, input: unknown) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;

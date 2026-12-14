@@ -1,3 +1,5 @@
+import { purgePreviews } from '@/lib/preview-retention';
+import { acquireJob } from '@/lib/request-limits';
 import { settingsFile } from '@/lib/settings-file';
 import { NextRequest, NextResponse } from 'next/server';
 import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
@@ -109,6 +111,15 @@ export async function POST(req: NextRequest) {
       process.send({action:'maintain',version});
       return NextResponse.json({ok:true});
     }
+    if(body.action==='purge-previews'){
+      const release=acquireJob('compile',1);
+      if(!release)return NextResponse.json({error:'Wait for compilation to finish.'},{status:429});
+      try{
+        const days=body.confirm===true?0:settings().previewDays;
+        const removed=days===undefined?0:purgePreviews(PROJECTS_DIR,days);
+        return NextResponse.json({ok:true,removed});
+      }finally{release();}
+    }
     if(body.action==='storage'){
       const base=process.env.VEZQUILL_DATA_DIR;
       if(!base)return NextResponse.json({error:'Start from setup.'},{status:400});
@@ -143,6 +154,11 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === 'configure') {
       const next = settings();
+      if(body.previewDays!==undefined){
+        if(![0,1,7,30].includes(body.previewDays))throw Error('Invalid preview interval.');
+        if(body.previewDays===0)delete next.previewDays;
+        else next.previewDays=body.previewDays;
+      }
       if(body.backupMinutes!==undefined){
         if(![1,5,15,30].includes(body.backupMinutes))throw Error('Invalid backup interval.');
         next.backupMinutes=body.backupMinutes;

@@ -34,7 +34,21 @@ Existing installations keep their local API identifiers and preference keys. Rec
 | --- | --- | --- |
 | Syntax highlighting, completion, formatting and local spelling | Native pdfLaTeX, XeLaTeX and LuaLaTeX with SyncTeX navigation | Text or reference images, explicit source sharing and inline AI edit review |
 
+### PDF preview and navigation
+
+- Use **Fit to Width**, **Fit to Page** or click the zoom percentage to enter a value from 20 to 300. **Highlight PDF changes** compares previously rendered page regions at the same scale. It uses a bounded in-memory sample and may miss small changes.
+- Select a source line and run **Show source line in PDF** from the command palette. Ctrl/Cmd-click the PDF to return to the source. Recompile if another tab has replaced the navigation map.
+- For a project with direct `\include{chapter}` entries, open a chapter and run **Quick preview of active included chapter**. This uses a temporary `\includeonly` directive without editing your files. Run a full build before export to resolve references and include all chapters.
+- **Cancel compilation** keeps the previous preview. Builds have time and pass limits.
+
 ### Missing package recovery
+
+When a main preamble declares several packages, Vezquill checks up to eight literal style names locally before compiling. A project-provided style is skipped. **Compile without installing** bypasses the preliminary check for conditional dependencies. TeX still reports missing files discovered during compilation. Repeated missing files pause the retry sequence.
+
+On the local dashboard, expand **Backups and packages** to check style names or filenames against the selected engine, or to require a click before editor catalog searches. Approve downloads separately. MiKTeX catalog sizes exclude dependencies and may differ from network traffic.
+
+**Storage and privacy** controls cleanup of recorded PDF and SyncTeX caches on dashboard visits. Clearing these requires recompilation for navigation. Source files and project snapshots are retained. The editor warns about saves in another tab and checks disk revisions before writing.
+
 
 A working compiler can still need extra `.sty`, `.cls`, TikZ/PGF `.code.tex` libraries or other LaTeX support files. When compilation reports one missing, Vezquill opens a recovery prompt with the exact filename. Choose **Find packages**, inspect the catalog match, then **Install packages & retry**. Lookup itself never installs. Ambiguous matches require a selection; missing custom journal files may have no catalog match and must be supplied with the template.
 

@@ -604,6 +604,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           {settingsMessage && <p className="px-3 text-xs text-amber-300" role="status">{settingsMessage}</p>}
           {image && <div className="assist-image-preview"><NextImage unoptimized width={image.width} height={image.height} src={`data:image/png;base64,${image.data}`} alt="Reference ready to send" /><span>Reference image<small>{image.width} × {image.height} · metadata removed</small></span><button type="button" className="btn-icon" aria-label="Remove reference image" onClick={() => setImage(null)}><Trash2 size={15} /></button></div>}
           {imageError && <p className="assist-image-error" role="alert">{imageError}</p>}
+          <div className="px-3 py-1 text-xs" role="status" style={{color:'var(--accent-text)',overflowWrap:'anywhere'}}>
+            {isLocal?'Local model':'Online request to '+provider} / Message{sourceSharing==='none'?' (no active source)':sourceSharing==='document'?' + active document and filename':' + selection and filename'}
+            {includeHistory&&messages.some(m=>m.id!=='welcome'&&!m.error)?' + recent chat':''}{editSource&&includeDiagnostics?' + compiler errors':''}{image?' + image':''}
+          </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
             <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void attachImage(file); }} />
             <button type="button" className="btn-icon assist-attach-image" aria-label="Attach reference image" title={imageHint} disabled={!imageAllowed || loading || imagePreparing} onClick={() => imageInput.current?.click()}><ImagePlus size={18} /></button>

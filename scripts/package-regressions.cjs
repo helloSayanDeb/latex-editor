@@ -6,6 +6,16 @@ const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
  const parsed=load('src/lib/package-catalog.ts');
+ const {declaredStyles}=load('src/lib/package-preflight.ts',{'./package-catalog':parsed});
+ assert.deepEqual(declaredStyles('% \\usepackage{ignored}\n\\usepackage[a4paper]{geometry, booktabs,custom}\n\\RequirePackage{booktabs}\n\\begin{document}\\usepackage{later}',{'custom.sty':'local'}),['geometry.sty','booktabs.sty']);
+ const {purgePreviews}=load('src/lib/preview-retention.ts');
+ const cache=path.join(root,'paper','.synctex_cache');fs.mkdirSync(cache,{recursive:true});
+ const record=path.join(cache,'source-root.json');
+ fs.writeFileSync(record,JSON.stringify({pdf:'main.pdf'}));
+ for(const name of ['main.pdf','main.synctex.gz','keep.tex'])fs.writeFileSync(path.join(cache,name),'test');
+ assert.equal(purgePreviews(root,7),0);
+ fs.utimesSync(record,new Date(0),new Date(0));
+ assert.equal(purgePreviews(root,7),1);assert.deepEqual(fs.readdirSync(cache),['keep.tex']);
  assert.deepEqual(parsed.missingPackageFiles('!pdfTeX error: pdflatex.exe (file esint10): Font esint10 at 600 not found'),['esint10.pfb']);
  assert.deepEqual(parsed.missingPackageFiles('Font xyz=custom at 10.0pt not loadable: Metric (TFM) file not found.'),['custom.tfm']);
  assert.deepEqual(parsed.missingPackageFiles("main.tex:12: Package tikz Error: I did not find the tikz library 'shadows.blur'\n. I looked for files named tikzlibraryshadows.blur.code.tex and pgflibraryshado\nws.blur.code.tex, but neither could be found."),['tikzlibraryshadows.blur.code.tex']);

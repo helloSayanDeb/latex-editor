@@ -102,16 +102,17 @@ export async function POST(req: NextRequest) {
     while (Buffer.byteLength(JSON.stringify(summary)) > 3500) summary.pop();
     const encodedDiagnostics = Buffer.from(JSON.stringify(summary)).toString('base64');
     const compilerBanner = fs.readFileSync(path.join(tmpDir,baseName+'.log'),'utf8').split(/\r?\n/)[0].replace(/[^\x20-\x7e]/g,'').slice(0,240);
+    const mapId=crypto.randomUUID();
     const synctex = path.join(tmpDir,baseName+'.synctex.gz');
     if (fs.existsSync(synctex) && fs.existsSync(path.join(PROJECTS_DIR,projectId,'project.json'))) {
       const cache = path.join(PROJECTS_DIR,projectId,'.synctex_cache');
       fs.mkdirSync(cache,{recursive:true});
       fs.copyFileSync(pdfPath,path.join(cache,baseName+'.pdf'));
       fs.copyFileSync(synctex,path.join(cache,baseName+'.synctex.gz'));
-      fs.writeFileSync(path.join(cache,'source-root.json'),JSON.stringify({root:tmpDir}));
+      fs.writeFileSync(path.join(cache,'source-root.json'),JSON.stringify({root:tmpDir,mapId,pdf:baseName+'.pdf'}));
     }
     logAuditEvent({action:'compile',project:projectId,engine,success:true,durationMs:Date.now()-start});
-    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${baseName}.pdf"`,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
+    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${baseName}.pdf"`,'X-SyncTeX-Map':mapId,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
   } catch (err) {
     return NextResponse.json({success:false,log:(err as Error).message},{status:400});
   } finally {

@@ -3,7 +3,7 @@ import { PROJECTS_DIR } from '@/lib/data-path';
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
-import { querySyncTexEdit } from '@/lib/synctex';
+import { querySyncTexEdit,querySyncTexView } from '@/lib/synctex';
 import { sanitizeProjectId, sanitizePath } from '@/lib/security';
 import { resolveTool } from '@/lib/vezquill-environment';
 
@@ -26,6 +26,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if(body.mapId && JSON.parse(fs.readFileSync(path.join(cacheDir,'source-root.json'),'utf8')).mapId!==body.mapId){
+      return NextResponse.json({error:'A different build replaced this map. Recompile before navigating.'},{status:409});
+    }
+    if(action==='view'){
+      const {file,line,column}=body;
+      if(typeof file!=='string'||sanitizePath(file)!==file||!file.endsWith('.tex')||!Number.isSafeInteger(line)||line<1||!Number.isSafeInteger(column)||column<1)
+        return NextResponse.json({error:'Choose a valid source line.'},{status:400});
+      const result=querySyncTexView(cacheDir,pdfFile,file,line,column);
+      return result?NextResponse.json({ok:true,result}):NextResponse.json({error:'No PDF location for this line. Try a line of body text.'},{status:404});
+    }
     if (action === 'edit') {
       // PDF -> Source
       if (!Number.isInteger(page) || page < 1 || !Number.isFinite(x) || !Number.isFinite(y)) {
@@ -38,7 +48,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, result: res });
     }
 
-    return NextResponse.json({ ok: false, error: 'Invalid action: must be "edit"' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: 'Invalid action: choose edit or view' }, { status: 400 });
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
   }

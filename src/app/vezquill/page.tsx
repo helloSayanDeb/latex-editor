@@ -32,6 +32,7 @@ import { WorkspaceNavigator, type WorkspaceCommand } from '@/components/modals/W
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
+import { declaredStyles } from '@/lib/package-preflight';
 import { WorkbenchTools } from '@/components/editor/WorkbenchTools';
 import { definitions,environmentPair,targetAt } from '@/lib/workbench-tools';
 import { buildProjectIndex,referenceDiagnostics } from '@/lib/project-index';
@@ -143,7 +144,7 @@ export default function WorkspacePage() {
   const [compileStatus, setCompileStatus] = useState<'idle' | 'compiling' | 'success' | 'error'>('idle');
   const [compileDurationMs, setCompileDurationMs] = useState<number>(0);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
-  const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string}|null>(null);
+  const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string;preflight?:boolean}|null>(null);
   const [compileLog, setCompileLog] = useState<string>('');
   const [compilerProblems, setCompilerProblems] = useState<CompileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
@@ -197,6 +198,18 @@ export default function WorkspacePage() {
   const saveRevision = useRef(0);
   const diskBaselines = useRef(new Map<string,string>());
   const diskRevisions = useRef(new Map<string, number>());
+  const tabChannel=useRef<BroadcastChannel|null>(null);
+  const [changedElsewhere,setChangedElsewhere]=useState('');
+  useEffect(()=>{
+    if(!currentProject?.id||typeof BroadcastChannel==='undefined')return;
+    const channel=new BroadcastChannel('vezquill-saved');
+    tabChannel.current=channel;
+    channel.onmessage=event=>{
+      if(event.data?.id===currentProject.id&&event.data.revision>(diskRevisions.current.get(currentProject.id)??0))
+        setChangedElsewhere(currentProject.id);
+    };
+    return ()=>{tabChannel.current=null;channel.close();};
+  },[currentProject?.id]);
   const putProject = useCallback(async (id: string, body: object) => {
     const response = await fetch('/api/projects/' + id, {
       method: 'PUT',
@@ -211,12 +224,18 @@ export default function WorkspacePage() {
     if (!response.ok || !result.ok) throw new Error(result.error || 'Saving failed. Your edits remain in this tab.');
     diskBaselines.current.set(id,result.fingerprint);
     diskRevisions.current.set(id, result.metadata.revision);
+    tabChannel.current?.postMessage({id,revision:result.metadata.revision});
     return result;
   }, []);
   const compileRevision = useRef(0);
   const compileRequest = useRef<Promise<Response> | null>(null);
+  const preflightSuccess=useRef('');
+  const retryBuild=useRef<[Record<string,string>,string,'pdflatex'|'xelatex'|'lualatex',string,BuildRecipe,boolean,boolean]|null>(null);
+  const [partialPreview,setPartialPreview]=useState(false);
+  const packageAttempts=useRef(new Set<string>());
   const compileAbort = useRef<AbortController | null>(null);
-  const compiledSource = useRef<{ project: string; main: string; files: Record<string, string> } | null>(null);
+  const [pdfJump,setPdfJump]=useState<{page:number;x:number;y:number}|null>(null);
+  const compiledSource = useRef<{ mapId?:string; project: string; main: string; files: Record<string, string> } | null>(null);
   const syncRevision = useRef(0);
   const [sourceJump, setSourceJump] = useState<{ project: string; file: string; line: number; column: number } | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
@@ -266,8 +285,11 @@ export default function WorkspacePage() {
     mainFile: string,
     targetEngine: 'pdflatex' | 'xelatex' | 'lualatex',
     projId: string,
-    recipe: BuildRecipe = currentProject?.buildRecipe || 'standard'
+    recipe: BuildRecipe = currentProject?.buildRecipe || 'standard',
+    packageRetry=false, chapterPreview=false
   ) => {
+    if(!packageRetry)packageAttempts.current.clear();
+    retryBuild.current=[targetFiles,mainFile,targetEngine,projId,recipe,true,chapterPreview];
     const revision = ++compileRevision.current;
     
     setIsCompiling(true);
@@ -282,6 +304,20 @@ export default function WorkspacePage() {
       if (revision !== compileRevision.current) return;
       const controller = new AbortController();
       compileAbort.current = controller;
+      const styles=declaredStyles(targetFiles[mainFile]||'',targetFiles);
+      const signature=JSON.stringify([targetEngine,styles]);
+      if(!packageRetry && styles.length>1 && preflightSuccess.current!==signature){
+        // Local probes only. If the distribution lacks kpsewhich, defer to the compiler.
+        const check=await fetch('/api/packages',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',engine:targetEngine,files:styles})})
+          .then(response=>response.ok?response.json():null).catch(()=>null);
+        if(revision!==compileRevision.current)return;
+        if(check?.missing?.length===0)preflightSuccess.current=signature;
+        if(check?.missing?.length){
+          setCompileStatus('idle');
+          setPackageRecovery({preflight:true,files:check.missing,engine:targetEngine,project:projId});
+          return;
+        }
+      }
       const pending = fetch('/api/compile', {
         signal: controller.signal,
         method: 'POST',
@@ -306,8 +342,11 @@ export default function WorkspacePage() {
         if (res.headers.get('X-Compile-Engine') !== targetEngine) throw new Error('Compiler result does not match the selected engine. Please compile again.');
         const blob = await res.blob();
         if (revision !== compileRevision.current) return;
+        setPartialPreview(chapterPreview);
+        retryBuild.current=null;
         setPdfBlob(blob);
-        compiledSource.current = { project: projId || 'default', main: decodeURIComponent(res.headers.get('X-Compile-Main') || encodeURIComponent(mainFile)), files: { ...targetFiles } };
+        setPdfJump(null);
+        compiledSource.current = { mapId:res.headers.get('X-SyncTeX-Map')||undefined, project: projId || 'default', main: decodeURIComponent(res.headers.get('X-Compile-Main') || encodeURIComponent(mainFile)), files: { ...targetFiles } };
         setCompiledEngine(res.headers.get('X-Compile-Engine') || targetEngine);
         setCompilerBanner(res.headers.get('X-Compile-Compiler') || '');
         setCompileStatus('success');
@@ -319,8 +358,8 @@ export default function WorkspacePage() {
         } catch { setCompilerProblems([]); }
         setDiagnosticSource({ ...targetFiles });
 
-        // Trigger auto-snapshot
-        if (projId) {
+        // Never save the temporary includeonly directive into project history.
+        if (projId && !chapterPreview) {
           fetch(`/api/projects/${projId}/snapshots`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -336,10 +375,13 @@ export default function WorkspacePage() {
         if (revision !== compileRevision.current) return;
         setCompileStatus('error');
         setCompileLog(errData.log || 'Compilation failed.');
-        if(errData.missingPackages?.length) setPackageRecovery({files:errData.missingPackages,engine:targetEngine,project:projId});
+        const repeated=errData.missingPackages?.some((file:string)=>packageAttempts.current.has(file));
+        if(repeated||(errData.missingPackages?.length&&packageAttempts.current.size>=24)){
+          setWorkspaceError('Package retry paused. Check the selected engine and local support files before compiling again.');
+        }else if(errData.missingPackages?.length) setPackageRecovery({files:errData.missingPackages,engine:targetEngine,project:projId});
         setCompilerProblems(errData.diagnostics || parseCompileLog(errData.log || 'Compilation failed.', Object.keys(targetFiles), mainFile));
         setDiagnosticSource({ ...targetFiles });
-        if(!errData.missingPackages?.length){
+        if(repeated||!errData.missingPackages?.length){
           setProblemFilter('all');
           setProblemsOpen(true);
         }
@@ -385,6 +427,7 @@ export default function WorkspacePage() {
           window.history.replaceState(window.history.state,'',location);
         }
         setCurrentProject(data.project.metadata);
+        setChangedElsewhere('');
         setConflictedProject(null);
         setFiles(data.project.files || {});
         const main = data.project.metadata.mainFile || 'main.tex';
@@ -524,6 +567,10 @@ export default function WorkspacePage() {
     setFormatMessage(changed ? 'Code formatted · Ctrl+Z to undo' : 'Indentation is already clean');
   };
 
+  const retryCompilation=()=>{
+    const args=retryBuild.current;
+    if(args&&args[3]===(currentProject?.id||'default')&&args[2]===engine)void compileWithPayload(...args);
+  };
   const handleCompile = async () => {
     if (isCompiling) {
       compileAbort.current?.abort();
@@ -559,7 +606,7 @@ export default function WorkspacePage() {
   useLayoutEffect(() => {
     autoBuildContext.current = {
       source: JSON.stringify([files, engine, currentProject?.mainFile, currentProject?.buildRecipe]),
-      blocked: !currentProject?.autoCompile || isLoadingProject || isCompiling || vezquillSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen,
+      blocked: !!packageRecovery || !currentProject?.autoCompile || isLoadingProject || isCompiling || vezquillSetupOpen || diffState.isOpen || gitBusy || snapshotDrawerOpen || buildSettingsOpen,
     };
   });
   const autoBuild = useRef<() => Promise<void>>(async () => {});
@@ -612,7 +659,7 @@ export default function WorkspacePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'edit',
+          action: 'edit',mapId:compiled.mapId,
           projectId: currentProject?.id || 'default',
           pdfFile: compiled.main.split(/[\\/]/).at(-1)!.replace(/\.tex$/i, '.pdf'),
           page,
@@ -860,7 +907,35 @@ export default function WorkspacePage() {
     return ()=>window.removeEventListener('keydown',key);
   },[]);
 
+  async function showPdfLocation(){
+    const last=compiledSource.current;
+    if(!last||last.project!==currentProject?.id||last.files[activeFile]!==files[activeFile]){
+      setWorkspaceError('Compile this source before navigating to the PDF.');return;
+    }
+    try{
+      const response=await fetch('/api/synctex',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        action:'view',mapId:last.mapId,projectId:last.project,pdfFile:last.main.split('/').at(-1)!.replace(/\.tex$/i,'.pdf'),
+        file:activeFile,line:cursorLine,column:cursorCol
+      })});
+      const data=await response.json();
+      if(last!==compiledSource.current)return;
+      if(!data.ok)throw Error(data.error);
+      setFocus(false);setLayout('split');setPdfJump(data.result);
+    }catch(error){setWorkspaceError((error as Error).message);}
+  }
   const commands: WorkspaceCommand[] = [
+    {id:'sync',label:'Show source line in PDF',run:showPdfLocation,disabled:isCompiling||!pdfBlob},
+    {id:'chapter',label:'Quick preview of active included chapter',disabled:isCompiling||!currentProject,run:()=>{
+      if(!currentProject)return;
+      const main=currentProject.mainFile||'main.tex';
+      const chapter=activeFile.replace(/\.tex$/,'');
+      const source=files[main]||'';
+      if(!/^[a-zA-Z0-9_/-]+$/.test(chapter)||!source.includes('\\include{'+chapter+'}')||source.includes('\\includeonly')||!source.includes('\\begin{document}')){
+        setWorkspaceError('Select a chapter referenced by a direct \\include{chapter} in the main document.');return;
+      }
+      const scoped=source.replace('\\begin{document}','\\includeonly{'+chapter+'}\\begin{document}');
+      void compileWithPayload({...files,[main]:scoped},main,engine,currentProject.id,'quick',false,true);
+    }},
     {id:'focus',label:'Toggle distraction-free writing',run:()=>{setFocus(v=>!v);}},
     {id:'replace-all',label:'Replace across project',run:()=>showTools('replace')},
     {id:'keys',label:'Customize keyboard shortcuts',run:()=>showTools('keys')},
@@ -987,6 +1062,7 @@ export default function WorkspacePage() {
         setCurrentProject(project => project ? { ...project, engine: next } : project);
         scheduleSave(files, next);
       }} />}
+      {changedElsewhere===currentProject?.id&&<div className="workspace-error" role="status">Another tab saved this project. {isModified?'Keep your changes using Save my edits as a copy if a conflict appears.':<button disabled={isLoadingProject||isCompiling} onClick={()=>void loadProject(currentProject.id)}>Load saved version</button>}</div>}
       {workspaceError && <div className="workspace-error" role="alert">{workspaceError}
         {conflictedProject && conflictedProject === currentProject?.id &&
           <button type="button" disabled={copyingConflict} onClick={saveConflictCopy}>
@@ -1114,8 +1190,9 @@ export default function WorkspacePage() {
         />
         {/* PDF Preview Pane (Right Half) */}
         <section className="preview-pane" aria-label="PDF preview" style={{position: 'relative'}}>
-          <PDFViewer sessionKey={currentProject?"vezquill-page-"+currentProject.id:undefined}
+          <PDFViewer jump={pdfJump} sessionKey={currentProject?"vezquill-page-"+currentProject.id:undefined}
             problemControls={<>
+              {pdfBlob&&partialPreview&&<span role="status">Chapter preview</span>}
               {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}
               {problems.length > 0 && <div className="pdf-problem-actions">{(['all', 'error', 'warning'] as const).map(filter => <button key={filter} aria-pressed={problemsOpen && problemFilter === filter} onClick={() => {setProblemFilter(filter);setProblemsOpen(true);}}>{filter === 'all' ? 'All' : filter === 'error' ? 'Errors' : 'Warnings'}</button>)}</div>}</>}
             pdfBlob={pdfBlob}
@@ -1240,7 +1317,11 @@ export default function WorkspacePage() {
         onRestoreSnapshot={handleRestoreSnapshot}
       />
 
-      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages onUpload={()=>{setPackageRecovery(null);setNewFileOpen(true);}} files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={()=>{setPackageRecovery(null);void handleCompile();}}/>}
+      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages onSkip={packageRecovery.preflight?retryCompilation:undefined} onUpload={()=>{setPackageRecovery(null);setNewFileOpen(true);}} files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={installed=>{
+        for(const file of installed)packageAttempts.current.add(file);
+        setPackageRecovery(null);
+        retryCompilation();
+      }}/>}
       {/* Compilation Log Modal */}
       <MobileWelcome />
       {logModalOpen && (
