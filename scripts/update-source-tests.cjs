@@ -84,7 +84,40 @@ async function test(){
     assert.equal(ledger.read(root).id,receipt.id);
     assert.equal(ledger.read(root).revision,revision);
     assert.equal(ledger.read(root).sourceManifestHash,latest);
-    console.log('PASS managed upgrade, preserved data, build failure, collisions and rollback');
+    // Verify client sockets / HTTP polls connecting during update() do not hang server.close() or crash
+    source(stage,'newer');
+    const net=require('node:net');
+    const probe=net.createServer();
+    await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));
+    const lockPort=probe.address().port;
+    await new Promise(resolve=>probe.close(resolve));
+    const child=require('node:child_process').spawn(process.execPath,['-e',`
+      const assert=require('node:assert/strict'),fs=require('node:fs'),net=require('node:net'),path=require('node:path');
+      const [root,stage,revision]=process.argv.slice(1);
+      require('./scripts/update-source.cjs').update(root,stage,revision,async()=>{
+        const closed=await new Promise((resolve,reject)=>{
+          const client=net.connect(Number(process.env.VEZQUILL_PORT),'127.0.0.1',()=>{
+            client.write('GET / HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n\\r\\n');
+          });
+          client.on('error',()=>{});
+          client.on('close',()=>resolve(true));
+          setTimeout(()=>reject(Error('Lock server failed to close probing socket')),2000);
+        });
+        assert.equal(closed,true);
+        await fetch('http://127.0.0.1:'+process.env.VEZQUILL_PORT+'/').catch(()=>{});
+        fs.mkdirSync(path.join(stage,'.next','standalone'),{recursive:true});
+        fs.writeFileSync(path.join(stage,'.next','standalone','server.js'),'built2');
+      }).catch(e=>{console.error(e);process.exit(1);});
+    `,root,stage,revision],{cwd:path.dirname(__dirname),env:{...process.env,VEZQUILL_PORT:String(lockPort)}});
+    const exitCode=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{child.kill();reject(Error('update() hung waiting on port lock connections'));},10000);
+      child.once('exit',code=>{clearTimeout(timer);resolve(code);});
+    });
+    assert.equal(exitCode,0);
+    const rebind=net.createServer();
+    await new Promise((resolve,reject)=>{rebind.once('error',reject);rebind.listen(lockPort,'127.0.0.1',resolve);});
+    await new Promise(resolve=>rebind.close(resolve));
+    console.log('PASS managed upgrade, preserved data, build failure, collisions, rollback and socket-safe port release');
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

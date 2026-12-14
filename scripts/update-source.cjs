@@ -129,7 +129,13 @@ async function update(root, stage, revision, prepare = build) {
   const cache = receipt.components.find(c=>c.id==='npm-cache');
   if (!cache) throw Error('Missing managed npm cache.');
   const cachePath = ledger.assertOwned(root,cache);
-  const server = net.createServer();
+  const sockets = new Set();
+  const server = net.createServer(socket => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.once('close', () => sockets.delete(socket));
+    socket.destroy();
+  });
   await new Promise((resolve,reject)=>{
     server.once('error',()=>reject(Error('Stop the running Vezquill server before updating.')));
     server.listen(Number(process.env.VEZQUILL_PORT || 2303),'127.0.0.1',resolve);
@@ -188,7 +194,10 @@ async function update(root, stage, revision, prepare = build) {
     console.log('Updated to '+revision.slice(0,10)+'.');
     try { fs.rmSync(backup,{recursive:true,force:true}); }
     catch { console.warn('Previous build retained at '+backup); }
-  } finally { server.close(); }
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(() => resolve()));
+  }
 }
 
 async function installBundle(bundleDir, destination, prepare = build) {
