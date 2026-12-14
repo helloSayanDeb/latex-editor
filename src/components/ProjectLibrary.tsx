@@ -158,6 +158,7 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
   }
 
   async function deleteFolder(path:string){
+    if(busy)return;
     const paperCount=papers.filter(p=>p.id!=='default'&&insideFolder(library?.labels[p.id]?.folder||'',path)).length;
     const subCount=[...dirs.keys()].filter(k=>k!==path&&insideFolder(k,path)).length;
     const hasDefault=papers.some(p=>p.id==='default'&&insideFolder(library?.labels[p.id]?.folder||'',path));
@@ -172,11 +173,13 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     await act('recycleFolder',['folder'],{name:path});
   }
   async function purgeFolderAction(path:string){
+    if(busy)return;
     const paperCount=(library?.trash||[]).filter(p=>insideFolder(library?.trashLabels?.[p.id]?.folder||'',path)).length;
     if(!confirm(`Permanently delete recycled folder "${path}"`+(paperCount?` and ${paperCount} paper(s) inside it`:'')+'? This cannot be undone.'))return;
     await act('purgeFolder',['folder'],{name:path});
   }
   async function emptyBin(){
+    if(busy)return;
     const count=(library?.trash.length||0)+allRecycledFolders.length;
     if(!count)return;
     if(!confirm(`Permanently delete all ${library?.trash.length||0} recycled paper(s) and ${allRecycledFolders.length} recycled folder(s), including snapshots and reviews? This cannot be undone.`))return;
@@ -184,10 +187,12 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
   }
 
   async function saveFolderColor(path:string,color:string){
+    if(busy)return;
+    setBusy(true);setError('');
     try{
       const data=await read('/api/library',{id:'folder',action:'folder',name:path,color});
       setLibrary(data);setPapers(data.projects);
-    }catch(e){setError((e as Error).message);}
+    }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   function startNewFolder(parentPath:string){
     setFolderParent(parentPath);
@@ -233,18 +238,18 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     const meta=(bin?library?.trashLabels?.[p.id]:library?.labels[p.id])||blank;
     const ids=[p.id];
     if(bin)return <>
-      <button type="button" className="doc-btn" onClick={()=>act('restore',ids)}>Restore</button>
-      <button type="button" className="doc-btn doc-btn-danger" onClick={()=>act('purge',ids)}>Delete permanently</button>
+      <button type="button" className="doc-btn" disabled={busy} onClick={()=>act('restore',ids)}>Restore</button>
+      <button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>act('purge',ids)}>Delete permanently</button>
     </>;
     return <>
-      <button type="button" onClick={()=>{edit(p.id);setMenu(null);}}>Rename</button>
-      <button type="button" aria-pressed={meta.favorite} onClick={()=>act('organize',ids,{favorite:!meta.favorite})}>{meta.favorite?'★ Favorite':'☆ Favorite'}</button>
-      <button type="button" onClick={()=>act('duplicate',ids)}>Duplicate</button>
-      <button type="button" onClick={()=>act('organize',ids,{archived:!meta.archived})}>{meta.archived?'Unarchive':'Archive'}</button>
-      <button type="button" onClick={()=>act('download',ids)}>Download ZIP</button>
+      <button type="button" disabled={busy} onClick={()=>{edit(p.id);setMenu(null);}}>Rename</button>
+      <button type="button" disabled={busy} aria-pressed={meta.favorite} onClick={()=>act('organize',ids,{favorite:!meta.favorite})}>{meta.favorite?'★ Favorite':'☆ Favorite'}</button>
+      <button type="button" disabled={busy} onClick={()=>act('duplicate',ids)}>Duplicate</button>
+      <button type="button" disabled={busy} onClick={()=>act('organize',ids,{archived:!meta.archived})}>{meta.archived?'Unarchive':'Archive'}</button>
+      <button type="button" disabled={busy} onClick={()=>act('download',ids)}>Download ZIP</button>
       <Link href={'/vezquill?tool=health&project='+p.id} onClick={()=>setMenu(null)}>Check paper</Link>
-      <button type="button" onClick={()=>{edit('org:'+p.id);setMenu(null);}}>Organize paper</button>
-      {!ids.includes('default')&&<button type="button" className="danger" onClick={()=>act('recycle',ids)}>Move to recycle bin</button>}
+      <button type="button" disabled={busy} onClick={()=>{edit('org:'+p.id);setMenu(null);}}>Organize paper</button>
+      {!ids.includes('default')&&<button type="button" className="danger" disabled={busy} onClick={()=>act('recycle',ids)}>Move to recycle bin</button>}
     </>;
   }
 
@@ -316,18 +321,18 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
 
           {view==='All papers'&&!q&&folder&&<div className="doc-folder-bar">
             <strong><Folder style={{color:dirs.get(folder)}}/>{folder}</strong>
-            <button type="button" className="doc-btn" onClick={()=>startNewFolder(folder)}><FolderPlus/> New subfolder</button>
-            <button type="button" className="doc-btn" onClick={()=>startRenameFolder(folder)}>Rename</button>
+            <button type="button" className="doc-btn" disabled={busy} onClick={()=>startNewFolder(folder)}><FolderPlus/> New subfolder</button>
+            <button type="button" className="doc-btn" disabled={busy} onClick={()=>startRenameFolder(folder)}>Rename</button>
             <label className="doc-color-field" title="Folder color">
               <span>Color</span>
-              <input aria-label="Folder color" type="color" value={dirs.get(folder)||colors[0]} onChange={e=>void saveFolderColor(folder,e.target.value)}/>
+              <input aria-label="Folder color" type="color" disabled={busy} value={dirs.get(folder)||colors[0]} onChange={e=>void saveFolderColor(folder,e.target.value)}/>
             </label>
-            <button type="button" className="doc-btn doc-btn-danger" onClick={()=>void deleteFolder(folder)}><Trash2/> Delete folder</button>
+            <button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>void deleteFolder(folder)}><Trash2/> Delete folder</button>
           </div>}
 
           {bin&&!q&&(visible.length>0||topRecycledFolders.length>0)&&<div className="doc-bin-bar">
             <span>{topRecycledFolders.length>0?`${topRecycledFolders.length} ${topRecycledFolders.length===1?'folder':'folders'} · `:''}{visible.length} {visible.length===1?'paper':'papers'} in recycle bin</span>
-            <button type="button" className="doc-btn doc-btn-danger" onClick={()=>void emptyBin()}><Trash2/> Empty recycle bin</button>
+            <button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>void emptyBin()}><Trash2/> Empty recycle bin</button>
           </div>}
 
           {editing==='folder'&&<form className="doc-inline-form" onSubmit={e=>{
@@ -375,11 +380,11 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
           </form>}
 
           {chosen.length>0&&<div className="doc-actions"><button type="button" className="doc-btn" onClick={()=>select([])}>Clear selection ({chosen.length})</button>
-          {bin?<><button type="button" className="doc-btn" onClick={()=>act('restore',chosen)}>Restore selected</button><button type="button" className="doc-btn doc-btn-danger" onClick={()=>act('purge',chosen)}>Delete selected permanently</button></>:<>
-            <Dropdown label="Move to" value="-" placeholder="Choose folder" options={['',...dirs.keys()].map(value=>({value,label:value||'Documents'}))} onChange={v=>act('organize',chosen,{folder:v})}/>
-            <button type="button" className="doc-btn" onClick={()=>act('duplicate',chosen)}>Duplicate</button>
-            <button type="button" className="doc-btn" onClick={()=>act('organize',chosen,{archived:view!=='Archived'})}>{view==='Archived'?'Unarchive':'Archive'}</button>
-            {!chosen.includes('default')&&<button type="button" className="doc-btn doc-btn-danger" onClick={()=>act('recycle',chosen)}>Move to recycle bin</button>}
+          {bin?<><button type="button" className="doc-btn" disabled={busy} onClick={()=>act('restore',chosen)}>Restore selected</button><button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>act('purge',chosen)}>Delete selected permanently</button></>:<>
+            <Dropdown label="Move to" value="-" placeholder="Choose folder" disabled={busy} options={['',...dirs.keys()].map(value=>({value,label:value||'Documents'}))} onChange={v=>act('organize',chosen,{folder:v})}/>
+            <button type="button" className="doc-btn" disabled={busy} onClick={()=>act('duplicate',chosen)}>Duplicate</button>
+            <button type="button" className="doc-btn" disabled={busy} onClick={()=>act('organize',chosen,{archived:view!=='Archived'})}>{view==='Archived'?'Unarchive':'Archive'}</button>
+            {!chosen.includes('default')&&<button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>act('recycle',chosen)}>Move to recycle bin</button>}
           </>}</div>}
 
           {message}
@@ -401,8 +406,8 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
                 <span><strong>{entry.path}</strong><small>Deleted folder · {recycledFolderSummary(entry.path)}</small></span>
               </div>
               <div className="doc-row-actions">
-                <button type="button" className="doc-btn" onClick={()=>void act('restoreFolder',['folder'],{name:entry.path})}>Restore</button>
-                <button type="button" className="doc-btn doc-btn-danger" onClick={()=>void purgeFolderAction(entry.path)}>Delete permanently</button>
+                <button type="button" className="doc-btn" disabled={busy} onClick={()=>void act('restoreFolder',['folder'],{name:entry.path})}>Restore</button>
+                <button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={()=>void purgeFolderAction(entry.path)}>Delete permanently</button>
               </div>
             </div>)}
 
@@ -436,21 +441,21 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
       </div>
       {menu&&<div className="doc-menu" onClick={e=>e.stopPropagation()} ref={node=>{if(node&&!node.contains(document.activeElement))node.querySelector("button")?.focus();}} style={{left:Math.max(5,Math.min(menu.x,innerWidth-230)),top:Math.max(5,Math.min(menu.y,innerHeight-370))}}>
         {menu.kind==='paper'?paperActions(menu.paper):menu.recycled?<>
-          <button type="button" onClick={()=>void act('restoreFolder',['folder'],{name:menu.path})}>Restore</button>
-          <button type="button" className="danger" onClick={()=>void purgeFolderAction(menu.path)}>Delete permanently</button>
+          <button type="button" disabled={busy} onClick={()=>void act('restoreFolder',['folder'],{name:menu.path})}>Restore</button>
+          <button type="button" className="danger" disabled={busy} onClick={()=>void purgeFolderAction(menu.path)}>Delete permanently</button>
         </>:<>
           <button type="button" onClick={()=>navigate('All papers',menu.path)}>Open</button>
-          <button type="button" onClick={()=>{setView('All papers');setFolder(menu.path);setQuery('');select([]);startNewFolder(menu.path);}}>New subfolder</button>
-          <button type="button" onClick={()=>startRenameFolder(menu.path)}>Rename</button>
-          <button type="button" onClick={()=>startMoveFolder(menu.path)}>Move to…</button>
+          <button type="button" disabled={busy} onClick={()=>{setView('All papers');setFolder(menu.path);setQuery('');select([]);startNewFolder(menu.path);}}>New subfolder</button>
+          <button type="button" disabled={busy} onClick={()=>startRenameFolder(menu.path)}>Rename</button>
+          <button type="button" disabled={busy} onClick={()=>startMoveFolder(menu.path)}>Move to…</button>
           <hr/>
           <div className="doc-menu-colors">
             <span>Folder color</span>
-            {colors.map(c=><button key={c} type="button" className="doc-swatch" aria-label={`Color ${c}`} aria-pressed={(dirs.get(menu.path)||colors[0]).toLowerCase()===c.toLowerCase()} style={{background:c}} onClick={()=>{void saveFolderColor(menu.path,c);setMenu(null);}}/>)}
-            <input type="color" aria-label="Custom folder color" value={dirs.get(menu.path)||colors[0]} onChange={e=>void saveFolderColor(menu.path,e.target.value)}/>
+            {colors.map(c=><button key={c} type="button" className="doc-swatch" disabled={busy} aria-label={`Color ${c}`} aria-pressed={(dirs.get(menu.path)||colors[0]).toLowerCase()===c.toLowerCase()} style={{background:c}} onClick={()=>{void saveFolderColor(menu.path,c);setMenu(null);}}/>)}
+            <input type="color" aria-label="Custom folder color" disabled={busy} value={dirs.get(menu.path)||colors[0]} onChange={e=>void saveFolderColor(menu.path,e.target.value)}/>
           </div>
           <hr/>
-          <button type="button" className="danger" onClick={()=>void deleteFolder(menu.path)}>Delete folder</button>
+          <button type="button" className="danger" disabled={busy} onClick={()=>void deleteFolder(menu.path)}>Delete folder</button>
         </>}
       </div>}
     </dialog>

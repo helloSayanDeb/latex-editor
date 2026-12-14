@@ -2,7 +2,7 @@
 
 | Area | Result |
 | --- | --- |
-| Windows x64 | 33 of 33 core &amp; browser QA groups passed (`qa-check.cjs --browser`), plus 11 standalone live API, showcase, package &amp; runtime checks (`feature-audit.cjs` 19/25 on minimal MiKTeX) |
+| Windows x64 | 33 of 33 core &amp; browser QA groups passed (`qa-check.cjs --browser`), plus 12 standalone live API, showcase, package &amp; runtime checks (`feature-audit.cjs` 19/25 on minimal MiKTeX) |
 | Production build | Passed TypeScript and lint checks with zero warnings |
 | Native PDF builds | pdfLaTeX, XeLaTeX and LuaLaTeX passed with MiKTeX |
 | Browser | Dashboard, editor, template dialogs and responsive layout |
@@ -26,7 +26,7 @@ The backup test substitutes browser-private storage for the native folder choose
 
 ## Compilation and installation history
 
-Windows verification also covered `smoke-test.js` (5/5), `engine-identity-audit.cjs` (all three engines), `workspace-live-tests.cjs`, `workflow-regressions.cjs`, `format-regressions.cjs --live`, `privacy-regressions.cjs --live`, and `edge-case-audit.cjs` (5/5, including nested source compilation and SyncTeX round-trip compatibility for both `file` and `sourceFile` payloads). Native PDF and SyncTeX checks covered pdfLaTeX, XeLaTeX and LuaLaTeX with MiKTeX, including stale-map rejection (`409`). On the minimal portable MiKTeX base (155 archives), `feature-audit.cjs` passed 19/25 checks; the 6 failures are `Biber resolves citation` (`biblatex.sty`) and templates `article` (`kvsetkeys.sty`), `circuit` (`circuitikz.sty`), `math` (`amsthm.sty`), `exam` (`exam.cls`) and `beamer` (`beamer.cls`), which depend on optional CTAN packages beyond the minimal base. `package-browser-tests.cjs` verified missing-package diagnostics, catalog lookup, refusal of unapproved installs and unknown custom classes without modifying the distribution.
+Windows verification also covered `smoke-test.js` (5/5), `engine-identity-audit.cjs` (all three engines), `workspace-live-tests.cjs`, `workflow-regressions.cjs`, `format-regressions.cjs --live`, `pdf-chat-regressions.cjs --live`, `privacy-regressions.cjs --live`, and `edge-case-audit.cjs` (5/5, including nested source compilation and SyncTeX round-trip compatibility for both `file` and `sourceFile` payloads). Native PDF and SyncTeX checks covered pdfLaTeX, XeLaTeX and LuaLaTeX with MiKTeX, including stale-map rejection (`409`). On the minimal portable MiKTeX base (155 archives), `feature-audit.cjs` passed 19/25 checks; the 6 failures are `Biber resolves citation` (`biblatex.sty`) and templates `article` (`kvsetkeys.sty`), `circuit` (`siunitx.sty`), `math` (`amsthm.sty`), `exam` (`exam.cls`) and `beamer` (`beamer.cls`), which depend on optional CTAN packages beyond the minimal base. `package-browser-tests.cjs` verified missing-package diagnostics, catalog lookup, refusal of unapproved installs and unknown custom classes without modifying the distribution.
 
 Run `scripts/grouped-packages-browser-tests.cjs` only against a disposable, freshly installed MiKTeX environment. Set `VEZQUILL_TEST_URL` to its loopback address and `VEZQUILL_TEST_DISPOSABLE=yes`. The test approves real package installation into that distribution.
 

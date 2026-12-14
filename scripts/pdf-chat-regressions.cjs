@@ -103,7 +103,7 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
   assert.equal(capturePDFPosition(positionScroll,{querySelectorAll:()=>[]},1),null);
   console.log('PASS exact page-10 vertical/horizontal position restoration and shortened-document clamping');
   if (process.argv.includes('--live')) {
-    const base = 'http://127.0.0.1:2303';
+    const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2303';
     const json = async (url, body, method = 'POST') => {
       const response = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await response.json(); assert(response.ok, JSON.stringify(data)); return data;

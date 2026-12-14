@@ -58,7 +58,8 @@ async function maintain(root, version) {
       const name='Vezquill-'+version+'-'+suffix;
       const asset=release.assets.find(item=>item.name===name);
       if(asset?.browser_download_url!=='https://github.com/helloSayanDeb/latex-editor/releases/download/'+release.tag_name+'/'+name)throw Error('Missing platform release.');
-      if(!diff&&asset.digest?.slice(7,47)===receipt.revision)throw Error('This release build is already installed.');
+      const targetSha=typeof release.target_commitish==='string'&&/^[a-f0-9]{40}$/.test(release.target_commitish)?release.target_commitish:null;
+      if(!diff&&(asset.digest?.slice(7,47)===receipt.revision||(targetSha&&targetSha===receipt.revision)))throw Error('This release build is already installed.');
       const cache=ledger.assertOwned(root,receipt.components.find(c=>c.id==='npm-cache'));
       const archive=path.join(cache,name);
       await download(asset,archive);

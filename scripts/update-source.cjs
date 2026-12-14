@@ -69,7 +69,9 @@ function registerBundle(root) {
       !files.has(process.platform==='win32' ? 'bootstrap.ps1' : 'bootstrap.sh')) {
     throw Error('Incomplete release bundle. Extract the entire archive and try again.');
   }
-  ledger.save(root,{...receipt,sourceManifestHash:digest});
+  const startText = fs.readFileSync(checkedPath(root, 'START-HERE.txt'), 'utf8');
+  const revMatch = /^Source revision ([a-f0-9]{40})$/m.exec(startText);
+  ledger.save(root,{...receipt,...(revMatch&&!receipt.revision?{revision:revMatch[1]}:{}),sourceManifestHash:digest});
 }
 
 async function build(stage, cache) {

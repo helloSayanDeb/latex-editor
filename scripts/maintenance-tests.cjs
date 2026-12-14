@@ -54,6 +54,16 @@ async function test(){
   const sameRes=await (await checkUpdates()).json();
   assert.equal(sameRes.differentBuild,false);
 
+  // Verify bundle/bootstrap commit SHA (target_commitish) matches or differs accurately
+  const commitSha='c'.repeat(40);
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:commitSha,body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  process.env.VEZQUILL_REVISION=commitSha;
+  assert.equal((await (await checkUpdates()).json()).differentBuild,false);
+  process.env.VEZQUILL_REVISION='d'.repeat(40);
+  assert.equal((await (await checkUpdates()).json()).differentBuild,true);
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  assert.equal((await (await checkUpdates()).json()).differentBuild,true);
+
   // Verify maintain() rejects downgrade and rejects identical build digest
   const instRoot=fs.realpathSync(fs.mkdtempSync(path.join(dir,'inst-')));
   process.env.LOCALAPPDATA=process.env.HOME=dir;

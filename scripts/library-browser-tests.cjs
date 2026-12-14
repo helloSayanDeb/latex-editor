@@ -84,6 +84,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    // Test folder deletion with full OS Recycle Bin fidelity (and Default Workspace safety)
    const defaultCard=p.locator('article').filter({has:p.getByText('Default Workspace',{exact:true})});
    await defaultCard.dragTo(button(folder,nav));
+   await defaultCard.getByText(new RegExp(folder)).waitFor();
    const folderCard=p.locator('.doc-list .doc-folder-item').filter({hasText:folder});
    await button('Actions for folder '+folder,folderCard).click();
    p.once('dialog',d=>d.accept());
