@@ -18,7 +18,7 @@ The navigation test entered text and immediately selected the Vezquill logo. The
 
 The Documents browser test uses disposable papers and folders to check sidebar/main-view Finder folders, right-click and three-dot menus, folder rename/recolor/move, drag-and-drop for papers and folders, view persistence after reload, inline renaming, numbered duplication, non-empty folder recycling and intact folder restoration, Empty recycle bin, and confirmed permanent deletion. A permanent deletion request for an active project is rejected.
 
-The AI provider and Assist browser suites cover configurable timeout settings (default 600s / 10 minutes, presets, custom range and No limit shared with Paper Review), SSE/NDJSON live streaming with reasoning deltas, Stop server cancellation, Retry error recovery, and accurate timeout/abort/connection error classification.
+The AI provider and Assist browser suites cover configurable timeout settings (default 600s / 10 minutes, presets, custom range and No limit shared with Paper Review), SSE/NDJSON live streaming with reasoning deltas, server-side Undici timeout bypass for multi-minute local inference, Stop server cancellation (verified end-to-end against a loopback streaming server), Retry error recovery, and accurate timeout/abort/connection error classification.
 
 The Windows browser run covered folder and tag filters, favorites, archiving, copying a project, restoring a recycled project with its snapshot, duplicate citation detection, unused citations, missing references, section estimates, glossary suggestions, snippets and bibliography insertion. A separate check created a new paper from a saved template.
 
@@ -36,6 +36,6 @@ The Windows 2.0.4 maintenance run used an isolated installation with a borrowed 
 
 The missing-package dialog installed booktabs, multirow, esint and geometry with approval. The corrected sample loaded amsmath before esint, rendered a PDF and compiled again after the simulated upgrade without downloading more packages. Native checks covered all three engines. The uninstaller removed tracked outputs, tools, cache and unchanged source while retaining test papers. Website tests use the public build with browser TeX assets.
 
-The dashboard browser test simulates release metadata, same-version `differentBuild` updates (`Install published build`), `X-Vezquill-Run` auto-reconnect polling, and offline transitions. Installer and updater regressions verify standard destination bundle upgrades/downgrades, runtime/TeX reuse, `.vezquill-root` ownership markers and safe orphan toolchain cleanup. PowerShell and shell installer scripts passed parser/syntax validation (`0` errors).
+The dashboard browser test simulates release metadata, same-version `differentBuild` updates (`Install published build`), `X-Vezquill-Run` auto-reconnect polling, and offline transitions; an isolated managed instance test verified live `launch-local.cjs` IPC maintenance, rebuild and automatic server respawn with a fresh run ID. Installer and updater regressions verify standard destination bundle upgrades/downgrades, runtime/TeX reuse, fresh bundle Node adoption, `.vezquill-root` ownership markers and safe orphan toolchain cleanup. PowerShell and shell installer scripts passed parser/syntax validation (`0` errors).
 
 [Test commands and prerequisites](DEVELOPMENT.md#verification)

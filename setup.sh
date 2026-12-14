@@ -18,7 +18,7 @@ if [ -f "$record" ] && [ "$(uname -s)" = Darwin ]; then
   owner="$HOME/.local/share/$brand/toolchains/$id/node/$ownerFile"
   if [ -x "$runtime" ] && [ -f "$owner" ] && [ "$(cat "$owner")" = "$id" ]; then export PATH="$(dirname "$runtime"):$PATH"; fi
 fi
-if ! command -v node >/dev/null 2>&1 && [ "$(uname -s)" = Darwin ]; then
+if { ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuiltinModule("node:sqlite")?0:1)' >/dev/null 2>&1; } && [ "$(uname -s)" = Darwin ]; then
   for std in "$HOME/Applications/Vezquill" "$HOME/Applications/Lemmata"; do
     std_rec="$std/.vezquill-install.json"
     [ -f "$std_rec" ] || std_rec="$std/.lemmata-install.json"

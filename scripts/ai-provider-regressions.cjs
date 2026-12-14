@@ -90,6 +90,11 @@ function sseResponse(lines){
     assert.equal(errTimeout.kind,'timeout');
     assert.match(errTimeout.message,/10 min/);
     assert(!errTimeout.hint.includes('local server address'));
+    const undiciTimeout=classifyAIError(Object.assign(new Error('fetch failed'),{name:'TypeError',cause:Object.assign(new Error('Headers Timeout Error'),{name:'HeadersTimeoutError',code:'UND_ERR_HEADERS_TIMEOUT'})}),600,true,false,'LM Studio');
+    assert.equal(undiciTimeout.kind,'timeout');
+    const connPreformatted=classifyAIError(new Error('fetch failed Check that LM Studio is running and verify the Base URL in Settings.'),600,true,false,'LM Studio');
+    assert.equal(connPreformatted.kind,'connection');
+    assert.equal(connPreformatted.hint,'');
     assert.equal(classifyAIError(new Error('Aborted'),600,true,true).kind,'stopped');
     assert.equal(classifyAIError(new Error('fetch failed ECONNREFUSED'),600,true,false,'LM Studio').kind,'connection');
     console.log('PASS: SSE/NDJSON streaming, reasoning deltas, abort cancellation and accurate error classification');

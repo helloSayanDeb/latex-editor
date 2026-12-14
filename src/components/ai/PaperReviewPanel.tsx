@@ -59,10 +59,12 @@ export function PaperReviewPanel({ open, onClose, files, activeFile, currentProv
     setBusy(true);setError('');setReport(null);setSnapshot([]);setStatus(web?'Reviewing with explicitly enabled research…':'Reviewing approved source without web research…');
     let activeTimeout=normalizeAITimeout(propTimeoutSeconds);
     try {
-      try{
-        const saved=JSON.parse(readPreference('vezquill_ai_config')||'{}');
-        if(saved.timeoutSeconds!==undefined)activeTimeout=normalizeAITimeout(saved.timeoutSeconds);
-      }catch{}
+      if(propTimeoutSeconds===undefined){
+        try{
+          const saved=JSON.parse(readPreference('vezquill_ai_config')||'{}');
+          if(saved.timeoutSeconds!==undefined)activeTimeout=normalizeAITimeout(saved.timeoutSeconds);
+        }catch{}
+      }
       let key=apiKey;
       const assistCfg=await getConfig().catch(()=>null);
       if(assistCfg?.timeoutSeconds!==undefined&&propTimeoutSeconds===undefined)activeTimeout=normalizeAITimeout(assistCfg.timeoutSeconds);

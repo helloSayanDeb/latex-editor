@@ -98,12 +98,16 @@ dialog.documents {
 .doc-row-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .doc-list.tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(195px,100%),1fr));gap:12px}
 .doc-list.tiles article,.doc-list.tiles .doc-folder-item {
-  background:#ffffff04;border:1px solid #ffffff16;align-content:start;padding:14px 12px;
+  position:relative;background:#ffffff04;border:1px solid #ffffff16;align-content:start;padding:14px 12px;
 }
-.doc-list.tiles .doc-folder-item {background:#ffffff06}
+.doc-list.tiles .doc-folder-item {background:#ffffff06;padding-top:30px}
 .doc-list.tiles .doc-folder-kind {display:none}
+.doc-list.tiles article > .doc-icon-btn,.doc-list.tiles .doc-folder-item > .doc-icon-btn {
+  position:absolute;top:8px;right:8px;
+}
 .tiles .doc-title {flex-basis:100%;flex-direction:column;text-align:center}
 .tiles .doc-title svg,.doc-empty svg {width:40px;height:40px}
+.doc-list.tiles time {width:100%;text-align:center}
 .doc-list.tiles .doc-row-actions {width:100%;justify-content:center;margin-top:6px}
 .doc-empty {display:grid;justify-items:center;gap:15px;color:#bdbdbd;padding:60px 0}
 .doc-empty svg {color:var(--accent-text)}

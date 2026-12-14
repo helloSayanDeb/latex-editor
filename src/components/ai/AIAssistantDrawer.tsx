@@ -225,6 +225,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [baseUrl, setBaseUrl] = useState('');
   const [modelName, setModelName] = useState('gemini-3.8-flash');
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
+  const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
   const isLocal = provider === 'lmstudio' || provider === 'ollama';
   const [models, setModels] = useState<string[]>([]);
@@ -297,7 +298,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           setSettingsMessage('Your previously stored key is now session-only. Set a master password to save it encrypted.');
         }
         if (parsed.baseUrl) setBaseUrl(parsed.baseUrl);
-        if (parsed.timeoutSeconds !== undefined) setTimeoutSeconds(normalizeAITimeout(parsed.timeoutSeconds));
+        if (parsed.timeoutSeconds !== undefined) {
+          const normalized = normalizeAITimeout(parsed.timeoutSeconds);
+          setTimeoutSeconds(normalized);
+          setTimeoutInput(String(normalized));
+        }
         const savedModel = parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini' ? defaultModel('gemini') : parsed.modelName || defaultModel(savedProvider);
         setModelName(savedModel);
         profiles.current[savedProvider] = { ...parsed, modelName: savedModel };
@@ -342,8 +347,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const saveSettings = async () => {
     try {
-      const normalizedTimeout = normalizeAITimeout(timeoutSeconds);
+      const parsedInput = timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput);
+      const normalizedTimeout = normalizeAITimeout(parsedInput);
       setTimeoutSeconds(normalizedTimeout);
+      setTimeoutInput(String(normalizedTimeout));
       let cipher = encryptedKey;
       if (isLocal) cipher = '';
       else if (apiKey) cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
@@ -699,7 +706,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   type="button"
                   className="assist-timeout-preset"
                   aria-pressed={timeoutSeconds === preset.value}
-                  onClick={() => setTimeoutSeconds(preset.value)}
+                  onClick={() => {
+                    setTimeoutSeconds(preset.value);
+                    setTimeoutInput(String(preset.value));
+                  }}
                 >
                   {preset.label}
                 </button>
@@ -713,10 +723,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 max={3600}
                 step={30}
                 aria-label="Request timeout in seconds"
-                value={timeoutSeconds}
+                value={timeoutInput}
                 onChange={e => {
-                  const val = Number(e.target.value);
+                  const raw = e.target.value;
+                  setTimeoutInput(raw);
+                  if (raw.trim() === '') return;
+                  const val = Number(raw);
                   if (Number.isFinite(val) && val >= 0) setTimeoutSeconds(Math.min(3600, Math.round(val)));
+                }}
+                onBlur={() => {
+                  const normalized = normalizeAITimeout(timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput));
+                  setTimeoutSeconds(normalized);
+                  setTimeoutInput(String(normalized));
                 }}
                 className="input-dark font-mono text-[11px]"
               />

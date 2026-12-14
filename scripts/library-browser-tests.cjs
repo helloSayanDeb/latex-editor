@@ -116,6 +116,23 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    const removeEmptyRes=await p.request.post(base+'/api/library',{data:{action:'removeFolder',name:emptyDir,color:'#efb96f'}});
    assert.equal(removeEmptyRes.status(),200,'Recycled papers must not block removeFolder on an empty active folder');
 
+   // Verify archived-only folder summary & Move to... on isolated single root folder
+   const archDir='ArchDir '+Date.now();
+   const archPaper=await(await p.request.post(base+'/api/projects',{data:{name:'ArchPaper '+Date.now(),files:{'main.tex':'\\documentclass{article}\\begin{document}a\\end{document}'}}})).json();
+   ids.push(archPaper.id);
+   assert((await p.request.post(base+'/api/library',{data:{action:'folder',name:archDir,color:'#efb96f'}})).ok());
+   assert((await p.request.post(base+'/api/library',{data:{action:'organize',id:archPaper.id,settings:{folder:archDir,tags:[],favorite:false,archived:true}}})).ok());
+   await p.reload();
+   await button('Browse all documents').click();
+   await p.locator('.doc-list .doc-folder-item').filter({hasText:archDir}).getByText(/1 archived/).waitFor();
+   p.once('dialog',d=>d.accept());
+   await button('Actions for folder '+archDir,p.locator('.doc-list .doc-folder-item').filter({hasText:archDir})).click();
+   await p.locator('.doc-menu').getByText('Delete folder',{exact:true}).click();
+   await p.locator('.doc-list .doc-folder-item').filter({hasText:archDir}).waitFor({state:'hidden'});
+   await p.request.post(base+'/api/library',{data:{action:'emptyBin',confirm:true}});
+   await p.reload();
+   await button('Browse all documents').click();
+
    await button('Grid view').click();
    await p.reload();
    await button('Browse all documents').click();

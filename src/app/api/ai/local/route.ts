@@ -71,7 +71,8 @@ export async function POST(request: NextRequest) {
       };
       const upstreamController = new AbortController();
       const onClientAbort = () => upstreamController.abort();
-      request.signal.addEventListener('abort', onClientAbort, { once: true });
+      if (request.signal.aborted) upstreamController.abort();
+      else request.signal.addEventListener('abort', onClientAbort, { once: true });
       const encoder = new TextEncoder();
       const sendFrame = (controller: ReadableStreamDefaultController<Uint8Array>, event: AIStreamEvent) => {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));

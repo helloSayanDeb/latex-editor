@@ -1,4 +1,5 @@
 import { localAIBase } from './local-ai';
+import { serverFetch } from './ai-providers';
 import { readRequestText } from './request-limits';
 import { reviewURL, reviewPrompt, parseReview, type ReviewSource, type ReviewEvidence, type ReviewProvider } from './paper-review';
 export type ReviewConfig = { provider: ReviewProvider; model: string; apiKey?: string; baseUrl?: string };
@@ -11,7 +12,7 @@ function crawlerBase(input?: string) {
   return url.origin;
 }
 async function jsonRequest(url: string, body: object | undefined, headers: Record<string,string>, signal: AbortSignal) {
-  const response=await fetch(url,{method:body?'POST':'GET',redirect:'error',signal,headers:{'Content-Type':'application/json',...headers},...(body?{body:JSON.stringify(body)}:{})});
+  const response=await serverFetch(url,{method:body?'POST':'GET',redirect:'error',signal,headers:{'Content-Type':'application/json',...headers},...(body?{body:JSON.stringify(body)}:{})});
   const text=await readRequestText(response,2*1024*1024);
   let data; try {data=JSON.parse(text);} catch {throw new Error(`Server returned ${response.status} without valid JSON.`);}
   if(!response.ok) throw new Error(String(data.error?.message||data.error||`Server returned ${response.status}.`).slice(0,1600));

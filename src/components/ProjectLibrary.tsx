@@ -87,10 +87,13 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
 
   function activeFolderSummary(path:string){
     const subCount=[...dirs.keys()].filter(k=>parentOf(k)===path).length;
-    const paperCount=papers.filter(p=>!library?.labels[p.id]?.archived&&insideFolder(library?.labels[p.id]?.folder||'',path)).length;
+    const matching=papers.filter(p=>insideFolder(library?.labels[p.id]?.folder||'',path));
+    const activeCount=matching.filter(p=>!library?.labels[p.id]?.archived).length;
+    const archivedCount=matching.length-activeCount;
     const parts=[];
     if(subCount)parts.push(`${subCount} ${subCount===1?'subfolder':'subfolders'}`);
-    if(paperCount)parts.push(`${paperCount} ${paperCount===1?'paper':'papers'}`);
+    if(activeCount)parts.push(`${activeCount} ${activeCount===1?'paper':'papers'}`);
+    if(archivedCount)parts.push(`${archivedCount} archived`);
     return parts.length?parts.join(' · '):'Empty';
   }
   function recycledFolderSummary(path:string){
@@ -156,9 +159,14 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
 
   async function deleteFolder(path:string){
     const paperCount=papers.filter(p=>p.id!=='default'&&insideFolder(library?.labels[p.id]?.folder||'',path)).length;
+    const subCount=[...dirs.keys()].filter(k=>k!==path&&insideFolder(k,path)).length;
     const hasDefault=papers.some(p=>p.id==='default'&&insideFolder(library?.labels[p.id]?.folder||'',path));
-    const promptText=paperCount
-      ? `Move folder "${path}" and ${paperCount} paper(s) inside it to the recycle bin?`+(hasDefault?' Default Workspace will move to the parent folder.':'')
+    const contents=[
+      ...(subCount?[`${subCount} subfolder(s)`]:[]),
+      ...(paperCount?[`${paperCount} paper(s)`]:[]),
+    ].join(' and ');
+    const promptText=contents
+      ? `Move folder "${path}" and ${contents} inside it to the recycle bin?`+(hasDefault?' Default Workspace will move to the parent folder.':'')
       : `Move folder "${path}" to the recycle bin?`+(hasDefault?' Default Workspace will move to the parent folder.':'');
     if(!confirm(promptText))return;
     await act('recycleFolder',['folder'],{name:path});
@@ -351,11 +359,18 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
 
           {moveSource&&<form className="doc-inline-form" onSubmit={e=>{
             e.preventDefault();
+            if(!moveDestinations.length)return;
             void act('moveFolder',['folder'],{oldPath:moveSource,targetParent:moveTarget});
           }}>
             <strong>Move folder {moveSource}</strong>
-            <Dropdown label="Destination" value={moveTarget} options={moveDestinations.map(value=>({value,label:value||'Documents (root)'}))} onChange={setMoveTarget}/>
-            <button type="submit" className="doc-btn doc-btn-primary">Move folder</button>
+            {moveDestinations.length>0?(
+              <>
+                <Dropdown label="Destination" value={moveTarget} options={moveDestinations.map(value=>({value,label:value||'Documents (root)'}))} onChange={setMoveTarget}/>
+                <button type="submit" className="doc-btn doc-btn-primary">Move folder</button>
+              </>
+            ):(
+              <span>Create another folder first to move this folder into it.</span>
+            )}
             <button type="button" className="doc-btn" onClick={()=>edit('')}>Cancel</button>
           </form>}
 

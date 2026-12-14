@@ -42,11 +42,14 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
   await page.getByRole('option',{name:/LM Studio/}).click();
   await page.getByRole('button',{name:'Local model',exact:true}).click();
   await page.getByRole('option',{name:/Vision fixture/}).click();
-  // Configure timeout in Assistant settings (default 600 -> custom 900)
-  assert.equal(await page.getByLabel('Request timeout in seconds').inputValue(),'600');
+  // Configure timeout in Assistant settings (default 600 -> clear input without jumping to 0 -> custom 900)
+  const timeoutBox=page.getByLabel('Request timeout in seconds');
+  assert.equal(await timeoutBox.inputValue(),'600');
   await page.getByRole('button',{name:'20 min',exact:true}).click();
-  assert.equal(await page.getByLabel('Request timeout in seconds').inputValue(),'1200');
-  await page.getByLabel('Request timeout in seconds').fill('900');
+  assert.equal(await timeoutBox.inputValue(),'1200');
+  await timeoutBox.fill('');
+  assert.equal(await timeoutBox.inputValue(),'');
+  await timeoutBox.fill('900');
   await page.getByRole('button',{name:'Save Provider Configuration'}).click();
   const input=page.getByRole('textbox',{name:'Message Vezquill Assist'});
   await input.waitFor();

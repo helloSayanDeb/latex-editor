@@ -111,17 +111,26 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     highlightMatch(view, matches[prevIdx]);
   };
 
+  const closePanel = () => {
+    onClose();
+    getEditorView()?.focus();
+  };
+
   const handleReplaceOne = () => {
     if (matches.length === 0 || currentMatchIndex < 0) return;
     const view = getEditorView();
     if (!view) return;
 
-    const match = findMatches(view.state.doc.toString(), findText, replaceText, { regex: useRegex, caseSensitive, wholeWord })[currentMatchIndex];
+    const currentMatches = findMatches(view.state.doc.toString(), findText, replaceText, { regex: useRegex, caseSensitive, wholeWord });
+    const match = currentMatches[currentMatchIndex];
     if (!match) return;
     view.dispatch({
       changes: { from: match.from, to: match.to, insert: match.replacement },
       selection: { anchor: match.from + match.replacement.length },
     });
+    if (currentMatches.length <= 1) {
+      findInputRef.current?.focus();
+    }
 
     // The document update recalculates ranges before the next replacement.
   };
@@ -139,13 +148,15 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     }));
 
     view.dispatch({ changes });
+    findInputRef.current?.focus();
     setMatches([]);
     setCurrentMatchIndex(-1);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
-      onClose();
+      e.preventDefault();
+      closePanel();
     } else if (e.key === 'Enter') {
       if (e.shiftKey) {
         handlePrev();
@@ -207,7 +218,7 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
           <ChevronDown size={16} />
         </button>
         <button
-          onClick={onClose}
+          onClick={closePanel}
           title="Close (Esc)"
           className="btn-icon hover:text-rose-400"
           style={{ width: 28, height: 28 }}

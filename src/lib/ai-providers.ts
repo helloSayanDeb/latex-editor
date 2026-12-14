@@ -58,6 +58,50 @@ export function formatAITimeout(seconds?: unknown): string {
   return `${normalized} s`;
 }
 
+let longTimeoutDispatcherCache: unknown;
+
+function isRealNodeFetch(): boolean {
+  if (typeof window !== 'undefined' || typeof globalThis.fetch !== 'function') return false;
+  const f = globalThis.fetch as typeof fetch & { __nextPatched?: boolean };
+  if (f.__nextPatched) return true;
+  try {
+    const fnStr = Function.prototype.toString.call(f);
+    return fnStr.includes('undici') || fnStr.includes('[native code]');
+  } catch {
+    return false;
+  }
+}
+
+async function getLongTimeoutDispatcher(): Promise<unknown> {
+  if (!isRealNodeFetch()) return undefined;
+  if (longTimeoutDispatcherCache) return longTimeoutDispatcherCache;
+  const lookup = () => {
+    const g = globalThis as Record<symbol, unknown>;
+    return (g[Symbol.for('undici.globalDispatcher.2')] || g[Symbol.for('undici.globalDispatcher.1')]) as
+      | { constructor?: new (opts: { headersTimeout: number; bodyTimeout: number }) => unknown }
+      | undefined;
+  };
+  let current = lookup();
+  if (!current) {
+    try {
+      await globalThis.fetch('data:,', { cache: 'no-store' } as RequestInit);
+      current = lookup();
+    } catch {}
+  }
+  if (current?.constructor) {
+    try {
+      longTimeoutDispatcherCache = new current.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+      return longTimeoutDispatcherCache;
+    } catch {}
+  }
+  return undefined;
+}
+
+export async function serverFetch(input: string, init: RequestInit): Promise<Response> {
+  const dispatcher = await getLongTimeoutDispatcher();
+  return fetch(input, (dispatcher ? { ...init, dispatcher } : init) as RequestInit);
+}
+
 export function classifyAIError(
   error: unknown,
   timeoutSeconds: number,
@@ -70,7 +114,25 @@ export function classifyAIError(
   }
   const rawMessage = error instanceof Error ? error.message : String(error || 'Request failed.');
   const name = error instanceof Error ? error.name : '';
-  if (name === 'TimeoutError' || /\b(?:timed?\s*out|aborted due to timeout)\b/i.test(rawMessage)) {
+  const cause = error instanceof Error ? (error as Error & { cause?: unknown }).cause : undefined;
+  const causeName = cause && typeof cause === 'object' && 'name' in cause ? String((cause as { name?: unknown }).name) : '';
+  const causeCode = cause && typeof cause === 'object' && 'code' in cause ? String((cause as { code?: unknown }).code) : '';
+  const causeMessage = cause instanceof Error
+    ? cause.message
+    : cause && typeof cause === 'object' && 'message' in cause
+    ? String((cause as { message?: unknown }).message)
+    : '';
+  if (
+    name === 'TimeoutError' ||
+    name === 'HeadersTimeoutError' ||
+    name === 'BodyTimeoutError' ||
+    causeName === 'TimeoutError' ||
+    causeName === 'HeadersTimeoutError' ||
+    causeName === 'BodyTimeoutError' ||
+    causeCode === 'UND_ERR_HEADERS_TIMEOUT' ||
+    causeCode === 'UND_ERR_BODY_TIMEOUT' ||
+    /\b(?:timed?\s*out|aborted due to timeout|headers?\s*timeout|body\s*timeout)\b/i.test(`${rawMessage} ${causeMessage}`)
+  ) {
     const normalized = normalizeAITimeout(timeoutSeconds);
     return {
       kind: 'timeout',
@@ -86,20 +148,22 @@ export function classifyAIError(
     return { kind: 'stopped', message: 'Generation stopped.', hint: '' };
   }
   if (/\b(?:econnrefused|econnreset|enotfound|fetch failed|failed to fetch|networkerror|cannot reach|cannot read)\b/i.test(rawMessage)) {
+    const hint = isLocal
+      ? `Check that ${providerLabel || 'the local server'} is running and verify the Base URL in Settings.`
+      : 'Check your network connection and Base URL in Settings.';
     return {
       kind: 'connection',
       message: rawMessage,
-      hint: isLocal
-        ? `Check that ${providerLabel || 'the local server'} is running and verify the Base URL in Settings.`
-        : 'Check your network connection and Base URL in Settings.',
+      hint: rawMessage.includes(hint) ? '' : hint,
     };
   }
+  const hint = isLocal
+    ? 'Check the selected local model or prompt length in Settings.'
+    : 'Check your API key and selected model in Settings.';
   return {
     kind: 'api',
     message: rawMessage,
-    hint: isLocal
-      ? 'Check the selected local model or prompt length in Settings.'
-      : 'Check your API key and selected model in Settings.',
+    hint: rawMessage.includes(hint) ? '' : hint,
   };
 }
 
@@ -378,7 +442,7 @@ async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
   const model = config.model || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  const res = await fetch(url, {
+  const res = await serverFetch(url, {
     redirect: 'error',
     signal,
     method: 'POST',
@@ -413,7 +477,7 @@ async function streamGemini(
 
   const model = config.model || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-  const res = await fetch(url, {
+  const res = await serverFetch(url, {
     redirect: 'error',
     signal,
     method: 'POST',
@@ -479,7 +543,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
   const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
   const model = config.model || 'gpt-4o-mini';
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
@@ -520,7 +584,7 @@ async function streamOpenAI(
   const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
   const model = config.model || 'gpt-4o-mini';
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
@@ -551,7 +615,7 @@ async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
   const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
   if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
 
-  const res = await fetch(`${baseUrl}/api/chat`, {
+  const res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
     redirect: 'error',
     method: 'POST',
@@ -584,7 +648,7 @@ async function streamOllama(
   const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
   if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
 
-  const res = await fetch(`${baseUrl}/api/chat`, {
+  const res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
     redirect: 'error',
     method: 'POST',
@@ -653,7 +717,7 @@ async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: Abor
     if (!model) throw new Error('No chat model is available in LM Studio. Load a model and refresh Settings.');
   }
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,
     redirect: 'error',
     method: 'POST',
@@ -693,7 +757,7 @@ async function streamLMStudio(
     if (!model) throw new Error('No chat model is available in LM Studio. Load a model and refresh Settings.');
   }
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,
     redirect: 'error',
     method: 'POST',

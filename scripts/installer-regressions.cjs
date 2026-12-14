@@ -261,6 +261,23 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert.equal(ledger.findOrphanToolchains([stdRoot]).length,0);
    assert(fs.existsSync(unrecognizedDir),'Unrecognized directory must never be removed');
    assert.throws(()=>ledger.removeOrphanToolchain(path.dirname(unrecognizedDir),[stdRoot]),/Refusing/);
+
+   // Verify fresh installBundle adopts bundle's pre-installed Node component without orphaning
+   const freshRoot=path.join(tcRoot,'fresh-std');
+   const freshDl=path.join(tcRoot,'fresh-dl');makeBundle(freshDl,'2.0.5','e'.repeat(40));
+   const preNode=ledger.claim(freshDl,'node');
+   fs.writeFileSync(path.join(preNode,'node.exe'),'node-bin');
+   ledger.complete(freshDl,'node');
+   const preId=ledger.read(freshDl).id;
+   const adopted=await updater.installBundle(freshDl,freshRoot);
+   assert.equal(adopted.mode,'copied');
+   assert.equal(ledger.read(freshRoot).id,preId);
+   assert.equal(ledger.read(freshRoot).components.find(c=>c.id==='node')?.status,'installed');
+   assert(fs.existsSync(path.join(preNode,'node.exe')));
+   assert.equal(fs.readFileSync(path.join(ledger.toolBase(freshRoot),'.vezquill-root'),'utf8').trim(),fs.realpathSync(freshRoot));
+   assert(!fs.existsSync(path.join(freshDl,'.vezquill-install.json')));
+   fs.rmSync(freshDl,{recursive:true,force:true});
+   assert.equal(ledger.findOrphanToolchains([stdRoot,freshRoot]).length,0);
   }finally{
    if(prevLocalAppData===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=prevLocalAppData;
    if(prevHome===undefined)delete process.env.HOME;else process.env.HOME=prevHome;

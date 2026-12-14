@@ -3,6 +3,24 @@ const ledger=require('./install-ledger.cjs');
 const core=require('./setup-core.cjs'),{choose,question,amber,printBanner}=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
 
+async function runChildWizard(scriptArgs, cwd) {
+ const code = await new Promise((resolve, reject) => {
+  const child = require('node:child_process').spawn(process.execPath, scriptArgs, {
+   cwd, stdio: 'inherit', windowsHide: true,
+  });
+  child.once('error', reject);
+  child.once('exit', (exitCode, signal) => {
+   if (signal) reject(new Error(`${path.basename(scriptArgs[0])} interrupted (${signal}).`));
+   else resolve(exitCode ?? 0);
+  });
+ });
+ if (code === 42 || code === 44 || code === 45) {
+  process.exitCode = code;
+  return;
+ }
+ if (code !== 0) throw new Error(`${path.basename(scriptArgs[0])} failed (${code}).`);
+}
+
 function compareVersions(a,b){
  const pa=String(a).split('.').map(Number),pb=String(b).split('.').map(Number);
  for(let i=0;i<Math.max(pa.length,pb.length);i++){
@@ -56,17 +74,17 @@ async function main(){
    ]);
    if(choice==='run-standard')return launch(standardRoot,standardRoot);
    if(choice==='uninstall-standard'){
-    if(process.platform==='win32'&&process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'){
+    if(process.platform==='win32'&&process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'&&fs.existsSync(path.join(standardRoot,'scripts','uninstall-windows.ps1'))){
      process.exitCode=45;
      return;
     }
-    return core.run(process.execPath,[path.join(standardRoot,'scripts','uninstall-wizard.cjs')],{cwd:standardRoot});
+    return runChildWizard([path.join(standardRoot,'scripts','uninstall-wizard.cjs')],standardRoot);
    }
    if(choice==='update-standard'){
     const result=await updater.installBundle(root,standardRoot);
     if(result.mode==='copied'){
      console.log(`\n  Updated files at ${standardRoot}. Continuing setup there...`);
-     return core.run(process.execPath,[path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],{cwd:standardRoot});
+     return runChildWizard([path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],standardRoot);
     }
     if(process.platform==='win32'&&!flags.has('--no-shortcut')){
      try{await require('./setup-shortcut.cjs').createShortcut(standardRoot);}catch(error){console.log('  Shortcut could not be created: '+error.message);}
@@ -87,7 +105,7 @@ async function main(){
    if(choice==='install-standard'){
     await updater.installBundle(root,standardRoot);
     console.log(`\n  Copied application files to ${standardRoot}. You may delete this extracted folder after setup finishes.`);
-    return core.run(process.execPath,[path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],{cwd:standardRoot});
+    return runChildWizard([path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],standardRoot);
    }
   }
  }

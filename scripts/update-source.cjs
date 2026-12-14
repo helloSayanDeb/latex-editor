@@ -231,6 +231,8 @@ async function installBundle(bundleDir, destination, prepare = build) {
     }
   }
 
+  const destReceiptFile = require('./brand-path.cjs')(dest, '.vezquill-install.json');
+  const destHadReceipt = Boolean(stat(destReceiptFile));
   fs.mkdirSync(dest, { recursive: true });
   const realDest = fs.realpathSync(dest);
   if (destReceipt?.sourceManifestHash) {
@@ -249,12 +251,33 @@ async function installBundle(bundleDir, destination, prepare = build) {
     fs.copyFileSync(src, dst);
   }
   const savedReceipt = ledger.read(realDest);
-  ledger.save(realDest, {
+  const nextReceipt = {
     ...savedReceipt,
     root: realDest,
     revision: bundle.revision,
     sourceManifestHash: bundle.digest,
-  });
+  };
+  if (!destHadReceipt) {
+    const bundleReceipt = ledger.readValidReceipt(bundleDir);
+    const bundleNode = bundleReceipt?.components.find(item => item.id === 'node' && item.status === 'installed');
+    if (bundleReceipt && bundleNode) {
+      try {
+        ledger.assertOwned(bundleDir, bundleNode);
+        nextReceipt.id = bundleReceipt.id;
+        nextReceipt.components = [bundleNode];
+      } catch {
+        // Leave destination ID independent if bundle node ownership verification fails.
+      }
+    }
+  }
+  ledger.save(realDest, nextReceipt);
+  if (!destHadReceipt && nextReceipt.components.some(item => item.id === 'node')) {
+    ledger.toolBase(realDest);
+    const bundleReceiptFile = require('./brand-path.cjs')(bundleDir, '.vezquill-install.json');
+    if (path.resolve(bundleDir) !== path.resolve(realDest) && stat(bundleReceiptFile)?.isFile()) {
+      fs.rmSync(bundleReceiptFile, { force: true });
+    }
+  }
   return { mode: 'copied', destination: realDest, revision: bundle.revision, version: bundle.version };
 }
 
