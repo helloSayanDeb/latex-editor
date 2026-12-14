@@ -95,6 +95,40 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(await findInput.inputValue(), '');
     assert.equal(await findInput.isVisible(), true);
     assert.equal(await findInput.evaluate(el => el === document.activeElement), true);
+    // Verify >= 1000 match counter padding expansion, regex error clear, and palette parity
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+f');
+    await page.getByRole('checkbox', { name: /Regex/ }).check();
+    await findInput.fill('[a-z]');
+    await clearFindBtn.waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.cm-find-match').length >= 1000);
+    await findInput.focus();
+    await page.keyboard.press('Shift+Enter');
+    await page.waitForFunction(() => /^\d{4,}\/\d{4,}$/.test(document.querySelector('button[aria-label="Clear find text"]')?.parentElement?.querySelector('span')?.textContent?.trim() || ''));
+    const largeCountLayout = await findInput.evaluate((input) => {
+      const box = input.getBoundingClientRect();
+      const counter = input.parentElement?.querySelector('span');
+      const btn = input.parentElement?.querySelector('button[aria-label="Clear find text"]');
+      const cr = counter?.getBoundingClientRect();
+      const br = btn?.getBoundingClientRect();
+      const pr = parseFloat(getComputedStyle(input).paddingRight);
+      return {
+        pr,
+        counterText: counter?.textContent?.trim(),
+        inside: Boolean(cr && br && cr.right <= br.left && br.right <= box.right && cr.left >= box.right - pr + 4),
+      };
+    });
+    assert.match(largeCountLayout.counterText || '', /^\d{4,}\/\d{4,}$/);
+    assert.equal(largeCountLayout.inside, true, `Large >=1000 match counter (${largeCountLayout.counterText}) fits inside padded right edge with clearance (pr=${largeCountLayout.pr})`);
+    await findInput.fill('[unclosed');
+    const regexAlert = page.locator('p[role="alert"]', { hasText: /Invalid regular expression/ });
+    await regexAlert.waitFor();
+    await clearFindBtn.click();
+    assert.equal(await regexAlert.count(), 0);
+    assert.equal(await findInput.inputValue(), '');
+    assert.equal(await findInput.evaluate(el => el === document.activeElement), true);
+    await page.getByRole('checkbox', { name: /Regex/ }).uncheck();
     await page.keyboard.press('Escape');
     await findInput.waitFor({ state: 'hidden' });
     await page.locator('.cm-content').click();

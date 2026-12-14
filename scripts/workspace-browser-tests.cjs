@@ -104,6 +104,10 @@ function pdfFixture() {
     try {
       await page.goto(base+'/vezquill?project='+overflowId);
       await page.locator('.cm-content').waitFor();
+      await page.keyboard.press('Control+p');
+      await page.getByRole('combobox',{name:'Find file'}).fill(longFile);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.cm-content')?.textContent?.includes('LongUnbrokenLatexContent'));
       await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
       await page.getByRole('button',{name:'Open paper review'}).click();
       await review.waitFor();

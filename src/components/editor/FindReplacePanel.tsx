@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Search, Replace, ChevronUp, ChevronDown, X, Check, RefreshCw } from 'lucide-react';
 import type { EditorView } from '@codemirror/view';
 import { setFindHighlights } from '@/lib/editor-search';
@@ -33,6 +33,7 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
 
   const findInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
+  const findOverlayRef = useRef<HTMLDivElement>(null);
 
   const highlightMatch = (view: EditorView, match: { from: number; to: number }) => {
     if (!match) return;
@@ -93,6 +94,32 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     view.dispatch({effects:setFindHighlights.of({ranges:isOpen?matches:[],active:currentMatchIndex})});
     return () => { if(getEditorView()===view)view.dispatch({effects:setFindHighlights.of({ranges:[],active:-1})}); };
   }, [matches, currentMatchIndex, isOpen, documentKey, getEditorView]);
+
+  useLayoutEffect(() => {
+    const input = findInputRef.current;
+    const overlay = findOverlayRef.current;
+    if (!input) return;
+    const syncPadding = () => {
+      if (!isOpen || !findText || !overlay) {
+        input.style.paddingRight = '';
+        return;
+      }
+      input.style.paddingRight = '';
+      const basePr = parseFloat(getComputedStyle(input).paddingRight) || 0;
+      const inputRect = input.getBoundingClientRect();
+      const overlayRect = overlay.getBoundingClientRect();
+      const rightOffset = Math.max(0, Math.ceil(inputRect.right - overlayRect.right));
+      const needed = Math.ceil(overlayRect.width) + rightOffset + 6;
+      if (needed > basePr) {
+        input.style.paddingRight = `${needed}px`;
+      }
+    };
+    syncPadding();
+    if (!overlay || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncPadding);
+    observer.observe(overlay);
+    return () => observer.disconnect();
+  }, [isOpen, findText, matches.length, currentMatchIndex]);
 
   const handleNext = () => {
     if (matches.length === 0) return;
@@ -209,7 +236,7 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
             style={{ height: 32 }}
           />
           {findText && (
-            <div className="absolute right-1.5 flex items-center gap-1 pointer-events-none">
+            <div ref={findOverlayRef} className="absolute right-1.5 flex items-center gap-1 pointer-events-none">
               <span className="text-[11px] font-mono text-slate-400">
                 {matches.length > 0 ? `${currentMatchIndex + 1}/${matches.length}` : '0/0'}
               </span>
@@ -306,7 +333,7 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
 
       {searchError && <p role="alert" className="text-xs text-amber-400">{searchError}</p>}
       {/* Row 3: Option toggles */}
-      <div className="flex items-center gap-2 pt-1 border-t border-white/5 text-[11px] text-slate-400">
+      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/5 text-[11px] text-slate-400">
         <Checkbox checked={caseSensitive} onChange={setCaseSensitive}>Match Case (Aa)</Checkbox>
         <Checkbox checked={useRegex} onChange={setUseRegex}>Regex (.*)</Checkbox>
         <Checkbox checked={wholeWord} onChange={setWholeWord}>Whole Word (\b)</Checkbox>
