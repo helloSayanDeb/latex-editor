@@ -4,8 +4,8 @@ export default function Page(){
   return <main className="guide-page">
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
-    <h2>2.0.5 · Workspace controls and diagnostics</h2>
-    <p>Read formatted release notes, inspect storage and compiler detection, and use consistent keyboard-friendly menus throughout the workspace.</p>
+    <h2>2.0.5 · Documents and workspace controls</h2>
+    <p>Organize papers in nested folders, recover deleted projects, read formatted release notes, inspect storage and compiler detection, and use consistent keyboard-friendly menus throughout the workspace.</p>
     <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.5">Download Vezquill 2.0.5</a></p>
     <h2>2.0.4 · Project library and paper tools</h2>
     <p>Organize papers with folders and tags, restore deleted projects and schedule ZIP backups. Check references, import BibTeX by DOI and update managed installations from the dashboard.</p>

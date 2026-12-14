@@ -14,7 +14,7 @@ import { indentWithTab, isolateHistory } from '@codemirror/commands';
 import { tags } from '@lezer/highlight';
 import { HighlightStyle, syntaxHighlighting, StreamLanguage } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { oneDarkTheme } from '@codemirror/theme-one-dark';
 import { autocompletion, completeFromList, snippet, type CompletionContext } from '@codemirror/autocomplete';
 import { buildProjectIndex, referenceContext, type ProjectIndex } from '@/lib/project-index';
 
@@ -336,8 +336,14 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           basicSetup,
           wrapConfig.current.of(wordWrap ? EditorView.lineWrapping : []),
           StreamLanguage.define(stex),
-          oneDark,
-          syntaxHighlighting(HighlightStyle.define([{tag:[tags.keyword,tags.tagName,tags.attributeName,tags.number,tags.string,tags.operator,tags.function(tags.variableName)],color:'var(--accent-text)'}])),
+          oneDarkTheme,
+          syntaxHighlighting(HighlightStyle.define([
+            {tag:[tags.keyword,tags.tagName,tags.attributeName,tags.function(tags.variableName)],color:'var(--accent-text)'},
+            {tag:[tags.number,tags.string],color:'color-mix(in srgb,var(--accent-text) 55%,#adc6ff)'},
+            {tag:[tags.operator,tags.special(tags.string),tags.atom],color:'#c698e1'},
+            {tag:tags.comment,color:'#8593a5',fontStyle:'italic'},
+            {tag:tags.bracket,color:'#d2dcdf'},
+          ])),
           autocompletion({
             override: [(context: CompletionContext) => {
               const prefix = context.state.sliceDoc(Math.max(0, context.pos - 1500), context.pos);

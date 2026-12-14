@@ -1,0 +1,66 @@
+.browse-docs {margin:16px 0 22px}
+dialog.documents {
+  margin:auto;width:min(1100px,95vw);height:min(740px,90dvh);padding:0;
+  border:1px solid #ffffff24;border-radius:17px;background:#161719;color:#efede9;
+  box-shadow:0 32px 90px #0009;font-size:14px;overflow:hidden;
+}
+.documents[open] {display:flex;flex-direction:column}
+.documents::backdrop {background:#050608b8;backdrop-filter:blur(6px)}
+.documents :is(button,a) {color:inherit;display:inline-flex;align-items:center;gap:8px;text-decoration:none;border:1px solid transparent;border-radius:8px;background:transparent;padding:7px 10px;cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+.documents :is(button,a):hover,.documents button[aria-pressed=true],.documents article:has(input:checked) {background:var(--accent-dim);color:var(--accent-text)}
+.documents svg {width:16px;height:16px;flex:none}
+.doc-head,.doc-foot,.doc-actions,.doc-list article,.documents .custom-select {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.doc-head,.doc-foot {padding:13px 18px;background:#202123}
+.doc-head {border-bottom:1px solid #ffffff13}
+.doc-head strong {font-size:17px;margin-right:auto}
+.doc-foot {border-top:1px solid #ffffff13}
+.doc-foot span {margin-right:auto;color:#bcbab6}
+.documents .doc-foot button:last-child {background:var(--accent-text);color:#121212;font-weight:600}
+.documents input:not([type=checkbox]) {max-width:100%;min-width:0;background:#101113;color:#eee;border:1px solid #ffffff24;padding:8px 12px;border-radius:8px}
+.documents input[type=color] {padding:2px;width:36px;height:32px}
+.doc-body {display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0}
+.doc-body nav {padding:16px 10px;background:#1d1e20;overflow:auto;border-right:1px solid #ffffff12}
+.doc-body nav button {display:flex;width:100%;margin:2px 0;min-height:36px;text-align:left}
+.doc-body nav small {display:block;padding:20px 10px 7px;text-transform:uppercase;letter-spacing:.12em}
+.doc-body .paper-library {overflow:auto;padding:16px;min-width:0;overscroll-behavior:contain}
+.doc-actions {margin-bottom:12px}
+.doc-actions:empty {display:none}
+.doc-actions .custom-select {margin-left:auto}
+.doc-actions .custom-select-label {margin:0}
+.doc-actions .custom-select-trigger {width:auto;border-color:#ffffff20}
+.doc-list article {border-bottom:1px solid #ffffff12;padding:9px 5px;border-radius:7px}
+.doc-list article:hover {background:#ffffff05}
+.documents .doc-title {display:flex;align-items:center;gap:12px;flex:1;min-width:min(150px,100%);overflow-wrap:anywhere;text-align:left}
+.documents .doc-title svg {color:var(--accent-text);width:23px;height:23px}
+.documents .doc-title strong {display:block;font-size:14px;line-height:1.5}
+.documents .doc-title small {display:block}
+.documents time {color:#aaa;font-size:12px}
+.documents .danger {color:#ffa39b}
+.doc-list.tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:12px}
+.doc-list.tiles article {background:#ffffff04;border:1px solid #ffffff16;align-content:start;padding:12px}
+.tiles .doc-title {flex-basis:100%;flex-direction:column;text-align:center}
+.tiles .doc-title svg,.doc-empty svg {width:40px;height:40px}
+.doc-empty {display:grid;justify-items:center;gap:15px;color:#bdbdbd;padding:60px 0}
+.doc-empty svg {color:var(--accent-text)}
+.doc-menu {position:fixed;z-index:4;display:grid;padding:5px;width:195px;max-height:80dvh;overflow:auto;border-radius:12px;box-shadow:0 10px 44px #0009;border:1px solid #ffffff20;background:#242528}
+.documents .workspace-toast {display:flex;align-items:center;gap:10px;bottom:10vh}
+.documents .workspace-toast button {border-color:var(--border-accent)}
+.documents [role=alert] {color:#ffa39b}
+.documents form,.documents form label {max-width:100%;min-width:0}
+.documents form button {border-color:var(--border-accent)}
+@media(max-width:720px){
+  .doc-body {display:flex;flex-direction:column}
+  .doc-body nav {display:flex;flex:none;overflow-x:auto;white-space:nowrap;padding:5px}
+  .doc-body nav button {width:auto;flex:none}
+  .doc-body nav small {padding:12px}
+  .doc-head input {order:2;width:100%}
+  .doc-foot,.doc-head,.doc-body .paper-library {padding:9px}
+  .doc-foot span {display:none}
+  .doc-foot :is(button,a) {padding:5px}
+  .doc-list time {order:4;flex-basis:100%;padding-left:30px}
+}
+
+.documents .doc-menu button:focus-visible {outline-offset:-2px}
+.documents .doc-title strong {overflow-wrap:anywhere}
+.documents article[draggable=true] {cursor:grab}
+.documents .doc-menu {overflow-y:auto}

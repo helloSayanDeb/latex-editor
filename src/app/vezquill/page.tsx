@@ -194,6 +194,14 @@ export default function WorkspacePage() {
     lastAIEdit.current = null;
   }, [activeFile, currentProject?.id]);
   const router=useRouter();
+  const openedId=currentProject?.id;
+  useEffect(()=>{
+    if(!openedId)return;
+    try{
+      const ids:string[]=JSON.parse(localStorage.getItem('vezquill-recent')||'[]');
+      localStorage.setItem('vezquill-recent',JSON.stringify([openedId,...ids.filter(id=>id!==openedId)].slice(0,50)));
+    }catch{}
+  },[openedId]);
   const saveQueue = useRef(new SaveQueue());
   const loadRevision = useRef(0);
   const historyRestoreBusy = useRef(false);
@@ -1151,7 +1159,6 @@ export default function WorkspacePage() {
             </div>
 
             <div className="flex items-center gap-1">
-              <button className="btn-icon" aria-label="Workspace commands" title="Commands (Ctrl+Shift+P)" onClick={()=>setNavigator('commands')}>&gt;_</button>
               {focus&&<button onClick={()=>setFocus(false)}>Exit focus</button>}
               <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('vezquill_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
               <button onClick={handleFormatCode} disabled={isLoadingProject || !activeFile.endsWith('.tex')} className="btn-icon" title="Format Code (Ctrl + Shift + F)" aria-label="Format Code"><AlignLeft size={15} /></button>

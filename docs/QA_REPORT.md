@@ -16,6 +16,8 @@ The navigation test entered text and immediately selected the Vezquill logo. The
 
 ## Project library and academic writing
 
+The Documents browser test uses disposable papers to check nested folders, drag-and-drop, view persistence after reload, inline renaming, numbered duplication, multi-select recycling, restoration with snapshots and confirmed permanent deletion. A permanent deletion request for an active project is rejected.
+
 The Windows browser run covered folder and tag filters, favorites, archiving, copying a project, restoring a recycled project with its snapshot, duplicate citation detection, unused citations, missing references, section estimates, glossary suggestions, snippets and bibliography insertion. A separate check created a new paper from a saved template.
 
 The backup test substitutes browser-private storage for the native folder chooser, opens the generated ZIP and checks the image bytes. It triggers the scheduled callback after navigating into the editor and waits for a second ZIP. Native folder permissions and long-running background timers still depend on the browser. The DOI dialog uses a controlled response in automated tests. A separate live lookup of `10.1038/nature12373` returned a BibTeX record from Crossref.

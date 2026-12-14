@@ -104,7 +104,6 @@ html[data-palette] :is(.btn-secondary,.paper-library button,.paper-tools nav but
 }
 
 html[data-palette] .workspace .layout-switch button[aria-pressed=true],
-html[data-palette] .workspace .file-chip:has([aria-pressed=true]),
 html[data-palette] .local-home .paper-row:hover,
 html[data-palette] .workspace .tools-menu-panel button:hover {
   background:var(--accent-dim); color:var(--accent-text);
@@ -114,3 +113,11 @@ html[data-palette] .workspace .file-chip [aria-pressed=true] {color:var(--accent
 html[data-palette] .workspace .cm-activeLine {background-color:color-mix(in srgb,var(--accent) 6%,transparent)}
 html[data-palette] .workspace .cm-cursor {border-left-color:var(--accent)}
 html[data-palette] .workspace progress {accent-color:var(--accent)}
+
+.workspace .file-chip {padding:4px 6px;gap:5px}
+html[data-palette] .workspace .file-chip button[aria-pressed=true] {background:none;border:0;text-decoration:none;font-weight:600}
+.local-home .draft-sheet,.local-home .plate-label {color:var(--accent-text);--lens-line:var(--accent);--lens-fill:color-mix(in srgb,var(--accent) 18%,#101112)}
+.journal-panel label {min-width:0}
+.journal-panel textarea.input-dark {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;max-height:32vh;min-height:84px}
+.local-home .paper-row span {min-width:0;overflow-wrap:anywhere}
+.local-home .paper-row time {white-space:nowrap}

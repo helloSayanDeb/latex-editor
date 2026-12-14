@@ -6,7 +6,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
   let id;
   p.setDefaultTimeout(10000);
   const cmd=async name=>{
-    await p.getByRole('button',{name:'Workspace commands'}).click();
+    await p.getByRole('button',{name:'Search commands and files'}).click();
     await p.getByLabel('Find command').fill(name);
     await p.getByRole('option',{name:new RegExp(name,'i')}).first().click();
   };

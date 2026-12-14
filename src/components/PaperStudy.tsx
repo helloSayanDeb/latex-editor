@@ -52,10 +52,10 @@ export function PaperStudy(){
     </g>
     <use href={'#'+id+'-surface'} stroke="currentColor" className="draft-ink"/>
     <g clipPath={'url(#'+id+'-lens)'}>
-      <rect width="890" height="540" fill="#352718"/>
-      <use href={'#'+id+'-surface'} stroke="#ffbf71"/>
+      <rect width="890" height="540" fill="var(--lens-fill,#352718)"/>
+      <use href={'#'+id+'-surface'} stroke="var(--lens-line,#ffbf71)"/>
     </g>
-    <g ref={lens} transform="translate(560 266)" stroke="#ffc77d">
+    <g ref={lens} transform="translate(560 266)" stroke="var(--lens-line,#ffc77d)">
       <circle r="94"/><circle r="100" strokeDasharray="1 6"/>
       <path d="M-11 0H11M0-11V11M0-104v20M0 84v20M-104 0h20M84 0h20"/>
     </g>

@@ -36,6 +36,9 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 ## What's new in 2.0.5
 
+- **Documents.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views, nested folders, drag-and-drop and multi-select.
+- **Paper management.** Rename a paper inline, create numbered copies or move a selection to the recycle bin. Restore papers with their history or permanently delete them after confirmation.
+- **Editor.** LaTeX commands, the quill and the dashboard illustration follow the selected accent. The active tab uses text emphasis. The command palette remains available from the top bar and Ctrl/Cmd + Shift + P.
 - **Return to your library.** Select the Vezquill logo to save pending edits and open the dashboard in the same tab. If saving fails, the editor stays open.
 - **Workspace controls.** Dropdowns support keyboard navigation and show which option is selected. The dashboard remembers your accent, and project filters have a clear action.
 - **Diagnostics.** See compiler detection, workspace size and free disk space at a glance. A JSON export is available for technical support.
@@ -82,6 +85,8 @@ It downloads Vezquill, opens the guided setup, checks that it can create a PDF, 
 Rerun the same command to resume a recognized existing installation after a failure. Stop a running Vezquill server before rerunning setup. If Windows reports that your organization requires signed scripts, ask the device administrator about running the launcher.
 
 ### Updating a managed installation
+
+**Already using 2.0.5?** This refresh keeps the same version number. Save your papers, stop the local server and choose **Reinstall latest** in managed setup to rebuild from the main branch. The dashboard only offers updates for higher version numbers.
 
 On the dashboard, choose **Check for updates** while online. When a stable update is available, save work in every tab and select **Update now**. Follow progress in the terminal, then reopen Vezquill. **Repair installation** rebuilds the installed version.
 
@@ -144,7 +149,12 @@ To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Ve
 
 ### Organize and recover projects
 
-The local dashboard supports favorites, folders, tags, search, archiving and duplication. Folders are library labels. Moving a paper between folders keeps its filesystem path stable. Duplicate copies the saved working files into a new project with independent history. **Recycle bin** restores deleted projects with their saved history. The default workspace cannot be deleted.
+Choose **Browse all documents** on the dashboard. Open a paper by its title, or right-click it or use the three-dot button for actions. The list and grid preference is saved in this browser.
+
+- **Organize.** Create a folder or open one before creating a subfolder. Drag papers onto a folder, or select papers using the checkboxes and choose **Move to**. Folders are library labels and keep the source paths stable for Git and TeX.
+- **Find.** Search by title or tag. Sort by modification date, creation date or name. Use the arrow keys to move between titles, Enter to open and F2 to rename a selected paper.
+- **Duplicate.** Each copy starts with its own history. Repeating the action produces names such as *Thesis (copy)* and *Thesis (copy 2)*.
+- **Recover.** Select **Undo** after moving papers to the recycle bin, or choose **Restore** in the bin. **Delete permanently** and **Empty recycle bin** remove the affected papers, snapshots and reviews after confirmation. The default workspace is protected.
 
 **Download ZIP** exports the saved source, bibliography, styles and figures. **Scheduled ZIP backups** writes one ZIP per saved paper, including archived papers, to a folder you choose in a compatible desktop browser. Keep this tab running. The schedule continues when navigating into the editor and ends on reload or close. The browser can delay timers while suspended. Source ZIPs exclude reviews, snapshots and deleted projects. Choose a separate backup drive and check available space.
 

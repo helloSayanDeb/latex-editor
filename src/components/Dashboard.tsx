@@ -104,12 +104,13 @@ export default function Dashboard() {
 
   }, [refresh]);
 
-  async function createProject() {
+  async function createProject(folder='') {
     const name = await ask({title:'New project', message:'Choose a name for your local paper.', input:true, confirmLabel:'Create project'});
     if (!name) return;
     setCreating(true);
     try {
       const { id } = await api('/api/projects', { name });
+      if(folder)await api('/api/library',{action:'organize',id,settings:{folder,tags:[],archived:false,favorite:false}});
       router.push('/vezquill?project=' + encodeURIComponent(id));
     } catch (problem) {
       report(problem as Error);
@@ -175,14 +176,14 @@ export default function Dashboard() {
           <div className="home-actions">
           <Link className="btn-secondary" href="/vezquill">Open editor <ArrowUpRight size={16}/></Link>
           <Link className="btn-secondary" href="/vezquill?tool=import">Import ZIP</Link>
-          <button className="btn-primary" disabled={creating} onClick={createProject}><Plus size={16}/> New project</button>
+          <button className="btn-primary" disabled={creating} onClick={()=>createProject()}><Plus size={16}/> New project</button>
           </div></div>
           <PaperStudy/>
         </section>
         {error && <p role="alert">{error}</p>}
         <div className="home-grid">
           <section><span className="plate-label">02 / Library</span><h2>Recent papers</h2>
-            <ProjectLibrary papers={papers} setPapers={setPapers}/>
+            <ProjectLibrary onCreate={createProject} papers={papers} setPapers={setPapers}/>
           </section>
           <aside><span className="plate-label">03 / System</span><h2>TeX engines</h2>
             {system ? Object.entries(system.engines).map(([name, ready]) =>
