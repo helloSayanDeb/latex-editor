@@ -1,21 +1,61 @@
 import {getProject,listProjects,saveProject,deleteProject} from '@/lib/project-store';
-import {organization,organize,recycled,restore,purge,folders,setFolder} from '@/lib/project-library';
+import {
+  emptyRecycleBin,
+  folders,
+  moveFolder,
+  organization,
+  organize,
+  purge,
+  purgeFolder,
+  recycled,
+  recycledFolders,
+  recycleFolder,
+  renameFolder,
+  restore,
+  restoreFolder,
+  setFolder,
+} from '@/lib/project-library';
 import {readRequestJSON} from '@/lib/request-limits';
 import type {NextRequest} from 'next/server';
 import {randomUUID} from 'node:crypto';
 
-function library(){
+function library(extra:Record<string,unknown>={}){
   const projects=listProjects();
-  return Response.json({ok:true,projects,labels:Object.fromEntries(projects.map(p=>[p.id,organization(p.id)])),folders:[...folders()],trash:recycled()});
+  const trash=recycled();
+  return Response.json({
+    ok:true,
+    projects,
+    labels:Object.fromEntries(projects.map(p=>[p.id,organization(p.id)])),
+    trashLabels:Object.fromEntries(trash.map(p=>[p.id,organization(p.id)])),
+    folders:[...folders()],
+    recycledFolders:recycledFolders(),
+    trash,
+    ...extra,
+  });
 }
 export function GET(){return library();}
 export async function POST(req:NextRequest){
   try{
-    const {id,action,settings,confirm,name:input,color}=await readRequestJSON(req,8192);
-    if(action==='folder'||action==='removeFolder')setFolder(input,color,action==='removeFolder',[...listProjects(),...recycled()].map(p=>p.id));
-    else if(action==='purge')purge(id,confirm);
-    else if(action==='restore')restore(id);
-    else{
+    const {id,action,settings,confirm,name:input,color,oldPath,newPath,targetParent}=await readRequestJSON(req,8192);
+    if(action==='folder'||action==='removeFolder'){
+      setFolder(input,color,action==='removeFolder',listProjects().map(p=>p.id));
+    }else if(action==='renameFolder'){
+      renameFolder(oldPath,newPath,listProjects().map(p=>p.id));
+    }else if(action==='moveFolder'){
+      moveFolder(oldPath,targetParent,listProjects().map(p=>p.id));
+    }else if(action==='recycleFolder'){
+      return library(recycleFolder(input,listProjects().map(p=>p.id)));
+    }else if(action==='restoreFolder'){
+      return library(restoreFolder(input));
+    }else if(action==='purgeFolder'){
+      purgeFolder(input,confirm);
+    }else if(action==='emptyBin'){
+      emptyRecycleBin(confirm);
+    }else if(action==='purge'){
+      purge(id,confirm);
+    }else if(action==='restore'){
+      restore(id);
+    }else{
       const project=getProject(id);
       if(!project)throw Error('Project no longer exists.');
       if(action==='rename'){

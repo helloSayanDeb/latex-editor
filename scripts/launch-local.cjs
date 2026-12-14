@@ -8,6 +8,7 @@ const mode = process.argv[2];
 if (!['dev', 'start'].includes(mode)) throw new Error('Choose dev or start.');
 const port = process.env.VEZQUILL_PORT || '2303';
 if (!/^\d+$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw new Error('Invalid local port.');
+async function launch() {
 let args = [require.resolve('next/dist/bin/next'), 'dev', '-H', '127.0.0.1', '-p', port];
 if (mode === 'start') {
   const standalone = path.join(root, '.next', 'standalone');
@@ -17,7 +18,6 @@ if (mode === 'start') {
   fs.cpSync(path.join(root, '.next', 'static'), path.join(standalone, '.next', 'static'), { recursive: true });
   args = [server];
 }
-async function launch() {
 await selectEngine();
 const allowUninstall = mode === 'start' && process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1';
 const receipt=require('./install-ledger.cjs').read(root);
@@ -31,9 +31,10 @@ let uninstallRequested = false;
 const child = spawn(process.execPath, args, {
   cwd: root,
   stdio: allowUninstall || managed ? ['inherit','inherit','inherit','ipc'] : 'inherit', windowsHide: true,
-  env: { ...process.env, VEZQUILL_TOOLS:JSON.stringify(toolPaths), VEZQUILL_MANAGED:managed?'1':'0', HOSTNAME: '127.0.0.1', PORT: port, VEZQUILL_PORT: port, VEZQUILL_DATA_DIR: process.env.VEZQUILL_DATA_DIR || root, VEZQUILL_INSTALL_ID: require('./install-ledger.cjs').read(root).id, VEZQUILL_SESSION_TOKEN: randomBytes(32).toString('hex'), VEZQUILL_RUN_ID: randomBytes(16).toString('hex'), VEZQUILL_SETUP_ACKNOWLEDGED: process.argv.includes('--setup-verified') ? '1' : '0' },
+  env: { ...process.env, VEZQUILL_REVISION:receipt.revision||"", VEZQUILL_TOOLS:JSON.stringify(toolPaths), VEZQUILL_MANAGED:managed?'1':'0', HOSTNAME: '127.0.0.1', PORT: port, VEZQUILL_PORT: port, VEZQUILL_DATA_DIR: process.env.VEZQUILL_DATA_DIR || root, VEZQUILL_INSTALL_ID: require('./install-ledger.cjs').read(root).id, VEZQUILL_SESSION_TOKEN: randomBytes(32).toString('hex'), VEZQUILL_RUN_ID: randomBytes(16).toString('hex'), VEZQUILL_SETUP_ACKNOWLEDGED: process.argv.includes('--setup-verified') ? '1' : '0' },
 });
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+const stop=()=>child.kill();
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal,stop);
 child.on('error', error => { console.error(error.message); process.exitCode = 1; });
 child.on('message', message => {
   if(maintenance || uninstallRequested)return;
@@ -47,12 +48,27 @@ child.on('message', message => {
   uninstallRequested = true;
   setTimeout(() => child.kill(), 750);
 });
-child.on('exit', async code => {
+child.once('exit', async code => {
+  for(const signal of ['SIGINT','SIGTERM']) process.off(signal,stop);
   if(maintenance){
     try{
       await require('./maintenance.cjs').maintain(root,maintenance.version);
-      console.log('Maintenance complete. Start Vezquill again.');
-    }catch(error){console.error('Maintenance failed:',error.message);process.exitCode=1;}
+      console.log('Maintenance complete. Restarting Vezquill on http://127.0.0.1:'+port+'/ ...');
+      const next=spawn(process.execPath,[__filename,...process.argv.slice(2)],{
+        cwd:root,stdio:'inherit',windowsHide:true,env:process.env,
+      });
+      const forward=()=>next.kill();
+      for(const signal of ['SIGINT','SIGTERM']) process.once(signal,forward);
+      next.once('error',error=>{
+        for(const signal of ['SIGINT','SIGTERM']) process.off(signal,forward);
+        console.error('Restart failed:',error.message);
+        process.exit(1);
+      });
+      next.once('exit',nextCode=>{
+        for(const signal of ['SIGINT','SIGTERM']) process.off(signal,forward);
+        process.exit(nextCode??0);
+      });
+    }catch(error){console.error('Maintenance or restart failed:',error.message);process.exit(1);}
     return;
   }
   process.exitCode = uninstallRequested ? 42 : code || 0; });

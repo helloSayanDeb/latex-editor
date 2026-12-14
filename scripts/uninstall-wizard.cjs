@@ -97,7 +97,19 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
    if(answer==='a'){advanced=true;continue;}
    if(!['y','yes'].includes(answer))return;
    choice='all';
-  }else choice=await choose('Individual cleanup options',[{value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},{value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},{value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},{value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},{value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},{value:'done',label:'Finish',detail:'Leave remaining files in place.'}]);
+  }else{
+   const orphans=ledger.findOrphanToolchains([root]);
+   const orphanBytes=orphans.reduce((sum,item)=>sum+item.sizeBytes,0);
+   choice=await choose('Individual cleanup options',[
+    {value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},
+    {value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},
+    {value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},
+    {value:'papers',label:'Delete saved projects and papers',detail:'Permanent deletion including snapshots and reviews. Requires typed confirmation.'},
+    {value:'node',label:'Setup-owned Node runtime',detail:'Only a private runtime logged by this installation. Your pre-existing system Node.js and Git are preserved.'},
+    ...(orphans.length?[{value:'orphans',label:`Orphaned toolchains (${ledger.formatBytes(orphanBytes)})`,detail:`Remove ${orphans.length} unused toolchain folder(s) from missing installations.`}]:[]),
+    {value:'done',label:'Finish',detail:'Leave remaining files in place.'}
+   ]);
+  }
   if(choice==='done')break;
   try{if(choice==='all'){
    await removeInstallation(root,data);
@@ -106,6 +118,12 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
    }else console.log('Cleanup finished. Source checkout kept in '+root);
    console.log('Saved project location: '+path.resolve(data,'projects'));
    break;
+  }else if(choice==='orphans'){
+   const orphans=ledger.findOrphanToolchains([root]);
+   for(const item of orphans)console.log(`  - ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`);
+   if(['y','yes'].includes((await question('Remove listed orphaned toolchains? [y/N]')).toLowerCase())){
+    for(const item of orphans){ledger.removeOrphanToolchain(item.path,[root]);console.log('Removed '+item.id);}
+   }
   }else if(choice==='generated'){
    if(!ledger.read(root).outputs){console.log('No recorded build outputs to remove.');continue;}
    if(await choose('Remove the installed build and restore previous files?',[

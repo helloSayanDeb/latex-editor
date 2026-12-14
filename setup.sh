@@ -18,6 +18,21 @@ if [ -f "$record" ] && [ "$(uname -s)" = Darwin ]; then
   owner="$HOME/.local/share/$brand/toolchains/$id/node/$ownerFile"
   if [ -x "$runtime" ] && [ -f "$owner" ] && [ "$(cat "$owner")" = "$id" ]; then export PATH="$(dirname "$runtime"):$PATH"; fi
 fi
+if ! command -v node >/dev/null 2>&1 && [ "$(uname -s)" = Darwin ]; then
+  for std in "$HOME/Applications/Vezquill" "$HOME/Applications/Lemmata"; do
+    std_rec="$std/.vezquill-install.json"
+    [ -f "$std_rec" ] || std_rec="$std/.lemmata-install.json"
+    [ -f "$std_rec" ] || continue
+    std_id=$(/usr/bin/plutil -extract id raw -o - "$std_rec" 2>/dev/null || true)
+    [[ "$std_id" =~ ^[a-f0-9-]{36}$ ]] || continue
+    std_brand=Vezquill
+    [ -d "$HOME/.local/share/Lemmata/toolchains/$std_id" ] && std_brand=Lemmata
+    std_rt="$HOME/.local/share/$std_brand/toolchains/$std_id/node/runtime/bin/node"
+    std_own="$HOME/.local/share/$std_brand/toolchains/$std_id/node/.vezquill-owner"
+    [ -f "$std_own" ] || std_own="$HOME/.local/share/$std_brand/toolchains/$std_id/node/.lemmata-owner"
+    if [ -x "$std_rt" ] && [ -f "$std_own" ] && [ "$(cat "$std_own")" = "$std_id" ]; then export PATH="$(dirname "$std_rt"):$PATH"; break; fi
+  done
+fi
 if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuiltinModule("node:sqlite")?0:1)'; then
   [ "$(uname -s)" = Darwin ] || { echo 'Install Node.js 22.13+ and retry.' >&2; exit 1; }
   printf 'Download a private Node.js runtime for Vezquill (system tools unchanged)? [y/N] '
@@ -31,6 +46,7 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuilt
       { echo 'Private runtime ownership check failed.' >&2; exit 1; }
   else
     mkdir -p "$target"
+    printf '%s' "$PWD" > "$HOME/.local/share/$brand/toolchains/$id/.vezquill-root"
     printf '%s' "$id" > "$target/$ownerFile"
   fi
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installing

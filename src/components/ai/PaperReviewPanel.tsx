@@ -7,11 +7,14 @@ import { Dropdown } from '../Dropdown';
 import { useAppDialog } from '../AppDialog';
 import { parseReview, type ReviewProvider, type ReviewReport, type ReviewSource } from '@/lib/paper-review';
 import type { AIConfig } from '@/lib/ai-providers';
+import { DEFAULT_AI_TIMEOUT_SECONDS, classifyAIError, formatAITimeout, normalizeAITimeout } from '@/lib/ai-providers';
+import { readPreference } from '@/lib/preferences';
 import { ReviewNotebook } from './ReviewNotebook';
 import type { SavedPaperReview } from '@/lib/review-store';
 const providers=[{value:'gemini',label:'Google Gemini'},{value:'openai',label:'OpenAI Responses'},{value:'claude',label:'Claude'},{value:'lmstudio',label:'LM Studio'},{value:'ollama',label:'Ollama'}];
-export function PaperReviewPanel({ open, onClose, files, activeFile, currentProvider, currentModel, currentBaseUrl, getConfig, onJump, projectId, cursorLine, applySavedEdit }: {
+export function PaperReviewPanel({ open, onClose, files, activeFile, currentProvider, currentModel, currentBaseUrl, timeoutSeconds: propTimeoutSeconds, getConfig, onJump, projectId, cursorLine, applySavedEdit }: {
   open: boolean; onClose: () => void; files: Record<string,string>; activeFile: string; currentProvider: AIConfig['provider']; currentModel: string; currentBaseUrl: string;
+  timeoutSeconds?: number;
   getConfig: () => Promise<AIConfig>; onJump: (file:string,line:number) => void;
   projectId: string; cursorLine: number;
   applySavedEdit: (file: string, search: string, replace: string) => void;
@@ -54,14 +57,21 @@ export function PaperReviewPanel({ open, onClose, files, activeFile, currentProv
   async function review() {
     const revision=++epoch.current;controller.current?.abort();const abort=new AbortController();controller.current=abort;
     setBusy(true);setError('');setReport(null);setSnapshot([]);setStatus(web?'Reviewing with explicitly enabled research…':'Reviewing approved source without web research…');
+    let activeTimeout=normalizeAITimeout(propTimeoutSeconds);
     try {
+      try{
+        const saved=JSON.parse(readPreference('vezquill_ai_config')||'{}');
+        if(saved.timeoutSeconds!==undefined)activeTimeout=normalizeAITimeout(saved.timeoutSeconds);
+      }catch{}
       let key=apiKey;
-      if(!local&&!key&&provider===currentProvider)key=(await getConfig()).apiKey||'';
-      const response=await fetch('/api/review',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({config:{provider,model,baseUrl:local?baseUrl:undefined,apiKey:local?undefined:key},sources:scope,consent:sharingApproved,web,urls:local&&web?urls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean):[],crawler:local&&web?{endpoint,token}:undefined})});
+      const assistCfg=await getConfig().catch(()=>null);
+      if(assistCfg?.timeoutSeconds!==undefined&&propTimeoutSeconds===undefined)activeTimeout=normalizeAITimeout(assistCfg.timeoutSeconds);
+      if(!local&&!key&&provider===currentProvider)key=assistCfg?.apiKey||'';
+      const response=await fetch('/api/review',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({config:{provider,model,baseUrl:local?baseUrl:undefined,apiKey:local?undefined:key,timeoutSeconds:activeTimeout},sources:scope,consent:sharingApproved,web,urls:local&&web?urls.split(/\r?\n/).map(url=>url.trim()).filter(Boolean):[],crawler:local&&web?{endpoint,token}:undefined})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||'Review failed.');
       if(epoch.current!==revision||abort.signal.aborted)return;
       setReport(result);setSnapshot(scope.map(source=>({...source})));setStatus(result.researchUsed?(result.evidence.length?'Review complete. Retrieved sources are listed below; findings still require author verification.':'The research tool ran but returned no usable sources. External claims remain unverified.'):web?'Review complete, but no retrieved research sources were recorded. Treat external claims as unverified.':'Source-only review complete. No web research was requested.');
-    }catch(problem){if(epoch.current===revision&&!abort.signal.aborted)setError((problem as Error).message);}finally{if(epoch.current===revision)setBusy(false);}
+    }catch(problem){if(epoch.current===revision&&!abort.signal.aborted){const classified=classifyAIError(problem,activeTimeout,local,false,provider);setError(classified.hint?`${classified.message} ${classified.hint}`:classified.message);}}finally{if(epoch.current===revision)setBusy(false);}
   }
   async function check() {
     const revision=++epoch.current;const abort=new AbortController();controller.current?.abort();controller.current=abort;setBusy(true);
@@ -86,6 +96,7 @@ export function PaperReviewPanel({ open, onClose, files, activeFile, currentProv
       {local&&web&&<div className="review-crawler"><label>Crawl4AI bridge<input className="input-dark" value={endpoint} onChange={event=>setEndpoint(event.target.value)}/></label><label>Crawler access token<input className="input-dark" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/></label><label>Approved public HTTPS source URLs (one per line, up to five)<textarea className="input-dark" rows={3} value={urls} onChange={event=>setUrls(event.target.value)} /></label><button className="btn-secondary" onClick={check} disabled={busy}><RefreshCw size={13}/>Check crawler</button><details><summary>Set up the optional local crawler</summary><p>Install Python and Crawl4AI in a separate environment, run crawl4ai-setup, then start scripts/crawl4ai-bridge.py with VEZQUILL_CRAWL_TOKEN set. The bridge binds to 127.0.0.1:8769. See docs/PAPER_REVIEW_GUIDE.md for Windows/macOS and packaged-app paths. It reads approved URLs; it does not discover papers automatically.</p></details></div>}
       <Checkbox checked={sharingApproved} onChange={checked=>{setConsent(checked);setApprovedScope(checked?approvalKey:'');}}>I approve sending the selected source to {local?'my local model server':provider}.</Checkbox>
       <div className="review-actions"><button className="btn-primary" disabled={busy||!sharingApproved||!scope.length||scope.length>10||count>100000||!model.trim()} onClick={review}>Run paper review</button>{busy&&<button className="btn-secondary" onClick={cancel}>Cancel review</button>}</div>
+      <p>Request timeout: {formatAITimeout(propTimeoutSeconds ?? DEFAULT_AI_TIMEOUT_SECONDS)} (configured in Assistant settings).</p>
       <details><summary>Import structured findings without making an AI request</summary><textarea aria-label="Review JSON" className="input-dark" rows={4} value={importText} onChange={event=>setImportText(event.target.value)} placeholder='{"findings":[...]}'/><button className="btn-secondary" disabled={busy||!scope.length||!importText} onClick={()=>{try{setReport(parseReview(importText,scope,[],'imported',false));setSnapshot(scope);setError('');setStatus('Imported findings are unverified. No external links are trusted from imported JSON.');}catch(problem){setError((problem as Error).message);}}}>Import findings</button></details>
     </div><div className="review-findings"><div className="review-status" role="status">{status||'No review yet. Select a scope, approve sharing and run a review, or import findings.'}</div>{error&&<p role="alert" className="workspace-error">{error}</p>}
       <details className="saved-paper-reports"><summary>Saved reports · {savedReports.length}</summary>{savedReports.map(saved=><div className="review-import-row" key={saved.id}><span>{new Date(saved.createdAt).toLocaleString()} · {saved.report.provider} · {saved.report.findings.length} findings</span><button className="btn-secondary" disabled={busy} onClick={()=>{setReport(saved.report);setSnapshot(saved.sources);setStatus('Loaded a saved report. Source links are disabled if the draft changed.');}}>Load report</button><button className="btn-icon" disabled={busy} aria-label="Delete saved report" onClick={async()=>{if(await ask({title:'Delete saved report?',message:'The saved report and its source snapshot will be removed.',confirmLabel:'Delete report'}))void storeReport('delete-report',saved.id);}}><X size={14}/></button></div>)}</details>

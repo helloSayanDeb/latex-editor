@@ -246,6 +246,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .assist-panel .assist-edit-mode .assist-more { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border-color: transparent; }
 .assist-panel .assist-composer { padding: 7px 10px 10px; align-items: stretch; }
 .assist-panel .assist-composer > .btn-primary { width: 44px; height: auto; min-height: 44px; align-self: stretch; flex: 0 0 44px; }
+.assist-panel .assist-composer > .assist-stop-button { background: #b84a40; color: #fff; border-color: #df776577; }
+.assist-panel .assist-composer > .assist-stop-button:hover:not(:disabled) { background: #cb564b; }
 .assist-panel .assist-composer .assist-attach-image { height: auto; min-height: 44px; }
 .workspace > header { position: relative; z-index: 60!important; isolation: isolate; overflow: visible; }
 .tools-menu { position: relative; z-index: 100; }

@@ -1,24 +1,58 @@
 param([Parameter(Mandatory=$true)][string]$Root)
 $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
+function Test-VerifiedNode([string]$InstallRoot,[switch]$ThrowOnBadOwner){
+ $rec=Join-Path $InstallRoot '.vezquill-install.json'
+ if(!(Test-Path -LiteralPath $rec) -and (Test-Path -LiteralPath (Join-Path $InstallRoot '.lemmata-install.json'))){$rec=Join-Path $InstallRoot '.lemmata-install.json'}
+ if(!(Test-Path -LiteralPath $rec)){return $null}
+ $d=Get-Content -LiteralPath $rec -Raw | ConvertFrom-Json
+ if($d.schema -ne 1 -or $d.root -ne $InstallRoot -or $d.id -notmatch '^[a-f0-9-]{36}$'){
+  if($ThrowOnBadOwner){throw 'Invalid install record'}
+  return $null
+ }
+ $o=$d.components | Where-Object id -eq 'node'
+ if(-not $o){return $null}
+ $exp=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$d.id+'/node')
+ $leg=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$d.id)
+ if(Test-Path -LiteralPath $leg){$exp=Join-Path $leg 'node'}
+ $ownerFile=Join-Path $exp $(if(Test-Path -LiteralPath (Join-Path $exp '.vezquill-owner')){'.vezquill-owner'}else{'.lemmata-owner'})
+ if($o.path -ne $exp -or ((Get-Item -LiteralPath $exp -ErrorAction SilentlyContinue).Attributes -band [IO.FileAttributes]::ReparsePoint) -or !(Test-Path -LiteralPath $ownerFile) -or (Get-Content -LiteralPath $ownerFile -Raw) -ne $d.id){
+  if($ThrowOnBadOwner){throw 'Private runtime ownership check failed'}
+  return $null
+ }
+ if($o.status -eq 'removal-pending'){
+  if($ThrowOnBadOwner){throw 'Private runtime removal is pending. Wait for the uninstaller to finish, then rerun setup.'}
+  return $null
+ }
+ $ent=Join-Path $o.path 'runtime/node.exe'
+ if(Test-Path -LiteralPath $ent){
+  $v=(& $ent --version 2>$null)
+  if($LASTEXITCODE -eq 0 -and [version]$v.TrimStart('v') -ge [version]'22.13.0'){return $ent}
+ }
+ if($ThrowOnBadOwner -and $o.status -ne 'installing'){throw 'Private runtime is incomplete. Remove it using setup --uninstall before reinstalling.'}
+ return $null
+}
+
 $record=Join-Path $Root '.vezquill-install.json'
 if(!(Test-Path -LiteralPath $record) -and (Test-Path -LiteralPath (Join-Path $Root '.lemmata-install.json'))){$record=Join-Path $Root '.lemmata-install.json'}
 $data=$null
-if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json;if($data.schema -ne 1 -or $data.root -ne $Root -or $data.id -notmatch '^[a-f0-9-]{36}$'){throw 'Invalid install record'}}
-$owned=$null
-if($data){
- $owned=$data.components | Where-Object id -eq 'node'
- if($owned){
-  $expected=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id+'/node');$legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id);if(Test-Path -LiteralPath $legacy){$expected=Join-Path $legacy 'node'}
-  if($owned.path -ne $expected -or (Get-Item -LiteralPath $expected).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-Content -LiteralPath (Join-Path $expected $(if(Test-Path -LiteralPath (Join-Path $expected '.vezquill-owner')){'.vezquill-owner'}else{'.lemmata-owner'})) -Raw) -ne $data.id){throw 'Private runtime ownership check failed'}
-  if($owned.status -eq 'removal-pending'){throw 'Private runtime removal is pending. Wait for the uninstaller to finish, then rerun setup.'}
-  $entry=Join-Path $owned.path 'runtime/node.exe'
-  if(Test-Path -LiteralPath $entry){return $entry}
-  if($owned.status -ne 'installing'){throw 'Private runtime is incomplete. Remove it using setup --uninstall before reinstalling.'}
- }
-}
+if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json}
+$ownNode=Test-VerifiedNode $Root -ThrowOnBadOwner
+if($ownNode){return $ownNode}
+
 $existing=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if($existing){$version=(& $existing.Source --version);if($LASTEXITCODE -eq 0 -and [version]$version.TrimStart('v') -ge [version]'22.13.0'){return $existing.Source}}
+
+foreach($stdCandidate in @((Join-Path $env:LOCALAPPDATA 'Vezquill\source'),(Join-Path $env:LOCALAPPDATA 'Lemmata\source'))){
+ if((Test-Path -LiteralPath $stdCandidate) -and ($stdCandidate -ne $Root)){
+  $stdResolved=(Resolve-Path -LiteralPath $stdCandidate).Path
+  if($stdResolved -ne $Root){
+   $shared=Test-VerifiedNode $stdResolved
+   if($shared){return $shared}
+  }
+ }
+}
+
 Write-Host 'VEZQUILL / RUNTIME SETUP'
 Write-Host 'Download a private Node.js runtime for Vezquill? Existing system Node and Git stay unchanged.'
 if((Read-Host '[y/N]') -notmatch '^(y|yes)$'){throw 'Node.js 22.13+ is required.'}
@@ -28,9 +62,11 @@ $base=Join-Path $env:LOCALAPPDATA ('Vezquill/toolchains/'+$data.id)
 $legacy=Join-Path $env:LOCALAPPDATA ('Lemmata/toolchains/'+$data.id)
 if(Test-Path -LiteralPath $legacy){$base=$legacy}
 $target=Join-Path $base 'node'
+$owned=$data.components | Where-Object id -eq 'node'
 if(-not $owned){
  if(Test-Path -LiteralPath $target){throw 'An unrecognized private runtime folder already exists.'}
  New-Item -ItemType Directory -Path $target | Out-Null
+ Set-Content -LiteralPath (Join-Path $base '.vezquill-root') -Value $Root -NoNewline
  Set-Content -LiteralPath (Join-Path $target '.vezquill-owner') -Value $data.id -NoNewline
  $data.components=@($data.components)+[pscustomobject]@{id='node';kind='directory';path=$target;status='installing'}
  $data | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8

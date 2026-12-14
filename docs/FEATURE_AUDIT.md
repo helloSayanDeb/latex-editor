@@ -12,10 +12,10 @@ Open a selector with Enter or an arrow key. Use the arrow keys, Home or End to m
 
 Choose **Browse all documents** on the dashboard. Open a paper by its title, or right-click it or use the three-dot button for actions. The list and grid preference is saved in this browser.
 
-- **Organize.** Create a folder or open one before creating a subfolder. Drag papers onto a folder, or select papers using the checkboxes and choose **Move to**. Folders are library labels and keep the source paths stable for Git and TeX.
-- **Find.** Search by title or tag. Sort by modification date, creation date or name. Use the arrow keys to move between titles, Enter to open and F2 to rename a selected paper.
+- **Organize.** Create root folders or subfolders from the sidebar or any folder's right-click / three-dot menu. Finder-style folder rows and cards appear inside the Documents workspace alongside papers. Move papers or nested folders via drag-and-drop, multi-select **Move to**, or the folder menu, and customize folder colors. Folders are library labels and keep source paths stable for Git and TeX.
+- **Find.** Search by title or tag. Sort by modification date, creation date or name. Use the arrow keys to move between titles, Enter to open and F2 to rename a selected paper or folder.
 - **Duplicate.** Each copy starts with its own history. Repeating the action produces names such as *Thesis (copy)* and *Thesis (copy 2)*.
-- **Recover.** Select **Undo** after moving papers to the recycle bin, or choose **Restore** in the bin. **Delete permanently** and **Empty recycle bin** remove the affected papers, snapshots and reviews after confirmation. The default workspace is protected.
+- **Recover.** Deleting a folder moves the folder tree and its non-default papers into the **Recycle bin** while safely keeping the protected default workspace active. Restoring a folder recreates the folder hierarchy, color and papers; **Delete permanently** and **Empty recycle bin** remove affected papers, folders, snapshots and reviews after confirmation.
 
 ## Citations and references
 

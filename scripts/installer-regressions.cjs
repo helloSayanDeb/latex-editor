@@ -195,6 +195,78 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert.deepEqual(args,['/bin/rmdir',legacyDir]);
    fs.rmdirSync(legacyDir);
   },[legacyDir]),[]);
-  console.log('PASS 800 bounded menu renders; owned-only uninstall, marker tampering, traversal and source preservation');
+  // Verify .vezquill-root markers, orphaned toolchain detection/cleanup, bundle install/upgrade/downgrade & TeX reuse
+  const tcRoot=fs.realpathSync(fs.mkdtempSync(path.join(root,'tc-env-')));
+  const prevLocalAppData=process.env.LOCALAPPDATA, prevHome=process.env.HOME, prevInstallDir=process.env.VEZQUILL_INSTALL_DIRECTORY;
+  try{
+   process.env.LOCALAPPDATA=process.env.HOME=tcRoot;
+   const stdRoot=path.join(tcRoot,'Vezquill','source');
+   process.env.VEZQUILL_INSTALL_DIRECTORY=stdRoot;
+   const updater=require('./update-source.cjs');
+   const makeBundle=(dir,ver,rev)=>{
+    const files={'package.json':JSON.stringify({version:ver}),'package-lock.json':'{}','scripts/setup-wizard.cjs':'// '+ver,'scripts/update-source.cjs':'// '+ver,'bootstrap.ps1':'# '+ver,'bootstrap.sh':'# '+ver,'START-HERE.txt':'Source revision '+rev+'\n'};
+    for(const [k,v] of Object.entries(files)){const p=path.join(dir,k);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,v);}
+    const m=Object.entries(files).map(([k,v])=>digest(v)+'  ./'+k+'\n').join('');
+    fs.writeFileSync(path.join(dir,'.vezquill-source.sha256'),m);
+   };
+   const b205=path.join(tcRoot,'dl-205');makeBundle(b205,'2.0.5','c'.repeat(40));
+   const copied=await updater.installBundle(b205,stdRoot);
+   assert.equal(copied.mode,'copied');
+   assert.equal(JSON.parse(fs.readFileSync(path.join(stdRoot,'package.json'),'utf8')).version,'2.0.5');
+   fs.mkdirSync(path.join(stdRoot,'projects','p1'),{recursive:true});
+   fs.writeFileSync(path.join(stdRoot,'projects','p1','main.tex'),'saved paper');
+   const stdBin=path.join(tcRoot,'Vezquill','toolchains',ledger.read(stdRoot).id,'miktex','bin');
+   fs.mkdirSync(stdBin,{recursive:true});
+   fs.writeFileSync(path.join(stdBin,process.platform==='win32'?'pdflatex.exe':'pdflatex'),'bin',{mode:0o755});
+   fs.writeFileSync(path.join(stdRoot,'vezquill-settings.json'),JSON.stringify({binDirectory:stdBin,defaultEngine:'pdflatex'}));
+   const stdRec=ledger.read(stdRoot);
+   const {outputs}=require('./workspace-install.cjs');
+   ledger.save(stdRoot,{...stdRec,outputs:outputs.map(name=>({name})),components:[{id:'workspace',kind:'workspace',status:'installed'}]});
+   ledger.claim(stdRoot,'npm-cache');
+   const stdToolMarker=path.join(ledger.toolBase(stdRoot),'.vezquill-root');
+   assert.equal(fs.readFileSync(stdToolMarker,'utf8').trim(),fs.realpathSync(stdRoot));
+   assert.equal(ledger.findOrphanToolchains([stdRoot]).length,0);
+
+   process.env.VEZQUILL_PORT='0';
+   const b204=path.join(tcRoot,'dl-204');makeBundle(b204,'2.0.4','d'.repeat(40));
+   const fakeBuild=async(stage)=>{fs.mkdirSync(path.join(stage,'.next','standalone'),{recursive:true});fs.writeFileSync(path.join(stage,'.next','standalone','server.js'),'built');};
+   const down=await updater.installBundle(b204,stdRoot,fakeBuild);
+   assert.equal(down.mode,'updated');
+   assert.equal(JSON.parse(fs.readFileSync(path.join(stdRoot,'package.json'),'utf8')).version,'2.0.4');
+   assert.equal(fs.readFileSync(path.join(stdRoot,'projects','p1','main.tex'),'utf8'),'saved paper');
+   assert.equal(JSON.parse(fs.readFileSync(path.join(stdRoot,'vezquill-settings.json'),'utf8')).binDirectory,stdBin);
+
+   const portableDir=path.join(tcRoot,'portable');fs.mkdirSync(portableDir);
+   const reusable=require('./setup-core.cjs').existingVezquillTexBins(portableDir);
+   assert(reusable.some(r=>path.resolve(r.binDirectory)===path.resolve(stdBin)),'Expected standard TeX bin to be reusable');
+
+   const goneRoot=path.join(tcRoot,'gone-downloads');
+   fs.mkdirSync(goneRoot);
+   const orphanNode=ledger.claim(goneRoot,'node');
+   const orphanId=ledger.read(goneRoot).id;
+   fs.writeFileSync(path.join(orphanNode,'node.exe'),'x'.repeat(2048));
+   fs.rmSync(goneRoot,{recursive:true,force:true});
+   const legacyOrphanId='11111111-2222-3333-4444-555555555555';
+   const legacyOrphanDir=path.join(tcRoot,'Vezquill','toolchains',legacyOrphanId,'miktex');
+   fs.mkdirSync(legacyOrphanDir,{recursive:true});
+   fs.writeFileSync(path.join(legacyOrphanDir,'.vezquill-owner'),legacyOrphanId);
+   const unrecognizedDir=path.join(tcRoot,'Vezquill','toolchains','22222222-2222-3333-4444-555555555555','random');
+   fs.mkdirSync(unrecognizedDir,{recursive:true});
+
+   const orphans=ledger.findOrphanToolchains([stdRoot]);
+   assert.equal(orphans.length,2);
+   assert(orphans.some(o=>o.id===orphanId&&o.sizeBytes>=2048));
+   assert(orphans.some(o=>o.id===legacyOrphanId));
+   for(const o of orphans)ledger.removeOrphanToolchain(o.path,[stdRoot]);
+   assert.equal(ledger.findOrphanToolchains([stdRoot]).length,0);
+   assert(fs.existsSync(unrecognizedDir),'Unrecognized directory must never be removed');
+   assert.throws(()=>ledger.removeOrphanToolchain(path.dirname(unrecognizedDir),[stdRoot]),/Refusing/);
+  }finally{
+   if(prevLocalAppData===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=prevLocalAppData;
+   if(prevHome===undefined)delete process.env.HOME;else process.env.HOME=prevHome;
+   if(prevInstallDir===undefined)delete process.env.VEZQUILL_INSTALL_DIRECTORY;else process.env.VEZQUILL_INSTALL_DIRECTORY=prevInstallDir;
+  }
+
+  console.log('PASS 800 bounded menu renders; owned-only uninstall, marker tampering, traversal, source preservation, bundle standard-dest & orphan cleanup');
  }finally {if(old===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old;if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('vezquill-ownership-check-'))fs.rmSync(root,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

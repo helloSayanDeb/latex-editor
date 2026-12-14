@@ -3,7 +3,7 @@ import { checkLocalBoundary, validSession, SESSION_COOKIE, MAX_REQUEST_BYTES } f
 export function proxy(request: NextRequest) {
   // Allow landing page showcase and its assets when deployed publicly (e.g. Vercel)
   if (['/','/guide','/changes','/troubleshooting'].includes(request.nextUrl.pathname)) {
-    const isVercelOrRemote = process.env.VERCEL || !['localhost', '127.0.0.1', '[::1]'].includes((request.headers.get('host') || '').split(':')[0]);
+    const isVercelOrRemote = Boolean(process.env.VERCEL) || (!process.env.VEZQUILL_SESSION_TOKEN && !['localhost', '127.0.0.1', '[::1]'].includes((request.headers.get('host') || '').split(':')[0]));
     if (isVercelOrRemote) {
       const response = NextResponse.next();
       const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
@@ -31,6 +31,7 @@ export function proxy(request: NextRequest) {
   }
   const response = NextResponse.next();
   if (request.nextUrl.pathname === '/' && process.env.VEZQUILL_INSTALL_ID) {
+    if(process.env.VEZQUILL_RUN_ID)response.headers.set('X-Vezquill-Run',process.env.VEZQUILL_RUN_ID);
     response.headers.set('X-Vezquill-Installation', process.env.VEZQUILL_INSTALL_ID);
   }
   if (!request.nextUrl.pathname.startsWith('/api/') && request.method === 'GET' && !validSession(request.cookies.get(SESSION_COOKIE)?.value, token)) response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', path: '/api', secure: request.nextUrl.protocol === 'https:', maxAge: 86400 });

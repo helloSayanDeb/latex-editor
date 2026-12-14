@@ -2,7 +2,7 @@
 
 | Area | Result |
 | --- | --- |
-| Windows x64 | 33 of 33 QA groups passed |
+| Windows x64 | 33 of 33 core &amp; browser QA groups passed (+ live API, showcase &amp; runtime checks) |
 | Production build | Passed TypeScript and lint checks with zero warnings |
 | Native PDF builds | pdfLaTeX, XeLaTeX and LuaLaTeX passed with MiKTeX |
 | Browser | Dashboard, editor, template dialogs and responsive layout |
@@ -14,9 +14,11 @@ Playwright checked the dashboard and editor in Chromium, including release-note 
 
 The navigation test entered text and immediately selected the Vezquill logo. The dashboard opened in the same tab, and the project API returned the saved edit. A separate simulated save conflict kept the editor open with an error message.
 
-## Project library and academic writing
+## Project library, AI streaming and academic writing
 
-The Documents browser test uses disposable papers to check nested folders, drag-and-drop, view persistence after reload, inline renaming, numbered duplication, multi-select recycling, restoration with snapshots and confirmed permanent deletion. A permanent deletion request for an active project is rejected.
+The Documents browser test uses disposable papers and folders to check sidebar/main-view Finder folders, right-click and three-dot menus, folder rename/recolor/move, drag-and-drop for papers and folders, view persistence after reload, inline renaming, numbered duplication, non-empty folder recycling and intact folder restoration, Empty recycle bin, and confirmed permanent deletion. A permanent deletion request for an active project is rejected.
+
+The AI provider and Assist browser suites cover configurable timeout settings (default 600s / 10 minutes, presets, custom range and No limit shared with Paper Review), SSE/NDJSON live streaming with reasoning deltas, Stop server cancellation, Retry error recovery, and accurate timeout/abort/connection error classification.
 
 The Windows browser run covered folder and tag filters, favorites, archiving, copying a project, restoring a recycled project with its snapshot, duplicate citation detection, unused citations, missing references, section estimates, glossary suggestions, snippets and bibliography insertion. A separate check created a new paper from a saved template.
 
@@ -34,6 +36,6 @@ The Windows 2.0.4 maintenance run used an isolated installation with a borrowed 
 
 The missing-package dialog installed booktabs, multirow, esint and geometry with approval. The corrected sample loaded amsmath before esint, rendered a PDF and compiled again after the simulated upgrade without downloading more packages. Native checks covered all three engines. The uninstaller removed tracked outputs, tools, cache and unchanged source while retaining test papers. Website tests use the public build with browser TeX assets.
 
-The dashboard browser test uses a simulated release response and switches the browser offline. The Windows native TeX test uses a disposable MiKTeX copy and checks PDF-to-source navigation using text positions from the actual PDF.
+The dashboard browser test simulates release metadata, same-version `differentBuild` updates (`Install published build`), `X-Vezquill-Run` auto-reconnect polling, and offline transitions. Installer and updater regressions verify standard destination bundle upgrades/downgrades, runtime/TeX reuse, `.vezquill-root` ownership markers and safe orphan toolchain cleanup. PowerShell and shell installer scripts passed parser/syntax validation (`0` errors).
 
 [Test commands and prerequisites](DEVELOPMENT.md#verification)

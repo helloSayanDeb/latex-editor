@@ -57,7 +57,8 @@ try {
   assert(listSnapshots('paper').items.some(item=>item.name==='Before file removal' && item.files['lib/refs.bib']==='Reference'));
   console.log('PASS multi-file save rollback, restart recovery and retry');
 } finally {
+  try { globalThis.vezquillWorkspaceLock?.close(); delete globalThis.vezquillWorkspaceLock; } catch {}
   if (path.dirname(root) === os.tmpdir() && path.basename(root).startsWith('vezquill-save-test-')) {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
   }
 }

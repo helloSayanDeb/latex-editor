@@ -15,7 +15,11 @@ export async function POST() {
     const available = tag.replace(/^v/, '');
     const installed = version.split('.').map(Number);
     const diff = available.split('.').map((n,i)=>Number(n)-installed[i]).find(n=>n!==0) ?? 0;
-    return Response.json({ ok:true, available, newer:diff>0, notes:typeof release.body==="string"?release.body.slice(0,6000):"" });
+    const suffix={win32:'Windows.zip',darwin:'macOS.tar.gz',linux:'Linux.tar.gz'}[process.platform as string];
+    const asset=Array.isArray(release.assets)?release.assets.find((item:{name:string;digest?:string})=>item.name==='Vezquill-'+available+'-'+suffix):undefined;
+    const differentBuild=diff===0 && process.env.VEZQUILL_MANAGED==='1' &&
+      typeof asset?.digest==='string' && /^sha256:[a-f0-9]{64}$/.test(asset.digest) && asset.digest.slice(7,47)!==process.env.VEZQUILL_REVISION;
+    return Response.json({ ok:true, available, newer:diff>0,differentBuild, notes:typeof release.body==="string"?release.body.slice(0,6000):"" });
   } catch {
     return Response.json({ ok:false, error:'Cannot reach GitHub releases. Check your connection or try again later.' },{status:503});
   }

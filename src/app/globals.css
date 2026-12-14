@@ -352,7 +352,7 @@ html, body {
 .work-tools label,.file-chip{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .work-tools label{margin:10px 0}
 .work-tools input,.work-tools select{padding:6px;background:#222;color:white;max-width:60%}
-.work-tools pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#e5bb7b}
+.work-tools pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--accent-text,#e5bb7b)}
 .file-chip{white-space:nowrap;padding:4px 8px;font-size:13px}
 .file-chip [aria-pressed=true]{color:var(--accent-text);border-bottom:1px solid}
 .writing-only .source-pane{position:fixed!important;inset:0!important;z-index:60;background:var(--bg-base,#161616);display:flex!important;width:100%!important}
@@ -372,22 +372,22 @@ html, body {
 @media (prefers-reduced-motion:reduce){.package-recovery .animate-spin,.pdf-sync-marker{animation:none!important}}
 
 .paper-tools{width:min(94vw,680px);color:#f3eee6;background:#191a1c}
-.paper-tools h2{font-size:1.6rem}.paper-tools h3{margin-top:18px;color:#efbf86}
+.paper-tools h2{font-size:1.6rem}.paper-tools h3{margin-top:18px;color:var(--accent-text,#efbf86)}
 .paper-tools p,.paper-library p{color:#c2bfb9;font-size:14px;margin-block:12px;line-height:1.6}
 .paper-tools nav,.library-filters,.paper-library form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 .paper-tools nav{border-bottom:1px solid #ffffff21;padding-bottom:12px}
 .paper-tools button,.paper-library button,.paper-library summary{cursor:pointer}
-.paper-tools nav button,.paper-library button,.paper-library input,.paper-library select,.paper-tools textarea{padding:7px 10px;background:#222326;color:#eae6df;border:1px solid #ffffff22;border-radius:7px;font-size:13px}
-.paper-tools nav [aria-pressed=true],.paper-library [aria-pressed=true],.paper-library button:hover,.paper-tools nav button:hover{color:#ffcb8c;border-color:#d49855;background:#372a1d}
+.paper-tools nav button,.paper-library:not(.doc-pane) button,.paper-library input,.paper-library select,.paper-tools textarea{padding:7px 10px;background:#222326;color:#eae6df;border:1px solid #ffffff22;border-radius:7px;font-size:13px}
+.paper-tools nav [aria-pressed=true],.paper-library:not(.doc-pane) [aria-pressed=true],.paper-library:not(.doc-pane) button:hover,.paper-tools nav button:hover{color:var(--accent-text,#ffcb8c);border-color:var(--border-accent,#d49855);background:var(--accent-dim,#372a1d)}
 .paper-tools .paper-entry{display:block;width:100%;text-align:left;padding:12px 4px;overflow-wrap:anywhere;border-bottom:1px solid #ffffff1c}
 .paper-tools .paper-entry:hover{background:#ffffff09}
 .paper-tools small{display:block;color:#bebbb5}
 .paper-tools textarea{display:block;width:100%;margin:12px 0;font-family:monospace}
-.paper-library summary{font-size:13px;color:#eabd85;padding:7px 0}
-.paper-library article{padding-bottom:10px}
+.paper-library summary{font-size:13px;color:var(--accent-text,#eabd85);padding:7px 0}
+.paper-library:not(.doc-pane) article{padding-bottom:10px}
 .paper-library input{max-width:100%;min-width:0}
 .paper-library form label{display:grid;font-size:13px;gap:4px}
 .library-backup{border-top:1px solid #ffffff24;margin-top:18px;padding-top:12px}
-.paper-library :focus-visible,.paper-tools :focus-visible{outline:2px solid #ffbd71;outline-offset:2px}
+.paper-library :focus-visible,.paper-tools :focus-visible{outline:2px solid var(--accent-text,#ffbd71);outline-offset:2px}
 
-.library-filters a{font-size:13px;color:#efbd83;padding:5px}
+.library-filters a{font-size:13px;color:var(--accent-text,#efbd83);padding:5px}

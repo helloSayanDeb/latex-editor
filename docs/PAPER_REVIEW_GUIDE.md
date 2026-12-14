@@ -37,7 +37,7 @@ Do not present a model's assessment as peer review, proof validation or a public
 
 ## 2. Cloud research: explicitly enable a tool
 
-The built-in review panel enables tools only when its research toggle is on: Gemini uses Google Search grounding, OpenAI uses Responses `web_search`, and Claude uses its Messages web-search tool. Use an account/model that supports the selected tool. Cloud calls have a two-minute application timeout, bounded output, and tool-call limits where supported; these are not monetary spending caps. Review accepts no prior chat history or unselected project files.
+The built-in review panel enables tools only when its research toggle is on: Gemini uses Google Search grounding, OpenAI uses Responses `web_search`, and Claude uses its Messages web-search tool. Use an account/model that supports the selected tool. Requests use the configured Vezquill Assist timeout (10 minutes by default, configurable up to 60 minutes or no limit in Assistant settings), bounded output, and tool-call limits where supported; these are not monetary spending caps. Review accepts no prior chat history or unselected project files.
 
 Keep keys in the panel's memory or reuse unlocked Vezquill Assist settings; never put keys in the draft or prompt. For this workflow, keys travel through the protected loopback review endpoint and then in the provider's authorization header, never in model context. They are not written to application logs/settings by the review endpoint. The following standalone examples are also useful for debugging a provider independently.
 

@@ -1,10 +1,110 @@
- 
-const assert=require('node:assert/strict');const {chromium}=require(process.env.VEZQUILL_PLAYWRIGHT_PATH||'playwright');const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
-(async()=>{const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1651,height:1000}});const page=await context.newPage(),requests=[];try{
- await page.route('**/api/ai/local**',async route=>{if(route.request().method()==='GET')return route.fulfill({json:{models:['vision-fixture','text-fixture'],modelDetails:[{id:'vision-fixture',label:'Vision fixture',vision:'vision',loaded:true},{id:'text-fixture',label:'Text fixture',vision:'text',loaded:true}]}});const body=route.request().postDataJSON();requests.push(body);await route.fulfill({json:{text:'**A formula** with *emphasis* and <u>underline</u>.\n\n- First\n- Second\n\n1. Step one\n2. Step two\n\n```latex\nx^2\n```\n\n$$A=\\pi r^2$$'}});});
- const startup=page.waitForResponse(r=>r.url()===base+'/api/system');await page.goto(base+'/vezquill');if(!(await(await startup).json()).setupAcknowledged)await page.getByRole('button',{name:'Continue editing only'}).click();await page.locator('.cm-content').waitFor();await page.getByRole('button',{name:/Vezquill Assist/}).first().click();await page.getByRole('button',{name:'Assistant settings'}).click();await page.getByRole('button',{name:'Provider',exact:true}).click();await page.getByRole('option',{name:/LM Studio/}).click();await page.getByRole('button',{name:'Local model',exact:true}).click();await page.getByRole('option',{name:/Vision fixture/}).click();await page.getByRole('button',{name:'Save Provider Configuration'}).click();const input=page.getByRole('textbox',{name:'Message Vezquill Assist'});await input.waitFor();assert.equal(await page.getByRole('button',{name:'Attach reference image'}).isEnabled(),true);
- // Dispatch a native ClipboardEvent with fixture bytes; leave the user's OS clipboard untouched.
- await input.evaluate(async el=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=8;canvas.getContext('2d').fillRect(0,0,16,8);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));const data=new DataTransfer();data.items.add(new File([blob],'private-original-name.png',{type:'image/png'}));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});await page.getByRole('img',{name:'Reference ready to send'}).waitFor();await input.fill('Explain this reference image.');await page.getByRole('button',{name:'Send message'}).click();await page.locator('.chat-markdown strong').waitFor();assert.equal(requests.length,1);assert.equal(requests[0].images.length,1);assert.equal(requests[0].images[0].name,'Reference image');assert.equal(requests[0].context.selectedText,undefined);assert.equal(requests[0].context.fullDocument,undefined);
- for(const selector of ['strong','em','u','ul','ol','pre code','.katex'])assert(await page.locator('.chat-markdown '+selector).count(),selector);assert.equal(await page.getByRole('button',{name:/Insert at Cursor|Preview in editor/}).count(),0,'Ask exposes no source-edit actions');await input.fill('Explain your previous answer more simply.');await page.getByRole('button',{name:'Send message'}).click();await page.waitForFunction(()=>document.querySelectorAll('.chat-markdown strong').length>=2);assert.equal(requests[1].images.length,0);assert.equal(requests[1].history.length,2);assert.match(requests[1].history[1].content,/A formula/);
- await page.getByRole('button',{name:'Assistant settings'}).click();await page.getByRole('button',{name:'Local model',exact:true}).click();await page.getByRole('option',{name:/Text fixture/}).click();await page.getByRole('button',{name:'Save Provider Configuration'}).click();assert.equal(await page.getByRole('button',{name:'Attach reference image'}).isDisabled(),true);console.log('PASS browser paste normalization, capability-gated images, source-off payload, one-time image delivery, recent-context follow-up, formatted Markdown/math and Ask/Edit separation (controlled model fixture).');
-}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.VEZQUILL_PLAYWRIGHT_PATH||'playwright');
+const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ const context=await browser.newContext({viewport:{width:1651,height:1000}});
+ const page=await context.newPage(),requests=[];
+ let scenario='json';
+ try{
+  await page.route('**/api/ai/local**',async route=>{
+   if(route.request().method()==='GET')return route.fulfill({json:{models:['vision-fixture','text-fixture'],modelDetails:[{id:'vision-fixture',label:'Vision fixture',vision:'vision',loaded:true},{id:'text-fixture',label:'Text fixture',vision:'text',loaded:true}]}});
+   const body=route.request().postDataJSON();
+   requests.push(body);
+   if(scenario==='sse'){
+    const sse=[
+     'data: {"type":"status","stage":"connecting"}\n\n',
+     'data: {"type":"status","stage":"reasoning"}\n\n',
+     'data: {"type":"reasoning","text":"Analyzing prompt carefully."}\n\n',
+     'data: {"type":"status","stage":"generating"}\n\n',
+     'data: {"type":"delta","text":"Streamed "}\n\n',
+     'data: {"type":"delta","text":"answer."}\n\n',
+     'data: {"type":"done","text":"Streamed answer."}\n\n',
+    ].join('');
+    return route.fulfill({status:200,headers:{'Content-Type':'text/event-stream; charset=utf-8'},body:sse});
+   }
+   if(scenario==='hang'){
+    await new Promise(resolve=>setTimeout(resolve,4000));
+    return route.abort().catch(()=>{});
+   }
+   if(scenario==='timeout-error'){
+    return route.fulfill({status:200,headers:{'Content-Type':'text/event-stream; charset=utf-8'},body:'data: {"type":"error","message":"Request timed out after 15 min. Increase Request timeout in Assistant settings, try a shorter selection, or wait for the model to finish loading."}\n\n'});
+   }
+   return route.fulfill({json:{text:'**A formula** with *emphasis* and <u>underline</u>.\n\n- First\n- Second\n\n1. Step one\n2. Step two\n\n```latex\nx^2\n```\n\n$$A=\\pi r^2$$'}});
+  });
+  const startup=page.waitForResponse(r=>r.url()===base+'/api/system');
+  await page.goto(base+'/vezquill');
+  if(!(await(await startup).json()).setupAcknowledged)await page.getByRole('button',{name:'Continue editing only'}).click();
+  await page.locator('.cm-content').waitFor();
+  await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
+  await page.getByRole('button',{name:'Assistant settings'}).click();
+  await page.getByRole('button',{name:'Provider',exact:true}).click();
+  await page.getByRole('option',{name:/LM Studio/}).click();
+  await page.getByRole('button',{name:'Local model',exact:true}).click();
+  await page.getByRole('option',{name:/Vision fixture/}).click();
+  // Configure timeout in Assistant settings (default 600 -> custom 900)
+  assert.equal(await page.getByLabel('Request timeout in seconds').inputValue(),'600');
+  await page.getByRole('button',{name:'20 min',exact:true}).click();
+  assert.equal(await page.getByLabel('Request timeout in seconds').inputValue(),'1200');
+  await page.getByLabel('Request timeout in seconds').fill('900');
+  await page.getByRole('button',{name:'Save Provider Configuration'}).click();
+  const input=page.getByRole('textbox',{name:'Message Vezquill Assist'});
+  await input.waitFor();
+  assert.equal(await page.getByRole('button',{name:'Attach reference image'}).isEnabled(),true);
+
+  // Dispatch a native ClipboardEvent with fixture bytes; leave the user's OS clipboard untouched.
+  await input.evaluate(async el=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=8;canvas.getContext('2d').fillRect(0,0,16,8);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));const data=new DataTransfer();data.items.add(new File([blob],'private-original-name.png',{type:'image/png'}));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+  await page.getByRole('img',{name:'Reference ready to send'}).waitFor();
+  await input.fill('Explain this reference image.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.locator('.chat-markdown strong').waitFor();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].config.timeoutSeconds,900);
+  assert.equal(requests[0].images.length,1);
+  assert.equal(requests[0].images[0].name,'Reference image');
+  assert.equal(requests[0].context.selectedText,undefined);
+  assert.equal(requests[0].context.fullDocument,undefined);
+  for(const selector of ['strong','em','u','ul','ol','pre code','.katex'])assert(await page.locator('.chat-markdown '+selector).count(),selector);
+  assert.equal(await page.getByRole('button',{name:/Insert at Cursor|Preview in editor/}).count(),0,'Ask exposes no source-edit actions');
+
+  await input.fill('Explain your previous answer more simply.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.chat-markdown strong').length>=2);
+  assert.equal(requests[1].images.length,0);
+  assert.equal(requests[1].history.length,2);
+  assert.match(requests[1].history[1].content,/A formula/);
+
+  // Test SSE streaming with reasoning preview
+  scenario='sse';
+  await input.fill('Stream a quick derivation.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByText('Streamed answer.').waitFor();
+  await page.getByText(/Reasoning \(27 chars\)/).waitFor();
+
+  // Test Stop button cancellation + Retry
+  scenario='hang';
+  await input.fill('Slow prompt to cancel.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  const stopBtn=page.getByRole('button',{name:'Stop generation'});
+  await stopBtn.waitFor();
+  await stopBtn.click();
+  await page.getByText('Generation stopped.').waitFor();
+
+  scenario='timeout-error';
+  await page.getByRole('button',{name:'Retry'}).last().click();
+  await page.getByText(/Request timed out after 15 min/).waitFor();
+  assert.equal(await page.getByText(/Check the local server address/).count(),0);
+
+  scenario='sse';
+  await page.getByRole('button',{name:'Retry'}).last().click();
+  await page.waitForFunction(()=>document.body.innerText.split('Streamed answer.').length-1>=2);
+  assert.equal(await page.getByText('Slow prompt to cancel.').count(),1,'Retry must not duplicate the user message');
+
+  await page.getByRole('button',{name:'Assistant settings'}).click();
+  await page.getByRole('button',{name:'Local model',exact:true}).click();
+  await page.getByRole('option',{name:/Text fixture/}).click();
+  await page.getByRole('button',{name:'Save Provider Configuration'}).click();
+  assert.equal(await page.getByRole('button',{name:'Attach reference image'}).isDisabled(),true);
+  console.log('PASS timeout config, SSE streaming with reasoning, Stop/Retry without duplicate prompts, paste normalization, capability-gated images and Ask/Edit separation');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -43,21 +43,50 @@ function subscribeNetwork(change:()=>void) {
 }
 
 function UpdateCheck({system}:{system:System|null}) {
+  const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
   const [last,setLast]=useState('');
   useEffect(()=>{queueMicrotask(()=>{try {setLast(localStorage.getItem('vezquill-checked')||'');}catch{}});},[]);
   const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [result,setResult]=useState<{available:string;newer:boolean;differentBuild?:boolean;notes?:string} | null>(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(!notice||!system)return;
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    const until=Date.now()+30*60_000;
+    async function reconnect(){
+      if(controller.signal.aborted)return;
+      if(Date.now()>until){
+        setNotice('');
+        setError('Reconnect timed out. Check the setup terminal before reopening Vezquill.');
+        setBusy(false);
+        return;
+      }
+      try{
+        const page=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])});
+        if(page.ok && page.headers.get('x-vezquill-installation')===notice &&
+           page.headers.get('x-vezquill-run') && page.headers.get('x-vezquill-run')!==system?.runId){
+          window.location.reload();
+          return;
+        }
+      }catch{/* Expected while rebuilding. */}
+      if(!controller.signal.aborted)timer=setTimeout(reconnect,2000);
+    }
+    timer=setTimeout(reconnect,2000);
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[notice,system]);
   async function maintain(target:string|null){
-    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+(target?'install v'+target:'rebuild this installation')+'? Follow progress in the setup terminal and reopen Vezquill when finished.'))return;
+    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+(target?'install v'+target:'rebuild this installation')+'? Keep this tab and the terminal open. Vezquill will restart automatically.'))return;
     setBusy(true);
     try{
+      const response=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
+      const installation=response.headers.get('x-vezquill-installation');
+      if(!response.ok||!installation)throw Error('Cannot identify this installation. Reload and try again.');
       await api('/api/system',{action:'maintenance',runId:system.runId,confirmStop:true,version:target});
-      setNotice('Server stopping. Follow the setup terminal, then reopen Vezquill.');
+      setNotice(installation);
     }catch(e){setError((e as Error).message);setBusy(false);}
   }
-  const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
-  const [busy,setBusy]=useState(false);
-  const [result,setResult]=useState<{available:string;newer:boolean;notes?:string} | null>(null);
-  const [error,setError]=useState('');
   async function check(){
     if(!navigator.onLine || busy)return;
     setBusy(true); setError(''); setResult(null);
@@ -68,16 +97,17 @@ function UpdateCheck({system}:{system:System|null}) {
     catch(problem){ setError((problem as Error).message); }
     finally {setBusy(false);}
   }
-  if(notice)return <p role="status">{notice}</p>;
+  if(notice)return <p role="status">Rebuilding Vezquill. Keep the setup terminal open for progress. This page will reconnect automatically after restart.</p>;
   return <div className="home-actions dashboard-updates" aria-live="polite">
     <span>Installed v{version}</span>
     <button className="btn-secondary" disabled={!online || busy} onClick={check}>
       {busy?'Checking GitHub…':'Check for updates'}
     </button>
     {last && <small>Last checked {last}</small>}
-    {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)}>Repair installation</button>}
+    {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)} title="Rebuild the current files without downloading a release">Repair installation</button>}
     {!online?'Offline — connect to check releases.':error || (result && <>
-      <span>Latest release v{result.available} · {result.newer?'Update available':'No newer release'}</span>
+      <span>Latest release v{result.available} · {result.newer?'Update available':result.differentBuild?'Published archive differs from this installation':'No newer release'}</span>
+      {result.differentBuild && system?.managed && <button className="btn-secondary" disabled={busy} onClick={()=>maintain(result.available)}>Install published build</button>}
       {result.notes && <ReleaseNotes notes={result.notes} version={result.available}/>}
       {result.newer && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}
       {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}

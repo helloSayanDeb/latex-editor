@@ -36,8 +36,10 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 ## What's new in 2.0.5
 
-- **Documents.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views, nested folders, drag-and-drop and multi-select.
-- **Paper management.** Rename a paper inline, create numbered copies or move a selection to the recycle bin. Restore papers with their history or permanently delete them after confirmation.
+- **Documents and Finder-style folders.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views with folder items alongside papers, nested subfolders, folder colors, drag-and-drop and multi-select. Right-click or use the three-dot menu on any folder in the sidebar or Documents view to open, create a subfolder, rename, recolor, move or delete it.
+- **Paper and folder recovery.** Rename papers or folders, create numbered copies, or move selections and non-empty folders to the recycle bin (while preserving the protected default workspace). Restoring a paper or folder brings the hierarchy back intact; **Empty recycle bin** and permanent delete remove selected items after confirmation.
+- **Vezquill Assist streaming and timeout.** Responses stream live for LM Studio, Ollama, OpenAI and Gemini with elapsed timing, collapsible reasoning progress, **Stop** (cancelling server-side generation), **Retry**, and a configurable request timeout defaulting to 10 minutes (shared with **Paper Review**).
+- **Updater restart and ZIP toolchain management.** Dashboard updates detect both newer versions and refreshed builds of the same version, then automatically apply and restart the local server. Extracted platform ZIPs default to `%LOCALAPPDATA%\Vezquill\source` (Windows) with portable mode optional, reuse existing Node and Vezquill TeX runtimes across updates/downgrades, and let setup safely detect and remove orphaned toolchains.
 - **Editor.** LaTeX commands, the quill and the dashboard illustration follow the selected accent. The active tab uses text emphasis. The command palette remains available from the top bar and Ctrl/Cmd + Shift + P.
 - **Return to your library.** Select the Vezquill logo to save pending edits and open the dashboard in the same tab. If saving fails, the editor stays open.
 - **Workspace controls.** Dropdowns support keyboard navigation and show which option is selected. The dashboard remembers your accent, and project filters have a clear action.
@@ -51,8 +53,8 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 1. Extract the Windows ZIP using **Extract All**.
 2. Double-click **Vezquill Setup.cmd**.
-3. In the setup window, choose the TeX option that suits your work. The descriptions explain each choice and the required storage.
-4. Choose a default engine after the check completes. Vezquill opens at `http://127.0.0.1:2303/`.
+3. Choose whether to install into or update the standard Vezquill location (`%LOCALAPPDATA%\Vezquill\source`, preserving papers, settings and compilers while reusing verified Node and TeX runtimes), run portably in the extracted folder, or manage/uninstall existing installations and orphaned toolchains.
+4. Choose the TeX option that suits your work and select a default engine after the check completes. Vezquill opens at `http://127.0.0.1:2303/`.
 
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
@@ -86,9 +88,9 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using 2.0.5?** This refresh keeps the same version number. Save your papers, stop the local server and choose **Reinstall latest** in managed setup to rebuild from the main branch. The dashboard only offers updates for higher version numbers.
+**Already using 2.0.5?** Dashboard **Check for updates** compares both version numbers and the published release build digest. When a newer release or refreshed build of the same version is published, save work in every tab and select **Update now** or **Install published build** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
 
-On the dashboard, choose **Check for updates** while online. When a stable update is available, save work in every tab and select **Update now**. Follow progress in the terminal, then reopen Vezquill. **Repair installation** rebuilds the installed version.
+On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
 
 Save your work and stop the local server. Open setup and choose **Reinstall latest**. On older installations, rerun the website installation command once and answer **Y** when asked to download the latest Vezquill. Answer **N** to open the old setup menu instead.
 
@@ -151,10 +153,10 @@ To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Ve
 
 Choose **Browse all documents** on the dashboard. Open a paper by its title, or right-click it or use the three-dot button for actions. The list and grid preference is saved in this browser.
 
-- **Organize.** Create a folder or open one before creating a subfolder. Drag papers onto a folder, or select papers using the checkboxes and choose **Move to**. Folders are library labels and keep the source paths stable for Git and TeX.
-- **Find.** Search by title or tag. Sort by modification date, creation date or name. Use the arrow keys to move between titles, Enter to open and F2 to rename a selected paper.
+- **Organize.** Create root folders or subfolders from the sidebar or any folder's right-click / three-dot menu. Folder cards and rows appear directly inside the Documents list and grid alongside papers. Move papers or folders by drag-and-drop, multi-select **Move to**, or the folder action menu, and assign custom folder colors. Folders are library labels and keep the source paths stable for Git and TeX.
+- **Find.** Search by title or tag. Sort by modification date, creation date or name. Use the arrow keys to move between titles, Enter to open and F2 to rename a selected paper or folder.
 - **Duplicate.** Each copy starts with its own history. Repeating the action produces names such as *Thesis (copy)* and *Thesis (copy 2)*.
-- **Recover.** Select **Undo** after moving papers to the recycle bin, or choose **Restore** in the bin. **Delete permanently** and **Empty recycle bin** remove the affected papers, snapshots and reviews after confirmation. The default workspace is protected.
+- **Recover.** Deleting a folder moves the folder and its papers (moving the protected default workspace up safely instead of recycling it) to the **Recycle bin**. Restoring a folder restores the folder metadata, color, subfolders and papers intact; **Empty recycle bin** and permanent delete remove recycled papers and folders after confirmation.
 
 **Download ZIP** exports the saved source, bibliography, styles and figures. **Scheduled ZIP backups** writes one ZIP per saved paper, including archived papers, to a folder you choose in a compatible desktop browser. Keep this tab running. The schedule continues when navigating into the editor and ends on reload or close. The browser can delay timers while suspended. Source ZIPs exclude reviews, snapshots and deleted projects. Choose a separate backup drive and check available space.
 
@@ -197,7 +199,7 @@ Open **Version history → Compare** to inspect a snapshot against current files
 
 ## Vezquill Assist
 
-Supports Google Gemini, OpenAI, LM Studio and Ollama. Configure the provider in assistant settings.
+Supports Google Gemini, OpenAI, LM Studio and Ollama. Configure the provider and request timeout in assistant settings (defaults to 10 minutes / 600 seconds with presets from 2 minutes to 20 minutes, custom 30–3600 seconds, or **No limit**; shared with **Paper Review**). Replies stream live with an elapsed timer, stage indicator, collapsible reasoning/thinking trace, **Stop** (aborting active server generation) and **Retry** on error or interruption.
 
 - **LM Studio:** start its local server, load a chat model, then choose the detected model. Default endpoint: `http://localhost:1234/v1`.
 - **Ollama:** run the local server with an available chat model, then choose it from the detected list. Default endpoint: `http://localhost:11434`.

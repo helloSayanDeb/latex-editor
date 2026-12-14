@@ -1,5 +1,24 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const filename=root=>require('./brand-path.cjs')(root,'.vezquill-install.json');
+
+function localDataRoot(){
+  return process.platform==='win32'
+    ? process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local')
+    : path.join(os.homedir(),'.local','share');
+}
+
+function standardInstallDir(){
+  if(process.env.VEZQUILL_INSTALL_DIRECTORY)return path.resolve(process.env.VEZQUILL_INSTALL_DIRECTORY);
+  const parent=process.platform==='win32'
+    ? path.join(localDataRoot(),'Vezquill')
+    : process.platform==='darwin'
+    ? path.join(os.homedir(),'Applications')
+    : localDataRoot();
+  const current=process.platform==='win32'?path.join(parent,'source'):path.join(parent,'Vezquill');
+  const legacy=process.platform==='win32'?path.join(localDataRoot(),'Lemmata','source'):path.join(parent,'Lemmata');
+  return !fs.existsSync(current)&&fs.existsSync(legacy)?legacy:current;
+}
+
 function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
 function save(root,data){
  const target=filename(root), temporary=target+'.'+crypto.randomUUID()+'.tmp';
@@ -12,11 +31,25 @@ function record(root,component){const data=read(root);const previous=data.compon
 function toolBase(root) {
  const data = read(root);
  save(root, data);
- const local = process.platform === 'win32'
-  ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
-  : path.join(os.homedir(), '.local', 'share');
+ const local = localDataRoot();
  const legacy = path.join(local, 'Lemmata', 'toolchains', data.id);
- return fs.existsSync(legacy) ? legacy : path.join(local, 'Vezquill', 'toolchains', data.id);
+ const base = fs.existsSync(legacy) ? legacy : path.join(local, 'Vezquill', 'toolchains', data.id);
+ writeRootMarker(base, root);
+ return base;
+}
+function writeRootMarker(base, root){
+ const st=fs.lstatSync(base,{throwIfNoEntry:false});
+ if(!st||st.isSymbolicLink()||!st.isDirectory())return;
+ const marker=path.join(base,'.vezquill-root');
+ const markerSt=fs.lstatSync(marker,{throwIfNoEntry:false});
+ if(markerSt?.isSymbolicLink())return;
+ const resolved=path.resolve(root);
+ if(markerSt?.isFile()&&fs.readFileSync(marker,'utf8').trim()===resolved)return;
+ const tmp=marker+'.'+crypto.randomUUID()+'.tmp';
+ try{
+  fs.writeFileSync(tmp,resolved,{flag:'wx',mode:0o600,flush:true});
+  fs.renameSync(tmp,marker);
+ }finally{fs.rmSync(tmp,{force:true});}
 }
 function claim(root,id){
  if(!['tiny','texlive','miktex','node','npm-cache'].includes(id))throw new Error('Invalid managed component.');
@@ -29,6 +62,7 @@ function claim(root,id){
  if(fs.existsSync(target))throw new Error('Unrecognized managed tool directory.');
  record(root,{id,kind:'directory',path:target,status:'installing'});
  fs.mkdirSync(target,{recursive:true});
+ writeRootMarker(path.dirname(target),root);
  fs.writeFileSync(require('./brand-path.cjs')(target,'.vezquill-owner'),read(root).id,{flag:'wx'});
  return target;
 }
@@ -44,4 +78,129 @@ function compilerAttempt(root,id){
  return fs.mkdtempSync(path.join(owned,'attempt-'));
 }
 function forget(root,id){const data=read(root);data.components=data.components.filter(item=>item.id!==id);save(root,data);}
-module.exports={read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase};
+
+function dirSize(target){
+ let total=0;
+ const stack=[target];
+ while(stack.length){
+  const cur=stack.pop();
+  let entries;
+  try{entries=fs.readdirSync(cur,{withFileTypes:true});}catch{continue;}
+  for(const entry of entries){
+   const full=path.join(cur,entry.name);
+   if(entry.isSymbolicLink())continue;
+   if(entry.isDirectory())stack.push(full);
+   else if(entry.isFile()){
+    try{total+=fs.lstatSync(full).size;}catch{}
+   }
+  }
+ }
+ return total;
+}
+
+function formatBytes(bytes){
+ if(bytes<1024*1024)return Math.ceil(bytes/1024)+' KB';
+ if(bytes<1024**3)return (bytes/(1024*1024)).toFixed(1)+' MB';
+ return (bytes/1024**3).toFixed(2)+' GB';
+}
+
+function readValidReceipt(rootDir){
+ try{
+  const st=fs.lstatSync(rootDir,{throwIfNoEntry:false});
+  if(!st||st.isSymbolicLink()||!st.isDirectory())return null;
+  const recordFile=require('./brand-path.cjs')(rootDir,'.vezquill-install.json');
+  const fst=fs.lstatSync(recordFile,{throwIfNoEntry:false});
+  if(!fst||fst.isSymbolicLink()||!fst.isFile())return null;
+  const data=JSON.parse(fs.readFileSync(recordFile,'utf8').replace(/^\uFEFF/,''));
+  if(data.schema!==1||data.root!==path.resolve(rootDir)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components))return null;
+  return data;
+ }catch{return null;}
+}
+
+function hasAnySymlink(dir){
+ const stack=[dir];
+ while(stack.length){
+  const cur=stack.pop();
+  let entries;
+  try{entries=fs.readdirSync(cur,{withFileTypes:true});}catch{continue;}
+  for(const entry of entries){
+   if(entry.isSymbolicLink())return true;
+   if(entry.isDirectory())stack.push(path.join(cur,entry.name));
+  }
+ }
+ return false;
+}
+
+function findOrphanToolchains(excludeRoots=[]){
+ const local=localDataRoot();
+ const resolvedExcludes=new Set([standardInstallDir(),...excludeRoots].filter(Boolean).map(r=>path.resolve(r)));
+ const activeIds=new Map();
+ for(const r of resolvedExcludes){
+  const rec=readValidReceipt(r);
+  if(rec)activeIds.set(rec.id,path.resolve(r));
+ }
+ const orphans=[];
+ for(const brand of ['Vezquill','Lemmata']){
+  const parent=path.join(local,brand,'toolchains');
+  const pst=fs.lstatSync(parent,{throwIfNoEntry:false});
+  if(!pst||pst.isSymbolicLink()||!pst.isDirectory())continue;
+  let entries;
+  try{entries=fs.readdirSync(parent,{withFileTypes:true});}catch{continue;}
+  for(const entry of entries){
+   if(entry.isSymbolicLink()||!entry.isDirectory())continue;
+   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(entry.name))continue;
+   const full=path.join(parent,entry.name);
+   try{if(fs.realpathSync(full)!==path.resolve(full))continue;}catch{continue;}
+   if(hasAnySymlink(full))continue;
+
+   const marker=['.vezquill-root','.lemmata-root'].map(name=>path.join(full,name)).find(p=>fs.lstatSync(p,{throwIfNoEntry:false})?.isFile());
+   let recordedRoot=null;
+   if(marker){
+    recordedRoot=fs.readFileSync(marker,'utf8').trim();
+    if(!recordedRoot)continue;
+    const resolvedMarker=path.resolve(recordedRoot);
+    if(resolvedExcludes.has(resolvedMarker)){
+     const rec=readValidReceipt(resolvedMarker);
+     if(rec&&rec.id===entry.name)continue;
+    }
+    const markerReceipt=readValidReceipt(resolvedMarker);
+    if(markerReceipt&&markerReceipt.id===entry.name)continue;
+    // Also check if another known excluded root claims this ID cleanly
+    if(activeIds.has(entry.name))continue;
+   }else{
+    if(activeIds.has(entry.name))continue;
+    // Legacy toolchain without .vezquill-root: verify at least one recognized component with matching owner ID
+    const subEntries=fs.readdirSync(full,{withFileTypes:true}).filter(d=>d.isDirectory());
+    const validOwners=subEntries.filter(d=>{
+     if(!['node','miktex','tiny','texlive','npm-cache'].includes(d.name))return false;
+     const ownerFile=require('./brand-path.cjs')(path.join(full,d.name),'.vezquill-owner');
+     const ost=fs.lstatSync(ownerFile,{throwIfNoEntry:false});
+     return ost?.isFile()&&fs.readFileSync(ownerFile,'utf8').trim()===entry.name;
+    });
+    if(!validOwners.length)continue;
+   }
+
+   const components=fs.readdirSync(full,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name);
+   orphans.push({
+    id:entry.name,
+    path:full,
+    recordedRoot,
+    reason:recordedRoot?(fs.existsSync(recordedRoot)?'Install record mismatch':'Install directory no longer exists'):'Unreferenced legacy toolchain',
+    sizeBytes:dirSize(full),
+    components,
+   });
+  }
+ }
+ return orphans;
+}
+
+function removeOrphanToolchain(targetPath,excludeRoots=[]){
+ const resolved=path.resolve(targetPath);
+ const match=findOrphanToolchains(excludeRoots).find(item=>path.resolve(item.path)===resolved);
+ if(!match)throw new Error('Refusing to remove an unrecognized or active toolchain directory.');
+ if(hasAnySymlink(match.path))throw new Error('Refusing to remove a toolchain containing symbolic links.');
+ fs.rmSync(match.path,{recursive:true,force:true,maxRetries:3});
+ return match;
+}
+
+module.exports={read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase,standardInstallDir,findOrphanToolchains,removeOrphanToolchain,formatBytes,readValidReceipt};

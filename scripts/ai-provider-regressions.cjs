@@ -1,12 +1,47 @@
 require('./local-test-session.cjs');
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict'),ts=require('typescript');
-function load(file){const filename=path.resolve(file),m=new Module(filename,module);m.filename=filename;m.paths=module.paths;m.require=name=>name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts')):require(name);m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);return m.exports;}
-const {sendAIPrompt}=load('src/lib/ai-providers.ts'); const {localAIBase,localModels}=load('src/lib/local-ai.ts'); const {resolveAIConfig}=load('src/lib/ai-config.ts');
+const loaded=new Map();
+function load(file){
+  const filename=path.resolve(file);
+  if(loaded.has(filename))return loaded.get(filename).exports;
+  const m=new Module(filename,module);loaded.set(filename,m);
+  m.filename=filename;m.paths=module.paths;
+  m.require=name=>name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts')):name.startsWith('@/')?load(path.resolve('src',name.slice(2)+'.ts')):require(name);
+  m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);
+  return m.exports;
+}
+const {sendAIPrompt,streamAIPrompt,normalizeAITimeout,aiTimeoutSignal,classifyAIError,DEFAULT_AI_TIMEOUT_SECONDS}=load('src/lib/ai-providers.ts');
+const {localAIBase,localModels}=load('src/lib/local-ai.ts');
+const {resolveAIConfig}=load('src/lib/ai-config.ts');
+const {POST:localAI}=load('src/app/api/ai/local/route.ts');
+const {POST:reviewPost}=load('src/app/api/review/route.ts');
+const {NextRequest}=require('next/server');
+
+function sseResponse(lines){
+  const enc=new TextEncoder();
+  const body=new ReadableStream({
+    start(c){for(const line of lines)c.enqueue(enc.encode(line));c.close();}
+  });
+  return new Response(body,{status:200,headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+}
+
 (async()=>{
-  const settings={apiKey:'cloud-key',encryptedKey:'locked-cloud-key',masterPass:'',baseUrl:'',modelName:'local-model'};
-  for(const provider of ['lmstudio','ollama']) { const config=await resolveAIConfig(provider,settings,()=>{throw new Error('Local provider attempted cloud decryption')});assert.equal(config.apiKey,undefined); }
-  console.log('PASS: local providers ignore both plaintext and locked cloud keys');
+  assert.equal(DEFAULT_AI_TIMEOUT_SECONDS,600);
+  assert.equal(normalizeAITimeout(undefined),600);
+  assert.equal(normalizeAITimeout(0),0);
+  assert.equal(normalizeAITimeout(10),30);
+  assert.equal(normalizeAITimeout(99999),3600);
+  assert.equal(aiTimeoutSignal(0),undefined);
+  assert.ok(aiTimeoutSignal(120));
+  const settings={apiKey:'cloud-key',encryptedKey:'locked-cloud-key',masterPass:'',baseUrl:'',modelName:'local-model',timeoutSeconds:1200};
+  for(const provider of ['lmstudio','ollama']) {
+    const config=await resolveAIConfig(provider,settings,()=>{throw new Error('Local provider attempted cloud decryption')});
+    assert.equal(config.apiKey,undefined);
+    assert.equal(config.timeoutSeconds,1200);
+  }
+  console.log('PASS: local providers ignore cloud keys and preserve configured timeout (default 600s)');
   assert.equal(localAIBase('lmstudio','http://localhost:1234/'),'http://127.0.0.1:1234/v1'); assert.equal(localAIBase('ollama','http://localhost:11434/api/'),'http://127.0.0.1:11434'); assert.throws(()=>localAIBase('lmstudio','https://example.com')); console.log('PASS: normalized root endpoints, IPv4 and remote-address rejection');
+
   const original=global.fetch;
   try {
     global.fetch=async(url)=> {assert.match(url,/\/api\/tags$/);return {ok:true,json:async()=>({models:[{name:'llama-test:latest'},{model:'qwen-test:latest'}]})}};
@@ -21,6 +56,73 @@ const {sendAIPrompt}=load('src/lib/ai-providers.ts'); const {localAIBase,localMo
     global.fetch=async()=>({ok:true,json:async()=>({choices:[]})});await assert.rejects(sendAIPrompt({provider:'openai',apiKey:'test-key'},'fix equation'),/no text/);
     global.fetch=async()=>({ok:true,json:async()=>({error:'model unavailable'})});await assert.rejects(sendAIPrompt({provider:'ollama',model:'missing'},'fix equation'),/model unavailable/);console.log('PASS: invalid key, malformed and unavailable-model errors are visible');
     global.fetch=async(url)=>{assert.match(url,/gemini-3\.8-flash:generateContent/);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'valid latex'}]}}]})}};assert.equal(await sendAIPrompt({provider:'gemini',apiKey:'test-key'},'fix equation'),'valid latex');console.log('PASS: exact requested Gemini default');
+
+    // Streaming parsers (LM Studio SSE, Ollama NDJSON, Gemini SSE, Abort cancellation)
+    const events=[];
+    global.fetch=async()=>sseResponse([
+      'data: {"choices":[{"delta":{"reasoning_content":"Think step 1. "}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"$E="}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"mc^2$"}}]}\n\n',
+      'data: [DONE]\n\n',
+    ]);
+    const lmText=await streamAIPrompt({provider:'lmstudio',model:'qwen4-35b',timeoutSeconds:900},'derive energy',{},[], [], ev=>events.push(ev));
+    assert.equal(lmText,'$E=mc^2$');
+    assert(events.some(e=>e.type==='reasoning'&&e.text.includes('Think step 1')));
+    assert(events.some(e=>e.type==='delta'&&e.text==='$E='));
+
+    const ollamaEvents=[];
+    global.fetch=async()=>new Response('{"message":{"thinking":"Checking..."}}\n{"message":{"content":"Answer"}}\n', {status:200});
+    assert.equal(await streamAIPrompt({provider:'ollama',model:'llama'},'hi',{},[], [], ev=>ollamaEvents.push(ev)),'Answer');
+    assert(ollamaEvents.some(e=>e.type==='reasoning'&&e.text==='Checking...'));
+
+    const gemEvents=[];
+    global.fetch=async(url)=>{assert.match(url,/streamGenerateContent\?alt=sse/);return sseResponse(['data: {"candidates":[{"content":{"parts":[{"text":"Thought","thought":true}]}}]}\n\n','data: {"candidates":[{"content":{"parts":[{"text":"Final"}]}}]}\n\n']);};
+    assert.equal(await streamAIPrompt({provider:'gemini',apiKey:'test-key'},'hi',{},[], [], ev=>gemEvents.push(ev)),'Final');
+    assert(gemEvents.some(e=>e.type==='reasoning'&&e.text==='Thought'));
+
+    const ac=new AbortController();
+    global.fetch=async(_u,opts)=>new Promise((_,rej)=>{opts.signal.addEventListener('abort',()=>rej(Object.assign(new Error('Aborted'),{name:'AbortError'})));});
+    const pending=streamAIPrompt({provider:'lmstudio',model:'m',timeoutSeconds:600},'slow',{},[], [], undefined, ac.signal);
+    ac.abort();
+    await assert.rejects(pending,/Aborted/);
+
+    const errTimeout=classifyAIError(Object.assign(new Error('The operation was aborted due to timeout'),{name:'TimeoutError'}),600,true,false,'LM Studio');
+    assert.equal(errTimeout.kind,'timeout');
+    assert.match(errTimeout.message,/10 min/);
+    assert(!errTimeout.hint.includes('local server address'));
+    assert.equal(classifyAIError(new Error('Aborted'),600,true,true).kind,'stopped');
+    assert.equal(classifyAIError(new Error('fetch failed ECONNREFUSED'),600,true,false,'LM Studio').kind,'connection');
+    console.log('PASS: SSE/NDJSON streaming, reasoning deltas, abort cancellation and accurate error classification');
+
+    // /api/ai/local SSE route handler & lock release check
+    global.fetch=async()=>sseResponse([
+      'data: {"choices":[{"delta":{"reasoning_content":"Step "}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"OK"}}]}\n\n',
+      'data: [DONE]\n\n',
+    ]);
+    const localReq=new NextRequest('http://localhost/api/ai/local',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({config:{provider:'lmstudio',model:'qwen4-35b',timeoutSeconds:900},prompt:'test',stream:true}),
+    });
+    const localRes=await localAI(localReq);
+    assert.equal(localRes.status,200);
+    assert.match(localRes.headers.get('content-type'),/text\/event-stream/);
+    const sseText=await localRes.text();
+    assert.match(sseText,/"type":"reasoning"/);
+    assert.match(sseText,/"type":"done"/);
+    const badTimeoutRes=await localAI(new NextRequest('http://localhost/api/ai/local',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({config:{provider:'lmstudio',model:'qwen4-35b',timeoutSeconds:-5},prompt:'test'}),
+    }));
+    assert.equal(badTimeoutRes.status,400);
+
+    // /api/review timeout validation
+    const badReviewTimeout=await reviewPost(new NextRequest('http://localhost/api/review',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({config:{provider:'lmstudio',model:'m',timeoutSeconds:99999},sources:[{file:'main.tex',text:'a'}],consent:true}),
+    }));
+    assert.equal(badReviewTimeout.status,400);
+    console.log('PASS: /api/ai/local SSE streaming and /api/review timeout validation');
   } finally {global.fetch=original;}
   if (!process.argv.includes('--live')) { console.log('SKIP optional live LM Studio inference (use --live with a loaded model).'); return; }
   const base=(process.env.VEZQUILL_TEST_URL || 'http://localhost:2303')+'/api/ai/local'; const models=await fetch(base+'?provider=lmstudio&baseUrl='+encodeURIComponent('http://localhost:1234')).then(r=>r.json());assert(Array.isArray(models.models)&&models.models.length,'Load a local chat model before live testing: '+JSON.stringify(models));

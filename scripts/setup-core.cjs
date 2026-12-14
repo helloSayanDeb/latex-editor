@@ -217,4 +217,32 @@ exit $LASTEXITCODE`,['-Archive',file,'-Destination',path.join(dir,'unpacked-'+at
   ledger.complete(root,'texlive',{binDirectory:bin,size});
  }
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
-module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run};
+function existingVezquillTexBins(dataRoot){
+ const seen=new Set(candidates(dataRoot).map(dir=>path.resolve(dir).toLowerCase()));
+ const found=[];
+ const roots=[ledger.standardInstallDir()];
+ for(const candidateRoot of roots){
+  if(!candidateRoot||path.resolve(candidateRoot).toLowerCase()===path.resolve(dataRoot).toLowerCase())continue;
+  const binDirs=[];
+  const settingsBin=readSettings(candidateRoot).binDirectory;
+  if(typeof settingsBin==='string'&&path.isAbsolute(settingsBin))binDirs.push(settingsBin);
+  const rec=ledger.readValidReceipt(candidateRoot);
+  if(rec){
+   for(const item of rec.components){
+    if(typeof item.binDirectory==='string'&&path.isAbsolute(item.binDirectory))binDirs.push(item.binDirectory);
+   }
+  }
+  for(const dir of binDirs){
+   const key=path.resolve(dir).toLowerCase();
+   if(seen.has(key))continue;
+   try{if(!fs.lstatSync(dir).isDirectory()||fs.lstatSync(dir).isSymbolicLink())continue;}catch{continue;}
+   const available=engines.filter(engine=>Boolean(resolve(engine,[dir])));
+   if(available.length){
+    seen.add(key);
+    found.push({binDirectory:dir,sourceLabel:candidateRoot,engines:available});
+   }
+  }
+ }
+ return found;
+}
+module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,existingVezquillTexBins};

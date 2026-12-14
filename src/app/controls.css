@@ -7,11 +7,11 @@ html[data-palette] :is(.workspace,.local-home,.visual-backdrop,.glass-card) .btn
 html[data-palette] :is(.studio-eyebrow,.home-frame summary,.paper-row svg,.topbar-command:hover,.file-chip[aria-selected=true]) {
   color:var(--accent-text);
 }
-html[data-palette] :is(.paper-library,.paper-tools nav,.accent-picker,.workspace-topbar,.navbar-actions) button[aria-pressed=true],
+html[data-palette] :is(.paper-library:not(.doc-pane),.paper-tools nav,.accent-picker,.workspace-topbar,.navbar-actions) button[aria-pressed=true],
 html[data-palette] .custom-select-trigger[aria-expanded=true] {
   background:var(--accent-dim); border-color:var(--accent); color:var(--accent-text);
 }
-html[data-palette] :is(.btn-secondary,.paper-library button,.paper-tools nav button,.action-link,.library-filters a):hover:not(:disabled):not([aria-pressed=true]) {
+html[data-palette] :is(.btn-secondary,.paper-library:not(.doc-pane) button,.paper-tools nav button,.action-link,.library-filters a):hover:not(:disabled):not([aria-pressed=true]) {
   background:#ffffff0d; color:var(--accent-text); border-color:var(--border-accent);
 }
 .custom-select .custom-select-trigger {gap:14px;padding:8px 14px;min-height:36px}

@@ -1,9 +1,13 @@
 import { boundedHistory, contextualPrompt, type AIChatTurn, type AIContext } from './ai-conversation';
 /**
- * AI Provider abstraction, academic filtering, and client-side key encryption
+ * AI Provider abstraction, academic filtering, streaming, timeout control, and client-side key encryption
  */
 import { localAIBase, localModels } from './local-ai';
 import { validateAIImages, type AIImage } from './ai-images';
+
+export const DEFAULT_AI_TIMEOUT_SECONDS = 600;
+export const MIN_AI_TIMEOUT_SECONDS = 30;
+export const MAX_AI_TIMEOUT_SECONDS = 3600;
 
 export interface AIConfig {
   provider: 'gemini' | 'openai' | 'ollama' | 'lmstudio';
@@ -11,6 +15,92 @@ export interface AIConfig {
   baseUrl?: string;
   model?: string;
   temperature?: number;
+  timeoutSeconds?: number;
+}
+
+export type AIStreamStage = 'connecting' | 'reasoning' | 'generating';
+export type AIStreamEvent =
+  | { type: 'status'; stage: AIStreamStage }
+  | { type: 'reasoning'; text: string }
+  | { type: 'delta'; text: string }
+  | { type: 'done'; text: string; reasoning?: string }
+  | { type: 'error'; message: string };
+
+export class AIStoppedError extends Error {
+  constructor(message = 'Generation stopped.') {
+    super(message);
+    this.name = 'AIStoppedError';
+  }
+}
+
+export function normalizeAITimeout(value?: unknown): number {
+  if (value === undefined || value === null || value === '') return DEFAULT_AI_TIMEOUT_SECONDS;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num < 0) return DEFAULT_AI_TIMEOUT_SECONDS;
+  if (num === 0) return 0;
+  return Math.min(MAX_AI_TIMEOUT_SECONDS, Math.max(MIN_AI_TIMEOUT_SECONDS, Math.round(num)));
+}
+
+export function aiTimeoutSignal(timeoutSeconds?: unknown, externalSignal?: AbortSignal): AbortSignal | undefined {
+  const seconds = normalizeAITimeout(timeoutSeconds);
+  if (seconds === 0) return externalSignal;
+  const timeoutSignal = AbortSignal.timeout(seconds * 1000);
+  if (!externalSignal) return timeoutSignal;
+  return typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([externalSignal, timeoutSignal])
+    : timeoutSignal;
+}
+
+export function formatAITimeout(seconds?: unknown): string {
+  const normalized = normalizeAITimeout(seconds);
+  if (normalized === 0) return 'No limit';
+  if (normalized >= 60 && normalized % 60 === 0) return `${normalized / 60} min`;
+  return `${normalized} s`;
+}
+
+export function classifyAIError(
+  error: unknown,
+  timeoutSeconds: number,
+  isLocal: boolean,
+  stoppedByUser = false,
+  providerLabel?: string
+): { message: string; hint: string; kind: 'stopped' | 'timeout' | 'connection' | 'api' } {
+  if (stoppedByUser || (error instanceof Error && error.name === 'AIStoppedError')) {
+    return { kind: 'stopped', message: 'Generation stopped.', hint: '' };
+  }
+  const rawMessage = error instanceof Error ? error.message : String(error || 'Request failed.');
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'TimeoutError' || /\b(?:timed?\s*out|aborted due to timeout)\b/i.test(rawMessage)) {
+    const normalized = normalizeAITimeout(timeoutSeconds);
+    return {
+      kind: 'timeout',
+      message: normalized > 0
+        ? `Request timed out after ${formatAITimeout(normalized)}.`
+        : 'The AI request timed out before completing.',
+      hint: isLocal
+        ? 'Increase Request timeout in Assistant settings, try a shorter selection, or wait for the model to finish loading.'
+        : 'Increase Request timeout in Assistant settings or try a shorter selection.',
+    };
+  }
+  if (name === 'AbortError' || /\b(?:aborted|the operation was aborted)\b/i.test(rawMessage)) {
+    return { kind: 'stopped', message: 'Generation stopped.', hint: '' };
+  }
+  if (/\b(?:econnrefused|econnreset|enotfound|fetch failed|failed to fetch|networkerror|cannot reach|cannot read)\b/i.test(rawMessage)) {
+    return {
+      kind: 'connection',
+      message: rawMessage,
+      hint: isLocal
+        ? `Check that ${providerLabel || 'the local server'} is running and verify the Base URL in Settings.`
+        : 'Check your network connection and Base URL in Settings.',
+    };
+  }
+  return {
+    kind: 'api',
+    message: rawMessage,
+    hint: isLocal
+      ? 'Check the selected local model or prompt length in Settings.'
+      : 'Check your API key and selected model in Settings.',
+  };
 }
 
 export const ACADEMIC_KEYWORDS = [
@@ -48,14 +138,17 @@ export async function sendAIPrompt(
   prompt: string,
   context?: AIContext,
   history: AIChatTurn[] = [],
-  imageInput: AIImage[] = []
+  imageInput: AIImage[] = [],
+  externalSignal?: AbortSignal
 ): Promise<string> {
   const images = validateAIImages(imageInput);
+  const timeoutSeconds = normalizeAITimeout(config.timeoutSeconds);
+  const signal = aiTimeoutSignal(timeoutSeconds, externalSignal);
   if (typeof window !== 'undefined' && (config.provider === 'ollama' || config.provider === 'lmstudio')) {
     const response = await fetch('/api/ai/local', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ config: { provider: config.provider, baseUrl: config.baseUrl, model: config.model }, prompt, context, history: boundedHistory(history), images }),
-      signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({ config: { provider: config.provider, baseUrl: config.baseUrl, model: config.model, timeoutSeconds }, prompt, context, history: boundedHistory(history), images }),
+      signal,
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Local AI request failed.');
@@ -64,18 +157,221 @@ export async function sendAIPrompt(
   const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualPrompt(prompt, context), ...(images.length ? { images } : {}) }];
 
   if (config.provider === 'gemini') {
-    return sendGemini(config, turns);
+    return sendGemini(config, turns, signal);
   } else if (config.provider === 'openai') {
-    return sendOpenAI(config, turns);
+    return sendOpenAI(config, turns, signal);
   } else if (config.provider === 'ollama') {
-    return sendOllama(config, turns);
+    return sendOllama(config, turns, signal);
   } else if (config.provider === 'lmstudio') {
-    return sendLMStudio(config, turns);
+    return sendLMStudio(config, turns, signal);
   }
   throw new Error(`Unsupported AI provider: ${config.provider}`);
 }
 
-async function sendGemini(config: AIConfig, turns: AIChatTurn[]): Promise<string> {
+export async function streamAIPrompt(
+  config: AIConfig,
+  prompt: string,
+  context?: AIContext,
+  history: AIChatTurn[] = [],
+  imageInput: AIImage[] = [],
+  onEvent?: (event: AIStreamEvent) => void,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const images = validateAIImages(imageInput);
+  const timeoutSeconds = normalizeAITimeout(config.timeoutSeconds);
+  const signal = aiTimeoutSignal(timeoutSeconds, externalSignal);
+  onEvent?.({ type: 'status', stage: 'connecting' });
+
+  if (typeof window !== 'undefined' && (config.provider === 'ollama' || config.provider === 'lmstudio')) {
+    const response = await fetch('/api/ai/local', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+      body: JSON.stringify({
+        config: { provider: config.provider, baseUrl: config.baseUrl, model: config.model, timeoutSeconds },
+        prompt,
+        context,
+        history: boundedHistory(history),
+        images,
+        stream: true,
+      }),
+      signal,
+    });
+    if (!response.ok) {
+      let message = 'Local AI request failed.';
+      try {
+        const result = await response.json();
+        if (result?.error) message = result.error;
+      } catch {
+        const text = await response.text().catch(() => '');
+        if (text) message = text.slice(0, 600);
+      }
+      throw new Error(message);
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('text/event-stream') && response.body) {
+      return readLocalSSEStream(response.body, onEvent, externalSignal);
+    }
+    const result = await response.json();
+    if (!result?.text) throw new Error(result?.error || 'Local AI returned no response text.');
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text: result.text });
+    onEvent?.({ type: 'done', text: result.text });
+    return result.text;
+  }
+
+  const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualPrompt(prompt, context), ...(images.length ? { images } : {}) }];
+  if (config.provider === 'gemini') return streamGemini(config, turns, onEvent, signal, externalSignal);
+  if (config.provider === 'openai') return streamOpenAI(config, turns, onEvent, signal, externalSignal);
+  if (config.provider === 'ollama') return streamOllama(config, turns, onEvent, signal, externalSignal);
+  if (config.provider === 'lmstudio') return streamLMStudio(config, turns, onEvent, signal, externalSignal);
+  throw new Error(`Unsupported AI provider: ${config.provider}`);
+}
+
+async function readLines(
+  body: ReadableStream<Uint8Array>,
+  onLine: (line: string) => void | Promise<void>
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) await onLine(line);
+    }
+    buffer += decoder.decode();
+    if (buffer) await onLine(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function readLocalSSEStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent?: (event: AIStreamEvent) => void,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  let fullText = '';
+  let fullReasoning = '';
+  let streamError = '';
+  await readLines(body, line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let event: AIStreamEvent;
+    try { event = JSON.parse(payload) as AIStreamEvent; }
+    catch { return; }
+    if (event.type === 'status') {
+      onEvent?.(event);
+    } else if (event.type === 'reasoning') {
+      fullReasoning += event.text;
+      onEvent?.(event);
+    } else if (event.type === 'delta') {
+      fullText += event.text;
+      onEvent?.(event);
+    } else if (event.type === 'error') {
+      streamError = event.message || 'Local AI request failed.';
+    } else if (event.type === 'done') {
+      if (event.text) fullText = event.text;
+      if (event.reasoning) fullReasoning = event.reasoning;
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (streamError) throw new Error(streamError);
+  if (!fullText) {
+    throw new Error(
+      fullReasoning
+        ? 'The model generated reasoning without a final answer. Increase Request timeout or try a shorter prompt.'
+        : 'Local AI server returned no response text.'
+    );
+  }
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
+}
+
+async function readOpenAISSEStream(
+  res: Response,
+  providerLabel: string,
+  secrets: string[],
+  onEvent?: (event: AIStreamEvent) => void,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const contentType = res.headers?.get?.('content-type') || '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const data = await res.json();
+    const message = data?.choices?.[0]?.message;
+    const reasoning = typeof message?.reasoning_content === 'string' ? message.reasoning_content : typeof message?.reasoning === 'string' ? message.reasoning : '';
+    if (reasoning) {
+      onEvent?.({ type: 'status', stage: 'reasoning' });
+      onEvent?.({ type: 'reasoning', text: reasoning });
+    }
+    const text = message?.content;
+    if (!text) throw new Error(message?.refusal || `${providerLabel} returned no response text.`);
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text });
+    onEvent?.({ type: 'done', text, ...(reasoning ? { reasoning } : {}) });
+    return text;
+  }
+
+  let fullText = '';
+  let fullReasoning = '';
+  let stage: AIStreamStage = 'connecting';
+  let refusal = '';
+  await readLines(res.body, line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let parsed: {
+      error?: { message?: string } | string;
+      choices?: Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string; refusal?: string } }>;
+    };
+    try { parsed = JSON.parse(payload); }
+    catch { return; }
+    if (parsed.error) {
+      const msg = typeof parsed.error === 'string' ? parsed.error : parsed.error.message || 'Stream error';
+      throw new Error(`${providerLabel} error: ${redactAIError(msg, secrets)}`);
+    }
+    const delta = parsed.choices?.[0]?.delta;
+    if (!delta) return;
+    if (typeof delta.refusal === 'string' && delta.refusal) refusal += delta.refusal;
+    const reasoningChunk = typeof delta.reasoning_content === 'string' ? delta.reasoning_content : typeof delta.reasoning === 'string' ? delta.reasoning : '';
+    if (reasoningChunk) {
+      if (stage !== 'reasoning') {
+        stage = 'reasoning';
+        onEvent?.({ type: 'status', stage: 'reasoning' });
+      }
+      fullReasoning += reasoningChunk;
+      onEvent?.({ type: 'reasoning', text: reasoningChunk });
+    }
+    if (typeof delta.content === 'string' && delta.content) {
+      if (stage !== 'generating') {
+        stage = 'generating';
+        onEvent?.({ type: 'status', stage: 'generating' });
+      }
+      fullText += delta.content;
+      onEvent?.({ type: 'delta', text: delta.content });
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (!fullText) {
+    if (refusal) throw new Error(refusal);
+    throw new Error(
+      fullReasoning
+        ? `${providerLabel} stopped after reasoning without emitting a final answer. Increase Request timeout or context size.`
+        : `${providerLabel} returned no response text.`
+    );
+  }
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
+}
+
+async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('Gemini API key is required');
 
@@ -84,7 +380,7 @@ async function sendGemini(config: AIConfig, turns: AIChatTurn[]): Promise<string
 
   const res = await fetch(url, {
     redirect: 'error',
-    signal: AbortSignal.timeout(120000),
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
@@ -105,7 +401,79 @@ async function sendGemini(config: AIConfig, turns: AIChatTurn[]): Promise<string
   return text;
 }
 
-async function sendOpenAI(config: AIConfig, turns: AIChatTurn[]): Promise<string> {
+async function streamGemini(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new Error('Gemini API key is required');
+
+  const model = config.model || 'gemini-3.8-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+  const res = await fetch(url, {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: ACADEMIC_SYSTEM_PROMPT }] },
+      contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
+      generationConfig: { temperature: config.temperature ?? 0.3 }
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API error (${res.status}): ${redactAIError(errText, [apiKey])}`);
+  }
+
+  const contentType = res.headers?.get?.('content-type') || '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const data = await res.json();
+    const first = Array.isArray(data) ? data[0] : data;
+    const text = first?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+    if (!text) throw new Error('No response text received from Gemini');
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text });
+    onEvent?.({ type: 'done', text });
+    return text;
+  }
+
+  let fullText = '';
+  let fullReasoning = '';
+  let stage: AIStreamStage = 'connecting';
+  await readLines(res.body, line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let parsed: { error?: { message?: string }; candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+    try { parsed = JSON.parse(payload); }
+    catch { return; }
+    if (parsed.error?.message) throw new Error(`Gemini API error: ${redactAIError(parsed.error.message, [apiKey])}`);
+    for (const part of parsed.candidates?.[0]?.content?.parts || []) {
+      if (typeof part.text !== 'string' || !part.text) continue;
+      if (part.thought) {
+        if (stage !== 'reasoning') { stage = 'reasoning'; onEvent?.({ type: 'status', stage: 'reasoning' }); }
+        fullReasoning += part.text;
+        onEvent?.({ type: 'reasoning', text: part.text });
+      } else {
+        if (stage !== 'generating') { stage = 'generating'; onEvent?.({ type: 'status', stage: 'generating' }); }
+        fullText += part.text;
+        onEvent?.({ type: 'delta', text: part.text });
+      }
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (!fullText) throw new Error('No response text received from Gemini');
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
+}
+
+async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is required');
   const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
@@ -113,7 +481,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[]): Promise<string
 
   const res = await fetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
-    signal: AbortSignal.timeout(120000),
+    signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -140,13 +508,51 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[]): Promise<string
   return message.content;
 }
 
-async function sendOllama(config: AIConfig, turns: AIChatTurn[]): Promise<string> {
+async function streamOpenAI(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new Error('OpenAI API key is required');
+  const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
+  const model = config.model || 'gpt-4o-mini';
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        ...turns.map(openAIContent)
+      ],
+      ...(config.temperature === undefined ? {} : { temperature: config.temperature })
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`OpenAI API error (${res.status}): ${redactAIError(errText, [apiKey])}`);
+  }
+  return readOpenAISSEStream(res, 'OpenAI', [apiKey], onEvent, externalSignal);
+}
+
+async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const baseUrl = localAIBase('ollama', config.baseUrl);
   const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
   if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
 
   const res = await fetch(`${baseUrl}/api/chat`, {
-    signal: AbortSignal.timeout(120000),
+    signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -167,7 +573,79 @@ async function sendOllama(config: AIConfig, turns: AIChatTurn[]): Promise<string
   return data.message.content;
 }
 
-async function sendLMStudio(config: AIConfig, turns: AIChatTurn[]): Promise<string> {
+async function streamOllama(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const baseUrl = localAIBase('ollama', config.baseUrl);
+  const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
+  if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
+
+  const res = await fetch(`${baseUrl}/api/chat`, {
+    signal,
+    redirect: 'error',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'system', content: ACADEMIC_SYSTEM_PROMPT }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
+      stream: true
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Ollama connection error (${res.status}): ${errText}. Ensure Ollama is running at ${baseUrl}`);
+  }
+
+  if (!res.body) {
+    const data = await res.json();
+    if (!data?.message?.content) throw new Error(data?.error || 'Ollama returned no response text.');
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text: data.message.content });
+    onEvent?.({ type: 'done', text: data.message.content });
+    return data.message.content;
+  }
+
+  let fullText = '';
+  let fullReasoning = '';
+  let stage: AIStreamStage = 'connecting';
+  await readLines(res.body, line => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let parsed: { error?: string; message?: { content?: string; thinking?: string } };
+    try { parsed = JSON.parse(trimmed); }
+    catch { return; }
+    if (parsed.error) throw new Error(parsed.error);
+    const thinking = parsed.message?.thinking;
+    if (typeof thinking === 'string' && thinking) {
+      if (stage !== 'reasoning') { stage = 'reasoning'; onEvent?.({ type: 'status', stage: 'reasoning' }); }
+      fullReasoning += thinking;
+      onEvent?.({ type: 'reasoning', text: thinking });
+    }
+    const content = parsed.message?.content;
+    if (typeof content === 'string' && content) {
+      if (stage !== 'generating') { stage = 'generating'; onEvent?.({ type: 'status', stage: 'generating' }); }
+      fullText += content;
+      onEvent?.({ type: 'delta', text: content });
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (!fullText) {
+    throw new Error(
+      fullReasoning
+        ? 'Ollama stopped after reasoning without a final answer. Increase Request timeout or context limit.'
+        : 'Ollama returned no response text.'
+    );
+  }
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
+}
+
+async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const baseUrl = localAIBase('lmstudio', config.baseUrl);
   let model = config.model?.trim();
   if (!model) {
@@ -176,7 +654,7 @@ async function sendLMStudio(config: AIConfig, turns: AIChatTurn[]): Promise<stri
   }
 
   const res = await fetch(`${baseUrl}/chat/completions`, {
-    signal: AbortSignal.timeout(120000),
+    signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -199,6 +677,43 @@ async function sendLMStudio(config: AIConfig, turns: AIChatTurn[]): Promise<stri
   const text = data?.choices?.[0]?.message?.content;
   if (!text) throw new Error('LM Studio returned no response text. Check the loaded model.');
   return text;
+}
+
+async function streamLMStudio(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal
+): Promise<string> {
+  const baseUrl = localAIBase('lmstudio', config.baseUrl);
+  let model = config.model?.trim();
+  if (!model) {
+    model = (await localModels('lmstudio', baseUrl))[0];
+    if (!model) throw new Error('No chat model is available in LM Studio. Load a model and refresh Settings.');
+  }
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    signal,
+    redirect: 'error',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        ...turns.map(openAIContent)
+      ],
+      temperature: config.temperature ?? 0.3
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`LM Studio error (${res.status}): ${errText}. Ensure LM Studio server is running.`);
+  }
+  return readOpenAISSEStream(res, 'LM Studio', [], onEvent, externalSignal);
 }
 
 function openAIContent(turn: AIChatTurn) {

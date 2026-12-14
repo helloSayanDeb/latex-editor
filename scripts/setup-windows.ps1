@@ -13,5 +13,9 @@ $env:VEZQUILL_WINDOWS_LAUNCHER='1'
 & $runtime (Join-Path $PSScriptRoot 'setup-wizard.cjs') @args
 if($LASTEXITCODE -eq 42){
  & (Join-Path $PSScriptRoot 'uninstall-windows.ps1')
+}elseif($LASTEXITCODE -eq 45){
+ $std=Join-Path $env:LOCALAPPDATA 'Vezquill\source\scripts\uninstall-windows.ps1'
+ if(!(Test-Path -LiteralPath $std)){$std=Join-Path $env:LOCALAPPDATA 'Lemmata\source\scripts\uninstall-windows.ps1'}
+ if(Test-Path -LiteralPath $std){& $std}
 }
 exit $LASTEXITCODE

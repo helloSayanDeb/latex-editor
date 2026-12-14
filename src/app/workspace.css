@@ -270,6 +270,17 @@ input[type=checkbox]:focus-visible { outline:2px solid #f3d6b3; outline-offset:3
 .assist-settings .input-dark:focus { border-color: var(--accent-text); outline: none; box-shadow: 0 0 0 2px #bf9b6e20; }
 .assist-source-preview-toggle { color: #cebba4; padding: 3px 0; }
 .assist-source-preview { width: 100%; max-height: 100px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #0d1218; padding: 8px; border-radius: 6px; font-size: 10px; }
+.assist-timeout-settings { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-medium); border-radius: 12px; background: #ffffff03; }
+.assist-timeout-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.assist-timeout-preset { padding: 5px 9px; border-radius: 7px; border: 1px solid #ffffff20; background: #ffffff06; color: #d6d3cd; font-size: 11px; }
+.assist-timeout-preset[aria-pressed=true] { background: var(--accent-dim); border-color: var(--accent); color: var(--accent-text); }
+.assist-stream-header { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-weight: 600; }
+.assist-stream-elapsed { margin-left: auto; font: 11px var(--font-mono); color: #a8a59e; }
+.assist-reasoning { margin-bottom: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid #ffffff14; background: #0e1116; }
+.assist-reasoning summary { cursor: pointer; font-size: 11px; color: #a8a59e; }
+.assist-reasoning pre { margin-top: 6px; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.55 var(--font-mono); color: #b9b6af; }
+.assist-retry-button { padding: 3px 8px; border-radius: 6px; border: 1px solid #ffffff1c; background: #ffffff08; }
+.assist-retry-button:hover { border-color: var(--border-accent); color: var(--accent-text); }
 .assist-edit-mode button:disabled { opacity: .4; cursor: not-allowed; }
 .chat-reference-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--accent, #c9ad8b); font: inherit; text-align: inherit; text-decoration: underline; cursor: pointer; }
 .chat-reference-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }

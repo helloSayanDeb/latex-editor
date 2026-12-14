@@ -48,7 +48,8 @@ async function maintain(root, version) {
       }
     }else{
       const installed=JSON.parse(fs.readFileSync(path.join(root,'package.json'))).version.split('.').map(Number);
-      if(!(version.split('.').map((n,i)=>Number(n)-installed[i]).find(n=>n!==0)>0))throw Error('Select a newer stable version.');
+      const diff=version.split('.').map((n,i)=>Number(n)-installed[i]).find(n=>n!==0)??0;
+      if(diff<0)throw Error('Choose the current release or a newer version.');
       const response=await fetch(api,{redirect:'error',signal:AbortSignal.timeout(12000)});
       if(!response.ok)throw Error('Release unavailable.');
       const release=await response.json();
@@ -57,6 +58,7 @@ async function maintain(root, version) {
       const name='Vezquill-'+version+'-'+suffix;
       const asset=release.assets.find(item=>item.name===name);
       if(asset?.browser_download_url!=='https://github.com/helloSayanDeb/latex-editor/releases/download/'+release.tag_name+'/'+name)throw Error('Missing platform release.');
+      if(!diff&&asset.digest?.slice(7,47)===receipt.revision)throw Error('This release build is already installed.');
       const cache=ledger.assertOwned(root,receipt.components.find(c=>c.id==='npm-cache'));
       const archive=path.join(cache,name);
       await download(asset,archive);

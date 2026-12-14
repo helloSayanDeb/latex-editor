@@ -22,6 +22,12 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    assert((await p.request.post(project+'/snapshots',{data:{type:'manual',name:'First',files,activeFile:'main.tex'}})).ok());
    await p.reload();
    await button('Browse all documents').click();
+
+   // Verify clear separation between left sidebar and main documents pane
+   const navBox=await p.locator('.documents nav').boundingBox();
+   const paneBox=await p.locator('.documents .paper-library').boundingBox();
+   assert(navBox&&paneBox&&paneBox.x- (navBox.x+navBox.width)>=12,'Expected clear visual gap between sidebar and main documents pane');
+
    const card=p.locator('article').filter({has:p.getByText(name,{exact:true})});
    const action=async label=>{await button('Actions for '+name).click();await p.locator('.doc-menu').getByText(label,{exact:true}).click();};
    await action('Organize paper');
@@ -52,6 +58,8 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.getByLabel('New folder name').fill(folder);
    await button('Create folder').click();
    const nav=p.locator('.documents nav');
+   // Finder-style folder item appears in main .doc-list as well as sidebar
+   await p.locator('.doc-list .doc-folder-item').filter({hasText:folder}).waitFor();
    await card.dragTo(button(folder,nav));
    await card.getByText(new RegExp(folder)).waitFor();
    await button(folder,nav).click();
@@ -59,6 +67,55 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.getByLabel('New folder name').fill('Subfolder');
    await button('Create folder').click();
    await button('Subfolder',nav).waitFor();
+   await p.locator('.doc-list .doc-folder-item').filter({hasText:'Subfolder'}).waitFor();
+
+   // Folder right-click & ... context menu (rename, color, move, delete & restore non-empty folder)
+   const subRow=p.locator('.doc-list .doc-folder-item').filter({hasText:'Subfolder'});
+   await subRow.click({button:'right'});
+   await p.locator('.doc-menu').getByText('Rename',{exact:true}).click();
+   await p.getByLabel('Rename folder').fill('Subfolder Renamed');
+   await button('Save name',p.locator('.doc-inline-form')).click();
+   await button('Subfolder Renamed',nav).waitFor();
+
+   await button('Folder actions for '+folder+'/Subfolder Renamed',nav).click();
+   await p.locator('.doc-menu').getByRole('button',{name:'Color #80b5ed'}).click();
+   await button('All papers',nav).click();
+
+   // Test folder deletion with full OS Recycle Bin fidelity (and Default Workspace safety)
+   const defaultCard=p.locator('article').filter({has:p.getByText('Default Workspace',{exact:true})});
+   await defaultCard.dragTo(button(folder,nav));
+   const folderCard=p.locator('.doc-list .doc-folder-item').filter({hasText:folder});
+   await button('Actions for folder '+folder,folderCard).click();
+   p.once('dialog',d=>d.accept());
+   await p.locator('.doc-menu').getByText('Delete folder',{exact:true}).click();
+   await folderCard.waitFor({state:'hidden'});
+   // Default Workspace must stay active in parent (All papers), never recycled!
+   await defaultCard.waitFor();
+   await button('Recycle bin',nav).click();
+   const binFolder=p.locator('.doc-list .doc-folder-item').filter({hasText:folder});
+   await binFolder.waitFor();
+   // Check styled Empty recycle bin & Restore buttons
+   const emptyBtn=button('Empty recycle bin');
+   await emptyBtn.waitFor();
+   const emptyBtnStyle=await emptyBtn.evaluate(el=>({border:getComputedStyle(el).borderTopWidth,bg:getComputedStyle(el).backgroundColor}));
+   assert(parseFloat(emptyBtnStyle.border)>=1 && emptyBtnStyle.bg!=='rgba(0, 0, 0, 0)','Empty recycle bin button must be styled');
+   await button('Restore',binFolder).click();
+   await card.waitFor();
+   await card.getByText(new RegExp(folder)).waitFor();
+   await button('Subfolder Renamed',nav).waitFor();
+
+   // Removing an empty folder whose previous paper is in the Recycle Bin must succeed
+   const emptyDir='EmptyDir '+Date.now();
+   await button('New folder').click();
+   await p.getByLabel('New folder name').fill(emptyDir);
+   await button('Create folder').click();
+   const disposable=await(await p.request.post(base+'/api/projects',{data:{name:'BinBlocker '+Date.now(),files:{'main.tex':'\\documentclass{article}\\begin{document}x\\end{document}'}}})).json();
+   ids.push(disposable.id);
+   assert((await p.request.post(base+'/api/library',{data:{action:'organize',id:disposable.id,settings:{folder:emptyDir,tags:[],favorite:false,archived:false}}})).ok());
+   assert((await p.request.post(base+'/api/library',{data:{action:'recycle',id:disposable.id}})).ok());
+   const removeEmptyRes=await p.request.post(base+'/api/library',{data:{action:'removeFolder',name:emptyDir,color:'#efb96f'}});
+   assert.equal(removeEmptyRes.status(),200,'Recycled papers must not block removeFolder on an empty active folder');
+
    await button('Grid view').click();
    await p.reload();
    await button('Browse all documents').click();
@@ -113,7 +170,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
      return copies===2;
    },id);
    await p.goBack();await p.getByText('Scheduled ZIP backups').click();await button('Stop schedule').click();
-   console.log('PASS labels, favorites, archive, duplicate, recovery with snapshots and source ZIP including styles and image bytes');
+   console.log('PASS Finder folders, folder recycle/restore, layout separation, styled bin buttons, labels, favorites, archive, duplicate, recovery with snapshots and source ZIP');
    await p.goto(base+'/vezquill?project='+id);
    await p.locator('.cm-content').waitFor();
    await p.locator('.tools-menu summary').click();await button('Paper tools').click();
@@ -140,6 +197,15 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    assert.match((await(await p.request.get(project)).json()).project.files['refs.bib'],/via DOI/);
    console.log('PASS academic checks, words, glossary, snippets, citation search, duplicate prevention and DOI review with fixture');
  }finally{
+   // Ensure folder & recycled projects created during test are cleaned up
+   try{
+     await p.request.post(base+'/api/library',{data:{action:'emptyBin',confirm:true}});
+     const finalLib=await(await p.request.get(base+'/api/library')).json();
+     for(const f of (finalLib.folders||[]).map(x=>x[0]).filter(n=>n.startsWith('Folder ')||n.startsWith('EmptyDir ')||n==='Lab')){
+       await p.request.post(base+'/api/library',{data:{action:'recycleFolder',name:f}});
+     }
+     await p.request.post(base+'/api/library',{data:{action:'emptyBin',confirm:true}});
+   }catch{}
    for(const id of ids)await p.request.delete(base+'/api/projects/'+id);
    await browser.close();
  }

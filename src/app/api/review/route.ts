@@ -3,6 +3,7 @@ import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { sanitizePath } from '@/lib/security';
 import { runReview, checkCrawler, type ReviewConfig } from '@/lib/review-service';
 import { reviewURL } from '@/lib/paper-review';
+import { aiTimeoutSignal, normalizeAITimeout } from '@/lib/ai-providers';
 export async function POST(request: NextRequest) {
   const release=acquireJob('paper-review',1);
   if(!release)return NextResponse.json({error:'A paper review is already running. Wait or cancel it before starting another.'},{status:429});
@@ -10,7 +11,10 @@ export async function POST(request: NextRequest) {
   try {
     const body=await readRequestJSON(request,512*1024);
     secrets=[body.config?.apiKey,body.crawler?.token].filter((value):value is string=>typeof value==='string'&&Boolean(value));
-    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(120000)]);
+    const rawTimeout=body.config?.timeoutSeconds;
+    if(rawTimeout!==undefined&&(typeof rawTimeout!=='number'||!Number.isFinite(rawTimeout)||rawTimeout<0||rawTimeout>3600))throw new Error('Invalid AI timeout setting.');
+    const timeoutSeconds=normalizeAITimeout(rawTimeout);
+    const signal=aiTimeoutSignal(timeoutSeconds,request.signal)??request.signal;
     const crawler={endpoint:typeof body.crawler?.endpoint==='string'?body.crawler.endpoint.slice(0,300):undefined,token:typeof body.crawler?.token==='string'?body.crawler.token.slice(0,1000):undefined};
     if(body.action==='crawler-check')return NextResponse.json(await checkCrawler(crawler,signal));
     const provider=body.config?.provider;

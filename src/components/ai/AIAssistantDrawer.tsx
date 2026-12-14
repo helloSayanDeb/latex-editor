@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Dropdown } from '@/components/Dropdown';
 import { Checkbox } from '@/components/Checkbox';
 import { resolveAIConfig } from '@/lib/ai-config';
-import { parseFocusedEdit, minimalAIEdit, validEditTarget, type AIEditTarget } from '@/lib/ai-conversation';
+import { parseFocusedEdit, minimalAIEdit, validEditTarget, type AIEditTarget, type AIChatTurn } from '@/lib/ai-conversation';
 import { PromptCarousel } from './PromptCarousel';
 import { ChatMarkdown } from './ChatMarkdown';
 import { PaperReviewPanel } from './PaperReviewPanel';
@@ -16,6 +16,8 @@ import { sharedSource, conversationScope, type SourceSharing } from '@/lib/ai-pr
 import {
   Sparkles,
   Send,
+  Square,
+  RotateCcw,
   X,
   Settings,
   Copy,
@@ -29,13 +31,18 @@ import {
 } from 'lucide-react';
 import {
   AIConfig,
+  DEFAULT_AI_TIMEOUT_SECONDS,
+  classifyAIError,
+  formatAITimeout,
   isAcademicPrompt,
-  sendAIPrompt,
+  normalizeAITimeout,
+  streamAIPrompt,
   encryptApiKey,
   decryptApiKey,
+  type AIStreamStage,
 } from '@/lib/ai-providers';
 
-type ProviderProfile = { apiKey?: string; encryptedKey?: string; baseUrl?: string; modelName?: string };
+type ProviderProfile = { apiKey?: string; encryptedKey?: string; baseUrl?: string; modelName?: string; timeoutSeconds?: number };
 const defaultModel = (provider: AIConfig['provider']) => provider === 'gemini' ? 'gemini-3.8-flash' : provider === 'openai' ? 'gpt-4o-mini' : '';
 const providerOptions = [
   { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · cloud' },
@@ -43,17 +50,56 @@ const providerOptions = [
   { value: 'lmstudio', label: 'LM Studio', detail: 'Models on this computer · no key needed' },
   { value: 'ollama', label: 'Ollama', detail: 'Models on this computer · no key needed' },
 ];
+const timeoutPresets = [
+  { label: '2 min', value: 120 },
+  { label: '5 min', value: 300 },
+  { label: '10 min', value: 600 },
+  { label: '20 min', value: 1200 },
+  { label: 'No limit', value: 0 },
+];
+
+interface RetryPayload {
+  prompt: string;
+  editSource: boolean;
+  sourceSharing: SourceSharing;
+  includeDiagnostics: boolean;
+  requestSelection: string;
+  requestFile: string;
+  requestImage: AIImage | null;
+  target: AIEditTarget | null;
+  academic: boolean;
+  history: AIChatTurn[];
+  diagnosticsSnapshot: string;
+}
 
 interface Message {
   id: string;
   sender: 'user' | 'assistant';
   content: string;
+  reasoning?: string;
   isAcademic: boolean;
   contextSnippet?: string;
   timestamp: string;
   editTarget?: AIEditTarget;
   error?: boolean;
+  stopped?: boolean;
   image?: AIImage;
+  retryPayload?: RetryPayload;
+}
+
+interface StreamState {
+  stage: AIStreamStage;
+  startedAt: number;
+  elapsed: number;
+  reasoning: string;
+  content: string;
+  editSource: boolean;
+}
+
+function formatElapsed(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 interface AIAssistantDrawerProps {
@@ -103,12 +149,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   ]);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState<StreamState | null>(null);
   const [image, setImage] = useState<AIImage | null>(null);
   const [imagePreparing, setImagePreparing] = useState(false);
   const [imageError, setImageError] = useState('');
   const imageInput = useRef<HTMLInputElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const imageEpoch = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const stoppedByUserRef = useRef(false);
   const [editSource, setEditSource] = useState(false);
   const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [verification, setVerification] = useState('');
@@ -150,7 +199,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const conversationEnd = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (isOpen) conversationEnd.current?.scrollIntoView({ block: 'nearest' }); }, [messages, loading, isOpen]);
+  useEffect(() => { if (isOpen) conversationEnd.current?.scrollIntoView({ block: 'nearest' }); }, [messages, loading, streaming?.stage, isOpen]);
+
+  const streamStartedAt = streaming?.startedAt;
+  useEffect(() => {
+    if (!loading || !streamStartedAt) return;
+    const timer = setInterval(() => {
+      setStreaming(current => current ? { ...current, elapsed: Math.floor((Date.now() - streamStartedAt) / 1000) } : null);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [loading, streamStartedAt]);
 
   // Provider configuration
   const [provider, setProvider] = useState<'gemini' | 'openai' | 'ollama' | 'lmstudio'>('gemini');
@@ -166,6 +224,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [masterPass, setMasterPass] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [modelName, setModelName] = useState('gemini-3.8-flash');
+  const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
   const isLocal = provider === 'lmstudio' || provider === 'ollama';
   const [models, setModels] = useState<string[]>([]);
@@ -182,7 +241,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     if (scopeRef.current) conversations.current[scopeRef.current] = messagesRef.current;
     scopeRef.current = scope;
     requestEpoch.current++;
-    setLoading(false); setPrompt(''); setEditSource(false); setSourceSharing('none'); setShowSourcePreview(false);
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setLoading(false); setStreaming(null); setPrompt(''); setEditSource(false); setSourceSharing('none'); setShowSourcePreview(false);
     setMessages(conversations.current[scope] || [{ id: 'welcome', sender: 'assistant', content: 'Vezquill Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.', isAcademic: true, timestamp: new Date().toLocaleTimeString() }]);
   }, [scope]);
   const imageScope=JSON.stringify([provider,modelName,baseUrl]);
@@ -191,6 +252,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setLastImageScope(imageScope); setImage(null); setImageError(''); setImagePreparing(false);
   }
   useEffect(()=>{ imageEpoch.current++; },[imageScope]);
+  useEffect(() => () => { abortControllerRef.current?.abort(); }, []);
 
   const attachImage = async (file?: File) => {
     if (!file || !imageAllowed || loading) return;
@@ -220,7 +282,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     try {
       profiles.current = JSON.parse(readPreference('vezquill_ai_profiles') || '{}');
       // Remove any plaintext keys saved by an older build; keep them only in this tab.
-      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '', ...(profile.timeoutSeconds !== undefined ? { timeoutSeconds: normalizeAITimeout(profile.timeoutSeconds) } : {}) }]))));
       const savedConfig = readPreference('vezquill_ai_config');
       if (savedConfig) {
         const parsed = JSON.parse(savedConfig);
@@ -235,6 +297,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           setSettingsMessage('Your previously stored key is now session-only. Set a master password to save it encrypted.');
         }
         if (parsed.baseUrl) setBaseUrl(parsed.baseUrl);
+        if (parsed.timeoutSeconds !== undefined) setTimeoutSeconds(normalizeAITimeout(parsed.timeoutSeconds));
         const savedModel = parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini' ? defaultModel('gemini') : parsed.modelName || defaultModel(savedProvider);
         setModelName(savedModel);
         profiles.current[savedProvider] = { ...parsed, modelName: savedModel };
@@ -246,7 +309,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const changeProvider = (value: string) => {
     const next = value as AIConfig['provider'];
-    profiles.current[provider] = { apiKey, encryptedKey, baseUrl, modelName };
+    profiles.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
     const profile = profiles.current[next] || {};
     const local = next === 'lmstudio' || next === 'ollama';
     setProvider(next); setMasterPass(''); setSettingsMessage('');
@@ -279,13 +342,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const saveSettings = async () => {
     try {
+      const normalizedTimeout = normalizeAITimeout(timeoutSeconds);
+      setTimeoutSeconds(normalizedTimeout);
       let cipher = encryptedKey;
       if (isLocal) cipher = '';
       else if (apiKey) cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
       else if (cipher && masterPass && !cipher.startsWith('v3:')) cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
-      localStorage.setItem('vezquill_ai_config', JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName }));
-      profiles.current[provider] = { apiKey: isLocal ? '' : apiKey, encryptedKey: cipher, baseUrl, modelName };
-      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '' }]))));
+      localStorage.setItem('vezquill_ai_config', JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout }));
+      profiles.current[provider] = { apiKey: isLocal ? '' : apiKey, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout };
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '', timeoutSeconds: normalizedTimeout }]))));
       setEncryptedKey(cipher);
       setSettingsMessage(apiKey && !masterPass ? 'Key kept only in this tab. Add a master password to save it encrypted.' : '');
       setSettingsToast({ id: Date.now(), text: 'Settings saved' });
@@ -295,9 +360,138 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const requestTarget = (finalizePending = false) => {
     const current = sourceSharing === 'none' ? null : getEditTarget(finalizePending);
-    const previous = messages.findLast(message => message.sender === 'assistant' && !message.error && message.editTarget)?.editTarget;
+    const previous = messages.findLast(message => message.sender === 'assistant' && !message.error && !message.stopped && message.editTarget)?.editTarget;
     const target = sourceSharing === 'selection' && !selectedText && current && previous && validEditTarget(previous, current.project, current.file, current.document) ? previous : current;
     return sourceSharing === 'document' && target ? { ...target, from: 0, to: target.document.length } : target;
+  };
+
+  const runPrompt = async (payload: RetryPayload, replaceMessageId?: string) => {
+    const epoch = ++requestEpoch.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    stoppedByUserRef.current = false;
+
+    if (replaceMessageId) {
+      setMessages(prev => prev.filter(m => m.id !== replaceMessageId));
+    }
+
+    setLoading(true);
+    let partialReasoning = '';
+    let partialContent = '';
+    setStreaming({
+      stage: 'connecting',
+      startedAt: Date.now(),
+      elapsed: 0,
+      reasoning: '',
+      content: '',
+      editSource: payload.editSource,
+    });
+
+    try {
+      const config = await resolveAIConfig(
+        provider,
+        { apiKey, encryptedKey, masterPass, baseUrl, modelName, timeoutSeconds },
+        decryptApiKey
+      );
+
+      const responseText = await streamAIPrompt(
+        config,
+        payload.prompt,
+        {
+          selectedText: payload.sourceSharing === 'selection' ? payload.requestSelection : undefined,
+          fullDocument: payload.sourceSharing === 'document' ? payload.requestSelection : undefined,
+          activeFile: payload.sourceSharing === 'none' ? undefined : payload.requestFile,
+          mode: payload.editSource ? 'edit' : 'ask',
+          compilerErrors: payload.editSource && payload.includeDiagnostics ? payload.diagnosticsSnapshot : undefined,
+        },
+        payload.history,
+        payload.requestImage ? [payload.requestImage] : [],
+        event => {
+          if (epoch !== requestEpoch.current) return;
+          if (event.type === 'status') {
+            setStreaming(current => current ? { ...current, stage: event.stage } : null);
+          } else if (event.type === 'reasoning') {
+            partialReasoning += event.text;
+            setStreaming(current => current ? { ...current, stage: 'reasoning', reasoning: current.reasoning + event.text } : null);
+          } else if (event.type === 'delta') {
+            partialContent += event.text;
+            setStreaming(current => current ? { ...current, stage: 'generating', content: current.content + event.text } : null);
+          }
+        },
+        controller.signal
+      );
+      if (epoch !== requestEpoch.current) return;
+
+      const proposal = payload.editSource && payload.target ? parseFocusedEdit(responseText, payload.target) : null;
+      const assistantMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        sender: 'assistant',
+        content: proposal ? proposal.summary : responseText,
+        reasoning: partialReasoning || undefined,
+        isAcademic: payload.academic,
+        contextSnippet: payload.requestSelection || undefined,
+        editTarget: payload.editSource ? payload.target || undefined : undefined,
+        timestamp: new Date().toLocaleTimeString(),
+      };
+
+      setStreaming(null);
+      setMessages(prev => [...prev, assistantMsg]);
+      if (proposal && payload.target && proposal.code !== payload.target.document.slice(payload.target.from, payload.target.to)) {
+        setSavedProposal({ target: payload.target, code: proposal.code });
+        onRequestDiff(payload.target, proposal.code);
+        if (payload.includeDiagnostics) {
+          setVerification('Testing the candidate with your selected engine…');
+          try { const result = await verifyCandidate(payload.target, proposal.code); if (epoch === requestEpoch.current) setVerification(result.message); }
+          catch (problem) { if (epoch === requestEpoch.current) setVerification((problem as Error).message); }
+          if (epoch === requestEpoch.current) setIncludeDiagnostics(false);
+        }
+        if (!docked) onClose();
+      }
+    } catch (err) {
+      if (epoch !== requestEpoch.current) return;
+      setStreaming(null);
+      const classified = classifyAIError(
+        err,
+        timeoutSeconds,
+        isLocal,
+        stoppedByUserRef.current,
+        provider === 'lmstudio' ? 'LM Studio' : provider === 'ollama' ? 'Ollama' : provider
+      );
+      if (classified.kind === 'stopped') {
+        const stoppedMsg: Message = {
+          stopped: true,
+          id: (Date.now() + 1).toString(),
+          sender: 'assistant',
+          content: partialContent
+            ? `${partialContent}\n\n---\n*Generation stopped.*`
+            : 'Generation stopped.',
+          reasoning: partialReasoning || undefined,
+          isAcademic: false,
+          timestamp: new Date().toLocaleTimeString(),
+          retryPayload: payload,
+        };
+        setMessages(prev => [...prev, stoppedMsg]);
+      } else {
+        const errMsg: Message = {
+          error: true,
+          id: (Date.now() + 1).toString(),
+          sender: 'assistant',
+          content: `⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
+          reasoning: partialReasoning || undefined,
+          isAcademic: false,
+          timestamp: new Date().toLocaleTimeString(),
+          retryPayload: payload,
+        };
+        setMessages(prev => [...prev, errMsg]);
+      }
+    } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      if (epoch === requestEpoch.current) {
+        setLoading(false);
+        setStreaming(null);
+      }
+    }
   };
 
   const handleSend = async () => {
@@ -329,8 +523,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     const requestImage = image;
     const academic = isAcademicPrompt(trimmed) || Boolean(requestSelection || requestImage) || messages.some(message => message.id !== "welcome" && message.isAcademic);
     // Historical raw attachments are not reattached. Prior answers can still contain source text.
-    const history = includeHistory ? messages.filter(message => message.id !== 'welcome' && !message.error).map(message => ({ role: message.sender, content: message.content })) : [];
-    const epoch = ++requestEpoch.current;
+    const history: AIChatTurn[] = includeHistory
+      ? messages.filter(message => message.id !== 'welcome' && !message.error && !message.stopped).map(message => ({ role: message.sender, content: message.content }))
+      : [];
+
     const userMsg: Message = {
       id: Date.now().toString(),
       sender: 'user',
@@ -342,60 +538,35 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       image: requestImage || undefined,
     };
 
+    const payload: RetryPayload = {
+      prompt: trimmed,
+      editSource,
+      sourceSharing,
+      includeDiagnostics,
+      requestSelection,
+      requestFile,
+      requestImage,
+      target,
+      academic,
+      history,
+      diagnosticsSnapshot: diagnostics,
+    };
+
     setMessages(prev => [...prev, userMsg]);
     setPrompt('');
     setImage(null);
-    setLoading(true);
+    await runPrompt(payload);
+  };
 
-    try {
-      const config = await resolveAIConfig(provider, { apiKey, encryptedKey, masterPass, baseUrl, modelName }, decryptApiKey);
+  const handleStop = () => {
+    if (!loading) return;
+    stoppedByUserRef.current = true;
+    abortControllerRef.current?.abort();
+  };
 
-      const responseText = await sendAIPrompt(config, trimmed, {
-        selectedText: sourceSharing === 'selection' ? requestSelection : undefined,
-        fullDocument: sourceSharing === 'document' ? requestSelection : undefined,
-        activeFile: sourceSharing === 'none' ? undefined : requestFile,
-        mode: editSource ? 'edit' : 'ask',
-        compilerErrors: editSource && includeDiagnostics ? diagnostics : undefined,
-      }, history, requestImage ? [requestImage] : []);
-      if (epoch !== requestEpoch.current) return;
-
-      const proposal = editSource && target ? parseFocusedEdit(responseText, target) : null;
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'assistant',
-        content: proposal ? proposal.summary : responseText,
-        isAcademic: academic,
-        contextSnippet: requestSelection || undefined,
-        editTarget: editSource ? target || undefined : undefined,
-        timestamp: new Date().toLocaleTimeString(),
-      };
-
-      setMessages(prev => [...prev, assistantMsg]);
-      if (proposal && target && proposal.code !== target.document.slice(target.from, target.to)) {
-        setSavedProposal({ target, code: proposal.code });
-        onRequestDiff(target, proposal.code);
-        if (includeDiagnostics) {
-          setVerification('Testing the candidate with your selected engine…');
-          try { const result = await verifyCandidate(target, proposal.code); if (epoch === requestEpoch.current) setVerification(result.message); }
-          catch (problem) { if (epoch === requestEpoch.current) setVerification((problem as Error).message); }
-          if (epoch === requestEpoch.current) setIncludeDiagnostics(false);
-        }
-        if (!docked) onClose();
-      }
-    } catch (err) {
-      if (epoch !== requestEpoch.current) return;
-      const errMsg: Message = {
-        error: true,
-        id: (Date.now() + 1).toString(),
-        sender: 'assistant',
-        content: `⚠️ Error: ${(err as Error).message}\n\n${isLocal ? 'Check the local server address and selected model in Settings.' : 'Check your API key and model in Settings.'}`,
-        isAcademic: false,
-        timestamp: new Date().toLocaleTimeString(),
-      };
-      setMessages(prev => [...prev, errMsg]);
-    } finally {
-      if (epoch === requestEpoch.current) setLoading(false);
-    }
+  const handleRetry = async (msg: Message) => {
+    if (loading || !msg.retryPayload) return;
+    await runPrompt(msg.retryPayload, msg.id);
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -405,6 +576,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   };
 
   if (!isOpen) return null;
+
+  const stageLabel = streaming?.stage === 'reasoning'
+    ? 'Reasoning…'
+    : streaming?.stage === 'generating'
+    ? 'Generating…'
+    : 'Connecting…';
 
   return (
     <section id="vezquill-assist-panel" className="assist-panel" aria-label="Vezquill Assist" onPaste={pasteImage} onKeyDown={event => {
@@ -429,7 +606,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         <div className="flex items-center gap-1">
           {showSettings ? <button type="button" className="btn-secondary assistant-back-button" onClick={() => setShowSettings(false)}><ArrowLeft size={14}/>Back to chat</button> : <>
           <button type="button" className="btn-icon" title="Paper review" aria-label="Open paper review" onClick={()=>{setReviewStarted(true);setReviewOpen(true);}}><BookOpen size={16}/></button>
-          <button type="button" className="btn-icon" title="Clear this provider's conversation" aria-label="Clear conversation" onClick={() => { requestEpoch.current++; imageEpoch.current++; setMessages(messages.filter(message => message.id === 'welcome')); setImage(null); setPrompt(''); setLoading(false); setImagePreparing(false); }}><Trash2 size={15} /></button>
+          <button type="button" className="btn-icon" title="Clear this provider's conversation" aria-label="Clear conversation" onClick={() => { requestEpoch.current++; imageEpoch.current++; abortControllerRef.current?.abort(); abortControllerRef.current = null; setMessages(messages.filter(message => message.id === 'welcome')); setImage(null); setPrompt(''); setLoading(false); setStreaming(null); setImagePreparing(false); }}><Trash2 size={15} /></button>
           <button
             onClick={() => setShowSettings(!showSettings)}
             aria-label="Assistant settings"
@@ -510,6 +687,43 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             />
           </label>}
 
+          <div className="assist-timeout-settings">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-300 font-semibold">Request timeout</span>
+              <span className="text-slate-400">{formatAITimeout(timeoutSeconds)}</span>
+            </div>
+            <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
+              {timeoutPresets.map(preset => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className="assist-timeout-preset"
+                  aria-pressed={timeoutSeconds === preset.value}
+                  onClick={() => setTimeoutSeconds(preset.value)}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-slate-400">Custom seconds (30–3600, or 0 for no limit)</span>
+              <input
+                type="number"
+                min={0}
+                max={3600}
+                step={30}
+                aria-label="Request timeout in seconds"
+                value={timeoutSeconds}
+                onChange={e => {
+                  const val = Number(e.target.value);
+                  if (Number.isFinite(val) && val >= 0) setTimeoutSeconds(Math.min(3600, Math.round(val)));
+                }}
+                className="input-dark font-mono text-[11px]"
+              />
+            </label>
+            <small className="text-slate-400">Default 10 min (600 s). Shared across Vezquill Assist and Paper Review.</small>
+          </div>
+
           {!isLocal && <label className="flex flex-col gap-1"><span className="text-slate-300 font-semibold">Master password</span><input type="password" autoComplete="off" className="input-dark" value={masterPass} onChange={e => setMasterPass(e.target.value)} placeholder={encryptedKey ? 'Unlock your saved API key' : 'Optional: encrypt your saved API key'} /><span className="text-slate-400">Never stored. Without a password, new keys stay only in this tab.</span></label>}
           {settingsMessage && <p role="status">{settingsMessage}</p>}
           <button onClick={saveSettings} disabled={isLocal && (modelsLoading || !models.includes(modelName))} className="btn-primary mt-3 justify-center">
@@ -546,20 +760,35 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   }}
                 >
                   {msg.image && <NextImage unoptimized width={msg.image.width} height={msg.image.height} className="assist-message-image" src={`data:image/png;base64,${msg.image.data}`} alt="Attached reference" />}
+                  {msg.reasoning && (
+                    <details className="assist-reasoning">
+                      <summary>Reasoning ({msg.reasoning.length.toLocaleString()} chars)</summary>
+                      <pre>{msg.reasoning}</pre>
+                    </details>
+                  )}
                   {msg.sender === 'assistant' ? <ChatMarkdown content={msg.content} /> : <div className="whitespace-pre-wrap">{msg.content}</div>}
 
-                  {/* Actions for assistant messages containing code */}
+                  {/* Actions for assistant messages */}
                   {msg.sender === 'assistant' && msg.id !== 'welcome' && (
                     <div className="flex flex-wrap items-center gap-2 mt-3 pt-2 border-t border-white/10">
                       <button
+                        type="button"
                         onClick={() => handleCopy(msg.id, msg.content)}
                         className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
                       >
                         {copiedId === msg.id ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
                         <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
                       </button>
-
-
+                      {msg.retryPayload && !loading && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRetry(msg)}
+                          className="assist-retry-button flex items-center gap-1 text-[11px] text-slate-300 hover:text-white"
+                        >
+                          <RotateCcw size={12} />
+                          <span>Retry</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -567,10 +796,24 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </div>
             ))}
 
-            {loading && (
-              <div className="flex items-center gap-2 p-3 rounded-xl glass-card text-xs text-slate-300 animate-pulse">
-                <Sparkles size={14} className="text-emerald-400 animate-spin" />
-                <span>Thinking & typesetting answer...</span>
+            {loading && streaming && (
+              <div className="assist-stream-card flex flex-col gap-2 p-3 rounded-2xl rounded-bl-sm glass-card text-xs text-slate-200 max-w-[92%]">
+                <div className="assist-stream-header" role="status">
+                  <Sparkles size={14} className="text-emerald-400 animate-spin" />
+                  <span>{stageLabel}</span>
+                  <time className="assist-stream-elapsed">{formatElapsed(streaming.elapsed)}</time>
+                </div>
+                {streaming.reasoning && (
+                  <details className="assist-reasoning">
+                    <summary>Reasoning ({streaming.reasoning.length.toLocaleString()} chars)</summary>
+                    <pre>{streaming.reasoning}</pre>
+                  </details>
+                )}
+                {streaming.content && (
+                  streaming.editSource
+                    ? <p className="text-slate-400">Receiving focused edit ({streaming.content.length.toLocaleString()} chars)…</p>
+                    : <ChatMarkdown content={streaming.content} />
+                )}
               </div>
             )}
             <div ref={conversationEnd} />
@@ -597,7 +840,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           <div className="assist-edit-mode" role="group" aria-label="Assistant mode">
             <button type="button" aria-pressed={!editSource} onClick={() => setEditSource(false)}>Ask</button>
             <button type="button" aria-pressed={editSource} title="Propose focused source changes inline" onClick={() => { setEditSource(true); if (sourceSharing === 'none') { setSourceSharing(selectedText ? 'selection' : 'document');  } }}>Edit source</button>
-            <button type="button" className="assist-more" aria-label="Configure sharing and compiler repair" title={`${sourceSharing === 'none' ? 'No source' : sourceSharing === 'selection' ? 'Selection' : 'Active document'} · Recent chat ${includeHistory ? 'on' : 'off'} · ${isLocal ? 'Local model' : provider}`} onClick={() => setShowSettings(true)}>More<ChevronDown size={14} style={{transform: 'rotate(-90deg)'}} /></button>
+            <button type="button" className="assist-more" aria-label="Configure sharing and compiler repair" title={`${sourceSharing === 'none' ? 'No source' : sourceSharing === 'selection' ? 'Selection' : 'Active document'} · Recent chat ${includeHistory ? 'on' : 'off'} · Timeout ${formatAITimeout(timeoutSeconds)} · ${isLocal ? 'Local model' : provider}`} onClick={() => setShowSettings(true)}>More<ChevronDown size={14} style={{transform: 'rotate(-90deg)'}} /></button>
           </div>
           {verification && <p className="repair-verification" role="status">{verification}</p>}
           {savedProposal && <button className="btn-secondary save-proposal" onClick={saveProposal}>Save proposed change for later review</button>}
@@ -606,7 +849,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           {imageError && <p className="assist-image-error" role="alert">{imageError}</p>}
           <div className="px-3 py-1 text-xs" role="status" style={{color:'var(--accent-text)',overflowWrap:'anywhere'}}>
             {isLocal?'Local model':'Online request to '+provider} / Message{sourceSharing==='none'?' (no active source)':sourceSharing==='document'?' + active document and filename':' + selection and filename'}
-            {includeHistory&&messages.some(m=>m.id!=='welcome'&&!m.error)?' + recent chat':''}{editSource&&includeDiagnostics?' + compiler errors':''}{image?' + image':''}
+            {includeHistory&&messages.some(m=>m.id!=='welcome'&&!m.error&&!m.stopped)?' + recent chat':''}{editSource&&includeDiagnostics?' + compiler errors':''}{image?' + image':''}
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
             <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void attachImage(file); }} />
@@ -617,9 +860,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               value={prompt}
               onChange={e => setPrompt(e.target.value)}
               onKeyDown={e => {
+                if (e.key === 'Enter' && !eventMatchesSend(e)) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  handleSend();
+                  void handleSend();
                 }
               }}
               placeholder={
@@ -632,19 +876,35 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               rows={1}
               className="input-dark flex-1 resize-none text-xs"
             />
-            <button
-              onClick={handleSend}
-              disabled={!prompt.trim() || loading || imagePreparing || Boolean(image && !imageAllowed)}
-              aria-label="Send message"
-              className="btn-primary"
-
-            >
-              <Send size={16} />
-            </button>
+            {loading ? (
+              <button
+                type="button"
+                onClick={handleStop}
+                aria-label="Stop generation"
+                title="Stop generation"
+                className="btn-primary assist-stop-button"
+              >
+                <Square size={15} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleSend()}
+                disabled={!prompt.trim() || imagePreparing || Boolean(image && !imageAllowed)}
+                aria-label="Send message"
+                className="btn-primary"
+              >
+                <Send size={16} />
+              </button>
+            )}
           </div>
         </>
       )}
-      {reviewStarted && <PaperReviewPanel open={reviewOpen} onClose={()=>setReviewOpen(false)} files={projectFiles} activeFile={activeFile} currentProvider={provider} currentModel={modelName} currentBaseUrl={baseUrl} getConfig={()=>resolveAIConfig(provider,{apiKey,encryptedKey,masterPass,baseUrl,modelName},decryptApiKey)} onJump={onJumpToSource} projectId={projectId} cursorLine={cursorLine} applySavedEdit={applySavedEdit}/>}
+      {reviewStarted && <PaperReviewPanel open={reviewOpen} onClose={()=>setReviewOpen(false)} files={projectFiles} activeFile={activeFile} currentProvider={provider} currentModel={modelName} currentBaseUrl={baseUrl} timeoutSeconds={timeoutSeconds} getConfig={()=>resolveAIConfig(provider,{apiKey,encryptedKey,masterPass,baseUrl,modelName,timeoutSeconds},decryptApiKey)} onJump={onJumpToSource} projectId={projectId} cursorLine={cursorLine} applySavedEdit={applySavedEdit}/>}
     </section>
   );
 };
+
+function eventMatchesSend(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+  return e.key === 'Enter' && !e.shiftKey;
+}

@@ -1,7 +1,9 @@
 Vezquill 2.0.5 makes it easier to move between a paper and the library, check local storage and read release notes without leaving the workspace.
 
-- **Documents.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views, nested folders, drag-and-drop and multi-select.
-- **Paper management.** Rename a paper inline, create numbered copies or move a selection to the recycle bin. Restore papers with their history or permanently delete them after confirmation.
+- **Documents and Finder-style folders.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views with folder items alongside papers, nested subfolders, folder colors, drag-and-drop and multi-select. Right-click or use the three-dot menu on any folder in the sidebar or Documents view to open, create a subfolder, rename, recolor, move or delete it.
+- **Paper and folder recovery.** Rename papers or folders, create numbered copies, or move selections and non-empty folders to the recycle bin (while keeping the protected default workspace active). Restoring a paper or folder brings the hierarchy and snapshots back intact; **Empty recycle bin** and permanent delete remove selected items after confirmation.
+- **Vezquill Assist streaming and timeout.** Responses stream live for LM Studio, Ollama, OpenAI and Gemini with elapsed timing, collapsible reasoning progress, **Stop** (cancelling server generation), **Retry**, and a configurable request timeout defaulting to 10 minutes (shared with **Paper Review**).
+- **Updater restart and ZIP toolchain management.** Dashboard updates detect both newer versions and refreshed builds of the same version, then automatically apply and restart the local server. Extracted platform ZIPs default to `%LOCALAPPDATA%\Vezquill\source` (Windows) with portable mode optional, reuse existing Node and Vezquill TeX runtimes across updates/downgrades, and let setup safely detect and remove orphaned toolchains.
 - **Editor.** LaTeX commands, the quill and the dashboard illustration follow the selected accent. The active tab uses text emphasis. The command palette remains available from the top bar and Ctrl/Cmd + Shift + P.
 - **Return to your library.** Select the Vezquill logo to save pending edits and open the dashboard in the same tab. If saving fails, the editor stays open.
 - **Workspace controls.** Dropdowns support keyboard navigation and show which option is selected. The dashboard remembers your accent, and project filters have a clear action.
@@ -25,12 +27,12 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 ## Upgrading from 2.0.4
 
-**Already using 2.0.5?** This refresh keeps the same version number. Save your papers, stop the local server and choose **Reinstall latest** in managed setup to rebuild from the main branch. The dashboard only offers updates for higher version numbers.
+**Already using 2.0.5?** Dashboard **Check for updates** compares both version numbers and the published release build digest. Select **Install published build** when a refreshed 2.0.5 build is available — Vezquill downloads, rebuilds and automatically restarts the local server. You can also extract the platform archive and run **Vezquill Setup.cmd** (or `bash ./setup.sh`) to update or repair your standard installation while reusing Node and TeX runtimes, or choose **Reinstall latest** to track `main`.
 
-Save open papers in every tab. In a managed installation, choose **Check for updates** on the local dashboard, then **Update now**. Follow the terminal and reopen Vezquill when the update completes. Papers, settings and installed compilers stay in place.
+Save open papers in every tab. In a managed installation, choose **Check for updates** on the local dashboard, then **Update now** or **Install published build**. Vezquill applies the update and restarts automatically; papers, settings and installed compilers stay in place.
 
 ## Verification
 
-All 33 QA groups passed on Windows x64. Native PDF tests covered pdfLaTeX, XeLaTeX and LuaLaTeX. Native macOS and Linux installations were not tested.
+All 33 core and browser QA groups (plus production build, `smoke-test.js`, `landing-privacy-tests.cjs`, `windows-runtime-regression.cjs`, `engine-identity-audit.cjs`, `workspace-live-tests.cjs`, `privacy-regressions.cjs --live`, `workflow-regressions.cjs` and `format-regressions.cjs --live`) passed on Windows x64. Native PDF tests covered pdfLaTeX, XeLaTeX and LuaLaTeX. Native macOS and Linux installations were not tested; optional CTAN template/Biber checks in `feature-audit.cjs` require full packages beyond the minimal MiKTeX base.
 
 [QA report](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.5/docs/QA_REPORT.md) · [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.4...v2.0.5)

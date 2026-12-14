@@ -1,6 +1,7 @@
 // Runs from the freshly extracted, commit-pinned archive, never from the live build.
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const net = require('node:net');
 const crypto = require('node:crypto');
 const ledger = require('./install-ledger.cjs');
@@ -38,6 +39,23 @@ function inspect(root, expected) {
   }
   if (!files.has('package-lock.json') || !files.has('scripts/setup-wizard.cjs')) throw Error('Incomplete source archive.');
   return {files,digest:hash(bytes)};
+}
+
+function parseBundleInfo(root) {
+  if (stat(path.join(root,'.git')) || !stat(path.join(root,manifest))?.isFile() || !stat(path.join(root,'START-HERE.txt'))?.isFile()) {
+    return null;
+  }
+  const { files, digest } = inspect(root);
+  if (!files.has('START-HERE.txt') || !files.has('scripts/update-source.cjs') || !files.has('package.json')) return null;
+  const pkg = JSON.parse(fs.readFileSync(checkedPath(root, 'package.json'), 'utf8'));
+  const startText = fs.readFileSync(checkedPath(root, 'START-HERE.txt'), 'utf8');
+  const revMatch = /^Source revision ([a-f0-9]{40})$/m.exec(startText);
+  return {
+    version: String(pkg.version || '0.0.0'),
+    revision: revMatch ? revMatch[1] : digest.slice(0, 40),
+    digest,
+    files,
+  };
 }
 
 // Release archives ship a source manifest, but their final path and installation
@@ -165,14 +183,83 @@ async function update(root, stage, revision, prepare = build) {
       recoverUpdate(root);
       throw error;
     }
-    console.log('Updated to '+revision.slice(0,10)+'. Open Vezquill to start the new build.');
+    console.log('Updated to '+revision.slice(0,10)+'.');
     try { fs.rmSync(backup,{recursive:true,force:true}); }
     catch { console.warn('Previous build retained at '+backup); }
   } finally { server.close(); }
+}
+
+async function installBundle(bundleDir, destination, prepare = build) {
+  const dest = path.resolve(destination);
+  if (dest === path.parse(dest).root || dest === os.homedir()) {
+    throw Error('Choose a dedicated installation folder.');
+  }
+  const destStat = stat(dest);
+  if (destStat && (destStat.isSymbolicLink() || !destStat.isDirectory())) {
+    throw Error('Choose a non-linked installation directory.');
+  }
+  if (stat(path.join(dest, '.git'))) {
+    throw Error('Cannot overwrite a Git checkout.');
+  }
+  const bundle = parseBundleInfo(bundleDir);
+  if (!bundle) throw Error('Not a verified release bundle.');
+
+  if (destStat && fs.realpathSync(dest) !== dest) {
+    throw Error('Destination contains a symbolic link.');
+  }
+
+  const destReceipt = destStat ? ledger.read(dest) : null;
+  const isInstalledManaged = Boolean(
+    destReceipt &&
+    destReceipt.sourceManifestHash &&
+    destReceipt.components.some(c => c.id === 'workspace' && c.status === 'installed')
+  );
+
+  if (isInstalledManaged) {
+    const stage = fs.mkdtempSync(path.join(path.dirname(dest), '.vezquill-bundle-'));
+    try {
+      for (const name of [...bundle.files.keys(), manifest]) {
+        const src = checkedPath(bundleDir, name);
+        const dst = checkedPath(stage, name);
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.copyFileSync(src, dst);
+      }
+      await update(dest, stage, bundle.revision, prepare);
+      return { mode: 'updated', destination: dest, revision: bundle.revision, version: bundle.version };
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  fs.mkdirSync(dest, { recursive: true });
+  const realDest = fs.realpathSync(dest);
+  if (destReceipt?.sourceManifestHash) {
+    inspect(realDest, destReceipt.sourceManifestHash);
+  } else {
+    for (const name of [...bundle.files.keys(), manifest]) {
+      if (stat(checkedPath(realDest, name))) {
+        throw Error('Destination already contains ' + name + '. Preserve your files or uninstall first.');
+      }
+    }
+  }
+  for (const name of [...bundle.files.keys(), manifest]) {
+    const src = checkedPath(bundleDir, name);
+    const dst = checkedPath(realDest, name);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+  }
+  const savedReceipt = ledger.read(realDest);
+  ledger.save(realDest, {
+    ...savedReceipt,
+    root: realDest,
+    revision: bundle.revision,
+    sourceManifestHash: bundle.digest,
+  });
+  return { mode: 'copied', destination: realDest, revision: bundle.revision, version: bundle.version };
 }
 
 if (require.main===module) {
   update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3])
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }
-module.exports={inspect,update,registerBundle,recoverUpdate};
+module.exports={inspect,update,registerBundle,recoverUpdate,parseBundleInfo,installBundle};
