@@ -1,4 +1,4 @@
-const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
+const fs=require('node:fs'),path=require('node:path');
 const ledger=require('./install-ledger.cjs');
 const core=require('./setup-core.cjs'),{choose,question,amber,printBanner}=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
@@ -165,7 +165,7 @@ async function main(){
   return core.run('/bin/bash',[path.join(root,'bootstrap.sh'),'--update'],{env:{...process.env,VEZQUILL_INSTALL_DIRECTORY:root}});
  }
  if(action==='install')flags.add('--no-launch');
- if(!flags.has('--no-launch')){const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');await new Promise((resolve,reject)=>{const test=net.createServer();test.once('error',()=>reject(new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose VEZQUILL_PORT.`)));test.listen(port,'127.0.0.1',()=>test.close(resolve));});}
+ if(!flags.has('--no-launch')){const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');if(!await core.isPortAvailable(port))throw new Error(`Port ${port} is occupied. Stop the existing server before setup, or choose VEZQUILL_PORT.`);}
  ledger.record(root,{id:'workspace',kind:'workspace',status:'installing'});
  console.log('  1 / 5  Prepare the application');
  if(!flags.has('--skip-build')){
@@ -239,11 +239,7 @@ async function launch(targetRoot=root,targetData=data){
  const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');
  const url=`http://127.0.0.1:${port}/`;
  const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
- const available=await new Promise((resolve,reject)=>{
-  const test=net.createServer();
-  test.once('error',error=>error.code==='EADDRINUSE'?resolve(false):reject(error));
-  test.listen(port,'127.0.0.1',()=>test.close(()=>resolve(true)));
- });
+ const available=await core.isPortAvailable(port);
  if(!available){
   const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);
   if(page?.ok && page.headers.get('x-vezquill-installation')===ledger.read(targetRoot).id)return openBrowser();

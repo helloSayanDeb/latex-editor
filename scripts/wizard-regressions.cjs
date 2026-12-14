@@ -39,6 +39,19 @@ const core=require('./setup-core.cjs');
   assert.equal((await core.verifyEngine('xelatex',process.execPath)).ok,false);
   await assert.rejects(core.verifyEngine('arbitrary',null),/Unknown/);
   await assert.rejects(core.install('not-an-installer',dir),/unavailable/);
-  console.log('PASS wizard architecture menus, preserved settings, missing/broken compiler checks and installer allowlist');
+  const net=require('node:net');
+  const busy=net.createServer();
+  await new Promise(resolve=>busy.listen(0,'127.0.0.1',resolve));
+  const busyPort=busy.address().port;
+  assert.equal(await core.isPortAvailable(busyPort),false);
+  await new Promise(resolve=>busy.close(resolve));
+  assert.equal(await core.isPortAvailable(busyPort),true);
+  // Hammer isPortAvailable with concurrent TCP connects so any accepted socket must close cleanly
+  let probing=true;
+  const hammer=(async()=>{while(probing){const c=net.connect(busyPort,'127.0.0.1');c.on('error',()=>{});await new Promise(r=>setTimeout(r,2));c.destroy();}})();
+  try{
+   for(let i=0;i<5;i++)assert.equal(await core.isPortAvailable(busyPort),true);
+  }finally{probing=false;await hammer;}
+  console.log('PASS wizard architecture menus, preserved settings, missing/broken compiler checks, socket-safe port probes and installer allowlist');
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-wizard-check-'))fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

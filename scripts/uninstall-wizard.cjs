@@ -79,7 +79,7 @@ async function removeInstallation(root,data){
 async function main(){const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
  require('./setup-terminal.cjs').printBanner();
- await new Promise((resolve,reject)=>{const server=require('node:net').createServer();server.once('error',()=>reject(new Error('Stop the Vezquill server before cleanup. The configured port is occupied.')));server.listen(Number(process.env.VEZQUILL_PORT||2303),'127.0.0.1',()=>server.close(resolve));});
+ if(!await core.isPortAvailable(Number(process.env.VEZQUILL_PORT||2303)).catch(()=>false))throw new Error('Stop the Vezquill server before cleanup. The configured port is occupied.');
  if(process.argv.includes('--confirmed-full-cleanup')){
   await removeInstallation(root,data);
   return;

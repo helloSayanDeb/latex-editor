@@ -1,4 +1,4 @@
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto'),net=require('node:net');
 const ledger=require('./install-ledger.cjs');
 const engines=['pdflatex','xelatex','lualatex'];
 function settingsPath(root){return require('./brand-path.cjs')(root,'vezquill-settings.json');}
@@ -245,4 +245,22 @@ function existingVezquillTexBins(dataRoot){
  }
  return found;
 }
-module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,existingVezquillTexBins};
+async function isPortAvailable(port,host='127.0.0.1'){
+ const sockets=new Set();
+ const server=net.createServer(socket=>{
+  sockets.add(socket);
+  socket.on('error',()=>{});
+  socket.once('close',()=>sockets.delete(socket));
+  socket.destroy();
+ });
+ try{
+  return await new Promise((resolve,reject)=>{
+   server.once('error',error=>error.code==='EADDRINUSE'?resolve(false):reject(error));
+   server.listen(port,host,()=>resolve(true));
+  });
+ }finally{
+  for(const socket of sockets)socket.destroy();
+  if(server.listening)await new Promise(resolve=>server.close(()=>resolve()));
+ }
+}
+module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,existingVezquillTexBins,isPortAvailable};
