@@ -30,7 +30,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({error:'A different build replaced this map. Recompile before navigating.'},{status:409});
     }
     if(action==='view'){
-      const {file,line,column}=body;
+      const file=body.file!==undefined?body.file:body.sourceFile;
+      const line=body.line;
+      const column=body.column!==undefined?body.column:1;
       if(typeof file!=='string'||sanitizePath(file)!==file||!file.endsWith('.tex')||!Number.isSafeInteger(line)||line<1||!Number.isSafeInteger(column)||column<1)
         return NextResponse.json({error:'Choose a valid source line.'},{status:400});
       const result=querySyncTexView(cacheDir,pdfFile,file,line,column);

@@ -10,6 +10,7 @@ Vezquill 2.0.5 makes it easier to move between a paper and the library, check lo
 - **Diagnostics.** See compiler detection, workspace size and free disk space at a glance. A JSON export is available for technical support.
 - **Release notes.** Read headings, lists, links and download tables directly in the dashboard.
 - **Layout and accessibility.** Backup controls, paper actions and journal presets have more consistent spacing. Escape closes the template dialogs, and the PDF layout switch fits narrow screens.
+- **Package recovery progress.** Missing-package lookup, catalog refresh and installation display a progress card with an orbital status indicator, live elapsed timer, phased steps and reduced-motion accessibility.
 
 ## Download Vezquill 2.0.5
 
@@ -33,6 +34,6 @@ Save open papers in every tab. In a managed installation, choose **Check for upd
 
 ## Verification
 
-All 33 core and browser QA groups (plus production build, `smoke-test.js`, `landing-privacy-tests.cjs`, `windows-runtime-regression.cjs`, `engine-identity-audit.cjs`, `workspace-live-tests.cjs`, `privacy-regressions.cjs --live`, `workflow-regressions.cjs` and `format-regressions.cjs --live`) passed on Windows x64. Native PDF tests covered pdfLaTeX, XeLaTeX and LuaLaTeX. Native macOS and Linux installations were not tested; optional CTAN template/Biber checks in `feature-audit.cjs` require full packages beyond the minimal MiKTeX base.
+All 33 core/browser QA groups (`qa-check.cjs --browser`), `tsc --noEmit`, `eslint`, `next build`, `package-browser-tests.cjs`, `landing-demo-browser-tests.cjs`, `landing-privacy-tests.cjs`, `windows-runtime-regression.cjs`, `smoke-test.js`, `workspace-live-tests.cjs`, `privacy-regressions.cjs --live`, `workflow-regressions.cjs`, `format-regressions.cjs --live`, `engine-identity-audit.cjs` and `edge-case-audit.cjs` (5/5) passed on Windows x64 across pdfLaTeX, XeLaTeX and LuaLaTeX (MiKTeX). `feature-audit.cjs` passed 19/25 on minimal MiKTeX (6 failures require optional CTAN packages: `biblatex.sty`, `kvsetkeys.sty`, `circuitikz.sty`, `amsthm.sty`, `exam.cls`, `beamer.cls`). Native macOS and Linux installs were not tested.
 
 [QA report](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.5/docs/QA_REPORT.md) · [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.4...v2.0.5)

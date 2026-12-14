@@ -46,6 +46,7 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 - **Diagnostics.** See compiler detection, workspace size and free disk space at a glance. A JSON export is available for technical support.
 - **Release notes.** Read headings, lists, links and download tables directly in the dashboard.
 - **Layout and accessibility.** Backup controls, paper actions and journal presets have more consistent spacing. Escape closes the template dialogs, and the PDF layout switch fits narrow screens.
+- **Package recovery progress.** Missing-package lookup, catalog refresh and installation display a progress card with an orbital status indicator, live elapsed timer, phased step states and reduced-motion accessibility.
 
 ## Setup guide
 

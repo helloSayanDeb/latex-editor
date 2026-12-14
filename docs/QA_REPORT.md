@@ -2,7 +2,7 @@
 
 | Area | Result |
 | --- | --- |
-| Windows x64 | 33 of 33 core &amp; browser QA groups passed (+ live API, showcase &amp; runtime checks) |
+| Windows x64 | 33 of 33 core &amp; browser QA groups passed (`qa-check.cjs --browser`), plus 11 standalone live API, showcase, package &amp; runtime checks (`feature-audit.cjs` 19/25 on minimal MiKTeX) |
 | Production build | Passed TypeScript and lint checks with zero warnings |
 | Native PDF builds | pdfLaTeX, XeLaTeX and LuaLaTeX passed with MiKTeX |
 | Browser | Dashboard, editor, template dialogs and responsive layout |
@@ -10,7 +10,7 @@
 
 ## Workspace controls
 
-Playwright checked the dashboard and editor in Chromium, including release-note tables, keyboard selection, accent persistence, diagnostic results and Escape in both template dialogs. Layout checks covered 320, 390, 768 and 1440 pixel widths. The release dialog used a simulated GitHub response with the published Markdown format.
+Playwright checked the dashboard and editor in Chromium, including release-note tables, keyboard selection, accent persistence, diagnostic results, Escape in both template dialogs, and the redesigned missing-package progress card (`MissingPackages` orbital ring indicator, indeterminate `progressbar`, live `status` announcements, focus containment and Escape guard while busy, step transitions from lookup to install, 320px narrow mobile wrapping and reduced-motion meter styling). Layout checks covered 320, 390, 768 and 1440 pixel widths. The release dialog used a simulated GitHub response with the published Markdown format.
 
 The navigation test entered text and immediately selected the Vezquill logo. The dashboard opened in the same tab, and the project API returned the saved edit. A separate simulated save conflict kept the editor open with an error message.
 
@@ -26,7 +26,7 @@ The backup test substitutes browser-private storage for the native folder choose
 
 ## Compilation and installation history
 
-Windows verification also covered grouped installation of booktabs, multirow and geometry in a single approved operation, dashboard installation of esint, 121% zoom, visible PDF changes, chapter isolation, cross-tab warnings and clearing preview caches. Forward and reverse SyncTeX were checked with all three engines, including rejection of an expired map.
+Windows verification also covered `smoke-test.js` (5/5), `engine-identity-audit.cjs` (all three engines), `workspace-live-tests.cjs`, `workflow-regressions.cjs`, `format-regressions.cjs --live`, `privacy-regressions.cjs --live`, and `edge-case-audit.cjs` (5/5, including nested source compilation and SyncTeX round-trip compatibility for both `file` and `sourceFile` payloads). Native PDF and SyncTeX checks covered pdfLaTeX, XeLaTeX and LuaLaTeX with MiKTeX, including stale-map rejection (`409`). On the minimal portable MiKTeX base (155 archives), `feature-audit.cjs` passed 19/25 checks; the 6 failures are `Biber resolves citation` (`biblatex.sty`) and templates `article` (`kvsetkeys.sty`), `circuit` (`circuitikz.sty`), `math` (`amsthm.sty`), `exam` (`exam.cls`) and `beamer` (`beamer.cls`), which depend on optional CTAN packages beyond the minimal base. `package-browser-tests.cjs` verified missing-package diagnostics, catalog lookup, refusal of unapproved installs and unknown custom classes without modifying the distribution.
 
 Run `scripts/grouped-packages-browser-tests.cjs` only against a disposable, freshly installed MiKTeX environment. Set `VEZQUILL_TEST_URL` to its loopback address and `VEZQUILL_TEST_DISPOSABLE=yes`. The test approves real package installation into that distribution.
 
@@ -36,6 +36,6 @@ The Windows 2.0.4 maintenance run used an isolated installation with a borrowed 
 
 The missing-package dialog installed booktabs, multirow, esint and geometry with approval. The corrected sample loaded amsmath before esint, rendered a PDF and compiled again after the simulated upgrade without downloading more packages. Native checks covered all three engines. The uninstaller removed tracked outputs, tools, cache and unchanged source while retaining test papers. Website tests use the public build with browser TeX assets.
 
-The dashboard browser test simulates release metadata, same-version `differentBuild` updates (`Install published build`), `X-Vezquill-Run` auto-reconnect polling, and offline transitions; an isolated managed instance test verified live `launch-local.cjs` IPC maintenance, rebuild and automatic server respawn with a fresh run ID. Installer and updater regressions verify standard destination bundle upgrades/downgrades, runtime/TeX reuse, fresh bundle Node adoption, `.vezquill-root` ownership markers and safe orphan toolchain cleanup. PowerShell and shell installer scripts passed parser/syntax validation (`0` errors).
+The dashboard browser test simulates release metadata, same-version `differentBuild` updates (`Install published build`), `X-Vezquill-Run` auto-reconnect polling, and offline transitions; an isolated managed instance test verified live `launch-local.cjs` IPC maintenance, rebuild and automatic server respawn with a fresh run ID. Installer and updater regressions verify standard destination bundle upgrades/downgrades, runtime/TeX reuse, fresh bundle Node adoption, `.vezquill-root` ownership markers and safe orphan toolchain cleanup. `windows-runtime-regression.cjs` passed all uninstall and recovery cases. `landing-demo-browser-tests.cjs` and `landing-privacy-tests.cjs` passed on the public showcase build with browser TeX assets and zero background network requests. PowerShell (`6/6` scripts) and shell (`4/4` scripts) syntax validation passed with `0` errors.
 
 [Test commands and prerequisites](DEVELOPMENT.md#verification)

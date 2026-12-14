@@ -367,9 +367,8 @@ html, body {
 .pdf-delta{display:none}.pdf-diff .pdf-delta{display:block}.pdf-toolbar button[aria-pressed=true]{color:var(--accent-text);outline:1px solid currentColor}
 
 .package-recovery footer{flex-wrap:wrap;gap:8px}
-.package-recovery progress{accent-color:var(--accent-text)}
 .package-recovery :is(button,input):focus-visible,.pdf-toolbar button:focus-visible,.storage-note :is(button,select,input):focus-visible{outline:2px solid var(--accent-text);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){.package-recovery .animate-spin,.pdf-sync-marker{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.pdf-sync-marker{animation:none!important}}
 
 .paper-tools{width:min(94vw,680px);color:#f3eee6;background:#191a1c}
 .paper-tools h2{font-size:1.6rem}.paper-tools h3{margin-top:18px;color:var(--accent-text,#efbf86)}
