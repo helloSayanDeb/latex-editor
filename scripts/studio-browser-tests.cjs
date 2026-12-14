@@ -34,7 +34,28 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.match(await page.locator('.cm-content').textContent(), /caption\{Updated figure\}/);
     await cursorAt('Research claim.'); await page.getByRole('button', { name: /Vezquill Assist/ }).first().click(); await notebook();
     await page.getByLabel(/Add a note at/).fill('Explain the evidence for this claim.'); await page.getByRole('button', { name: 'Save note', exact: true }).click(); await page.getByText('Explain the evidence for this claim.', { exact: true }).waitFor();
-    await page.getByRole('textbox', { name: 'Review reply' }).fill('Added the supporting source.'); await page.getByRole('button', { name: 'Reply', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor();
+    await page.getByRole('textbox', { name: 'Review reply' }).fill('Added the supporting source.');
+    const assertNotebookBounds = async (label) => {
+      const issues = await page.getByRole('dialog', { name: 'Paper review' }).evaluate(() => {
+        const out = [];
+        for (const sel of ['.review-notebook', '.notebook-note', '.notebook-reply-form']) {
+          for (const el of document.querySelectorAll(sel)) {
+            if (el.getClientRects().length && el.scrollWidth > el.clientWidth + 1) out.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
+          }
+        }
+        for (const el of document.querySelectorAll('.review-notebook textarea.input-dark, .review-notebook input.input-dark')) {
+          if (!el.getClientRects().length) continue;
+          const r = el.getBoundingClientRect();
+          const host = (el.closest('.notebook-reply-form') || el.closest('.review-notebook')).getBoundingClientRect();
+          if ((el.tagName === 'TEXTAREA' && el.scrollWidth > el.clientWidth + 1) || r.right > host.right + 0.5 || r.left < host.left - 0.5) out.push(`${el.tagName} overflow`);
+        }
+        return out;
+      });
+      assert.deepEqual(issues, [], `Notebook overflow (${label}): ${issues.join(', ')}`);
+    };
+    await assertNotebookBounds('reply draft');
+    await page.getByRole('button', { name: 'Reply', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor();
+    await assertNotebookBounds('with reply');
     await page.getByRole('button', { name: 'Resolve', exact: true }).click(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Explain the evidence for this claim.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Close paper review' }).click(); await page.waitForTimeout(1200); await page.reload(); await page.locator('.cm-content').waitFor();
     await page.getByRole('button', { name: /Vezquill Assist/ }).first().click(); await notebook(); await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Added the supporting source.', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Close paper review' }).click();
@@ -51,7 +72,7 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await page.getByText(/Candidate compiled successfully with pdflatex/).waitFor({ timeout: 60000 }); assert.equal(modelCalls, 1);
     await page.getByRole('button', { name: 'Save proposed change for later review' }).click(); await page.getByText(/Proposal saved in Paper review/).waitFor();
     await page.getByRole('button', { name: /^Reject$/ }).click(); assert.match(await page.locator('.cm-content').textContent(), /\\BrokenCommand/);
-    await notebook(); await page.getByText('Saved source change · pending', { exact: true }).click(); await page.getByRole('button', { name: 'Apply saved change', exact: true }).click();
+    await notebook(); await page.getByText('Saved source change · pending', { exact: true }).click(); await assertNotebookBounds('saved source change'); await page.getByRole('button', { name: 'Apply saved change', exact: true }).click();
     await page.getByText('Saved source change · accepted', { exact: true }).waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'resolved', exact: true }).click(); await page.getByText('Saved source change · accepted', { exact: true }).waitFor();
     await page.screenshot({ path: 'tmp/studio-notebook.png' }); await page.getByRole('button', { name: 'Close paper review' }).click();

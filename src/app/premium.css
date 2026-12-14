@@ -64,21 +64,28 @@
 .vezquill-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; backdrop-filter: blur(5px); }
 .review-status { background: color-mix(in srgb, var(--accent) 3.92%, transparent); border-color: color-mix(in srgb, var(--accent) 10.2%, transparent); color: #c8cac4; }
 .review-finding { background: #24231f; border-color: #f5f4f012; }
-.review-tabs { display: flex; gap: 6px; padding: 10px 24px; border-bottom: 1px solid #f5f4f012; }
+.review-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 24px; border-bottom: 1px solid #f5f4f012; min-width: 0; }
 .review-tabs button { padding: 7px 12px; border-radius: 6px; font-size: 12px; color: #a6a9a3; }
 .review-tabs button[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 7.06%, transparent); color: var(--accent-text); }
-.review-notebook { flex: 1; min-height: 0; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
-.review-notebook header, .notebook-note > div, .review-import-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.review-notebook label { display: grid; gap: 8px; font-size: 12px; }
+.review-notebook { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.review-notebook header, .notebook-note > div, .review-import-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.review-notebook header > div { min-width: 0; flex: 1 1 auto; }
+.review-notebook label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 12px; min-width: 0; width: 100%; max-width: 100%; overflow-wrap: anywhere; }
+.review-notebook textarea.input-dark { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
+.review-notebook details { min-width: 0; width: 100%; max-width: 100%; }
+.review-notebook .review-import-row > span, .saved-paper-reports .review-import-row > span { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
 .review-notebook h3 { margin: 5px 0; font-size: 20px; letter-spacing: -.04em; }
 .review-notebook > .btn-secondary, .review-notebook > .layout-switch { align-self: start; }
-.notebook-note { padding: 16px; border: 1px solid #f5f4f014; border-radius: 10px; background: #24231f; }
-.notebook-note p { white-space: pre-wrap; }
-.notebook-note blockquote { border-left: 2px solid color-mix(in srgb, var(--accent) 37.65%, transparent); padding: 8px 12px; margin: 12px 0; color: #a6a9a3; white-space: pre-wrap; font: 11px/1.7 var(--font-mono); }
+.notebook-note { padding: 16px; border: 1px solid #f5f4f014; border-radius: 10px; background: #24231f; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+.notebook-note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notebook-note blockquote { border-left: 2px solid color-mix(in srgb, var(--accent) 37.65%, transparent); padding: 8px 12px; margin: 12px 0; color: #a6a9a3; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.7 var(--font-mono); }
+.notebook-old-code, .notebook-new-code { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; overflow-x: auto; padding: 8px 10px; margin: 6px 0; border-radius: 6px; background: #141517; font: 11px/1.6 var(--font-mono); box-sizing: border-box; }
 .notebook-note > div:first-child { color: #a6a9a3; font-size: 11px; }
+.notebook-note button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .notebook-reply { padding: 8px 12px; background: #ffffff04; border-radius: 6px; }
-.notebook-reply-form { display: flex !important; margin-top: 12px; }
-.notebook-reply-form input { flex: 1; min-width: 0; }
+.notebook-reply-form { display: flex !important; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; min-width: 0; width: 100%; max-width: 100%; }
+.notebook-reply-form input, .notebook-reply-form input.input-dark { flex: 1 1 100px; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+.notebook-reply-form button { flex-shrink: 0; }
 .studio-eyebrow { color: #a6a9a3; font-size: 10px; letter-spacing: .12em; }
 .visual-backdrop { position: fixed; inset: 0; z-index: 115; padding: 24px; display: grid; place-items: center; }
 .visual-editor { display: flex; flex-direction: column; width: min(1100px,100%); max-height: 92dvh; }
@@ -156,7 +163,7 @@ button, .glass-card { transition-timing-function: var(--glass-ease); }
 .journal-results {padding:22px;min-width:0;}.journal-summary {display:flex;gap:12px;flex-wrap:wrap;font:11px var(--font-mono);color:var(--accent-text);margin-bottom:20px;}.journal-results article {border:1px solid var(--border-color);border-radius:9px;padding:13px 15px;margin-bottom:10px;background:#ffffff02;}.journal-results article>div {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;}.journal-results article small {margin-left:auto;color:var(--text-muted);font-size:10px;}.journal-results article[data-state=missing] {border-color:#c4876155;}.journal-results article[data-state=missing] svg {color:#e6a073;}.journal-results article[data-state=available] svg {color:#b4aa9e;}.journal-results article p {margin:7px 0 0;}.journal-empty {padding:55px 20px;text-align:center;}.journal-empty>svg {color:var(--accent);opacity:.65;}.journal-empty h3 {font-size:20px;font-weight:500;letter-spacing:-.03em;}
 .journal-panel>footer,.git-remote-panel>footer {padding:14px 24px;border-top:1px solid var(--border-color);color:var(--text-muted);font-size:11px;line-height:1.7;}.journal-panel details,.git-remote-panel details {font-size:12px;color:var(--text-secondary);}.journal-panel pre {max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;}
 .git-remote-panel {width:min(1000px,calc(100vw - 40px));}.git-remote-body {padding:24px;overflow:auto;display:flex;flex-direction:column;gap:16px;}.git-sync-actions {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}.git-sync-actions button {justify-content:center;}.git-remote-panel .review-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);}.git-conflict-section {border:1px solid var(--border-accent);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:14px;}.git-conflict-section h3 {font-size:15px;margin:0;}.git-conflict-editor h4 {font-size:13px;color:var(--accent-text);}.git-conflict-sides {display:grid;grid-template-columns:1fr 1fr;gap:12px;}.git-conflict-editor pre {max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#101214;border:1px solid var(--border-color);border-radius:7px;padding:12px;font:11px/1.65 var(--font-mono);}.git-conflict-editor textarea {font:12px/1.6 var(--font-mono);resize:vertical;}.git-remote-body>p[role=status]:empty {display:none;}
-.saved-paper-reports {border:1px solid var(--border-color);border-radius:9px;padding:12px;margin:12px 0;}.review-findings>.review-actions {display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:16px 0;}.saved-paper-reports .review-import-row {font-size:11px;}.review-findings>.review-actions .custom-dropdown {min-width:130px;}
+.saved-paper-reports {border:1px solid var(--border-color);border-radius:9px;padding:12px;margin:12px 0;min-width:0;max-width:100%;}.review-findings>.review-actions {display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:16px 0;}.saved-paper-reports .review-import-row {font-size:11px;}.review-findings>.review-actions .custom-dropdown {min-width:130px;}
 @media(max-width:720px) { .journal-panel,.git-remote-panel {width:calc(100vw - 20px);max-height:calc(100dvh - 20px);}.journal-columns {grid-template-columns:1fr;}.journal-controls {border-right:0;border-bottom:1px solid var(--border-color);}.git-conflict-sides {grid-template-columns:1fr;}.git-sync-actions {grid-template-columns:1fr;}.journal-panel>header,.git-remote-panel>header {padding:18px;}.journal-panel h2,.git-remote-panel h2 {font-size:20px;} }
 
 .template-wizard .text-emerald-300 { color:var(--accent-text); }.template-wizard .bg-emerald-500\/20 { background:color-mix(in srgb, var(--accent) 9.41%, transparent); }

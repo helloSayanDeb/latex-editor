@@ -32,6 +32,7 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
   const [currentMatchIndex, setCurrentMatchIndex] = useState(-1);
 
   const findInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const highlightMatch = (view: EditorView, match: { from: number; to: number }) => {
     if (!match) return;
@@ -153,11 +154,24 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     setCurrentMatchIndex(-1);
   };
 
+  const handleClearFind = () => {
+    setFindText('');
+    setSearchError('');
+    setMatches([]);
+    setCurrentMatchIndex(-1);
+    findInputRef.current?.focus();
+  };
+
+  const handleClearReplace = () => {
+    setReplaceText('');
+    replaceInputRef.current?.focus();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       closePanel();
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
       if (e.shiftKey) {
         handlePrev();
       } else {
@@ -191,12 +205,26 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
             placeholder="Find in document..."
             value={findText}
             onChange={e => setFindText(e.target.value)}
-            className="input-dark w-full pl-8 pr-16 text-xs"
+            className={`input-dark w-full pl-8 ${findText ? (matches.length >= 100 ? 'pr-24' : 'pr-20') : 'pr-3'} text-xs`}
             style={{ height: 32 }}
           />
-          <span className="absolute right-2 text-[11px] font-mono text-slate-400">
-            {matches.length > 0 ? `${currentMatchIndex + 1}/${matches.length}` : findText ? '0/0' : ''}
-          </span>
+          {findText && (
+            <div className="absolute right-1.5 flex items-center gap-1 pointer-events-none">
+              <span className="text-[11px] font-mono text-slate-400">
+                {matches.length > 0 ? `${currentMatchIndex + 1}/${matches.length}` : '0/0'}
+              </span>
+              <button
+                type="button"
+                aria-label="Clear find text"
+                title="Clear find"
+                onClick={handleClearFind}
+                className="btn-icon"
+                style={{ width: 20, height: 20, pointerEvents: 'auto' }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
         </div>
 
         <button
@@ -232,13 +260,26 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
         <div className="relative flex-1 flex items-center">
           <Replace size={14} className="absolute left-2.5 text-slate-400 pointer-events-none" />
           <input
+            ref={replaceInputRef}
             type="text"
             placeholder="Replace with..."
             value={replaceText}
             onChange={e => setReplaceText(e.target.value)}
-            className="input-dark w-full pl-8 text-xs"
+            className={`input-dark w-full pl-8 ${replaceText ? 'pr-8' : 'pr-3'} text-xs`}
             style={{ height: 32 }}
           />
+          {replaceText && (
+            <button
+              type="button"
+              aria-label="Clear replace text"
+              title="Clear replace"
+              onClick={handleClearReplace}
+              className="btn-icon absolute right-1.5"
+              style={{ width: 20, height: 20 }}
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
         <button

@@ -5,7 +5,7 @@ export default function Page(){
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
     <h2>2.0.5 · Documents, Finder folders &amp; streaming Assist</h2>
-    <p>Organize papers and Finder-style folders in list and grid views with right-click menus, folder colors, full Recycle bin folder/paper recovery, live-streaming AI responses with configurable timeout (10-minute default) and Stop/Retry, automatic server restart after updates, managed ZIP installation with toolchain reuse, and a redesigned package recovery progress card.</p>
+    <p>Organize papers and Finder-style folders in list and grid views with right-click menus, folder colors, full Recycle bin folder/paper recovery, live-streaming AI responses with configurable timeout (10-minute default) and Stop/Retry, automatic server restart after updates, managed ZIP installation with toolchain reuse, a redesigned package recovery progress card, single-click clear buttons in Find &amp; Replace, and overflow-safe Paper Review &amp; Persistent Notes inputs.</p>
     <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.5">Download Vezquill 2.0.5</a></p>
     <h2>2.0.4 · Project library and paper tools</h2>
     <p>Organize papers with folders and tags, restore deleted projects and schedule ZIP backups. Check references, import BibTeX by DOI and update managed installations from the dashboard.</p>

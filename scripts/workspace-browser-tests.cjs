@@ -93,6 +93,108 @@ function pdfFixture() {
     assert.equal(await review.getByRole('button',{name:'Source changed — rerun review'}).isDisabled(),true);
     await review.getByRole('button',{name:'Close paper review'}).click();
     if(process.env.VEZQUILL_TEST_SCREENSHOT){ fs.mkdirSync(path.dirname(process.env.VEZQUILL_TEST_SCREENSHOT),{recursive:true}); await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT}); }
+    // Verify Paper review & Persistent notes inputs/textareas never overflow horizontally across viewports or palettes.
+    const longFile='sections/very_long_nested_directory_path_without_breaks_for_testing_overflow.tex';
+    const overflowProject=await (await context.request.post(base+'/api/projects',{data:{name:'Review overflow test '+Date.now(),files:{
+      'main.tex':'\\documentclass{article}\n\\begin{document}\nIntro claim.\n\\end{document}',
+      [longFile]:'\\section{Long}\n'+'LongUnbrokenLatexContent'.repeat(16),
+    }}})).json();
+    assert.equal(overflowProject.ok,true);
+    const overflowId=overflowProject.id;
+    try {
+      await page.goto(base+'/vezquill?project='+overflowId);
+      await page.locator('.cm-content').waitFor();
+      await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
+      await page.getByRole('button',{name:'Open paper review'}).click();
+      await review.waitFor();
+      await review.getByRole('button',{name:'Review provider'}).click();
+      await page.getByRole('option',{name:/LM Studio/}).click();
+      await review.getByRole('checkbox',{name:'Enable web research'}).check();
+      await review.getByText('Preview exactly what will be shared',{exact:true}).click();
+      await review.getByText('Import structured findings without making an AI request',{exact:true}).click();
+      await review.locator('.review-crawler textarea').fill('https://example.com/'+'path/'.repeat(35));
+      await review.getByRole('textbox',{name:'Review JSON'}).fill('{"findings":[{"quote":"'+'z'.repeat(220)+'"}]}');
+
+      const assertReviewNoHorizontalOverflow=async(stageLabel)=>{
+        const problems=await review.evaluate(()=>{
+          const issues=[];
+          if(document.documentElement.scrollWidth>window.innerWidth+1){
+            issues.push(`document overflow ${document.documentElement.scrollWidth}>${window.innerWidth}`);
+          }
+          const containers=['.paper-review-panel','.review-columns','.review-settings','.review-findings','.review-crawler','.review-notebook','.notebook-note','.notebook-reply-form'];
+          for(const selector of containers){
+            for(const el of document.querySelectorAll(selector)){
+              if(!el.getClientRects().length)continue;
+              if(el.scrollWidth>el.clientWidth+1){
+                issues.push(`${selector} horizontal overflow ${el.scrollWidth}>${el.clientWidth}`);
+              }
+            }
+          }
+          const controls=document.querySelectorAll('.paper-review-panel textarea.input-dark, .paper-review-panel input.input-dark, .review-notebook textarea.input-dark, .review-notebook input.input-dark');
+          for(const el of controls){
+            if(!el.getClientRects().length)continue;
+            const rect=el.getBoundingClientRect();
+            if(el.tagName==='TEXTAREA'&&el.scrollWidth>el.clientWidth+1){
+              issues.push(`${el.tagName} control scrollWidth ${el.scrollWidth}>${el.clientWidth}`);
+            }
+            if(el.tagName==='TEXTAREA'&&getComputedStyle(el).resize!=='vertical'){
+              issues.push(`textarea resize=${getComputedStyle(el).resize} expected vertical`);
+            }
+            const parents=[];
+            for(const sel of ['.review-crawler','.notebook-reply-form','.notebook-note','.review-notebook','.review-settings','details','label','.paper-review-panel']){
+              const host=el.closest(sel);
+              if(host)parents.push({sel,rect:host.getBoundingClientRect()});
+            }
+            for(const {sel,rect:parentRect} of parents){
+              if(rect.right>parentRect.right+0.5||rect.left<parentRect.left-0.5){
+                issues.push(`${el.tagName} (${el.getAttribute('aria-label')||el.placeholder||el.className}) bounds [${rect.left.toFixed(1)},${rect.right.toFixed(1)}] exceed ${sel} [${parentRect.left.toFixed(1)},${parentRect.right.toFixed(1)}]`);
+              }
+            }
+          }
+          return issues;
+        });
+        assert.deepEqual(problems,[],`Horizontal overflow at ${stageLabel}: ${problems.join('; ')}`);
+      };
+
+      for(const palette of ['amber','metallic','cyan']){
+        await page.evaluate(p=>{document.documentElement.dataset.palette=p;},palette);
+        for(const size of [{width:1500,height:1000},{width:1024,height:768},{width:820,height:800},{width:390,height:844},{width:320,height:640}]){
+          await page.setViewportSize(size);
+          await page.waitForTimeout(80);
+          const mobileContinue=page.getByRole('button',{name:'Continue here',exact:false});
+          if(await mobileContinue.isVisible().catch(()=>false))await mobileContinue.click();
+          await assertReviewNoHorizontalOverflow(`AI tab ${palette} ${size.width}x${size.height}`);
+        }
+      }
+
+      await page.setViewportSize({width:1500,height:1000});
+      await review.getByRole('button',{name:'Persistent notes',exact:true}).click();
+      const noteInput=review.getByLabel(/Add a note at/);
+      await noteInput.fill('UnbrokenNote_'+'n'.repeat(240));
+      await assertReviewNoHorizontalOverflow('Persistent notes draft before save');
+      await review.getByRole('button',{name:'Save note',exact:true}).click();
+      await review.getByText(/UnbrokenNote_/).waitFor();
+      await review.getByRole('textbox',{name:'Review reply'}).fill('UnbrokenReply_'+'r'.repeat(180));
+      await assertReviewNoHorizontalOverflow('Persistent notes reply draft before submit');
+      await review.getByRole('button',{name:'Reply',exact:true}).click();
+      await review.getByText(/UnbrokenReply_/).waitFor();
+
+      for(const palette of ['amber','metallic','cyan']){
+        await page.evaluate(p=>{document.documentElement.dataset.palette=p;},palette);
+        for(const size of [{width:1500,height:1000},{width:1024,height:768},{width:820,height:800},{width:390,height:844},{width:320,height:640}]){
+          await page.setViewportSize(size);
+          await page.waitForTimeout(80);
+          const mobileContinue=page.getByRole('button',{name:'Continue here',exact:false});
+          if(await mobileContinue.isVisible().catch(()=>false))await mobileContinue.click();
+          await assertReviewNoHorizontalOverflow(`Persistent notes ${palette} ${size.width}x${size.height}`);
+        }
+      }
+      await page.evaluate(()=>{delete document.documentElement.dataset.palette;});
+      await page.setViewportSize({width:1500,height:1000});
+      await review.getByRole('button',{name:'Close paper review'}).click();
+    } finally {
+      await context.request.delete(base+'/api/projects/'+overflowId).catch(()=>{});
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS browser command palette, project search/file-line jumps, citation/label completion, Problems filtering/navigation, modal dismissal');
     console.log('PDF/SyncTeX responses are controlled fixtures: this verifies UI wiring, not a native TeX installation.');

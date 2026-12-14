@@ -21,6 +21,84 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(await wrap.getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('.cm-lineWrapping').count(), 1);
     await wrap.click(); assert.equal(await page.locator('.cm-lineWrapping').count(), 0);
     await wrap.click(); assert.equal(await page.locator('.cm-lineWrapping').count(), 1);
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+f');
+    const findInput = page.getByPlaceholder('Find in document...');
+    const replaceInput = page.getByPlaceholder('Replace with...');
+    const clearFindBtn = page.getByRole('button', { name: 'Clear find text', exact: true });
+    const clearReplaceBtn = page.getByRole('button', { name: 'Clear replace text', exact: true });
+    await findInput.waitFor();
+    assert.equal(await clearFindBtn.count(), 0);
+    assert.equal(await clearReplaceBtn.count(), 0);
+    await findInput.fill('explanation');
+    await clearFindBtn.waitFor();
+    assert.equal(await clearReplaceBtn.count(), 0);
+    await page.waitForFunction(() => document.querySelectorAll('.cm-find-match').length === 60);
+    const findLayout = await findInput.evaluate((input) => {
+      const box = input.getBoundingClientRect();
+      const counter = input.parentElement?.querySelector('span');
+      const btn = input.parentElement?.querySelector('button[aria-label="Clear find text"]');
+      const cr = counter?.getBoundingClientRect();
+      const br = btn?.getBoundingClientRect();
+      return {
+        pr: parseFloat(getComputedStyle(input).paddingRight),
+        counterText: counter?.textContent?.trim(),
+        inside: Boolean(cr && br && cr.right <= br.left && br.right <= box.right && cr.left >= box.right - parseFloat(getComputedStyle(input).paddingRight) - 1),
+      };
+    });
+    assert(findLayout.pr >= 68, `Expected generous right padding on Find input, got ${findLayout.pr}`);
+    assert.match(findLayout.counterText || '', /^\d+\/60$/);
+    assert.equal(findLayout.inside, true, 'Find counter and clear button fit inside padded right edge without overlapping');
+    await replaceInput.fill('clarification');
+    await clearReplaceBtn.waitFor();
+    const replaceLayout = await replaceInput.evaluate((input) => {
+      const box = input.getBoundingClientRect();
+      const btn = input.parentElement?.querySelector('button[aria-label="Clear replace text"]');
+      const br = btn?.getBoundingClientRect();
+      return {
+        pr: parseFloat(getComputedStyle(input).paddingRight),
+        inside: Boolean(br && br.right <= box.right && br.left >= box.right - parseFloat(getComputedStyle(input).paddingRight) - 1),
+      };
+    });
+    assert(replaceLayout.pr >= 28, `Expected right padding on Replace input, got ${replaceLayout.pr}`);
+    assert.equal(replaceLayout.inside, true, 'Replace clear button fits inside padded right edge');
+    await clearFindBtn.click();
+    assert.equal(await findInput.inputValue(), '');
+    assert.equal(await clearFindBtn.count(), 0);
+    assert.equal(await replaceInput.inputValue(), 'clarification');
+    assert.equal(await clearReplaceBtn.isVisible(), true);
+    assert.equal(await findInput.isVisible(), true);
+    assert.equal(await findInput.evaluate(el => el === document.activeElement), true);
+    await page.waitForFunction(() => document.querySelectorAll('.cm-find-match').length === 0);
+    await page.keyboard.type('no_match_probe');
+    assert.equal(await findInput.inputValue(), 'no_match_probe');
+    await page.getByText('0/0', { exact: true }).waitFor();
+    await clearReplaceBtn.click();
+    assert.equal(await replaceInput.inputValue(), '');
+    assert.equal(await clearReplaceBtn.count(), 0);
+    assert.equal(await findInput.inputValue(), 'no_match_probe');
+    assert.equal(await clearFindBtn.isVisible(), true);
+    assert.equal(await findInput.isVisible(), true);
+    assert.equal(await replaceInput.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.type('typed after clear');
+    assert.equal(await replaceInput.inputValue(), 'typed after clear');
+    await clearFindBtn.click();
+    await clearReplaceBtn.click();
+    assert.equal(await findInput.inputValue(), '');
+    assert.equal(await replaceInput.inputValue(), '');
+    await findInput.fill('Original');
+    await clearFindBtn.waitFor();
+    await findInput.focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await clearFindBtn.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await findInput.inputValue(), '');
+    assert.equal(await findInput.isVisible(), true);
+    assert.equal(await findInput.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    await findInput.waitFor({ state: 'hidden' });
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
     await page.getByRole('button', { name: /Vezquill Assist/ }).first().click();
     await page.getByRole('button', { name: 'Assistant settings' }).click();
     await page.getByPlaceholder('Enter API Key...').fill('controlled-fixture-key');
@@ -46,7 +124,7 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await page.getByRole('button', { name: /^Reject/ }).click();
     assert.match(await page.locator('.cm-content').textContent(), /Original claim/); assert.equal(calls, 2);
     await page.screenshot({ path: 'tmp/interaction-workspace.png' });
-    console.log('PASS word wrap toggle, refresh retains engine setup acknowledgment, clear settings return, Ask without editor actions and focused inline Edit/Reject');
+    console.log('PASS word wrap toggle, Find/Replace clear buttons with focus preservation, refresh retains engine setup acknowledgment, clear settings return, Ask without editor actions and focused inline Edit/Reject');
   } finally {
     if (id) { await page.waitForTimeout(1000).catch(() => {}); await page.close(); await context.request.delete(base + '/api/projects/' + id); }
     await browser.close();

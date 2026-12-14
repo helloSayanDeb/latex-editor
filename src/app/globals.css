@@ -278,6 +278,10 @@ html, body {
 
 /* Form inputs */
 .input-dark {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background: rgba(15, 18, 25, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text-main);
