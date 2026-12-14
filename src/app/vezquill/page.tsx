@@ -1,4 +1,5 @@
 'use client';
+import {useRouter} from 'next/navigation';
 import { useEffectEvent } from 'react';
 import { RestoreAccent } from '@/components/AccentPicker';
 import { readPreference } from '@/lib/preferences';
@@ -192,6 +193,7 @@ export default function WorkspacePage() {
     diffTarget.current = null;
     lastAIEdit.current = null;
   }, [activeFile, currentProject?.id]);
+  const router=useRouter();
   const saveQueue = useRef(new SaveQueue());
   const loadRevision = useRef(0);
   const historyRestoreBusy = useRef(false);
@@ -975,6 +977,22 @@ export default function WorkspacePage() {
       {navigatorMode && <WorkspaceNavigator key={navigatorMode} mode={navigatorMode} files={files} commands={commands} onJump={jumpToSource} onClose={() => setNavigator(null)} />}
       {/* Top Navbar */}
       <Navbar
+        onDashboard={async()=>{
+          if(gitBusyRef.current||isLoadingProject){
+            setWorkspaceError('Wait for the current project operation to finish before leaving.');
+            return;
+          }
+          try{
+            let revision;
+            do {
+              revision=saveRevision.current;
+              await saveQueue.current.flush();
+            } while(revision!==saveRevision.current);
+            router.push('/');
+          }catch(error){
+            setWorkspaceError('Could not save before leaving. '+(error as Error).message);
+          }
+        }}
         currentProject={currentProject}
         projects={projects}
         onSelectProject={loadProject}

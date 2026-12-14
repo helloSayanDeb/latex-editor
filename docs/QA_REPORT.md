@@ -1,12 +1,18 @@
-# Vezquill 2.0.4 verification
+# Vezquill 2.0.5 verification
 
 | Area | Result |
 | --- | --- |
-| Windows x64 | 32 of 32 regression checks passed |
+| Windows x64 | 33 of 33 QA groups passed |
 | Production build | Passed TypeScript and lint checks with zero warnings |
 | Native PDF builds | pdfLaTeX, XeLaTeX and LuaLaTeX passed with MiKTeX |
-| Browser | Dashboard, editor, mobile layout, demo and privacy checks passed |
+| Browser | Dashboard, editor, template dialogs and responsive layout |
 | macOS and Linux | Native installation tests were not run |
+
+## Workspace controls
+
+Playwright checked the dashboard and editor in Chromium, including release-note tables, keyboard selection, accent persistence, diagnostic results and Escape in both template dialogs. Layout checks covered 320, 390, 768 and 1440 pixel widths. The release dialog used a simulated GitHub response with the published Markdown format.
+
+The navigation test entered text and immediately selected the Vezquill logo. The dashboard opened in the same tab, and the project API returned the saved edit. A separate simulated save conflict kept the editor open with an error message.
 
 ## Project library and academic writing
 
@@ -14,7 +20,7 @@ The Windows browser run covered folder and tag filters, favorites, archiving, co
 
 The backup test substitutes browser-private storage for the native folder chooser, opens the generated ZIP and checks the image bytes. It triggers the scheduled callback after navigating into the editor and waits for a second ZIP. Native folder permissions and long-running background timers still depend on the browser. The DOI dialog uses a controlled response in automated tests. A separate live lookup of `10.1038/nature12373` returned a BibTeX record from Crossref.
 
-## Installation and compilation
+## Compilation and installation history
 
 Windows verification also covered grouped installation of booktabs, multirow and geometry in a single approved operation, dashboard installation of esint, 121% zoom, visible PDF changes, chapter isolation, cross-tab warnings and clearing preview caches. Forward and reverse SyncTeX were checked with all three engines, including rejection of an expired map.
 

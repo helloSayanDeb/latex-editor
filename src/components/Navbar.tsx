@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Mascot } from './Mascot';
 import React, { useEffect, useState } from 'react';
 import {
@@ -27,6 +28,7 @@ import { useOutsideDismiss } from './Dropdown';
 import type { ProjectMetadata } from '@/lib/project-store';
 
 interface NavbarProps {
+  onDashboard: () => Promise<void>;
   currentProject: ProjectMetadata | null;
   projects: ProjectMetadata[];
   onSelectProject: (id: string) => void;
@@ -64,6 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenVezquillSetup,
   onOpenBuildSettings,
   onOpenCommands,
+  onDashboard,
   onCompile,
   isCompiling,
   onOpenTemplates,
@@ -96,7 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="workspace-topbar glass-panel w-full flex items-center justify-between px-3 py-2 z-30 select-none border-b border-white/10">
       {/* Left: Logo & Project selector */}
       <div className="flex items-center gap-3">
-        <a className="dashboard-brand-link" href="/" target="_blank" rel="noopener" aria-label="Open local dashboard in a new tab"><Logo size="md" /></a>
+        <Link className="dashboard-brand-link" href="/" aria-label="Open local dashboard" title="Return to dashboard" onNavigate={event=>{event.preventDefault();void onDashboard();}}><Logo size="md" /></Link>
 
         <div className="h-5 w-px bg-white/10 mx-1 hidden sm:block" />
 

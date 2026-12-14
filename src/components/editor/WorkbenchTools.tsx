@@ -1,3 +1,4 @@
+import {Dropdown} from '../Dropdown';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceCommand} from '../modals/WorkspaceNavigator';
 import {searchProject} from '@/lib/project-search';
@@ -34,11 +35,10 @@ export function WorkbenchTools({files,commands,mode,close,apply}:Props){
     <button className="btn-secondary" onClick={close}>Close</button>
     {mode==='keys'?<>
       <h2>Additional shortcuts</h2><p>Use Alt + Shift and the selected key. Existing shortcuts stay available.</p>
-      {commands.map(c=><label key={c.id}>{c.label}
-        <select value={bindings[c.id]||''} onChange={e=>{
-          const next={...bindings,[c.id]:e.target.value};setBindings(next);
+      {commands.map(c=><Dropdown key={c.id} label={c.label} value={bindings[c.id]||''} onChange={value=>{
+          const next={...bindings,[c.id]:value};setBindings(next);
           try{localStorage.setItem('vezquill-keys',JSON.stringify(next));}catch{}
-        }}><option value="">None</option>{Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ').map(k=><option key={k} value={'Key'+k} disabled={Object.values(bindings).includes('Key'+k)}>{k}</option>)}</select></label>)}
+        }} options={[{value:'',label:'None'},...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',k=>({value:'Key'+k,label:k})).filter(o=>bindings[c.id]===o.value||!Object.values(bindings).includes(o.value))]}/>)}
     </>:<>
       <h2>Replace across project</h2><p>Exact, case-sensitive text in editable files. Changes autosave.</p>
       <label>Find<input value={query} onChange={e=>find(e.target.value)}/></label>

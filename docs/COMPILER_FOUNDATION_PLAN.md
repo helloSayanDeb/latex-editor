@@ -17,4 +17,4 @@ Normal MiKTeX compile jobs disable its hidden/unattended installer for that invo
 
 Vendor references: [MiKTeX package commands](https://docs.miktex.org/manual/miktex-packages.html), [MiKTeX installer flags](https://docs.miktex.org/manual/miktex-pdftex.html), [TeX Live package manager](https://tug.org/texlive/tlmgr.html).
 
-[Engine verification](QA_REPORT.md#installation-and-compilation)
+[Engine verification](QA_REPORT.md#compilation-and-installation-history)

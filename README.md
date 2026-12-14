@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.4"><img alt="Release 2.0.4" src="https://img.shields.io/badge/release-v2.0.4-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.5"><img alt="Release 2.0.5" src="https://img.shields.io/badge/release-v2.0.5-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -24,23 +24,23 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.4/Vezquill-2.0.4-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.4/Vezquill-2.0.4-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.4/Vezquill-2.0.4-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. Keep the terminal open while Vezquill runs at `http://127.0.0.1:2303/`.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.4/SHA256SUMS.txt) · [Upgrading from 2.0.3](docs/RELEASE_NOTES.md#upgrading-from-203)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/SHA256SUMS.txt) · [Upgrading from 2.0.4](docs/RELEASE_NOTES.md#upgrading-from-204)
 
-## What's new in 2.0.4
+## What's new in 2.0.5
 
-- **Project library.** Organize papers with folders, tags and favorites. Archive finished work or recover a deleted project with its snapshots from the recycle bin.
-- **Paper tools.** Find duplicate bibliography keys, unused citations and broken references. Import BibTeX from a DOI through Crossref or paste an entry offline.
-- **Backups and recovery.** Choose a folder for scheduled ZIP exports in supported browsers. Backups run while the tab stays open. Snapshots and reviews stay in the local library.
-- **Compilation.** Review missing packages together and approve a single installation. Navigate between source and PDF with SyncTeX in pdfLaTeX, XeLaTeX and LuaLaTeX.
-- **Maintenance.** Check for stable releases from the dashboard. Managed installations verify the download and build the update separately before switching versions.
+- **Return to your library.** Select the Vezquill logo to save pending edits and open the dashboard in the same tab. If saving fails, the editor stays open.
+- **Workspace controls.** Dropdowns support keyboard navigation and show which option is selected. The dashboard remembers your accent, and project filters have a clear action.
+- **Diagnostics.** See compiler detection, workspace size and free disk space at a glance. A JSON export is available for technical support.
+- **Release notes.** Read headings, lists, links and download tables directly in the dashboard.
+- **Layout and accessibility.** Backup controls, paper actions and journal presets have more consistent spacing. Escape closes the template dialogs, and the PDF layout switch fits narrow screens.
 
 ## Setup guide
 
@@ -89,7 +89,7 @@ Save your work and stop the local server. Open setup and choose **Reinstall late
 
 Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
-The website command and 2.0.4 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
+The website command and 2.0.5 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
 ### Choosing a TeX engine
 

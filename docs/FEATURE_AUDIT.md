@@ -1,5 +1,13 @@
 # Vezquill workspace guide
 
+## Dashboard and navigation
+
+Select the Vezquill logo in the editor to return to the dashboard. Vezquill saves pending changes before navigation. If a save fails, resolve the error in the editor before leaving.
+
+**Diagnostics and storage** reports workspace size, managed tools, caches and free disk space. Detection checks for engine executables. Choose **Check engines** to verify PDF compilation. **Export technical report** saves a JSON file for support.
+
+Open a selector with Enter or an arrow key. Use the arrow keys, Home or End to move, Enter to select and Escape to dismiss. Change the workspace accent in Settings.
+
 ## Project library
 
 Use folders to group papers by course or journal, and tags to find related work across folders. Archive hides a paper from the active list. The recycle bin preserves a deleted paper and its history until permanent deletion.

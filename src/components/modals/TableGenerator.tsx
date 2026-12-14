@@ -1,4 +1,5 @@
 'use client';
+import {Dropdown} from '../Dropdown';
 
 import { Checkbox } from '../Checkbox';
 import { escapeLatexText } from '@/lib/latex-text';
@@ -137,19 +138,13 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
                 <tr>
                   {alignments.slice(0, cols).map((align, cIdx) => (
                     <th key={cIdx} className="p-1">
-                      <select
-                        value={align}
-                        onChange={e => {
-                          const copy = [...alignments];
-                          copy[cIdx] = e.target.value as 'l' | 'c' | 'r';
+                      <Dropdown label={'Column '+(cIdx+1)} value={align}
+                        options={[{value:'l',label:'Left'},{value:'c',label:'Center'},{value:'r',label:'Right'}]}
+                        onChange={value=>{
+                          const copy=[...alignments];
+                          copy[cIdx]=value as 'l'|'c'|'r';
                           setAlignments(copy);
-                        }}
-                        className="input-dark py-0.5 px-1 text-[11px] w-full text-center"
-                      >
-                        <option value="l">Left (l)</option>
-                        <option value="c">Center (c)</option>
-                        <option value="r">Right (r)</option>
-                      </select>
+                        }}/>
                     </th>
                   ))}
                 </tr>

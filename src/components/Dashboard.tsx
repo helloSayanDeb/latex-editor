@@ -1,5 +1,8 @@
 'use client';
 
+import {Dropdown} from './Dropdown';
+import {RestoreAccent} from './AccentPicker';
+import {Diagnostics,ReleaseNotes,type DiagnosticData} from './DashboardReports';
 import { MissingPackages } from './modals/MissingPackages';
 import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
@@ -75,7 +78,7 @@ function UpdateCheck({system}:{system:System|null}) {
     {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)}>Repair installation</button>}
     {!online?'Offline — connect to check releases.':error || (result && <>
       <span>Latest release v{result.available} · {result.newer?'Update available':'No newer release'}</span>
-      {result.notes && <details><summary>Release notes</summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result.notes}</p></details>}
+      {result.notes && <ReleaseNotes notes={result.notes} version={result.available}/>}
       {result.newer && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}
       {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}
     </>)}
@@ -90,7 +93,8 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [stopped, setStopped] = useState(false);
-  const [protection, setProtection] = useState('Checking?');
+  useEffect(()=>{if(feedback){const timer=setTimeout(()=>setFeedback(''),4000);return ()=>clearTimeout(timer);}},[feedback]);
+  const [protection, setProtection] = useState('Checking…');
   const [creating, setCreating] = useState(false);
   const { ask, dialog } = useAppDialog();
   const report = (problem: Error) => setError(problem.message);
@@ -134,7 +138,7 @@ export default function Dashboard() {
   useEffect(()=>{queueMicrotask(()=>{try{setManual(localStorage.getItem('vezquill-manual-packages')==='1');}catch{}});},[]);
   const packageEngine=system?.settings.defaultEngine||'pdflatex';
   async function checkPackages(){
-    const files=support.trim().split(/[,\s]+/).filter(Boolean).map(name=>name.includes('.')?name:name+'.sty');
+    if(!files.length||files.length>8)return;
     setPackageStatus('Checking...');
     try{
       const result=await api('/api/packages',{action:'check',engine:packageEngine,files});
@@ -142,20 +146,23 @@ export default function Dashboard() {
       setPackageStatus(result.missing.length?'':'All requested files are available.');
     }catch(e){setPackageStatus((e as Error).message);}
   }
-  const [usage,setUsage]=useState('');
+  const [diagnostics,setDiagnostics]=useState<DiagnosticData|null>(null);
+  const [measuring,setMeasuring]=useState(false);
+  const [scanError,setScanError]=useState('');
+  const files=support.split(/[\s,]+/).filter(Boolean).map(name=>name.includes('.')?name:name+'.sty');
   async function diagnose(){
-    setUsage('Measuring workspace...');
+    setMeasuring(true);setScanError('');setDiagnostics(null);
     try{
       const health=await api('/api/system');
       setSystem(health);
       const {workspace,tools,free}=await api('/api/system',{action:'storage'});
-      const summary='Workspace including projects '+(workspace/1048576).toFixed(1)+' MiB / managed tools and caches '+(tools/1048576).toFixed(1)+' MiB / '+(free/1073741824).toFixed(1)+' GiB free';
-      setUsage(summary);
-    }catch(e){setUsage((e as Error).message);}
+      setDiagnostics({version,platform:health.platform,engines:health.engines,workspace,tools,free,measured:new Date().toISOString()});
+    }catch(e){setScanError((e as Error).message);}
+    finally{setMeasuring(false);}
   }
   const command = system?.uninstallCommand;
   return <main className="local-home">
-    <div className="home-frame">
+    <RestoreAccent/>{feedback&&<div className="workspace-toast" role="status">{feedback}</div>}<div className="home-frame">
       <header><Logo />{!stopped && <button className="btn-secondary" onClick={() => setSettings(true)}><Settings size={16}/> Settings</button>}</header>
       {stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
         <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
@@ -186,12 +193,15 @@ export default function Dashboard() {
         </div>
         <details className="storage-note"><summary>Backups and packages</summary>
           <p>Automatic snapshots share the project drive. Export a ZIP from the editor for an independent backup.</p>
-          <label>Snapshot interval <select className="btn-secondary" value={system?.settings.backupMinutes||5} disabled={!system} onChange={e=>void api('/api/system',{action:'configure',backupMinutes:Number(e.target.value)}).then(refresh).catch(report)}>{[1,5,15,30].map(n=><option key={n} value={n}>{n} min</option>)}</select></label>
-          {papers.map(p=><p key={p.id}><Link href={'/vezquill?tool=history&project='+encodeURIComponent(p.id)}>Snapshot history / {p.name}</Link></p>)}
+          <Dropdown label="Snapshot interval" value={String(system?.settings.backupMinutes||5)} disabled={!system}
+            onChange={v=>void api('/api/system',{action:'configure',backupMinutes:Number(v)}).then(refresh).catch(report)}
+            options={[1,5,15,30].map(n=>({value:String(n),label:n+' min'}))}/>
+          {papers.map(p=><p key={p.id}><Link className="action-link" href={'/vezquill?tool=history&project='+encodeURIComponent(p.id)}>Snapshot history / {p.name}</Link></p>)}
           <h3>Manage packages / {packageEngine}</h3>
           <p>Enter up to eight style names or filenames. Missing files trigger a catalog search that may use the internet. Installation requires approval.</p>
-          <label>Support files <input className="input-dark" placeholder="geometry, booktabs.sty" value={support} onChange={e=>setSupport(e.target.value)}/></label>
-          <button className="btn-secondary" disabled={!support.trim()||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button>
+          <div className="control-row"><label>Support files <input className="input-dark" placeholder="geometry, booktabs.sty" value={support} onChange={e=>{setSupport(e.target.value);setPackageStatus("")}}/></label>
+          <button className="btn-secondary" disabled={!files.length||files.length>8||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button></div>
+          {files.length>8&&<p role="alert">Enter up to eight files per search.</p>}
           <p role="status">{packageStatus}</p>
           <label><input type="checkbox" checked={manual} onChange={e=>{setManual(e.target.checked);try{localStorage.setItem('vezquill-manual-packages',e.target.checked?'1':'0');}catch{}}}/> Ask before searching package catalogs in the editor</label>
           <p>Open engine setup to check welcome packages. Compiling a paper finds missing packages and asks before installation.</p>
@@ -199,32 +209,34 @@ export default function Dashboard() {
         </details>
         <details className="storage-note"><summary>Diagnostics and storage</summary>
           <p>Refresh compiler detection and measure workspace files. To verify PDF compilation, choose Check engines.</p>
-          <button className="btn-secondary" onClick={diagnose}>Run diagnostics</button>
-          <p role="status">{usage}</p>
-          {usage.startsWith('Workspace including')&&<a download="vezquill-diagnostics.json" href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({version,platform:system?.platform,engines:system?.engines,usage},null,2))}>Export diagnostic report</a>}
+          <button className="btn-secondary" disabled={measuring} onClick={diagnose}>Run diagnostics</button>
+          {measuring&&<div className="scan-pending" role="status">Checking compilers and storage…</div>}
+          {scanError&&<p role="alert">{scanError}</p>}
+          {diagnostics&&<Diagnostics data={diagnostics}/>}
         </details>
         <details className="storage-note" onToggle={event => {
           if (!event.currentTarget.open || system?.platform !== 'win32') return;
           setProtection('Checking…');
           api('/api/system', {action: 'drive-protection'}).then(({protection}) => {
-            setProtection(protection === 'on' ? 'On' : protection === 'off' ? 'Off' : 'Unknown — Windows could not confirm protection');
+            setProtection(protection === 'on' ? 'On' : protection === 'off' ? 'Off' : 'Unknown — Windows could not confirm protection. Check drive encryption in Windows Settings.');
           }).catch(() => setProtection('Unknown'));
         }}><summary>Storage and privacy</summary>
           {system?.platform === 'win32' && <p role="status">Project drive · BitLocker protection · {protection}</p>}
-          <label>Clear generated PDF and SyncTeX caches on dashboard visits <select className="btn-secondary" value={system?.settings.previewDays||0} onChange={e=>void api('/api/system',{action:'configure',previewDays:Number(e.target.value)}).then(refresh).catch(report)}>
-            <option value={0}>Keep until cleared</option>{[1,7,30].map(n=><option key={n} value={n}>After {n} days</option>)}
-          </select></label>
+          <div className="control-row"><Dropdown label="Clear PDF and SyncTeX caches on dashboard visits" disabled={!system}
+            value={String(system?.settings.previewDays||0)}
+            onChange={v=>void api('/api/system',{action:'configure',previewDays:Number(v)}).then(refresh).catch(report)}
+            options={[0,1,7,30].map(n=>({value:String(n),label:n?'After '+n+(n===1?' day':' days'):'Keep until cleared'}))}/>
           <button className="btn-secondary" onClick={async()=>{
             if(!window.confirm('Clear recorded preview caches? Recompile to restore PDF navigation. Source files and snapshots are kept.'))return;
             try{const result=await api('/api/system',{action:'purge-previews',confirm:true});setFeedback('Cleared '+result.removed+' preview caches.');}catch(e){report(e as Error);}
-          }}>Clear preview caches</button>
-          <p role="status">{feedback}</p>
+          }}>Clear preview caches</button></div>
+
           <p>Package searches may contact a TeX repository. Update checks contact GitHub only on request. Both are optional.</p>
           <p>Papers, snapshots and reviews are saved as ordinary files in the local projects folder. Vezquill does not encrypt them. Anyone with access to those files can read them.</p>
           <p>Drive encryption protects stored files while the drive is locked. It does not prevent access from an unlocked session. The browser connects over local HTTP without end-to-end encryption.</p>
           <p>Compilation runs locally. Cloud AI requests send the selected content to your provider. Uninstall keeps your projects.</p>
         </details>
-        {command && <details><summary>Uninstall Vezquill</summary>
+        {command && <details className="uninstall-area"><summary>Uninstall Vezquill</summary>
           <p>Save your work first. The uninstaller lists the components it will remove and keeps your papers.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
           <p>For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in {system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
@@ -232,7 +244,7 @@ export default function Dashboard() {
           <button className="btn-secondary" onClick={async () => {
             try { await navigator.clipboard.writeText(command); setFeedback('Copied'); }
             catch { setFeedback('Select the command and copy it manually.'); }
-          }}><Copy size={14}/> Copy command</button> <span role="status">{feedback}</span>
+          }}><Copy size={14}/> Copy command</button>
         </details>}
       </>}
     </div>

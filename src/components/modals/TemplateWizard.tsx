@@ -1,5 +1,6 @@
 'use client';
 
+import {usePanelFocus} from './usePanelFocus';
 import { Dropdown } from '../Dropdown';
 import { generateTemplate } from '@/lib/templates';
 import React, { useState } from 'react';
@@ -87,6 +88,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
   const [selectedPackages, setSelectedPackages] = useState<string[]>(TEMPLATE_OPTIONS[0].defaultPackages);
   const [sections, setSections] = useState<string>('Introduction, Methodology, Experiments, Discussion, Conclusion');
 
+  const panel=usePanelFocus<HTMLDivElement>(isOpen,onClose);
   if (!isOpen) return null;
 
   const handleSelectTemplate = (tmpl: TemplateOption) => {
@@ -112,6 +114,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
       <div
+        role="dialog" aria-modal="true" aria-label="Document Template Wizard" ref={panel}
         className="template-wizard glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
         style={{
           background: 'var(--bg-secondary)',
@@ -130,7 +133,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
               Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
             </p>
           </div>
-          <button onClick={onClose} className="btn-icon">
+          <button title="Close template wizard" aria-label="Close template wizard" onClick={onClose} className="btn-icon">
             <X size={18} />
           </button>
         </div>

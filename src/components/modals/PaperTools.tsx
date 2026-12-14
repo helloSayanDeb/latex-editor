@@ -1,4 +1,5 @@
 'use client';
+import {Dropdown} from '../Dropdown';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {paperAnalysis} from '@/lib/paper-analysis';
 import {buildProjectIndex} from '@/lib/project-index';
@@ -69,7 +70,7 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
       <p>Lookup sends the DOI to Crossref. Review the result before saving. You can also paste BibTeX offline.</p>
       <button className="btn-secondary" onClick={lookup} disabled={busy||!doi.trim()}>{busy?'Looking up...':'Look up DOI online'}</button>
       <textarea rows={7} aria-label="BibTeX entry" value={bib} onChange={e=>setBib(e.target.value)}/>
-      <label>Bibliography<select value={target} onChange={e=>setTarget(e.target.value)}>{(bibs.length?bibs:[target]).map(n=><option key={n}>{n}</option>)}</select></label>
+      <Dropdown label="Bibliography" value={target} onChange={setTarget} options={(bibs.length?bibs:[target]).map(n=>({value:n,label:n}))}/>
       <button className="btn-primary" disabled={!bib.trim()||busy} onClick={add}>Add to bibliography</button>
     </>}
     {tab==='Words'&&<>

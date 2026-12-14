@@ -1,4 +1,5 @@
 'use client';
+import {Dropdown} from './Dropdown';
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 export async function read(url:string,body?:object){
   const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -47,13 +48,13 @@ export function Backups(){
   const {dir,setDir,minutes,setMinutes,status,setStatus,backup}=useContext(ScheduleContext)!;
   return <details className="library-backup"><summary>Scheduled ZIP backups</summary>
     <p>Keep this tab open. The schedule continues in the editor until you reload or close the tab. Saves an immediate copy of all saved projects, including archived papers, then repeats while this tab is running. Each ZIP includes source and assets. History, reviews and deleted papers are excluded. Choose a separate folder outside your projects.</p>
-    <select aria-label="Backup frequency" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{[15,30,60,240,1440].map(n=><option key={n} value={n}>Every {n} minutes</option>)}</select>
+    <div className="control-row"><Dropdown label="Backup frequency" value={String(minutes)} onChange={v=>setMinutes(Number(v))} options={[15,30,60,240,1440].map(n=>({value:String(n),label:"Every "+n+" minutes"}))}/>
     {dir?<><button onClick={()=>void backup(dir)}>Back up now</button><button onClick={()=>setDir(null)}>Stop schedule</button><p>Active in {dir.name}</p></>:<button onClick={async()=>{
       const picker=(window as Window & {showDirectoryPicker?:(options:{mode:string})=>Promise<FileSystemDirectoryHandle>}).showDirectoryPicker;
       if(!picker)return setStatus('This browser cannot write to a chosen folder. Use Download ZIP or open this dashboard in desktop Chrome or Edge.');
       try{const folder=await picker.call(window,{mode:'readwrite'});setDir(folder);await backup(folder);}
-      catch(e){setStatus((e as Error).message);}
-    }}>Choose folder and start</button>}
+      catch(e){if((e as Error).name!=='AbortError')setStatus((e as Error).message);}
+    }}>Choose folder and start</button>}</div>
     <p role="status">{status}</p>
   </details>;
 }

@@ -5,6 +5,7 @@ import './utilities.css';
 import './workspace.css';
 import './theme.css';
 import './premium.css';
+import './controls.css';
 import 'katex/dist/katex.min.css';
 
 export const metadata: Metadata = {
