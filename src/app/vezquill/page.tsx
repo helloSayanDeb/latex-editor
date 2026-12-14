@@ -33,6 +33,7 @@ import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
 import { declaredStyles } from '@/lib/package-preflight';
+import {PaperTools} from '@/components/modals/PaperTools';
 import { WorkbenchTools } from '@/components/editor/WorkbenchTools';
 import { definitions,environmentPair,targetAt } from '@/lib/workbench-tools';
 import { buildProjectIndex,referenceDiagnostics } from '@/lib/project-index';
@@ -72,6 +73,7 @@ export default function WorkspacePage() {
   // Project & Files State
   const [buildSettingsOpen,setBuildSettingsOpen] = useState(false);
   const autoBuildBaseline = useRef({ project: '', source: '' });
+  const [paperOpen,setPaperOpen]=useState(false);
   const [journalOpen,setJournalOpen] = useState(false);
   const [gitBusy,setGitBusy] = useState(false);
   const gitBusyRef = useRef(false);
@@ -474,7 +476,8 @@ export default function WorkspacePage() {
           const tool=new URLSearchParams(window.location.search).get('tool');
           void openInitialProject(selected?.id ?? data.projects[0].id).then(()=>{
             if(tool==='import')setJournalOpen(true);
-            if(tool==='history'||tool==='import'){
+            if(tool==='health')setPaperOpen(true);
+            if(tool==='history'||tool==='import'||tool==='health'){
               const clean=new URL(window.location.href);clean.searchParams.delete('tool');
               window.history.replaceState(window.history.state,'',clean);
             }
@@ -960,6 +963,7 @@ export default function WorkspacePage() {
     { id: 'sidebar', label: 'Toggle sidebar', shortcut: 'Ctrl/Cmd + B', run: () => setSidebarOpen(open => !open) },
     { id: 'assistant', label: 'Open Vezquill Assist', run: () => setAiDrawerOpen(true) },
     { id: 'snapshots', label: 'Open snapshots', run: () => setSnapshotDrawerOpen(true) },
+    {id:'paper-tools',label:'Paper tools: health, citations, DOI, words, glossary and snippets',run:()=>setPaperOpen(true)},
     { id: 'templates', label: 'Open templates', run: () => setTemplatesOpen(true) },
     { id: 'export', label: 'Export project ZIP', run: handleExportZip },
   ];
@@ -975,7 +979,7 @@ export default function WorkspacePage() {
         projects={projects}
         onSelectProject={loadProject}
         onDeleteProject={async project => {
-          const confirmed = await ask({ title: 'Delete project?', message: `Permanently delete “${project.name}” and all its files and version history? This cannot be undone.`, confirmLabel: 'Delete project' });
+          const confirmed = await ask({ title: 'Delete project?', message: `Move this project and its version history to the recycle bin? You can restore it from the dashboard.`, confirmLabel: 'Delete project' });
           if (!confirmed) return;
           const deletingCurrent = project.id === currentProject?.id;
           if (deletingCurrent) {
@@ -1031,6 +1035,7 @@ export default function WorkspacePage() {
         onCompile={handleCompile}
         isCompiling={isCompiling}
         onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenPaperTools={()=>setPaperOpen(true)}
         onOpenJournal={() => setJournalOpen(true)}
         onOpenTableGen={() => setTableGenOpen(true)}
         onOpenVisualEditor={openVisualEditor}
@@ -1070,6 +1075,9 @@ export default function WorkspacePage() {
           </button>}
       </div>}
       {buildSettingsOpen && currentProject && <BuildSettings project={currentProject} files={files} onClose={() => setBuildSettingsOpen(false)} onSave={saveBuildSettings}/>}
+      {paperOpen&&<PaperTools files={files} active={activeFile} selected={selectedText} close={()=>setPaperOpen(false)} insert={handleInsertAtCursor}
+        write={(file,content)=>{const next={...files,[file]:content};setFiles(next);scheduleSave(next);}}
+        jump={jumpToSource} submission={()=>setJournalOpen(true)}/>}
       {journalOpen && <JournalTemplates files={files} mainFile={currentProject?.mainFile || 'main.tex'} engine={engine} onClose={() => setJournalOpen(false)} onImport={async id => { await loadProject(id); const data = await fetch('/api/projects').then(response=>response.json()); if(data.ok)setProjects(data.projects); }} onJump={jumpToSource}/>}
       {visualTarget && <VisualEditor target={visualTarget} onClose={() => setVisualTarget(null)} onApply={(from,to,code) => {
         const view = editorRef.current?.getEditorView();

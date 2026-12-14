@@ -1,3 +1,4 @@
+import {BackupSession} from '@/components/BackupSession';
 import type { Metadata } from 'next';
 import './globals.css';
 import './utilities.css';
@@ -27,7 +28,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261028-amber" />
       </head>
       <body className="dot-grid-bg text-slate-100 antialiased overflow-hidden select-none">
-        {children}
+        <BackupSession>{children}</BackupSession>
       </body>
     </html>
   );

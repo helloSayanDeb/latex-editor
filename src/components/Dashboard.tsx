@@ -1,12 +1,13 @@
 'use client';
 
 import { MissingPackages } from './modals/MissingPackages';
+import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { version } from '../../package.json';
 import Link from 'next/link';
-import { ArrowUpRight, ChevronRight, Copy, FileText, Plus, Settings } from 'lucide-react';
+import { ArrowUpRight, Copy, Plus, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { useAppDialog } from '@/components/AppDialog';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
@@ -96,7 +97,7 @@ export default function Dashboard() {
   const refresh = useCallback(() => api('/api/system').then(setSystem).catch((e:Error)=>setError(e.message)),[]);
   useEffect(() => {
     void refresh().then(()=>api('/api/system',{action:'purge-previews'})).catch(report);
-    void api('/api/projects').then(data => setPapers(data.projects)).catch(report);
+
   }, [refresh]);
 
   async function createProject() {
@@ -174,11 +175,7 @@ export default function Dashboard() {
         {error && <p role="alert">{error}</p>}
         <div className="home-grid">
           <section><span className="plate-label">02 / Library</span><h2>Recent papers</h2>
-            {papers.map(paper => <Link className="paper-row" key={paper.id} href={'/vezquill?project='+encodeURIComponent(paper.id)}>
-              <FileText size={21}/><span><strong>{paper.name}</strong><small>{paper.mainFile} · {paper.engine}</small></span>
-              <time dateTime={paper.updatedAt}>{new Date(paper.updatedAt).toLocaleDateString()}</time><ChevronRight size={16}/>
-            </Link>)}
-            {!papers.length && !error && <p>Loading papers…</p>}
+            <ProjectLibrary papers={papers} setPapers={setPapers}/>
           </section>
           <aside><span className="plate-label">03 / System</span><h2>TeX engines</h2>
             {system ? Object.entries(system.engines).map(([name, ready]) =>

@@ -34,6 +34,18 @@ Existing installations keep their local API identifiers and preference keys. Rec
 | --- | --- | --- |
 | Syntax highlighting, completion, formatting and local spelling | Native pdfLaTeX, XeLaTeX and LuaLaTeX with SyncTeX navigation | Text or reference images, explicit source sharing and inline AI edit review |
 
+### Organize and recover projects
+
+The local dashboard supports favorites, folders, tags, search, archiving and duplication. Folders are library labels. Moving a paper between folders keeps its filesystem path stable. Duplicate copies the saved working files into a new project with independent history. **Recycle bin** restores deleted projects with their saved history. The default workspace cannot be deleted.
+
+**Download ZIP** exports the saved source, bibliography, styles and figures. **Scheduled ZIP backups** writes one ZIP per saved paper, including archived papers, to a folder you choose in a compatible desktop browser. Keep this tab running. The schedule continues when navigating into the editor and ends on reload or close. The browser can delay timers while suspended. Source ZIPs exclude reviews, snapshots and deleted projects. Choose a separate backup drive and check available space.
+
+### Academic writing
+
+Open **Tools ? Paper tools** or **Check paper** on the dashboard. Health flags duplicate keys, repeated DOIs, missing references and possibly unused entries. Run submission preflight for missing assets, packages and journal requirements. Overleaf ZIP import lists skipped files and lets you confirm the main source and compiler.
+
+**Citations** searches local records and inserts citation commands. Paste BibTeX offline or explicitly send a DOI to [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) and review the generated entry before saving. **Words** estimates counts by heading within each file. **Glossary** suggests repeated terms and acronym definitions. **Snippets** saves plain text and single-file project templates in this browser. Use ZIP import for multi-file templates.
+
 ### PDF preview and navigation
 
 - Use **Fit to Width**, **Fit to Page** or click the zoom percentage to enter a value from 20 to 300. **Highlight PDF changes** compares previously rendered page regions at the same scale. It uses a bounded in-memory sample and may miss small changes.
@@ -75,7 +87,7 @@ This is a development version. The published downloads below still point to 2.0.
 - **Workbench** ? Use Ctrl/Cmd+Shift+P for project replacement, paired environment renaming, focus mode and additional shortcuts. Use F12 over a known reference or custom command to open its definition. Tabs and positions are saved in this browser.
 - **Website** ? The demo exports source and includes series and integral examples. See the footer for the guide, troubleshooting and changelog.
 - **Recovery** — Setup can roll back an interrupted managed update. The editor checks for external file changes before saving. Use **Save my edits as a copy** to keep both versions after a conflict.
-- **Snapshots** — On the first changed save after the configured interval (five minutes by default) and before removing a file, the editor saves the previous files. Open snapshot history to compare and restore them. The newest 50 automatic snapshots share the project's disk and are deleted with the project. Keep separate backups.
+- **Snapshots** — On the first changed save after the configured interval (five minutes by default) and before removing a file, the editor saves the previous files. Open snapshot history to compare and restore them. The newest 50 automatic snapshots share the project's disk and follow the project into the recycle bin. Keep separate backups.
 - **Citations** — Search by key, author, title, publication year or DOI. The index understands nested fields, quoted values, string concatenation, earlier string definitions and same-file cross-references.
 - **Journal presets** — In **Tools → Journal templates & submission check**, choose a main file, compiler and required files. Save a named preset in the current browser and reapply it to another submission.
 

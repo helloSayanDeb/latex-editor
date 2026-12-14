@@ -1,6 +1,14 @@
 # Vezquill verification
 
-## 2.0.4 local build
+## 2.0.4 verification
+
+### Project library and academic writing
+
+The Windows browser run covered folder and tag filters, favorites, archiving, copying a project, restoring a recycled project with its snapshot, duplicate citation detection, unused citations, missing references, section estimates, glossary suggestions, snippets and bibliography insertion. A separate check created a new paper from a saved template.
+
+The backup test substitutes browser-private storage for the native folder chooser, opens the generated ZIP and checks the image bytes. It triggers the scheduled callback after navigating into the editor and waits for a second ZIP. Native folder permissions and long-running background timers still depend on the browser. The DOI dialog uses a controlled response in automated tests. A separate live lookup of `10.1038/nature12373` returned a BibTeX record from Crossref.
+
+### Installation and compilation
 
 Windows verification also covered grouped installation of booktabs, multirow and geometry in a single approved operation, dashboard installation of esint, 121% zoom, visible PDF changes, chapter isolation, cross-tab warnings and clearing preview caches. Forward and reverse SyncTeX were checked with all three engines, including rejection of an expired map.
 

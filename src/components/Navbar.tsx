@@ -40,6 +40,7 @@ interface NavbarProps {
   onCompile: () => void;
   isCompiling: boolean;
   onOpenTemplates: () => void;
+  onOpenPaperTools: () => void;
   onOpenJournal: () => void;
   onOpenTableGen: () => void;
   onOpenVisualEditor: (kind: 'equation' | 'table' | 'figure') => void;
@@ -66,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onCompile,
   isCompiling,
   onOpenTemplates,
-  onOpenJournal,
+  onOpenJournal,onOpenPaperTools,
   onOpenTableGen,
   onOpenVisualEditor,
   onOpenSymbols,
@@ -242,6 +243,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="tools-menu-panel" onClick={e => e.currentTarget.closest('details')?.removeAttribute('open')}>
             <button onClick={onOpenBuildSettings}><SlidersHorizontal size={15}/>Project & build settings</button>
             <button onClick={onOpenCommands}><Search size={15} />Commands & project search</button>
+            <button onClick={onOpenPaperTools}><FileText size={15}/>Paper tools</button>
             <button onClick={onOpenJournal}><FileText size={15}/>Journal templates & submission check</button>
             <button onClick={onOpenVezquillSetup}><Cpu size={15} />Vezquill setup & engine checks</button>
             <button onClick={onOpenTableGen}><Table size={15} />Table generator</button>

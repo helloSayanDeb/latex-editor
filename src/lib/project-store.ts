@@ -1,3 +1,4 @@
+import {recycle} from './project-library';
 import { settingsFile } from './settings-file';
 import { commitProjectFiles, recoverProjectSave } from './project-transaction';
 import fs from 'fs';
@@ -267,7 +268,7 @@ export function deleteProject(projectId: string): boolean {
   const projDir = path.join(PROJECTS_DIR, cleanId);
   recoverProjectSave(projDir);
   if (fs.existsSync(projDir)) {
-    fs.rmSync(projDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
+    recycle(cleanId);
     logAuditEvent({
       action: 'delete_project',
       project: cleanId,

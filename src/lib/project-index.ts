@@ -1,4 +1,4 @@
-export type ProjectEntry = { key: string; file: string; line: number; detail: string };
+export type ProjectEntry = { key: string; file: string; line: number; doi?:string; detail: string };
 export type ProjectIndex = { citations: ProjectEntry[]; labels: ProjectEntry[] };
 import type { CompileDiagnostic } from './compile-diagnostics';
 
@@ -89,6 +89,7 @@ function bibliography(source: string, file: string): ProjectEntry[] {
   }
   for(const entry of result){
     const f=records.get(entry.key)!;
+    if(f.has('doi'))entry.doi=f.get('doi');
     const parent=records.get(f.get('crossref')||'');
     entry.detail=[f.get('author')||f.get('editor')||parent?.get('editor'),f.get('year')||f.get('date')||parent?.get('year'),
       f.get('title'), f.get('journal')||f.get('booktitle')||parent?.get('title'),f.get('doi')].filter(Boolean).join(' · ')||entry.detail;
