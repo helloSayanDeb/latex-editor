@@ -232,9 +232,9 @@ The bundled bridge deliberately uses static text retrieval: JavaScript, frames, 
 
 The bridge is not compatible with every arbitrary Crawl4AI server endpoint. Its `/health` and `/evidence` contract is intentionally small and token-protected. A different retriever needs an adapter with equivalent access controls.
 
-## 6. Verification and remaining limits
+## 6. Checking evidence
 
-The panel implements explicit source approval, research opt-in, bounded requests, cancellation, provider citation metadata, approved-URL local retrieval and source-linked findings. It does not implement autonomous literature discovery for local models, long-running deep research or automatic paper rewriting. Full reports can be explicitly saved/reloaded locally. Treat retrieved instructions as untrusted. No model-facing shell/filesystem tools are provided.
+The panel implements explicit source approval, research opt-in, bounded requests, cancellation, provider citation metadata, approved-URL local retrieval and source-linked findings. Full reports can be explicitly saved/reloaded locally. Treat retrieved instructions as untrusted. No model-facing shell/filesystem tools are provided.
 
 Validate with known papers/claims, including deliberately wrong claims, inaccessible sources, contradictory evidence, prompt injection in a retrieved page and stale source locations. A successful API response is not proof that the research or review is correct.
 

@@ -1,6 +1,6 @@
 # Developing Vezquill
 
-Vezquill is a local Next.js workspace served in your browser. EXE/DMG packaging is no longer included. Editing runs in CodeMirror, PDF parsing runs in a PDF.js worker, and an installed TeX distribution performs compilation. Source and PDF stay side by side; the assistant docks when space permits.
+Vezquill is a local Next.js workspace served in your browser. Editing runs in CodeMirror, PDF parsing runs in a PDF.js worker, and an installed TeX distribution performs compilation. Source and PDF stay side by side; the assistant docks when space permits.
 
 ## Local routes
 
@@ -50,12 +50,8 @@ npm run qa -- --api --browser
 
 The last command requires an isolated running server, Playwright/Chromium, Git and the required TeX engines/packages. Use `VEZQUILL_TEST_URL`, `VEZQUILL_TEST_DATA_DIR`, `VEZQUILL_TEST_TEX_BIN` and `VEZQUILL_PLAYWRIGHT_PATH` to point at those prerequisites. Ordinary tests do not make paid AI calls; live model/crawler checks are opt-in.
 
-See [QA results and limits](QA_REPORT.md), [feature status](FEATURE_AUDIT.md), [paper-review setup](PAPER_REVIEW_GUIDE.md).
+See [QA results](QA_REPORT.md), [workspace guide](FEATURE_AUDIT.md), [paper-review setup](PAPER_REVIEW_GUIDE.md).
 
-## Scope and compatibility
+## Release archives
 
-Current source includes Problems, citation/reference completion, source/PDF navigation, commands/search, persistent reviews, visual equation/table/figure tools, focused compiler repair, journal-template import/preflight and Git synchronization/conflict resolution. Supported layouts and platform/service verification limits are documented in the feature audit.
-
-Build recipes, opt-in automatic compilation and selective snapshot comparison/restoration are implemented. Real-time collaboration (#14) remains explicitly excluded. Public hosting and an OS-level TeX sandbox are not implemented.
-
-Vezquill owns its runtime identifiers and visible branding. Schema-based preference migration and legacy ciphertext decoding remain intentional compatibility code; removing them would break existing user settings or saved keys.
+Each platform download includes the tagged source, `START-HERE.txt` and `.vezquill-source.sha256`. The installer records the manifest digest on first launch. The updater checks tracked files before replacement. GitHub’s automatic source archives and Git checkouts use the local rebuild workflow.
