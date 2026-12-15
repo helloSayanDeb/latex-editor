@@ -298,7 +298,7 @@ async function installBundle(bundleDir, destination, prepare = build) {
 }
 
 if (require.main===module) {
-  update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3])
+  update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3],undefined,{releaseDigest:null})
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }
 module.exports={inspect,update,registerBundle,recoverUpdate,parseBundleInfo,installBundle};

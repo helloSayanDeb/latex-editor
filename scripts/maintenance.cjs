@@ -98,7 +98,7 @@ function inspectTarArchive(archive) {
   for (const rawLine of verbose.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (/^[lh]/i.test(line)) throw Error('Refusing archive containing links.');
+    if (/^[lhcbps]/i.test(line)) throw Error('Refusing archive containing links or special files.');
   }
   return rootName;
 }
@@ -109,7 +109,9 @@ function writeGeneratedManifest(stage, version, targetRevision) {
     fs.writeFileSync(startPath, `Vezquill ${version}\nSource revision ${targetRevision}\n`);
   } else {
     const existing = fs.readFileSync(startPath, 'utf8');
-    if (!/^Source revision [a-f0-9]{40}$/m.test(existing)) {
+    if (/^Source revision [a-f0-9]{40}$/m.test(existing)) {
+      fs.writeFileSync(startPath, existing.replace(/^Source revision [a-f0-9]{40}$/m, `Source revision ${targetRevision}`));
+    } else {
       fs.writeFileSync(startPath, existing.replace(/\s*$/, '\n') + `Source revision ${targetRevision}\n`);
     }
   }

@@ -9,6 +9,9 @@ try {
 if([Environment]::OSVersion.Version.Build -ge 10586 -and -not [Console]::IsOutputRedirected -and -not $env:NO_COLOR -and (-not $env:TERM -or $env:TERM -eq 'dumb')){
  $env:TERM='xterm-256color'
 }
+$vqHadBanner=Test-Path Env:VEZQUILL_BANNER_SHOWN
+$vqPrevBanner=$env:VEZQUILL_BANNER_SHOWN
+try{
 function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
 function Write-VqStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
  if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
@@ -152,6 +155,7 @@ try{
  if($args -notcontains '--legacy-tools'){
   & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
   $result=$LASTEXITCODE
+  if($args -notcontains '--list'){$env:VEZQUILL_BANNER_SHOWN='1'}
   if($result -eq 0 -and ($args -notcontains '--list')){ $cleaned=$true }
  } else {
   Write-VqBanner
@@ -183,7 +187,7 @@ try{
   foreach($package in $packages){Write-VqStep ([string][char]0x2502) ('Also removing: '+$package.Label) '2'}
   $answer=Read-Host 'Remove listed items? [y/N] or A for individual options'
   if($answer -eq 'a'){& $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --individual;exit $LASTEXITCODE}
-  if($answer -notin @('y','yes')){exit 0}
+  if($answer -notin @('y','yes')){Write-VqStep ([string][char]0x2514) 'Uninstall cancelled.' '2';exit 0}
   # A selected shared Node installation may supply the current interpreter.
   if(!$helperExe){
    $helperDir=Join-Path ([IO.Path]::GetTempPath()) ('vezquill-uninstall-'+[guid]::NewGuid())
@@ -207,3 +211,6 @@ try{
 }
 if($cleaned){Write-VqStep ([string][char]0x25C7) 'Vezquill cleanup finished.' '38;2;166;216;181'}
 exit $result
+}finally{
+ if($vqHadBanner){$env:VEZQUILL_BANNER_SHOWN=$vqPrevBanner}else{Remove-Item Env:VEZQUILL_BANNER_SHOWN -ErrorAction SilentlyContinue}
+}

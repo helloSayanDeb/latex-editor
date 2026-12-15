@@ -1,19 +1,50 @@
- 
+/**
+ * Resolves and optionally persists the default LaTeX compiler engine
+ * from CLI arguments (`--engine`) or `VEZQUILL_ENGINE`.
+ */
 const fs = require('node:fs');
 const path = require('node:path');
-const engines = ['pdflatex', 'xelatex', 'lualatex'];
-async function selectEngine(args = process.argv.slice(3)) {
-  const engineFlag = args.findIndex(value => value === '--engine' || value.startsWith('--engine='));
-  let selected = engineFlag < 0 ? process.env.VEZQUILL_ENGINE : (args[engineFlag].split('=')[1] || args[engineFlag + 1]);
-  if (engineFlag >= 0 && !selected) throw new Error('Use --engine pdflatex, xelatex or lualatex.');
-  if (selected && !engines.includes(selected)) throw new Error('Unsupported engine. Choose pdflatex, xelatex or lualatex.');
-  if (selected) {
-    const file = require('./brand-path.cjs')(process.env.VEZQUILL_DATA_DIR || path.resolve(__dirname, '..'), 'vezquill-settings.json');
-    let settings = {};
-    try { settings = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* First launch. */ }
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ ...settings, defaultEngine: selected }, null, 2));
+const brandPath = require('./brand-path.cjs');
+
+const SUPPORTED_ENGINES = ['pdflatex', 'xelatex', 'lualatex'];
+
+function parseEngineFlag(args) {
+  const index = args.findIndex(arg => arg === '--engine' || arg.startsWith('--engine='));
+  if (index < 0) {
+    return process.env.VEZQUILL_ENGINE;
   }
-  return selected;
+  const flag = args[index];
+  const value = flag.includes('=') ? flag.slice('--engine='.length) : args[index + 1];
+  if (!value) {
+    throw new Error('Use --engine pdflatex, xelatex or lualatex.');
+  }
+  return value;
 }
+
+function persistDefaultEngine(engine) {
+  const dataDir = process.env.VEZQUILL_DATA_DIR || path.resolve(__dirname, '..');
+  const settingsFile = brandPath(dataDir, 'vezquill-settings.json');
+  let current = {};
+  try {
+    current = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+  } catch {
+    // Settings file may not exist on first launch.
+  }
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  const updated = { ...current, defaultEngine: engine };
+  fs.writeFileSync(settingsFile, JSON.stringify(updated, null, 2));
+}
+
+async function selectEngine(args = process.argv.slice(3)) {
+  const chosen = parseEngineFlag(Array.isArray(args) ? args : []);
+  if (!chosen) {
+    return chosen;
+  }
+  if (!SUPPORTED_ENGINES.includes(chosen)) {
+    throw new Error('Unsupported engine. Choose pdflatex, xelatex or lualatex.');
+  }
+  persistDefaultEngine(chosen);
+  return chosen;
+}
+
 module.exports = { selectEngine };

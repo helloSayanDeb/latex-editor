@@ -125,7 +125,7 @@ function parseSettingsModeArg(argv){
 }
 async function main(){const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root;
  if(process.argv.includes('--list')){console.log(JSON.stringify(ledger.read(root).components.map(({id,kind,status})=>({id,kind,status})),null,2));return;}
- await renderHeader('Uninstall Vezquill',root);
+ if(!process.argv.includes('--confirmed-full-cleanup'))await renderHeader('Uninstall Vezquill',root);
  if(!await core.isPortAvailable(Number(process.env.VEZQUILL_PORT||2303)).catch(()=>false))throw new Error('Stop the Vezquill server before cleanup. The configured port is occupied.');
  const explicitMode=parseSettingsModeArg(process.argv);
  if(process.argv.includes('--confirmed-full-cleanup')){
@@ -204,7 +204,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
    if(!await confirmChoice('Remove '+id+'?',{initialValue:false}))continue;
    await removeComponent(root,entries.find(item=>item.id===id));
   }
-  await logSuccess('Selected cleanup completed.');if(choice==='node')break;}catch(error){await logWarn('Cleanup stopped: '+error.message);}
+  await logSuccess('Selected cleanup completed.');if(choice==='node'){await showOutro('Cleanup finished.');break;}}catch(error){await logWarn('Cleanup stopped: '+error.message);}
  }
 }
 if(require.main===module)main().catch(error=>{if(!error?.clackCancelled)console.error(error.message);process.exitCode=1;});

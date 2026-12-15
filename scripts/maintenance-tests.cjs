@@ -20,10 +20,10 @@ function makeRawTarGz(entries){
     const header=Buffer.alloc(512,0);
     const data=Buffer.isBuffer(entry.data)?entry.data:Buffer.from(entry.data||'','utf8');
     header.write(entry.name,0,100,'utf8');
-    header.write((entry.type==='2'?'0000777':'0000644')+'\0',100,8,'ascii');
+    header.write((['1','2'].includes(entry.type)?'0000777':'0000644')+'\0',100,8,'ascii');
     header.write('0000000\0',108,8,'ascii');
     header.write('0000000\0',116,8,'ascii');
-    header.write((entry.type==='2'?0:data.length).toString(8).padStart(11,'0')+'\0',124,12,'ascii');
+    header.write((['1','2'].includes(entry.type)?0:data.length).toString(8).padStart(11,'0')+'\0',124,12,'ascii');
     header.write('00000000000\0',136,12,'ascii');
     header.fill(0x20,148,156);
     header.write(entry.type||'0',156,1,'ascii');
@@ -33,7 +33,7 @@ function makeRawTarGz(entries){
     let sum=0;for(let i=0;i<512;i++)sum+=header[i];
     header.write(sum.toString(8).padStart(6,'0')+'\0 ',148,8,'ascii');
     blocks.push(header);
-    if(entry.type!=='2'&&data.length>0){
+    if(!['1','2'].includes(entry.type)&&data.length>0){
       const pad=(512-(data.length%512))%512;
       blocks.push(data,Buffer.alloc(pad,0));
     }
@@ -155,6 +155,34 @@ async function test(){
   assert.equal(fallbackMainRes.mainUpdate,true);
   assert.equal(fallbackMainRes.mainRevision,mainFixSha);
 
+  // When /compare fails and user is ALREADY at main HEAD (rev === mainSha !== releaseCommitSha), fallback must NOT false-positive
+  process.env.VEZQUILL_REVISION=mainFixSha;
+  delete process.env.VEZQUILL_ASSET_DIGEST;
+  global.fetch=async url=>{
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
+    if(url.includes('/compare/'))return new Response(null,{status:503});
+    if(url.endsWith('/commits/main'))return Response.json({sha:mainFixSha});
+    return new Response(null,{status:404});
+  };
+  const alreadyAtMainFallback=await (await checkUpdates()).json();
+  assert.equal(alreadyAtMainFallback.mainUpdate,false);
+
+  // When /compare truncates commits (>250 ahead_by), fetch /commits/main for true HEAD SHA
+  process.env.VEZQUILL_REVISION=peeledSha;
+  process.env.VEZQUILL_ASSET_DIGEST=newerDigest;
+  global.fetch=async url=>{
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
+    if(url.includes('/compare/'+peeledSha+'...main'))return Response.json({status:'ahead',ahead_by:300,commits:[{sha:'4'.repeat(40)}]});
+    if(url.endsWith('/commits/main'))return Response.json({sha:mainFixSha});
+    return new Response(null,{status:404});
+  };
+  const largeAheadRes=await (await checkUpdates()).json();
+  assert.equal(largeAheadRes.mainUpdate,true);
+  assert.equal(largeAheadRes.mainAheadBy,300);
+  assert.equal(largeAheadRes.mainRevision,mainFixSha);
+
   // When user is already at main HEAD (status: identical), differentBuild must not offer a downgrade to older release
   process.env.VEZQUILL_REVISION=mainFixSha;
   delete process.env.VEZQUILL_ASSET_DIGEST;
@@ -203,6 +231,18 @@ async function test(){
   };
   await assert.rejects(maintain(instRoot,pkgVersion,mainFixSha,fakeBuild),/links|symbolic link/i);
   assert.equal(fs.readdirSync(cacheDir).filter(n=>n.endsWith('.tar.gz')).length,0,'Tarball must be cleaned up on failure');
+
+  const hardlinkTar=makeRawTarGz([
+    {name:'latex-editor-'+mainFixSha+'/package.json',data:JSON.stringify({version:pkgVersion})},
+    {name:'latex-editor-'+mainFixSha+'/evil-hardlink',type:'1',linkname:'latex-editor-'+mainFixSha+'/package.json'},
+  ]);
+  global.fetch=async url=>{
+    if(url.endsWith('/commits/'+mainFixSha))return Response.json({sha:mainFixSha});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,assets:[]});
+    if(url.endsWith('/tar.gz/'+mainFixSha)){const r=new Response(hardlinkTar);Object.defineProperty(r,'url',{value:url});return r;}
+    return new Response(null,{status:404});
+  };
+  await assert.rejects(maintain(instRoot,pkgVersion,mainFixSha,fakeBuild),/links|special files/i);
 
   const multiRootTar=makeRawTarGz([
     {name:'rootA/package.json',data:JSON.stringify({version:pkgVersion})},
@@ -282,6 +322,47 @@ async function test(){
   const afterRelRec=ledger.read(instRoot);
   assert.equal(afterRelRec.revision,relSha);
   assert.equal(afterRelRec.releaseDigest,relDigest);
+
+  // Verify update-source.cjs CLI entrypoint clears releaseDigest (bootstrap.ps1 -Update / bootstrap.sh --update path)
+  const cliStage=path.join(dir,'cli-stage');
+  const cliSha='6'.repeat(40);
+  const cliFiles={
+    'package.json':JSON.stringify({version:pkgVersion}),
+    'package-lock.json':'{}',
+    'scripts/setup-wizard.cjs':'// cli-upd',
+    'scripts/update-source.cjs':fs.readFileSync(path.join(__dirname,'update-source.cjs'),'utf8'),
+    'scripts/setup-core.cjs':fs.readFileSync(path.join(__dirname,'setup-core.cjs'),'utf8'),
+    'scripts/setup-terminal.cjs':fs.readFileSync(path.join(__dirname,'setup-terminal.cjs'),'utf8'),
+    'scripts/setup-banner.cjs':fs.readFileSync(path.join(__dirname,'setup-banner.cjs'),'utf8'),
+    'scripts/install-ledger.cjs':fs.readFileSync(path.join(__dirname,'install-ledger.cjs'),'utf8'),
+    'scripts/brand-path.cjs':fs.readFileSync(path.join(__dirname,'brand-path.cjs'),'utf8'),
+    'scripts/workspace-install.cjs':fs.readFileSync(path.join(__dirname,'workspace-install.cjs'),'utf8'),
+    'START-HERE.txt':'Vezquill '+pkgVersion+'\nSource revision '+cliSha+'\n',
+  };
+  for(const [k,v] of Object.entries(cliFiles)){
+    const p=path.join(cliStage,k);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,v);
+  }
+  const cliManifest=Object.entries(cliFiles).map(([k,v])=>hash(v)+'  ./'+k+'\n').join('');
+  fs.writeFileSync(path.join(cliStage,'.vezquill-source.sha256'),cliManifest);
+  const cliUpd=require('node:child_process').spawnSync(process.execPath,['-e',`
+    const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+    const [instRoot,cliStage,cliSha]=process.argv.slice(1);
+    const corePath=path.join(cliStage,'scripts','setup-core.cjs');
+    const core=require(corePath);
+    core.run=async(cmd,args,opts)=>{
+      if(args&&args.some(a=>String(a).includes('next'))){
+        fs.mkdirSync(path.join(opts.cwd,'.next','standalone'),{recursive:true});
+        fs.writeFileSync(path.join(opts.cwd,'.next','standalone','server.js'),'cli-built');
+      }
+    };
+    const updPath=path.join(cliStage,'scripts','update-source.cjs');
+    process.argv=[process.execPath,updPath,instRoot,cliSha];
+    Module._load(updPath,null,true);
+  `,instRoot,cliStage,cliSha],{cwd:cliStage,env:{...process.env,LOCALAPPDATA:dir,HOME:dir,VEZQUILL_PORT:'0'},encoding:'utf8',windowsHide:true});
+  assert.equal(cliUpd.status,0,cliUpd.stderr||cliUpd.stdout);
+  const afterCliRec=ledger.read(instRoot);
+  assert.equal(afterCliRec.revision,cliSha);
+  assert.equal(afterCliRec.releaseDigest,undefined);
 
   // Verify /api/system action:'maintenance' validates strict targetRevision
   const {POST:systemPost}=loadTS('src/app/api/system/route.ts');

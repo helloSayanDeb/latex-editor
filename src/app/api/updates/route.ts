@@ -98,7 +98,10 @@ export async function POST() {
           cmp.commits.length > 0
         ) {
           compareAheadBy = cmp.ahead_by;
-          const lastSha = (cmp.commits.at(-1) as { sha?: unknown } | undefined)?.sha;
+          const lastSha =
+            cmp.commits.length >= cmp.ahead_by
+              ? (cmp.commits.at(-1) as { sha?: unknown } | undefined)?.sha
+              : undefined;
           if (typeof lastSha === 'string' && SHA_RE.test(lastSha)) {
             compareRevision = lastSha;
           } else {
@@ -110,7 +113,7 @@ export async function POST() {
         // Guard legacy receipts (e.g. truncated ZIP digest in revision) without causing false positives.
         const mainHead = await ghJson('https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main');
         const mainSha = typeof mainHead?.sha === 'string' && SHA_RE.test(mainHead.sha) ? mainHead.sha : '';
-        if (mainSha && mainSha !== releaseCommitSha) {
+        if (mainSha && mainSha !== rev && mainSha !== releaseCommitSha) {
           compareRevision = mainSha;
         }
       }

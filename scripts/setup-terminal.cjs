@@ -22,7 +22,7 @@ const warnText=s=>useColor()?`\x1b[38;2;251;191;36m${s}\x1b[0m`:String(s);
 const errorText=s=>useColor()?`\x1b[38;2;248;113;113m${s}\x1b[0m`:String(s);
 const bold=s=>useColor()?`\x1b[1m${s}\x1b[0m`:String(s);
 const paintLetters=line=>useColor()?line.replace(/█+|[╗╚╔═║╝]+/gu,run=>run.startsWith('█')?amber(run):'\x1b[38;2;151;97;43m'+run+'\x1b[0m'):line;
-const clean=text=>String(text).replace(/[\x00-\x1f\x7f]/g,' ');
+const clean=text=>stripVTControlCharacters(String(text)).replace(/[\x00-\x1f\x7f]/g,' ');
 const fitLine=(text,reserve=8)=>{
  const str=clean(text).trim();
  const max=Math.max(16,(process.stdout.columns||80)-reserve);
@@ -410,15 +410,17 @@ async function spinTask(title,fn,{successMessage,errorMessage,isSuccess}={}){
 async function progressTask(title,total,fn,{style='heavy',size=32,stopMessage}={}){
  const clack=await loadClack();
  const max=Math.max(1,Number(total)||1);
+ const cols=process.stdout.columns||80;
+ const barSize=Math.min(size,Math.max(10,Math.floor((cols-20)/2)));
  const fitProg=msg=>{
   if(!msg)return undefined;
-  const maxLen=Math.max(12,(process.stdout.columns||80)-size-8);
+  const maxLen=Math.max(10,cols-barSize-9);
   const str=clean(msg).trim();
   return str.length>maxLen?str.slice(0,maxLen-1)+sym('…','...'):str;
  };
  if(clack&&process.stdout.isTTY){
-  const p=clack.prompts.progress({max,size,style,styleFrame:amber});
-  p.start(clean(title));
+  const p=clack.prompts.progress({max,size:barSize,style,styleFrame:amber});
+  p.start(fitProg(title)||'');
   try{
    const result=await fn({
     advance:(step=1,msg)=>p.advance(step,fitProg(msg)),
@@ -481,7 +483,7 @@ async function logTask(title,fn,{limit=8,successMessage,errorMessage}={}){
  };
  if(clack&&process.stdout.isTTY){
   const s=clack.prompts.spinner({styleFrame:amber});
-  onStatus=line=>s.message(`${clean(title)} · ${line}`);
+  onStatus=line=>s.message(fitLine(`${clean(title)} · ${line}`));
   s.start(fitLine(title));
   try{
    const result=await fn(taskApi);
@@ -527,7 +529,7 @@ async function logTask(title,fn,{limit=8,successMessage,errorMessage}={}){
 
 async function showNote(message,title=''){
  const text=String(message??'').replace(/\r\n/g,'\n');
- const heading=clean(title);
+ const heading=title?fitLine(title,12):'';
  const clack=await loadClack();
  if(clack){clack.prompts.note(text,heading);return;}
  const tl=sym('╭','+'),tr=sym('╮','+'),bl=sym('├','+'),br=sym('╯','+'),h=sym('─','-'),v=sym('│','|'),s=sym('◇','o');

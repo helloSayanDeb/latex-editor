@@ -72,8 +72,10 @@ const core=require('./setup-core.cjs');
   assert(await term.loadClack(),'Clearing VEZQUILL_DISABLE_CLACK restores Clack');
   const progVal=await term.progressTask('Unit prog',2,async prog=>{prog.advance(1,'half');prog.advance(1,'full');return 99;},{stopMessage:v=>`prog:${v}`});
   assert.equal(progVal,99);
-  const logVal=await term.logTask('Unit log',async task=>{task.message('line 1');return 'logged';},{successMessage:v=>`log:${v}`});
+  let capturedAnsiLog='';
+  const logVal=await term.logTask('Unit log',async task=>{task.message('\x1b[32mline 1\x1b[39m '+'x'.repeat(160));return 'logged';},{successMessage:(v,lines)=>{capturedAnsiLog=lines[0]||'';return `log:${v}`;}});
   assert.equal(logVal,'logged');
+  assert(!capturedAnsiLog.includes('[32m')&&capturedAnsiLog.startsWith('line 1 '),capturedAnsiLog);
 
   // Verify isUnicode() Win10/11 TTY detection + NO_COLOR, non-TTY, TERM=linux, TERM=dumb overrides
   assert.equal(typeof term.isUnicode,'function');
