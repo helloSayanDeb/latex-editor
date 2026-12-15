@@ -1,13 +1,24 @@
 param([Parameter(Mandatory=$true)][string]$Root)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-try { if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } } catch {}
+try {
+ if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) }
+ if(-not [Console]::IsInputRedirected){ [Console]::InputEncoding=[Text.UTF8Encoding]::new($false) }
+} catch {}
+if([Environment]::OSVersion.Version.Build -ge 10586 -and -not [Console]::IsOutputRedirected -and -not $env:NO_COLOR -and (-not $env:TERM -or $env:TERM -eq 'dumb')){
+ $env:TERM='xterm-256color'
+}
 function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
 function Write-VqHostStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
  if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
  else { Write-Host "$Mark  $Text" }
 }
 function Write-VqRuntimeBanner {
+ if($env:VEZQUILL_BANNER_SHOWN -eq '1'){
+  Write-VqHostStep ([string][char]0x25C6) 'Private Node.js runtime'
+  return
+ }
+ $env:VEZQUILL_BANNER_SHOWN='1'
  $B=[string][char]0x2588
  $B5=($B*5); $B4=($B*4); $B3=($B*3)
  $lines=@(

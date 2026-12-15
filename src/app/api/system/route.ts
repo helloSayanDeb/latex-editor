@@ -166,7 +166,10 @@ export async function POST(req: NextRequest) {
       const version=body.version;
       if(version!==null && (typeof version!=='string'||!/^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(version)))
         return NextResponse.json({error:'Invalid version.'},{status:400});
-      process.send({action:'maintain',version});
+      const targetRevision=body.targetRevision ?? null;
+      if(targetRevision!==null && (typeof targetRevision!=='string'||!/^[a-f0-9]{40}$/.test(targetRevision)))
+        return NextResponse.json({error:'Invalid target revision.'},{status:400});
+      process.send({action:'maintain',version,targetRevision});
       return NextResponse.json({ok:true});
     }
     if(body.action==='purge-previews'){

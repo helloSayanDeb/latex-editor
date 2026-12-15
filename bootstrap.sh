@@ -3,13 +3,16 @@ set -euo pipefail
 vq_color() { [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; }
 vq_banner() {
   local title="$1"
-  local amber="" green="" dim="" reset=""
+  local amber="" reset=""
   if vq_color; then
     amber=$'\033[38;2;255;180;94m'
-    green=$'\033[38;2;166;216;181m'
-    dim=$'\033[2m'
     reset=$'\033[0m'
   fi
+  if [ "${VEZQUILL_BANNER_SHOWN:-}" = 1 ]; then
+    printf '%s\n' "${amber}◆${reset}  ${title}"
+    return
+  fi
+  export VEZQUILL_BANNER_SHOWN=1
   printf '%s\n' \
     "${amber}█   █  █████  █████   ███   █   █  ███  █      █    ${reset}" \
     "${amber}█   █  █         █   █   █  █   █   █   █      █    ${reset}" \

@@ -51,7 +51,7 @@ function UpdateCheck({system}:{system:System|null}) {
   useEffect(()=>{queueMicrotask(()=>{try {setLast(localStorage.getItem('vezquill-checked')||'');}catch{}});},[]);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
-  const [result,setResult]=useState<{available:string;newer:boolean;differentBuild?:boolean;notes?:string} | null>(null);
+  const [result,setResult]=useState<{available:string;newer:boolean;differentBuild?:boolean;mainUpdate?:boolean;mainAheadBy?:number;mainRevision?:string;notes?:string} | null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
     if(!notice||!system)return;
@@ -79,14 +79,20 @@ function UpdateCheck({system}:{system:System|null}) {
     timer=setTimeout(reconnect,2000);
     return ()=>{controller.abort();clearTimeout(timer);};
   },[notice,system]);
-  async function maintain(target:string|null){
-    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+(target?'install v'+target:'rebuild this installation')+'? Keep this tab and the terminal open. Vezquill will restart automatically.'))return;
+  async function maintain(target:string|null,targetRevision?:string|null){
+    const actionLabel=targetRevision
+      ? 'install the latest v'+(target||version)+' fix update'
+      : target ? 'install v'+target : 'rebuild this installation';
+    const keepCopy=system?.idleShutdown
+      ? 'Keep this tab open. Vezquill will restart automatically.'
+      : 'Keep this tab and the terminal open. Vezquill will restart automatically.';
+    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+actionLabel+'? '+keepCopy))return;
     setBusy(true);
     try{
       const response=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
       const installation=response.headers.get('x-vezquill-installation');
       if(!response.ok||!installation)throw Error('Cannot identify this installation. Reload and try again.');
-      await api('/api/system',{action:'maintenance',runId:system.runId,confirmStop:true,version:target});
+      await api('/api/system',{action:'maintenance',runId:system.runId,confirmStop:true,version:target,...(targetRevision?{targetRevision}:{})});
       setNotice(installation);
     }catch(e){setError((e as Error).message);setBusy(false);}
   }
@@ -100,7 +106,7 @@ function UpdateCheck({system}:{system:System|null}) {
     catch(problem){ setError((problem as Error).message); }
     finally {setBusy(false);}
   }
-  if(notice)return <p role="status">Rebuilding Vezquill. Keep the setup terminal open for progress. This page will reconnect automatically after restart.</p>;
+  if(notice)return <p role="status">{system?.idleShutdown?'Rebuilding Vezquill in the background. Keep this tab open — this page will reconnect automatically after restart.':'Rebuilding Vezquill. Keep this tab and the setup terminal open for progress. This page will reconnect automatically after restart.'}</p>;
   return <div className="home-actions dashboard-updates" aria-live="polite">
     <span>Installed v{version}</span>
     <button className="btn-secondary" disabled={!online || busy} onClick={check}>
@@ -109,8 +115,10 @@ function UpdateCheck({system}:{system:System|null}) {
     {last && <small>Last checked {last}</small>}
     {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)} title="Rebuild the current files without downloading a release">Repair installation</button>}
     {!online?'Offline — connect to check releases.':error || (result && <>
-      <span>Latest release v{result.available} · {result.newer?'Update available':result.differentBuild?'Published archive differs from this installation':'No newer release'}</span>
-      {result.differentBuild && system?.managed && <button className="btn-secondary" disabled={busy} onClick={()=>maintain(result.available)}>Install published build</button>}
+      <span>Latest release v{result.available} · {result.newer?'Update available':result.mainUpdate?(result.mainAheadBy?`${result.mainAheadBy} minor fix commit${result.mainAheadBy===1?'':'s'} pushed on main`:'Minor fixes pushed on main'):result.differentBuild?'Published archive differs from this installation':'No newer release'}</span>
+      {!result.newer && !result.mainUpdate && result.differentBuild && system?.managed && <button className="btn-secondary" disabled={busy} onClick={()=>maintain(result.available)}>Install published build</button>}
+      {!result.newer && result.mainUpdate && system?.managed && result.mainRevision && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available,result.mainRevision)}>Install latest fix</button>}
+      {!result.newer && result.mainUpdate && <a href="https://github.com/helloSayanDeb/latex-editor/commits/main" target="_blank" rel="noopener noreferrer">View commits ↗</a>}
       {result.notes && <ReleaseNotes notes={result.notes} version={result.available}/>}
       {result.newer && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}
       {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}

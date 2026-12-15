@@ -117,7 +117,7 @@ function recoverUpdate(root) {
   return true;
 }
 
-async function update(root, stage, revision, prepare = build) {
+async function update(root, stage, revision, prepare = build, extra = null) {
   if (!/^[a-f0-9]{40}$/.test(revision) || fs.realpathSync(root)!==root || stat(path.join(root,'.git'))) {
     throw Error('Update requires a managed installation outside a Git checkout.');
   }
@@ -186,7 +186,12 @@ async function update(root, stage, revision, prepare = build) {
           fs.renameSync(incoming,target);
         }
       }
-      ledger.save(root,{...receipt,revision,sourceManifestHash:fresh.digest});
+      const nextReceipt={...receipt,revision,sourceManifestHash:fresh.digest};
+      if(extra && Object.hasOwn(extra,'releaseDigest')){
+        if(extra.releaseDigest)nextReceipt.releaseDigest=extra.releaseDigest;
+        else delete nextReceipt.releaseDigest;
+      }
+      ledger.save(root,nextReceipt);
     } catch (error) {
       recoverUpdate(root);
       throw error;
@@ -235,7 +240,7 @@ async function installBundle(bundleDir, destination, prepare = build) {
         fs.mkdirSync(path.dirname(dst), { recursive: true });
         fs.copyFileSync(src, dst);
       }
-      await update(dest, stage, bundle.revision, prepare);
+      await update(dest, stage, bundle.revision, prepare, {releaseDigest:null});
       return { mode: 'updated', destination: dest, revision: bundle.revision, version: bundle.version };
     } finally {
       fs.rmSync(stage, { recursive: true, force: true, maxRetries: 3 });

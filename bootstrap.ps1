@@ -1,13 +1,27 @@
 param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),[switch]$Uninstall,[switch]$Update)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-try { if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } } catch {}
+try {
+ if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) }
+ if(-not [Console]::IsInputRedirected){ [Console]::InputEncoding=[Text.UTF8Encoding]::new($false) }
+} catch {}
+if([Environment]::OSVersion.Version.Build -ge 10586 -and -not [Console]::IsOutputRedirected -and -not $env:NO_COLOR -and (-not $env:TERM -or $env:TERM -eq 'dumb')){
+ $env:TERM='xterm-256color'
+}
+$vqHadBanner=Test-Path Env:VEZQUILL_BANNER_SHOWN
+$vqPrevBanner=$env:VEZQUILL_BANNER_SHOWN
+try{
 function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
 function Write-VqStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
  if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
  else { Write-Host "$Mark  $Text" }
 }
 function Write-VqBanner([string]$Title) {
+ if($env:VEZQUILL_BANNER_SHOWN -eq '1'){
+  Write-VqStep ([string][char]0x25C6) $Title
+  return
+ }
+ $env:VEZQUILL_BANNER_SHOWN='1'
  $B=[string][char]0x2588
  $B5=($B*5); $B4=($B*4); $B3=($B*3)
  $lines=@(
@@ -159,3 +173,6 @@ try{
  Remove-Item -LiteralPath $resolved -Recurse -Force
 }
 Start-VezquillSetup
+}finally{
+ if($vqHadBanner){$env:VEZQUILL_BANNER_SHOWN=$vqPrevBanner}else{Remove-Item Env:VEZQUILL_BANNER_SHOWN -ErrorAction SilentlyContinue}
+}

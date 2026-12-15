@@ -2,13 +2,24 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $env:VEZQUILL_WINDOWS_LAUNCHER='1'
 Set-Location -LiteralPath $root
-try { if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) } } catch {}
+try {
+ if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) }
+ if(-not [Console]::IsInputRedirected){ [Console]::InputEncoding=[Text.UTF8Encoding]::new($false) }
+} catch {}
+if([Environment]::OSVersion.Version.Build -ge 10586 -and -not [Console]::IsOutputRedirected -and -not $env:NO_COLOR -and (-not $env:TERM -or $env:TERM -eq 'dumb')){
+ $env:TERM='xterm-256color'
+}
 function Test-VqColor { return (-not $env:NO_COLOR) -and (-not [Console]::IsOutputRedirected) }
 function Write-VqStep([string]$Mark,[string]$Text,[string]$Color='38;2;255;180;94') {
  if(Test-VqColor){ Write-Host ("$([char]27)[${Color}m${Mark}$([char]27)[0m  $Text") }
  else { Write-Host "$Mark  $Text" }
 }
 function Write-VqBanner {
+ if($env:VEZQUILL_BANNER_SHOWN -eq '1'){
+  Write-VqStep ([string][char]0x25C6) 'Uninstall Vezquill'
+  return
+ }
+ $env:VEZQUILL_BANNER_SHOWN='1'
  $B=[string][char]0x2588
  $B5=($B*5); $B4=($B*4); $B3=($B*3)
  $lines=@(
@@ -150,7 +161,7 @@ try{
  }
  elseif($result -in @(43,44,46,47)){
   $settingsMode=if($result -eq 46){'keep'}elseif($result -eq 47){'overwrite'}else{''}
-  & $runtime -e "console.log(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd(),process.argv[1]||undefined))" $settingsMode
+  & $runtime -e "require('./scripts/setup-terminal.cjs').showNote(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd(),process.argv[1]||undefined),'Planned cleanup').catch(e=>{console.error(e.message);process.exitCode=1;})" $settingsMode
   if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
   $packages=@()
   if(Get-Command winget.exe -ErrorAction SilentlyContinue){
@@ -158,7 +169,7 @@ try{
   }
   if($packages.Count){Write-VqStep ([string][char]0x25B2) 'Shared Windows programs (ownership unknown)' '38;2;251;191;36'}
   if($result -in @(44,46,47) -and $packages.Count){
-   for($i=0;$i -lt $packages.Count;$i++){Write-Host ("  "+($i+1)+". "+$packages[$i].Label)}
+   for($i=0;$i -lt $packages.Count;$i++){Write-VqStep ([string][char]0x2502) (($i+1).ToString()+". "+$packages[$i].Label) '2'}
    $selection=(Read-Host 'Also remove shared programs? Enter numbers separated by spaces, or press Enter to keep all').Trim()
    $selected=@()
    if($selection){
@@ -169,7 +180,7 @@ try{
    }
    $packages=$selected
   }
-  foreach($package in $packages){Write-Host ('Also removing: '+$package.Label)}
+  foreach($package in $packages){Write-VqStep ([string][char]0x2502) ('Also removing: '+$package.Label) '2'}
   $answer=Read-Host 'Remove listed items? [y/N] or A for individual options'
   if($answer -eq 'a'){& $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') --individual;exit $LASTEXITCODE}
   if($answer -notin @('y','yes')){exit 0}

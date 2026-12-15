@@ -10,6 +10,42 @@ if (!['dev', 'start'].includes(mode)) throw new Error('Choose dev or start.');
 const port = process.env.VEZQUILL_PORT || '2303';
 if (!/^\d+$/.test(port) || Number(port) < 1024 || Number(port) > 65535) throw new Error('Invalid local port.');
 
+function readGitRevision(repoRoot) {
+  try {
+    let gitDir = path.join(repoRoot, '.git');
+    const st = fs.lstatSync(gitDir, { throwIfNoEntry: false });
+    if (!st) return '';
+    if (st.isFile()) {
+      const pointer = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitDir, 'utf8'));
+      if (!pointer) return '';
+      gitDir = path.resolve(repoRoot, pointer[1].trim());
+    } else if (!st.isDirectory()) {
+      return '';
+    }
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    if (/^[a-f0-9]{40}$/.test(head)) return head;
+    if (!head.startsWith('ref: ')) return '';
+    const ref = head.slice(5).trim();
+    if (!ref || ref.includes('..') || path.isAbsolute(ref) || !/^[A-Za-z0-9_./-]+$/.test(ref)) return '';
+    const loose = path.join(gitDir, ref);
+    if (fs.existsSync(loose)) {
+      const sha = fs.readFileSync(loose, 'utf8').trim();
+      if (/^[a-f0-9]{40}$/.test(sha)) return sha;
+    }
+    const packedPath = path.join(gitDir, 'packed-refs');
+    if (fs.existsSync(packedPath)) {
+      for (const line of fs.readFileSync(packedPath, 'utf8').split(/\r?\n/)) {
+        if (!line || line.startsWith('#') || line.startsWith('^')) continue;
+        const space = line.indexOf(' ');
+        if (space === 40 && line.slice(41) === ref && /^[a-f0-9]{40}$/.test(line.slice(0, 40))) {
+          return line.slice(0, 40);
+        }
+      }
+    }
+  } catch { /* Ignore unreadable git metadata. */ }
+  return '';
+}
+
 function openServerLog(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const logFile = path.join(dataDir, '.vezquill-server.log');
@@ -92,7 +128,8 @@ async function launch() {
     windowsHide: true,
     env: {
       ...process.env,
-      VEZQUILL_REVISION: receipt.revision || '',
+      VEZQUILL_REVISION: receipt.revision || readGitRevision(root),
+      VEZQUILL_ASSET_DIGEST: receipt.releaseDigest || '',
       VEZQUILL_TOOLS: JSON.stringify(toolPaths),
       VEZQUILL_MANAGED: managed ? '1' : '0',
       VEZQUILL_CAN_STOP_SERVER: allowStopServer ? '1' : '0',
@@ -138,7 +175,7 @@ async function launch() {
     for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stop);
     if (maintenance) {
       try {
-        await require('./maintenance.cjs').maintain(root, maintenance.version);
+        await require('./maintenance.cjs').maintain(root, maintenance.version, maintenance.targetRevision);
         console.log('Maintenance complete. Restarting Vezquill on http://127.0.0.1:' + port + '/ ...');
         if (isSupervisor) {
           const next = spawn(process.execPath, [__filename, ...process.argv.slice(2)], {

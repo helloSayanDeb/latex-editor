@@ -168,17 +168,22 @@ async function main(){
   require('./workspace-install.cjs').prepare(root);
   const cache=ledger.claim(root,'npm-cache');
   const options={cwd:root,env:{...process.env,CI:'1',NEXT_TELEMETRY_DISABLED:'1',npm_config_cache:cache}};
-  if(process.platform==='win32')await core.runWithTaskLog('Installing application dependencies (npm ci)','powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options);
-  else await core.runWithTaskLog('Installing application dependencies (npm ci)','npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
+  const npmSummary=lines=>{
+   const added=[...lines].reverse().find(l=>/\badded\s+\d+\s+package/i.test(l));
+   const match=added?.match(/\badded\s+(\d+)\s+packages?/i);
+   return match?`Installed dependencies (${match[1]} packages)`:'Installed application dependencies';
+  };
+  if(process.platform==='win32')await core.runWithTaskLog('Installing application dependencies (npm ci)','powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options,{successMessage:npmSummary});
+  else await core.runWithTaskLog('Installing application dependencies (npm ci)','npm',['ci','--omit=dev','--no-audit','--no-fund'],options,{successMessage:npmSummary});
   // Stage B transition: @clack/prompts is now inside node_modules.
   await loadClack();
-  await core.runWithTaskLog('Syncing offline PDF assets',process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options);
-  await core.runWithTaskLog('Building Vezquill production bundle',process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options);
+  await core.runWithTaskLog('Syncing offline PDF assets',process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options,{successMessage:lines=>{const ver=[...lines].reverse().find(l=>/PDF\.js\s+[\d.]+/i.test(l))?.match(/PDF\.js\s+([\d.]+)/i)?.[1];return ver?`Synced offline PDF assets (PDF.js ${ver})`:'Synced offline PDF assets';}});
+  await core.runWithTaskLog('Building Vezquill production bundle',process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options,{successMessage:'Built Vezquill production bundle'});
   ledger.complete(root,'npm-cache');
  }else{
   await loadClack();
  }
- await logStep('2 / 5  Check actual PDF compilation');let results=await core.verifyAll(data);
+ await logStep('2 / 5  Check existing TeX compilers');let results=await core.verifyAll(data,{initial:true});
  while(!results.every(result=>result.ok)){
   let freeLine='';
   try{const free=fs.statfsSync(data);freeLine=' · Free space: '+Math.round(Number(free.bavail)*Number(free.bsize)/1024**3)+' GB';}catch{}
@@ -224,7 +229,7 @@ async function main(){
     await logStep('3 / 5  Download / install');
     await core.install(choice,root,data,size);
    }
-   await logStep('4 / 5  Verify all three engines again');results=await core.verifyAll(data);
+   await logStep('4 / 5  Verify PDF compilation');results=await core.verifyAll(data);
   }catch(error){await logWarn('Installation/check failed: '+error.message+' — You can retry, choose an existing directory or continue editing.');}
  }
  const verified=results.filter(result=>result.ok);
@@ -253,7 +258,7 @@ async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run'
   const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);
   if(page?.ok && page.headers.get('x-vezquill-installation')===ledger.read(targetRoot).id){
    if(desktop){
-    await renderHeader('Opening Vezquill…');
+    await renderHeader('Opening Vezquill…',undefined,{compact:true});
     await logSuccess(`Already running at ${url}`);
    }
    await openBrowser();
@@ -264,7 +269,7 @@ async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run'
  }
  const verifiedFlag=core.readSettings(targetData).defaultEngine?['--setup-verified']:[];
  if(desktop){
-  await renderHeader('Opening Vezquill…');
+  await renderHeader('Opening Vezquill…',undefined,{compact:true});
   await new Promise((resolve,reject)=>{
    const launcher=require('node:child_process').spawn(process.execPath,[path.join(targetRoot,'scripts','launch-local.cjs'),'start','--detached','--idle-shutdown','--no-engine-prompt',...verifiedFlag],{cwd:targetRoot,stdio:['ignore','pipe','pipe'],windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:targetData}});
    let errOut='';
@@ -299,5 +304,5 @@ async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run'
  const stop=()=>{child.kill();};process.once('SIGINT',stop);process.once('SIGTERM',stop);
  try{let ready=false;for(let i=0;i<120&&!exited;i++){try{const response=await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)});await response.body?.cancel();if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,500));}if(!ready)throw new Error('Local server did not become ready.');await openBrowser();await showNote(`Vezquill is ready: ${url}\nKeep this terminal open. Ctrl+C stops the server.`,'Workstation running');await new Promise(resolve=>{if(exited)resolve();else child.once('exit',resolve);});}catch(error){child.kill();throw error;}finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
 }
-if(require.main===module)main().catch(error=>{console.error('\n  '+error.message);process.exitCode=1;});
+if(require.main===module)main().catch(error=>{if(!error?.clackCancelled)console.error('\n  '+error.message);process.exitCode=1;});
 module.exports={main};

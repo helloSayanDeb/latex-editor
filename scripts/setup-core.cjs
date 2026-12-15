@@ -14,7 +14,8 @@ function run(file,args,options={}){return new Promise((resolve,reject)=>{
  process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  child.once('error',error=>{cleanup();reject(error);});child.once('exit',(code,signal)=>{cleanup();if(code===0)resolve();else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));});
 });}
-async function runWithTaskLog(title,file,args,options={}){
+async function runWithTaskLog(title,file,args,options={},logOptions={}){
+ const lines=[];
  return term.logTask(title,async task=>{
   await new Promise((resolve,reject)=>{
    const child=cp.spawn(file,args,{stdio:['ignore','pipe','pipe'],windowsHide:true,...options});
@@ -24,32 +25,46 @@ async function runWithTaskLog(title,file,args,options={}){
    let carry='';
    const pushChunk=chunk=>{
     const text=(carry+chunk.toString('utf8')).replace(/\r/g,'\n');
-    const lines=text.split('\n');
-    carry=lines.pop()||'';
-    for(const line of lines){const cleanLine=line.trim();if(cleanLine)task.message(cleanLine);}
+    const parts=text.split('\n');
+    carry=parts.pop()||'';
+    for(const line of parts){const cleanLine=line.trim();if(cleanLine){lines.push(cleanLine);task.message(cleanLine);}}
    };
    child.stdout?.on('data',pushChunk);
    child.stderr?.on('data',pushChunk);
    child.once('error',error=>{cleanup();reject(error);});
    child.once('exit',(code,signal)=>{
-    if(carry.trim())task.message(carry.trim());
+    if(carry.trim()){lines.push(carry.trim());task.message(carry.trim());}
     cleanup();
     if(code===0)resolve();
     else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));
    });
   });
- });
+  return lines;
+ },logOptions);
 }
 async function verifyEngine(engine,file){if(!engines.includes(engine))throw new Error('Unknown engine.');if(!file)return{engine,ok:false,error:'Not found'};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-engine-'));try{const b=String.fromCharCode(92);const condition=engine==='pdflatex'?'ifPDFTeX':engine==='xelatex'?'ifXeTeX':'ifLuaTeX';fs.writeFileSync(path.join(dir,'probe.tex'),b+'documentclass{article}'+b+'usepackage{iftex}'+b+condition+b+'else'+b+'errmessage{Wrong engine}'+b+'fi'+b+'begin{document}Vezquill engine check.'+b+'end{document}');const env={};for(const key of ['PATH','SystemRoot','SYSTEMROOT','WINDIR','TEMP','TMP','HOME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','COMSPEC'])if(process.env[key])env[key]=process.env[key];env.PATH=[path.dirname(file),env.PATH].filter(Boolean).join(path.delimiter);await new Promise((resolve,reject)=>cp.execFile(file,['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','./probe.tex'],{cwd:dir,env,windowsHide:true,timeout:5*60*1000,maxBuffer:2*1024*1024},(error)=>error?reject(error):resolve()));const pdf=fs.readFileSync(path.join(dir,'probe.pdf'));if(pdf.subarray(0,5).toString()!=='%PDF-')throw new Error('No valid PDF produced.');return{engine,file,ok:true};}catch(error){let detail='';try{detail=fs.readFileSync(path.join(dir,'probe.log'),'utf8').split('\n').filter(line=>/^!/.test(line)).slice(0,3).join(' ');}catch{}return{engine,file,ok:false,error:detail||error.message};}finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-engine-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
-async function verifyAll(root){
+async function verifyAll(root,{initial=false}={}){
  const dirs=candidates(root),results=[];
  const userBin=path.join(os.homedir(),'bin');
  if(process.platform==='darwin'&&fs.existsSync(path.join(userBin,'miktex')))dirs.push(userBin);
  const interactive=process.stdout.isTTY&&!process.argv.includes('--check');
- for(const engine of engines){
+ const resolved=engines.map(engine=>({engine,file:resolve(engine,dirs)}));
+ if(initial&&interactive&&resolved.every(item=>!item.file)){
+  return term.spinTask(
+   'Checking existing TeX compilers...',
+   async()=>resolved.map(item=>({engine:item.engine,ok:false,error:'Not found'})),
+   {successMessage:'No existing TeX distribution detected yet'}
+  );
+ }
+ for(const {engine,file} of resolved){
+  if(initial&&interactive&&!file){
+   await term.logWarn(`Missing ${engine} — not found`);
+   results.push({engine,ok:false,error:'Not found'});
+   continue;
+  }
   const result=interactive
-   ?await term.spinTask(`Checking ${engine}...`,()=>verifyEngine(engine,resolve(engine,dirs)),{isSuccess:r=>r.ok,successMessage:r=>`${r.ok?'PASS':'FAIL'} ${r.engine}${r.ok?' — actual PDF generated':' — '+r.error}`})
-   :await verifyEngine(engine,resolve(engine,dirs));
+   ?await term.spinTask(`Checking ${engine}...`,()=>verifyEngine(engine,file),{isSuccess:r=>r.ok,successMessage:r=>`${r.ok?'PASS':'FAIL'} ${r.engine}${r.ok?' — actual PDF generated':' — '+r.error}`})
+   :await verifyEngine(engine,file);
   results.push(result);
   if(!interactive)console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);
  }
@@ -123,7 +138,7 @@ async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file
  console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
  return received;
 }
-async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer','powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args]);}
+async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer','powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args],{},{successMessage:'TeX Live installer completed'});}
 async function verifiedArchive(file, expected) {
  const stat=fs.lstatSync(file,{throwIfNoEntry:false});
  if(!stat)return false;
@@ -179,16 +194,12 @@ async function prepareWindowsTeX(bin,distribution,minimal){
     const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
     // TeX Live post-install scripts invoke perl by name, even when tlmgr was launched directly.
     const options={cwd:tree,env:{...process.env,PATH:[bin,path.dirname(perl),process.env.PATH].join(path.delimiter)}};
-    await runWithTaskLog(`Installing ${distribution} base packages`,perl,[manager,'install',...packages],options);
+    await runWithTaskLog(`Installing ${distribution} base packages`,perl,[manager,'install',...packages],options,{successMessage:`Installed ${distribution} base packages`});
    }
    fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
    if(!resolve('synctex',[bin]))throw new Error(distribution+' setup is missing SyncTeX.');
    for(const engine of engines){
-    await term.spinTask(`Verifying ${engine}...`,async()=>{
-     const result=await verifyEngine(engine,resolve(engine,[bin]));
-     if(!result.ok)throw new Error(distribution+' verification failed for '+engine+': '+result.error);
-     return result;
-    },{successMessage:`Verified ${engine}`});
+    if(!resolve(engine,[bin]))throw new Error(distribution+' setup is missing '+engine+'.');
    }
 }
 async function install(id,root,settingsRoot=root,size){
@@ -218,11 +229,7 @@ async function install(id,root,settingsRoot=root,size){
    });
   },{limit:6,successMessage:'MiKTeX binaries extracted and initialized'});
   for(const engine of engines){
-   await term.spinTask(`Verifying ${engine}...`,async()=>{
-    const result=await verifyEngine(engine,resolve(engine,[bin]));
-    if(!result.ok)throw new Error('Private MiKTeX setup could not compile the '+engine+' verification document: '+result.error);
-    return result;
-   },{successMessage:`Verified ${engine}`});
+   if(!resolve(engine,[bin]))throw new Error('Private MiKTeX setup is missing '+engine+'.');
   }
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
   ledger.complete(root,id,{binDirectory:bin});
@@ -245,8 +252,8 @@ async function install(id,root,settingsRoot=root,size){
    const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(archive))hash.update(chunk);
    if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
   },{successMessage:'TinyTeX checksum verified'});
-  if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target});
-  else await runWithTaskLog('Extracting TinyTeX archive','tar',['-xJf',archive,'-C',target]);
+  if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target},{successMessage:'Extracted TinyTeX distribution'});
+  else await runWithTaskLog('Extracting TinyTeX archive','tar',['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){

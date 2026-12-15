@@ -1,4 +1,5 @@
 const path=require('node:path');
+const os=require('node:os');
 const readline=require('node:readline');
 const {createInterface}=require('node:readline/promises');
 const {createRequire}=require('node:module');
@@ -6,9 +7,11 @@ const {pathToFileURL}=require('node:url');
 const {stripVTControlCharacters}=require('node:util');
 
 const useColor=()=>Boolean(process.stdout.isTTY&&!process.env.NO_COLOR);
+const winBuild=()=>process.platform==='win32'?Number(os.release().split('.')[2]||0):0;
 const isUnicode=()=>{
- if(process.platform!=='win32')return process.env.TERM!=='linux';
- return Boolean(process.env.CI||process.env.WT_SESSION||process.env.TERMINUS_SUBLIME||process.env.ConEmuTask==='{cmd::Cmder}'||process.env.TERM_PROGRAM==='Terminus-Sublime'||process.env.TERM_PROGRAM==='vscode'||process.env.TERM==='xterm-256color'||process.env.TERM==='alacritty'||process.env.TERMINAL_EMULATOR==='JetBrains-JediTerm');
+ if(process.env.NO_COLOR||!process.stdout.isTTY||process.env.TERM==='linux'||process.env.TERM==='dumb')return false;
+ if(process.platform!=='win32')return true;
+ return Boolean(process.env.CI||process.env.WT_SESSION||process.env.TERMINUS_SUBLIME||process.env.ConEmuTask==='{cmd::Cmder}'||process.env.TERM_PROGRAM==='Terminus-Sublime'||process.env.TERM_PROGRAM==='vscode'||process.env.TERM==='xterm-256color'||process.env.TERM==='alacritty'||process.env.TERMINAL_EMULATOR==='JetBrains-JediTerm'||winBuild()>=10586);
 };
 const sym=(u,a)=>isUnicode()?u:a;
 const amber=s=>useColor()?`\x1b[38;2;255;180;94m${s}\x1b[0m`:String(s);
@@ -20,6 +23,11 @@ const errorText=s=>useColor()?`\x1b[38;2;248;113;113m${s}\x1b[0m`:String(s);
 const bold=s=>useColor()?`\x1b[1m${s}\x1b[0m`:String(s);
 const paintLetters=line=>useColor()?line.replace(/█+|[╗╚╔═║╝]+/gu,run=>run.startsWith('█')?amber(run):'\x1b[38;2;151;97;43m'+run+'\x1b[0m'):line;
 const clean=text=>String(text).replace(/[\x00-\x1f\x7f]/g,' ');
+const fitLine=(text,reserve=8)=>{
+ const str=clean(text).trim();
+ const max=Math.max(16,(process.stdout.columns||80)-reserve);
+ return str.length>max?str.slice(0,max-1)+sym('…','...'):str;
+};
 
 let cachedClack=null;
 function resolveClackPath(){
@@ -34,6 +42,9 @@ async function loadClack(){
  const promptsPath=resolveClackPath();
  if(!promptsPath)return null;
  try{
+  if(process.platform==='win32'&&process.stdout.isTTY&&!process.env.NO_COLOR&&!process.env.CI&&(!process.env.TERM||process.env.TERM==='dumb')&&winBuild()>=10586){
+   process.env.TERM='xterm-256color';
+  }
   const prompts=await import(pathToFileURL(promptsPath).href);
   const core=createRequire(promptsPath)('@clack/core');
   // Prevent accidental spacebar cancellation in menus while preserving Esc & Ctrl+C.
@@ -48,12 +59,21 @@ function printBanner(){
  console.log(lines.map(line=>line.startsWith('✻')?amber(line):paintLetters(line)).join('\n'));
 }
 
-async function renderHeader(title,subtitle){
- printBanner();
+async function renderHeader(title,subtitle,{compact=false}={}){
+ const showFull=!compact&&process.env.VEZQUILL_BANNER_SHOWN!=='1';
+ if(showFull){
+  printBanner();
+  process.env.VEZQUILL_BANNER_SHOWN='1';
+ }
  const clack=await loadClack();
  if(clack){
-  clack.prompts.intro(amber(' '+clean(title)+' '));
+  clack.prompts.intro(amber(clean(title)));
   if(subtitle)clack.prompts.log.message(muted(clean(subtitle)),{symbol:muted(clack.prompts.S_BAR)});
+  return;
+ }
+ if(!showFull){
+  console.log(`${amber(sym('◆','*'))}  ${bold(clean(title))}`);
+  if(subtitle)console.log(`${muted(sym('│','|'))}  ${muted(clean(subtitle))}`);
   return;
  }
  const tl=sym('╭','+'),tr=sym('╮','+'),bl=sym('╰','+'),br=sym('╯','+'),h=sym('─','-'),v=sym('│','|');
@@ -201,7 +221,9 @@ async function chooseClack(clack,title,options){
     continue;
    }
    prompts.cancel('Setup cancelled.');
-   throw new Error('Setup cancelled.');
+   const err=new Error('Setup cancelled.');
+   err.clackCancelled=true;
+   throw err;
   }
   return result;
  }
@@ -217,6 +239,8 @@ async function chooseStageA(title,options){
   }
   return from;
  };
+ const showFullBanner=process.env.VEZQUILL_BANNER_SHOWN!=='1';
+ if(showFullBanner)process.env.VEZQUILL_BANNER_SHOWN='1';
  const wasRaw=process.stdin.isRaw;
  readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?25l');
  const activeDot=sym('●','>'),idleDot=sym('○',' '),bar=sym('│','|'),headMark=sym('◆','*'),doneMark=sym('◇','o'),endMark=sym('╰','+'),horiz=sym('─','-');
@@ -229,7 +253,7 @@ async function chooseStageA(title,options){
    return;
   }
   const innerWidth=Math.max(12,width-5);
-  const brand=require('./setup-banner.cjs').banner(columns,rows).map(line=>line.startsWith('✻')?amber(line):paintLetters(line));
+  const brand=(showFullBanner?require('./setup-banner.cjs').banner(columns,rows):['✻ Vezquill']).map(line=>line.startsWith('✻')?amber(line):paintLetters(line));
   const titleLines=wrap(title,innerWidth).slice(0,2);
   const out=[...brand,'',`${amber(headMark)}  ${bold(titleLines[0])}`,...titleLines.slice(1).map(l=>`${amber(bar)}  ${bold(l)}`)];
   const summaries=options.map(item=>item.summary?wrap(item.summary,innerWidth-4):[]);
@@ -289,7 +313,7 @@ async function question(label,opts={}){
    defaultValue:opts.defaultValue,
    validate:opts.validate,
   });
-  if(clack.prompts.isCancel(value)){clack.prompts.cancel('Setup cancelled.');throw new Error('Setup cancelled.');}
+  if(clack.prompts.isCancel(value)){clack.prompts.cancel('Setup cancelled.');const err=new Error('Setup cancelled.');err.clackCancelled=true;throw err;}
   return String(value??'').trim();
  }
  const terminal=createInterface({input:process.stdin,output:process.stdout});
@@ -314,7 +338,7 @@ async function confirmChoice(message,{initialValue=false,active='Yes',inactive='
  const clack=await loadClack();
  if(clack&&process.stdin.isTTY&&process.stdout.isTTY){
   const result=await clack.prompts.confirm({message:clean(message),initialValue,active,inactive});
-  if(clack.prompts.isCancel(result)){clack.prompts.cancel('Setup cancelled.');throw new Error('Setup cancelled.');}
+  if(clack.prompts.isCancel(result)){clack.prompts.cancel('Setup cancelled.');const err=new Error('Setup cancelled.');err.clackCancelled=true;throw err;}
   return Boolean(result);
  }
  const suffix=initialValue?'[Y/n]':'[y/N]';
@@ -323,13 +347,37 @@ async function confirmChoice(message,{initialValue=false,active='Yes',inactive='
  return ['y','yes'].includes(answer);
 }
 
+async function runTtySpinner(initialText,fn){
+ const frames=isUnicode()?['◒','◐','◓','◑']:['•','o','O','0'];
+ let frame=0,label=fitLine(initialText);
+ console.log(muted(sym('│','|')));
+ process.stdout.write(`\x1b[?25l${amber(frames[0])}  ${label}`);
+ const timer=setInterval(()=>{
+  frame=(frame+1)%frames.length;
+  readline.clearLine(process.stdout,0);
+  process.stdout.write(`\r${amber(frames[frame])}  ${label}`);
+ },80);
+ try{
+  return await fn(msg=>{
+   if(!msg)return;
+   label=fitLine(msg);
+   readline.clearLine(process.stdout,0);
+   process.stdout.write(`\r${amber(frames[frame])}  ${label}`);
+  });
+ }finally{
+  clearInterval(timer);
+  readline.clearLine(process.stdout,0);
+  process.stdout.write('\r\x1b[?25h');
+ }
+}
+
 async function spinTask(title,fn,{successMessage,errorMessage,isSuccess}={}){
  const clack=await loadClack();
  if(clack&&process.stdout.isTTY){
   const s=clack.prompts.spinner({styleFrame:amber});
-  s.start(clean(title));
+  s.start(fitLine(title));
   try{
-   const result=await fn(msg=>s.message(clean(msg)));
+   const result=await fn(msg=>{if(msg)s.message(fitLine(msg));});
    const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
    const ok=typeof isSuccess==='function'?Boolean(isSuccess(result)):true;
    if(ok)s.stop(clean(done));
@@ -340,7 +388,18 @@ async function spinTask(title,fn,{successMessage,errorMessage,isSuccess}={}){
    throw error;
   }
  }
- console.log(`${amber(sym('◆','*'))}  ${clean(title)}`);
+ if(process.stdout.isTTY){
+  try{
+   const result=await runTtySpinner(title,fn);
+   const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
+   const ok=typeof isSuccess==='function'?Boolean(isSuccess(result)):true;
+   console.log(`${ok?successText(sym('◇','o')):errorText(sym('■','x'))}  ${clean(done)}`);
+   return result;
+  }catch(error){
+   console.log(`${errorText(sym('■','x'))}  ${clean(typeof errorMessage==='function'?errorMessage(error):(errorMessage||error.message))}`);
+   throw error;
+  }
+ }
  const result=await fn(()=>{});
  const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
  const ok=typeof isSuccess==='function'?Boolean(isSuccess(result)):true;
@@ -351,13 +410,19 @@ async function spinTask(title,fn,{successMessage,errorMessage,isSuccess}={}){
 async function progressTask(title,total,fn,{style='heavy',size=32,stopMessage}={}){
  const clack=await loadClack();
  const max=Math.max(1,Number(total)||1);
+ const fitProg=msg=>{
+  if(!msg)return undefined;
+  const maxLen=Math.max(12,(process.stdout.columns||80)-size-8);
+  const str=clean(msg).trim();
+  return str.length>maxLen?str.slice(0,maxLen-1)+sym('…','...'):str;
+ };
  if(clack&&process.stdout.isTTY){
-  const p=clack.prompts.progress({max,size,style});
+  const p=clack.prompts.progress({max,size,style,styleFrame:amber});
   p.start(clean(title));
   try{
    const result=await fn({
-    advance:(step=1,msg)=>p.advance(step,msg?clean(msg):undefined),
-    message:msg=>p.message(clean(msg)),
+    advance:(step=1,msg)=>p.advance(step,fitProg(msg)),
+    message:msg=>p.message(fitProg(msg)),
    });
    const done=typeof stopMessage==='function'?stopMessage(result):(stopMessage||title);
    p.stop(clean(done));
@@ -375,14 +440,14 @@ async function progressTask(title,total,fn,{style='heavy',size=32,stopMessage}={
    if(process.stdout.isTTY&&(Date.now()-lastDraw>=120||count===max)){
     lastDraw=Date.now();
     readline.clearLine(process.stdout,0);
-    process.stdout.write(`\r${muted(sym('│','|'))}  [${count}/${max}] ${msg?clean(msg):''}`);
+    process.stdout.write(`\r${muted(sym('│','|'))}  [${count}/${max}] ${fitProg(msg)||''}`);
    }
   },
   message:msg=>{
    if(process.stdout.isTTY&&Date.now()-lastDraw>=200){
     lastDraw=Date.now();
     readline.clearLine(process.stdout,0);
-    process.stdout.write(`\r${muted(sym('│','|'))}  [${count}/${max}] ${clean(msg)}`);
+    process.stdout.write(`\r${muted(sym('│','|'))}  [${count}/${max}] ${fitProg(msg)||''}`);
    }
   },
  });
@@ -392,47 +457,101 @@ async function progressTask(title,total,fn,{style='heavy',size=32,stopMessage}={
  return result;
 }
 
-async function logTask(title,fn,{limit=8,successMessage}={}){
+async function logTask(title,fn,{limit=8,successMessage,errorMessage}={}){
  const clack=await loadClack();
+ const keepLimit=Math.max(1,Number(limit)||8);
+ const recent=[];
+ let onStatus=()=>{};
+ const pushLine=msg=>{
+  for(const part of String(msg??'').split(/\r?\n/)){
+   const s=clean(part).trim();
+   if(!s)continue;
+   recent.push(s);
+   if(recent.length>Math.max(20,keepLimit))recent.shift();
+   onStatus(s);
+  }
+ };
+ const taskApi={
+  message:pushLine,
+  group:name=>{
+   const header=clean(name||'').trim();
+   if(header)pushLine(header);
+   return {message:pushLine,error:pushLine,success:pushLine};
+  },
+ };
  if(clack&&process.stdout.isTTY){
-  const tl=clack.prompts.taskLog({title:clean(title),limit});
+  const s=clack.prompts.spinner({styleFrame:amber});
+  onStatus=line=>s.message(`${clean(title)} · ${line}`);
+  s.start(fitLine(title));
   try{
-   const result=await fn({
-    message:msg=>tl.message(clean(msg)),
-    group:name=>tl.group(clean(name)),
-   });
-   const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
-   tl.success(clean(done));
+   const result=await fn(taskApi);
+   const done=typeof successMessage==='function'?successMessage(result,recent):(successMessage||title);
+   s.stop(clean(done));
    return result;
   }catch(error){
-   tl.error(clean(error.message),{showLog:true});
+   const errMsg=typeof errorMessage==='function'?errorMessage(error,recent):(errorMessage||error.message||title);
+   s.error(clean(errMsg));
+   for(const line of recent.slice(-keepLimit)){
+    clack.prompts.log.message(muted(line),{symbol:muted(clack.prompts.S_BAR),spacing:0});
+   }
+   throw error;
+  }
+ }
+ if(process.stdout.isTTY){
+  try{
+   const result=await runTtySpinner(title,async update=>{
+    onStatus=line=>update(`${clean(title)} · ${line}`);
+    return fn(taskApi);
+   });
+   const done=typeof successMessage==='function'?successMessage(result,recent):(successMessage||title);
+   console.log(`${successText(sym('◇','o'))}  ${clean(done)}`);
+   return result;
+  }catch(error){
+   const errMsg=typeof errorMessage==='function'?errorMessage(error,recent):(errorMessage||error.message||title);
+   console.log(`${errorText(sym('■','x'))}  ${clean(errMsg)}`);
+   for(const line of recent.slice(-keepLimit))console.log(`${muted(sym('│','|'))}  ${muted(line)}`);
    throw error;
   }
  }
  console.log(`${amber(sym('◆','*'))}  ${clean(title)}`);
- const result=await fn({
-  message:msg=>{if(msg)console.log(`${muted(sym('│','|'))}  ${clean(msg)}`);},
-  group:name=>{
-   console.log(`${muted(sym('│','|'))}  ${bold(clean(name))}`);
-   return {message:msg=>{if(msg)console.log(`${muted(sym('│','|'))}  ${clean(msg)}`);},error:msg=>console.error(errorText(clean(msg))),success:msg=>console.log(successText(clean(msg)))};
-  },
- });
- const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
- console.log(`${successText(sym('◇','o'))}  ${clean(done)}`);
- return result;
+ try{
+  const result=await fn(taskApi);
+  const done=typeof successMessage==='function'?successMessage(result,recent):(successMessage||title);
+  console.log(`${successText(sym('◇','o'))}  ${clean(done)}`);
+  return result;
+ }catch(error){
+  for(const line of recent.slice(-keepLimit))console.log(`${muted(sym('│','|'))}  ${muted(line)}`);
+  throw error;
+ }
 }
 
 async function showNote(message,title=''){
+ const text=String(message??'').replace(/\r\n/g,'\n');
+ const heading=clean(title);
  const clack=await loadClack();
- if(clack){clack.prompts.note(String(message),clean(title));return;}
- if(title)console.log(`\n${amber(sym('◇','o'))}  ${bold(clean(title))}`);
- for(const line of String(message).split(/\r?\n/))console.log(`${muted(sym('│','|'))}  ${line}`);
+ if(clack){clack.prompts.note(text,heading);return;}
+ const tl=sym('╭','+'),tr=sym('╮','+'),bl=sym('├','+'),br=sym('╯','+'),h=sym('─','-'),v=sym('│','|'),s=sym('◇','o');
+ const maxCols=Math.max(24,(process.stdout.columns||80)-8);
+ const lines=text.split('\n').flatMap(l=>l?wrap(l,maxCols):['']);
+ const width=Math.max(heading.length+2,...lines.map(l=>stripVTControlCharacters(l).length))+2;
+ if(heading){
+  console.log(`${muted(v)}\n${successText(s)}  ${bold(heading)} ${muted(h.repeat(Math.max(1,width-heading.length-1))+tr)}`);
+ }else{
+  console.log(`${muted(v)}\n${muted(tl+h.repeat(width+2)+tr)}`);
+ }
+ console.log(`${muted(v)}  ${' '.repeat(width)}${muted(v)}`);
+ for(const line of lines){
+  const pad=Math.max(0,width-stripVTControlCharacters(line).length);
+  console.log(`${muted(v)}  ${line}${' '.repeat(pad)}${muted(v)}`);
+ }
+ console.log(`${muted(v)}  ${' '.repeat(width)}${muted(v)}`);
+ console.log(`${muted(bl+h.repeat(width+2)+br)}`);
 }
 
 async function showOutro(message){
  const clack=await loadClack();
  if(clack){clack.prompts.outro(amber(clean(message)));return;}
- console.log(`${amber(sym('╰','+'))}  ${amber(clean(message))}`);
+ console.log(`${muted(sym('│','|'))}\n${muted(sym('└','+'))}  ${amber(clean(message))}\n`);
 }
 
 async function logStep(msg){
@@ -464,5 +583,5 @@ async function logInfo(msg){
 module.exports={
  choose,question,pressEnter,confirmChoice,amber,accent,muted,successText,warnText,errorText,bold,
  frame,printBanner,renderHeader,spinTask,progressTask,logTask,showNote,showOutro,
- logStep,logSuccess,logWarn,logError,logInfo,hasClack,loadClack,
+ logStep,logSuccess,logWarn,logError,logInfo,hasClack,loadClack,isUnicode,
 };

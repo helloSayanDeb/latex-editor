@@ -74,6 +74,41 @@ const core=require('./setup-core.cjs');
   assert.equal(progVal,99);
   const logVal=await term.logTask('Unit log',async task=>{task.message('line 1');return 'logged';},{successMessage:v=>`log:${v}`});
   assert.equal(logVal,'logged');
+
+  // Verify isUnicode() Win10/11 TTY detection + NO_COLOR, non-TTY, TERM=linux, TERM=dumb overrides
+  assert.equal(typeof term.isUnicode,'function');
+  const savedIsTTY=Object.getOwnPropertyDescriptor(process.stdout,'isTTY');
+  const savedNoColor=process.env.NO_COLOR,savedTerm=process.env.TERM,savedWt=process.env.WT_SESSION,savedCi=process.env.CI,savedBanner=process.env.VEZQUILL_BANNER_SHOWN;
+  try{
+   Object.defineProperty(process.stdout,'isTTY',{value:false,configurable:true});
+   delete process.env.NO_COLOR;delete process.env.TERM;delete process.env.WT_SESSION;delete process.env.CI;
+   assert.equal(term.isUnicode(),false,'Non-TTY piped output must fall back to ASCII');
+   Object.defineProperty(process.stdout,'isTTY',{value:true,configurable:true});
+   if(process.platform!=='win32'||Number(os.release().split('.')[2]||0)>=10586){
+    assert.equal(term.isUnicode(),true,'Modern interactive TTY must support Unicode even without WT_SESSION/TERM');
+   }
+   process.env.NO_COLOR='1';
+   assert.equal(term.isUnicode(),false,'NO_COLOR must disable Unicode box art');
+   delete process.env.NO_COLOR;
+   process.env.TERM='linux';
+   assert.equal(term.isUnicode(),false,'TERM=linux must force ASCII fallback');
+   process.env.TERM='dumb';
+   assert.equal(term.isUnicode(),false,'TERM=dumb must force ASCII fallback');
+   delete process.env.TERM;
+   delete process.env.VEZQUILL_BANNER_SHOWN;
+   await term.renderHeader('Compact header',undefined,{compact:true});
+   assert.equal(process.env.VEZQUILL_BANNER_SHOWN,undefined,'Compact header must not mark hero banner shown');
+   await term.renderHeader('Hero header');
+   assert.equal(process.env.VEZQUILL_BANNER_SHOWN,'1','First full renderHeader must set VEZQUILL_BANNER_SHOWN=1');
+  }finally{
+   if(savedIsTTY)Object.defineProperty(process.stdout,'isTTY',savedIsTTY);else delete process.stdout.isTTY;
+   if(savedNoColor===undefined)delete process.env.NO_COLOR;else process.env.NO_COLOR=savedNoColor;
+   if(savedTerm===undefined)delete process.env.TERM;else process.env.TERM=savedTerm;
+   if(savedWt===undefined)delete process.env.WT_SESSION;else process.env.WT_SESSION=savedWt;
+   if(savedCi===undefined)delete process.env.CI;else process.env.CI=savedCi;
+   if(savedBanner===undefined)delete process.env.VEZQUILL_BANNER_SHOWN;else process.env.VEZQUILL_BANNER_SHOWN=savedBanner;
+  }
+
   console.log('PASS wizard architecture menus, preserved settings, missing/broken compiler checks, socket-safe port probes, Clack TUI helpers and installer allowlist');
  }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-wizard-check-'))fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

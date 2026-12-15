@@ -9,6 +9,11 @@ vq_banner() {
     amber=$'\033[38;2;255;180;94m'
     reset=$'\033[0m'
   fi
+  if [ "${VEZQUILL_BANNER_SHOWN:-}" = 1 ]; then
+    printf '%s\n' "${amber}◆${reset}  ${title}"
+    return
+  fi
+  export VEZQUILL_BANNER_SHOWN=1
   printf '%s\n' \
     "${amber}█   █  █████  █████   ███   █   █  ███  █      █    ${reset}" \
     "${amber}█   █  █         █   █   █  █   █   █   █      █    ${reset}" \

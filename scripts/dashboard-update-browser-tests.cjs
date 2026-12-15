@@ -81,6 +81,56 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(maintenancePayloads[0].confirmStop,true);
     await p2.close();
 
-    console.log('PASS offline/manual checks, same-version differentBuild refresh, X-Vezquill-Run auto-reconnect, editor/showcase isolation and preset round trip');
+    // mainUpdate UI + Install latest fix (targetRevision) + headless Keep this tab open copy
+    const p3=await browser.newPage({viewport:{width:1440,height:920}});
+    p3.setDefaultTimeout(10000);
+    let run3='run-1';
+    let mainPayloads=[];
+    let head3=0;
+    const fixSha='f'.repeat(40);
+    await p3.route(base+'/',async route=>{
+      if(route.request().method()==='HEAD'){
+        head3++;
+        if(head3>=2)run3='run-2';
+        return route.fulfill({status:200,headers:{'x-vezquill-installation':'install-abc','x-vezquill-run':run3}});
+      }
+      return route.continue();
+    });
+    await p3.route('**/api/system',async route=>{
+      const req=route.request();
+      if(req.method()==='GET'){
+        return route.fulfill({json:{ok:true,managed:true,idleShutdown:true,engines:{pdflatex:true,xelatex:true,lualatex:true},settings:{},runId:'run-1',canOpenUninstaller:false,platform:'win32',uninstallCommand:null}});
+      }
+      const body=req.postDataJSON();
+      if(body?.action==='maintenance'){
+        mainPayloads.push(body);
+        return route.fulfill({json:{ok:true}});
+      }
+      return route.fulfill({json:{ok:true,removed:0}});
+    });
+    await p3.route('**/api/updates',route=>route.fulfill({json:{ok:true,available:'2.0.5',newer:false,differentBuild:true,mainUpdate:true,mainAheadBy:3,mainRevision:fixSha}}));
+    await p3.goto(base);
+    await p3.getByRole('button',{name:'Check for updates'}).click();
+    await p3.getByText(/3 minor fix commits pushed on main/).waitFor();
+    const viewCommits=p3.getByRole('link',{name:/View commits/});
+    await viewCommits.waitFor();
+    assert.equal(await viewCommits.getAttribute('href'),'https://github.com/helloSayanDeb/latex-editor/commits/main');
+    assert.equal(await p3.getByRole('button',{name:'Install published build'}).count(),0);
+    const installFix=p3.getByRole('button',{name:'Install latest fix'});
+    await installFix.waitFor();
+    let confirmMsg='';
+    p3.once('dialog',d=>{confirmMsg=d.message();return d.accept();});
+    const reloaded3=p3.waitForNavigation({waitUntil:'load'});
+    await installFix.click();
+    assert(confirmMsg.includes('Keep this tab open'),confirmMsg);
+    await p3.getByText(/Rebuilding Vezquill.*Keep this tab open/).waitFor();
+    await reloaded3;
+    assert.equal(mainPayloads.length,1);
+    assert.equal(mainPayloads[0].version,'2.0.5');
+    assert.equal(mainPayloads[0].targetRevision,fixSha);
+    assert.equal(mainPayloads[0].confirmStop,true);
+    await p3.close();
+
+    console.log('PASS offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, editor/showcase isolation and preset round trip');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

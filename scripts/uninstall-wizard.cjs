@@ -144,7 +144,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
     return;
    }
    await showNote(cleanupPreview(root,data),'Planned cleanup');
-   const answer=(await question('Remove listed items? [y/N] or A for individual options:')).toLowerCase();
+   const answer=(await question('Remove listed items? [y/N] or A for individual options:',{placeholder:'y / N / a'})).toLowerCase();
    if(answer==='a'){advanced=true;continue;}
    if(!['y','yes'].includes(answer)){await showOutro('Uninstall cancelled.');return;}
    choice='all';
@@ -207,5 +207,5 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
   await logSuccess('Selected cleanup completed.');if(choice==='node')break;}catch(error){await logWarn('Cleanup stopped: '+error.message);}
  }
 }
-if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
+if(require.main===module)main().catch(error=>{if(!error?.clackCancelled)console.error(error.message);process.exitCode=1;});
 module.exports={removeLocal,removeComponent,removeInstallation,cleanupPreview,resolveSettingsMode};
