@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { AccentPicker } from '../AccentPicker';
 import { Dropdown } from '../Dropdown';
+import { useBackdropDismiss } from './usePanelFocus';
 type Engine = 'pdflatex' | 'xelatex' | 'lualatex';
 type System = { platform: string; engineVersions: Record<Engine, string | null>; enginePaths: Record<Engine, string | null>; engineProblems?: Record<Engine, string | null>; tools?: Record<string, boolean>; settings?: { binDirectory?: string } };
 async function loadSystem(signal?: AbortSignal): Promise<System> {
@@ -29,6 +30,7 @@ export function VezquillSetup({
   const [message, setMessage] = useState('Checking installed engines…');
   const [verified, setVerified] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const backdropDismiss = useBackdropDismiss(onClose, busy || embedded);
   useEffect(() => {
     if (!embedded) closeRef.current?.focus();
   }, [embedded]);
@@ -84,8 +86,8 @@ export function VezquillSetup({
     return <div className="vezquill-setup-embedded">{body}</div>;
   }
 
-  return <div className="vezquill-setup-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="vezquill-setup-title" className="vezquill-setup-panel" onKeyDown={event => {
-    if (event.key === 'Escape') onClose();
+  return <div className="vezquill-setup-backdrop" {...backdropDismiss}><section role="dialog" aria-modal="true" aria-labelledby="vezquill-setup-title" className="vezquill-setup-panel" onKeyDown={event => {
+    if (event.key === 'Escape' && !busy) onClose();
     if (event.key === 'Tab') {
       const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]')];
       const first = controls[0], last = controls[controls.length - 1];

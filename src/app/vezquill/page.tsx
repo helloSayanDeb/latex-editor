@@ -33,6 +33,7 @@ import { Navbar } from '@/components/Navbar';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { WorkspaceNavigator, type NavigatorMode, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
 import { GlobalSettingsModal, type GlobalSettingsTab } from '@/components/modals/GlobalSettingsModal';
+import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
@@ -192,6 +193,7 @@ export default function WorkspacePage() {
   const problems = [...compilerProblems, ...sourceProblems];
   const problemsStale = Boolean(diagnosticSource && JSON.stringify(diagnosticSource) !== JSON.stringify(files));
   const [logModalOpen, setLogModalOpen] = useState<boolean>(false);
+  const logBackdropDismiss = useBackdropDismiss(() => setLogModalOpen(false));
 
   // Modals & Drawers State
   const [templatesOpen, setTemplatesOpen] = useState<boolean>(false);
@@ -1366,7 +1368,17 @@ export default function WorkspacePage() {
             />
 
             <div className="flex items-center gap-1">
-              {focus&&<button onClick={()=>setFocus(false)}>Exit focus</button>}
+              {focus && (
+                <button
+                  type="button"
+                  className="btn-secondary workspace-exit-focus"
+                  title="Exit distraction-free focus mode (Esc or Alt+Shift+Z)"
+                  onClick={() => setFocus(false)}
+                >
+                  <Minimize2 size={14} aria-hidden="true" />
+                  <span>Exit focus</span>
+                </button>
+              )}
               <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('vezquill_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
               <button onClick={handleFormatCode} disabled={isLoadingProject || !activeFile.endsWith('.tex')} className="btn-icon" title="Format Code (Ctrl + Shift + F)" aria-label="Format Code"><AlignLeft size={15} /></button>
               <button
@@ -1593,8 +1605,21 @@ export default function WorkspacePage() {
       {/* Compilation Log Modal */}
       <MobileWelcome />
       {logModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none"
+          {...logBackdropDismiss}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Compilation Output Log"
+            tabIndex={-1}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                setLogModalOpen(false);
+              }
+            }}
             className="glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
             style={{
               background: 'rgba(15, 18, 28, 0.98)',
@@ -1607,7 +1632,7 @@ export default function WorkspacePage() {
                 <AlertTriangle size={18} className="text-rose-400" />
                 <h2 className="text-sm font-bold text-white">Compilation Output Log</h2>
               </div>
-              <button onClick={() => setLogModalOpen(false)} className="btn-icon">
+              <button onClick={() => setLogModalOpen(false)} className="btn-icon" aria-label="Close compilation log">
                 <X size={17} />
               </button>
             </div>

@@ -47,6 +47,7 @@ function subscribeNetwork(change:()=>void) {
 
 function UpdateCheck({system}:{system:System|null}) {
   const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
+  const { ask: askUpdate, dialog: updateDialog } = useAppDialog();
   const [last,setLast]=useState('');
   useEffect(()=>{queueMicrotask(()=>{try {setLast(localStorage.getItem('vezquill-checked')||'');}catch{}});},[]);
   const [notice,setNotice]=useState('');
@@ -86,7 +87,15 @@ function UpdateCheck({system}:{system:System|null}) {
     const keepCopy=system?.idleShutdown
       ? 'Keep this tab open. Vezquill will restart automatically.'
       : 'Keep this tab and the terminal open. Vezquill will restart automatically.';
-    if(!system?.managed||busy||!window.confirm('Save your work in every tab first. Stop Vezquill and '+actionLabel+'? '+keepCopy))return;
+    if(!system?.managed||busy)return;
+    const confirmed=await askUpdate({
+      title: targetRevision ? 'Install fix update?' : target ? `Install v${target}?` : 'Repair installation?',
+      message: `Save your work in every tab first. Stop Vezquill and ${actionLabel}? ${keepCopy}`,
+      confirmLabel: targetRevision || target ? 'Install & restart' : 'Repair & restart',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+    if(!confirmed)return;
     setBusy(true);
     try{
       const response=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
@@ -123,6 +132,7 @@ function UpdateCheck({system}:{system:System|null}) {
       {result.newer && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}
       {result.newer && <a href="https://github.com/helloSayanDeb/latex-editor/releases/latest" target="_blank" rel="noopener noreferrer">View release ↗</a>}
     </>)}
+    {updateDialog}
   </div>;
 }
 
@@ -299,7 +309,14 @@ export default function Dashboard() {
             onChange={v=>void api('/api/system',{action:'configure',previewDays:Number(v)}).then(refresh).catch(report)}
             options={[0,1,7,30].map(n=>({value:String(n),label:n?'After '+n+(n===1?' day':' days'):'Keep until cleared'}))}/>
           <button className="btn-secondary" onClick={async()=>{
-            if(!window.confirm('Clear recorded preview caches? Recompile to restore PDF navigation. Source files and snapshots are kept.'))return;
+            const confirmed=await ask({
+              title:'Clear preview caches?',
+              message:'Clear recorded preview caches? Recompile to restore PDF navigation. Source files and snapshots are kept.',
+              confirmLabel:'Clear caches',
+              cancelLabel:'Cancel',
+              tone:'danger',
+            });
+            if(!confirmed)return;
             try{const result=await api('/api/system',{action:'purge-previews',confirm:true});setFeedback('Cleared '+result.removed+' preview caches.');}catch(e){report(e as Error);}
           }}>Clear preview caches</button></div>
 

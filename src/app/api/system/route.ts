@@ -188,6 +188,7 @@ export async function POST(req: NextRequest) {
       const base=process.env.VEZQUILL_DATA_DIR;
       if(!base)return NextResponse.json({error:'Start from setup.'},{status:400});
       const historyDir=chatHistoryDir();
+      const chatHistoryBytes=getChatHistoryStorageBytes();
       const resolvedHistoryDir=path.resolve(historyDir);
       const size=async(folder:string):Promise<number>=>{
         let total=0;
@@ -204,7 +205,7 @@ export async function POST(req: NextRequest) {
       const disk=await fs.promises.statfs(/*turbopackIgnore: true*/ base);
       let tools=0;
       for(const dir of JSON.parse(process.env.VEZQUILL_TOOLS||'[]')) tools+=await size(dir);
-      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize,chatHistoryDir:historyDir,chatHistoryBytes:getChatHistoryStorageBytes()});
+      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize,chatHistoryDir:historyDir,chatHistoryBytes});
     }
     if (body.action === 'open-uninstaller') {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||

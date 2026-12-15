@@ -1,6 +1,7 @@
 import {Dropdown} from '../Dropdown';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceCommand} from '../modals/WorkspaceNavigator';
+import {useNativeDialogBackdropDismiss} from '../modals/usePanelFocus';
 import {searchProject} from '@/lib/project-search';
 
 type Props={
@@ -16,6 +17,7 @@ export function WorkbenchTools({files,commands,mode,close,apply}:Props){
     try{return JSON.parse(localStorage.getItem('vezquill-keys')||'{}')||{};}catch{return {};}
   });
   const dlg=useRef<HTMLDialogElement>(null);
+  const backdropDismiss=useNativeDialogBackdropDismiss(close);
   useEffect(()=>{
     const el=dlg.current;
     if(mode)el?.showModal();else el?.close();
@@ -31,7 +33,7 @@ export function WorkbenchTools({files,commands,mode,close,apply}:Props){
     return ()=>window.removeEventListener('keydown',invoke,true);
   },[commands,bindings]);
   const {hits,truncated}=mode==='replace'?searchProject(files,query,{matchCase:true}):{hits:[],truncated:false};
-  return <dialog className="work-tools" ref={dlg} onCancel={close}>
+  return <dialog className="work-tools" ref={dlg} onCancel={close} {...backdropDismiss}>
     <button className="btn-secondary" onClick={close}>Close</button>
     {mode==='keys'?<>
       <h2>Additional shortcuts</h2><p>Use Alt + Shift and the selected key. Existing shortcuts stay available.</p>

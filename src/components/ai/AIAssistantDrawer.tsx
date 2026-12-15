@@ -5,9 +5,16 @@ import NextImage from 'next/image';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dropdown } from '@/components/Dropdown';
 import { Checkbox } from '@/components/Checkbox';
+import { NumberStepper } from '@/components/NumberStepper';
+import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { useAppDialog } from '@/components/AppDialog';
 import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMenuProvider';
 import { resolveAIConfig } from '@/lib/ai-config';
+import {
+  getSessionCrawlerConfig,
+  setSessionCrawlerConfig,
+  subscribeSessionCrawlerConfig,
+} from '@/lib/crawler-session';
 import {
   parseFocusedEdit,
   minimalAIEdit,
@@ -48,6 +55,8 @@ import {
   BookOpen,
   ArrowLeft,
   History,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AIConfig,
@@ -56,10 +65,13 @@ import {
   formatAITimeout,
   isAcademicPrompt,
   normalizeAITimeout,
+  normalizeWebSources,
   streamAIPrompt,
   encryptApiKey,
   decryptApiKey,
   type AIStreamStage,
+  type AIWebResearchConfig,
+  type AIWebSource,
 } from '@/lib/ai-providers';
 
 export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' | 'storage';
@@ -104,6 +116,8 @@ interface RetryPayload {
   editSource: boolean;
   sourceSharing: SourceSharing;
   includeDiagnostics: boolean;
+  webResearchEnabled: boolean;
+  crawlerUrls: string[];
   requestSelection: string;
   requestFile: string;
   requestImage: AIImage | null;
@@ -125,6 +139,7 @@ interface Message {
   editOutcome?: 'proposed' | 'accepted' | 'rejected' | 'saved';
   error?: boolean;
   stopped?: boolean;
+  sources?: AIWebSource[];
   elapsedSeconds?: number;
   provider?: AIConfig['provider'];
   model?: string;
@@ -138,6 +153,7 @@ interface StreamState {
   elapsed: number;
   reasoning: string;
   content: string;
+  sources?: AIWebSource[];
   editSource: boolean;
 }
 
@@ -201,6 +217,7 @@ function serializeMessagesForHistory(msgs: Message[]): ChatHistoryMessage[] {
     if (m.editOutcome) out.editOutcome = m.editOutcome;
     if (m.error) out.error = true;
     if (m.stopped) out.stopped = true;
+    if (m.sources?.length) out.sources = normalizeWebSources(m.sources);
     if (typeof m.elapsedSeconds === 'number') out.elapsedSeconds = m.elapsedSeconds;
     if (m.provider) out.provider = m.provider;
     if (m.model) out.model = m.model;
@@ -222,6 +239,7 @@ function deserializeMessagesFromHistory(raw: ChatHistoryMessage[]): Message[] {
     editOutcome: m.editOutcome,
     error: m.error,
     stopped: m.stopped,
+    sources: m.sources ? normalizeWebSources(m.sources) : undefined,
     elapsedSeconds: m.elapsedSeconds,
     provider: m.provider,
     model: m.model,
@@ -448,6 +466,30 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
+  const [webResearchEnabled, setWebResearchEnabled] = useState<boolean>(false);
+  const [crawlerEndpoint, setCrawlerEndpoint] = useState<string>(() => getSessionCrawlerConfig().endpoint);
+  const [crawlerToken, setCrawlerToken] = useState<string>(() => getSessionCrawlerConfig().token);
+  const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState<string>('');
+  const [crawlerUrlsText, setCrawlerUrlsText] = useState<string>('');
+  const [crawlerStatus, setCrawlerStatus] = useState<string>('');
+  const [crawlerTesting, setCrawlerTesting] = useState<boolean>(false);
+  const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
+  const crawlerEndpointRef = useRef(crawlerEndpoint);
+  useEffect(() => { crawlerEndpointRef.current = crawlerEndpoint; }, [crawlerEndpoint]);
+  const crawlerTokenRef = useRef(crawlerToken);
+  useEffect(() => { crawlerTokenRef.current = crawlerToken; }, [crawlerToken]);
+  const encryptedCrawlerTokenRef = useRef(encryptedCrawlerToken);
+  useEffect(() => { encryptedCrawlerTokenRef.current = encryptedCrawlerToken; }, [encryptedCrawlerToken]);
+  const masterPassRef = useRef(masterPass);
+  useEffect(() => { masterPassRef.current = masterPass; }, [masterPass]);
+  useEffect(() => {
+    return subscribeSessionCrawlerConfig(cfg => {
+      setCrawlerEndpoint(cfg.endpoint);
+      crawlerEndpointRef.current = cfg.endpoint;
+      setCrawlerToken(cfg.token);
+      crawlerTokenRef.current = cfg.token;
+    });
+  }, []);
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
   const isLocal = provider === 'lmstudio' || provider === 'ollama';
   const [models, setModels] = useState<string[]>([]);
@@ -806,6 +848,23 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         setSourceSharing(parsed.defaultSourceSharing);
       }
 
+      const sessionCrawler = getSessionCrawlerConfig();
+      const resolvedCrawlerEndpoint =
+        typeof parsed.crawlerEndpoint === 'string' && parsed.crawlerEndpoint.trim()
+          ? parsed.crawlerEndpoint.trim()
+          : sessionCrawler.endpoint;
+      const nextEncryptedCrawlerToken =
+        typeof parsed.encryptedCrawlerToken === 'string' ? parsed.encryptedCrawlerToken : '';
+      setCrawlerEndpoint(resolvedCrawlerEndpoint);
+      crawlerEndpointRef.current = resolvedCrawlerEndpoint;
+      setCrawlerToken(sessionCrawler.token);
+      crawlerTokenRef.current = sessionCrawler.token;
+      setEncryptedCrawlerToken(nextEncryptedCrawlerToken);
+      encryptedCrawlerTokenRef.current = nextEncryptedCrawlerToken;
+      if (resolvedCrawlerEndpoint && resolvedCrawlerEndpoint !== sessionCrawler.endpoint) {
+        setSessionCrawlerConfig({ endpoint: resolvedCrawlerEndpoint });
+      }
+
       const savedModel =
         parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini'
           ? defaultModel('gemini')
@@ -1092,9 +1151,45 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       else if (cipher && masterPass && !cipher.startsWith('v3:')) {
         cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
       }
+      let existingParsed: Record<string, unknown> = {};
+      try {
+        const existingRaw = readPreference('vezquill_ai_config');
+        if (existingRaw) existingParsed = JSON.parse(existingRaw) as Record<string, unknown>;
+      } catch {
+        // Ignore malformed existing config
+      }
+      const trimmedCrawlerEndpoint = crawlerEndpoint.trim();
+      let resolvedCrawlerToken = crawlerToken.trim();
+      let nextCrawlerCipher = encryptedCrawlerToken;
+      if (resolvedCrawlerToken) {
+        nextCrawlerCipher = masterPass ? await encryptApiKey(resolvedCrawlerToken, masterPass) : '';
+      } else if (nextCrawlerCipher && masterPass) {
+        resolvedCrawlerToken = await decryptApiKey(nextCrawlerCipher, masterPass);
+        if (!nextCrawlerCipher.startsWith('v3:')) {
+          nextCrawlerCipher = await encryptApiKey(resolvedCrawlerToken, masterPass);
+        }
+      }
+      setSessionCrawlerConfig({ endpoint: trimmedCrawlerEndpoint, token: resolvedCrawlerToken });
+      setEncryptedCrawlerToken(nextCrawlerCipher);
+      encryptedCrawlerTokenRef.current = nextCrawlerCipher;
+      if (resolvedCrawlerToken) {
+        setCrawlerToken(resolvedCrawlerToken);
+        crawlerTokenRef.current = resolvedCrawlerToken;
+      }
+
+      // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
       localStorage.setItem(
         'vezquill_ai_config',
-        JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout })
+        JSON.stringify({
+          provider,
+          encryptedKey: cipher,
+          baseUrl,
+          modelName,
+          timeoutSeconds: normalizedTimeout,
+          ...(existingParsed.defaultSourceSharing ? { defaultSourceSharing: existingParsed.defaultSourceSharing } : {}),
+          ...(trimmedCrawlerEndpoint ? { crawlerEndpoint: trimmedCrawlerEndpoint } : {}),
+          ...(nextCrawlerCipher ? { encryptedCrawlerToken: nextCrawlerCipher } : {}),
+        })
       );
       profiles.current[provider] = {
         apiKey: isLocal ? '' : apiKey,
@@ -1122,8 +1217,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       encryptedKeyRef.current = cipher;
       setEncryptedKey(cipher);
       setSettingsMessage(
-        apiKey && !masterPass
-          ? 'Key kept only in this tab. Add a master password to save it encrypted.'
+        (apiKey || resolvedCrawlerToken) && !masterPass
+          ? 'Credentials without a master password stay only in memory for this session.'
           : ''
       );
       setSettingsToast({ id: Date.now(), text: 'Settings saved' });
@@ -1131,7 +1226,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       try {
         window.dispatchEvent(
           new CustomEvent('vezquill:ai-config-updated', {
-            detail: { provider, baseUrl, modelName, timeoutSeconds: normalizedTimeout },
+            detail: { provider, baseUrl, modelName, timeoutSeconds: normalizedTimeout, crawlerEndpoint: trimmedCrawlerEndpoint },
           })
         );
       } finally {
@@ -1140,6 +1235,42 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (isLocal || !apiKey || masterPass) setShowSettings(false);
     } catch (err) {
       setSettingsMessage((err as Error).message);
+    }
+  };
+
+  const handleTestCrawler = async () => {
+    setCrawlerTesting(true);
+    setCrawlerStatus('');
+    try {
+      let token = crawlerTokenRef.current.trim() || getSessionCrawlerConfig().token.trim();
+      if (!token && encryptedCrawlerTokenRef.current && masterPassRef.current) {
+        token = await decryptApiKey(encryptedCrawlerTokenRef.current, masterPassRef.current);
+        setCrawlerToken(token);
+        crawlerTokenRef.current = token;
+      }
+      const endpoint = crawlerEndpointRef.current.trim() || getSessionCrawlerConfig().endpoint.trim();
+      setSessionCrawlerConfig({ endpoint, token });
+      const res = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'crawler-check',
+          crawler: { endpoint: endpoint || undefined, token: token || undefined },
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; ready?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
+      }
+      setCrawlerStatus(
+        data.ready
+          ? 'Crawl4AI bridge connected and ready.'
+          : 'Bridge reachable, but crawl4ai is not installed yet. See setup guide.'
+      );
+    } catch (err) {
+      setCrawlerStatus((err as Error).message || 'Could not test Crawl4AI bridge.');
+    } finally {
+      setCrawlerTesting(false);
     }
   };
 
@@ -1185,6 +1316,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       const startedAt = Date.now();
       let partialReasoning = '';
       let partialContent = '';
+      let collectedSources: AIWebSource[] = [];
       setStreaming({
         stage: 'connecting',
         startedAt,
@@ -1204,8 +1336,32 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           decryptApiKey
         );
 
+        let webResearch: AIWebResearchConfig | undefined;
+        if (payload.webResearchEnabled) {
+          if (activeProvider === 'lmstudio' || activeProvider === 'ollama') {
+            let resolvedToken = crawlerTokenRef.current.trim() || getSessionCrawlerConfig().token.trim();
+            if (!resolvedToken && encryptedCrawlerTokenRef.current && masterPassRef.current) {
+              resolvedToken = await decryptApiKey(encryptedCrawlerTokenRef.current, masterPassRef.current);
+              setCrawlerToken(resolvedToken);
+              crawlerTokenRef.current = resolvedToken;
+              setSessionCrawlerConfig({ token: resolvedToken });
+            }
+            const endpoint = crawlerEndpointRef.current.trim() || getSessionCrawlerConfig().endpoint.trim();
+            webResearch = {
+              enabled: true,
+              ...(payload.crawlerUrls.length ? { urls: payload.crawlerUrls } : {}),
+              crawler: {
+                ...(endpoint ? { endpoint } : {}),
+                ...(resolvedToken ? { token: resolvedToken } : {}),
+              },
+            };
+          } else {
+            webResearch = { enabled: true };
+          }
+        }
+
         const responseText = await streamAIPrompt(
-          config,
+          { ...config, ...(webResearch ? { webResearch } : {}) },
           payload.prompt,
           {
             selectedText: payload.sourceSharing === 'selection' ? payload.requestSelection : undefined,
@@ -1226,6 +1382,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               setStreaming(current =>
                 current ? { ...current, stage: 'reasoning', reasoning: current.reasoning + event.text } : null
               );
+            } else if (event.type === 'sources') {
+              collectedSources = normalizeWebSources(event.sources);
+              setStreaming(current => (current ? { ...current, sources: collectedSources } : null));
             } else if (event.type === 'delta') {
               partialContent += event.text;
               setStreaming(current =>
@@ -1254,6 +1413,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           contextSnippet: payload.requestSelection || undefined,
           editTarget: payload.editSource ? payload.target || undefined : undefined,
           editOutcome: hasDiffChange ? 'proposed' : undefined,
+          ...(collectedSources.length ? { sources: collectedSources } : {}),
           elapsedSeconds,
           provider: activeProvider,
           model: activeModel || undefined,
@@ -1428,11 +1588,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         image: requestImage || undefined,
       };
 
+      const crawlerUrls = webResearchEnabled
+        ? crawlerUrlsText
+            .split(/\r?\n/)
+            .map(u => u.trim())
+            .filter(Boolean)
+        : [];
+
       const payload: RetryPayload = {
         prompt: trimmed,
         editSource: effectiveEditSource,
         sourceSharing: effectiveSourceSharing,
         includeDiagnostics: effectiveIncludeDiagnostics,
+        webResearchEnabled,
+        crawlerUrls,
         requestSelection,
         requestFile,
         requestImage,
@@ -1455,6 +1624,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       editSource,
       sourceSharing,
       includeDiagnostics,
+      webResearchEnabled,
+      crawlerUrlsText,
       loading,
       imagePreparing,
       image,
@@ -1871,36 +2042,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </button>
               <button
                 type="button"
-                className="btn-icon"
-                title="Clear this provider's conversation"
-                aria-label="Clear conversation"
-                onClick={() => {
-                  requestEpoch.current++;
-                  imageEpoch.current++;
-                  abortControllerRef.current?.abort();
-                  abortControllerRef.current = null;
-                  userStartedNewChatRef.current = true;
-                  const freshId = createSessionUuid();
-                  sessionIdRef.current = freshId;
-                  setSessionId(freshId);
-                  sessionTitleRef.current = 'New conversation';
-                  setSessionTitle('New conversation');
-                  autoTitledRef.current = true;
-                  setAutoTitled(true);
-                  sessionPinnedRef.current = false;
-                  setSessionPinned(false);
-                  setMessages(messages.filter(message => message.id === 'welcome'));
-                  setImage(null);
-                  setPrompt('');
-                  setLoading(false);
-                  setStreaming(null);
-                  setImagePreparing(false);
-                }}
-              >
-                <Trash2 size={15} />
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowSettings(!showSettings)}
                 aria-label="Assistant settings"
                 aria-expanded={showSettings}
@@ -1913,6 +2054,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 className="btn-icon hover:text-rose-400"
+                aria-label="Close Drawer"
                 title="Close Drawer"
               >
                 <X size={18} />
@@ -2118,17 +2260,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 </button>
               ))}
             </div>
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-slate-400">Custom seconds (30–3600, or 0 for no limit)</span>
-              <input
-                type="number"
+              <NumberStepper
+                ariaLabel="Request timeout in seconds"
                 min={0}
                 max={3600}
                 step={30}
-                aria-label="Request timeout in seconds"
+                inputStep={1}
+                defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
                 value={timeoutInput}
-                onChange={e => {
-                  const raw = e.target.value;
+                inputClassName="input-dark font-mono text-[11px]"
+                onChange={raw => {
                   setTimeoutInput(raw);
                   if (raw.trim() === '') return;
                   const val = Number(raw);
@@ -2141,13 +2284,91 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   setTimeoutSeconds(normalized);
                   setTimeoutInput(String(normalized));
                 }}
-                className="input-dark font-mono text-[11px]"
               />
-            </label>
+            </div>
             <small className="text-slate-400">Default 10 min (600 s). Shared across Vezquill Assist and Paper Review.</small>
           </div>
 
-          {!isLocal && (
+          <div className="assist-history-settings-box">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-slate-200 font-semibold">Web research (Crawl4AI)</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setCrawlGuideOpen(true)}
+              >
+                <BookOpen size={13} aria-hidden="true" />
+                Crawl4AI setup guide
+              </button>
+            </div>
+            <span className="text-slate-400">
+              {isLocal
+                ? 'Local models search public web/academic sources through your loopback Crawl4AI bridge. Shares endpoint & token with Settings.'
+                : 'Cloud providers (Gemini / OpenAI) use native web search when Web research is toggled on in chat.'}
+            </span>
+            {isLocal && (
+              <>
+                <label className="flex flex-col gap-1">
+                  <span className="text-slate-300 font-semibold">Crawler bridge endpoint</span>
+                  <input
+                    type="text"
+                    className="input-dark font-mono text-[11px]"
+                    placeholder="http://127.0.0.1:8769"
+                    value={crawlerEndpoint}
+                    onChange={e => {
+                      setCrawlerEndpoint(e.target.value);
+                      crawlerEndpointRef.current = e.target.value;
+                      setSessionCrawlerConfig({ endpoint: e.target.value.trim() });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-slate-300 font-semibold">Crawler access token</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    className="input-dark"
+                    placeholder={
+                      encryptedCrawlerToken
+                        ? 'Encrypted token saved — enter token or unlock below'
+                        : 'VEZQUILL_CRAWL_TOKEN (session-only unless encrypted)'
+                    }
+                    value={crawlerToken}
+                    onChange={e => {
+                      setCrawlerToken(e.target.value);
+                      crawlerTokenRef.current = e.target.value;
+                      setSessionCrawlerConfig({ token: e.target.value.trim() });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
+                  <textarea
+                    rows={2}
+                    className="input-dark font-mono text-[11px]"
+                    placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
+                    value={crawlerUrlsText}
+                    onChange={e => setCrawlerUrlsText(e.target.value)}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={crawlerTesting}
+                    onClick={() => void handleTestCrawler()}
+                  >
+                    {crawlerTesting ? 'Testing bridge…' : 'Test bridge'}
+                  </button>
+                  {crawlerStatus && (
+                    <span className="text-slate-300" role="status">{crawlerStatus}</span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {(!isLocal || Boolean(encryptedCrawlerToken || crawlerToken.trim())) && (
             <label className="flex flex-col gap-1">
               <span className="text-slate-300 font-semibold">Master password</span>
               <input
@@ -2156,10 +2377,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 className="input-dark"
                 value={masterPass}
                 onChange={e => setMasterPass(e.target.value)}
-                placeholder={encryptedKey ? 'Unlock your saved API key' : 'Optional: encrypt your saved API key'}
+                placeholder={
+                  encryptedKey || encryptedCrawlerToken
+                    ? 'Unlock your saved credentials'
+                    : 'Optional: encrypt saved key or crawler token'
+                }
               />
               <span className="text-slate-400">
-                Never stored. Without a password, new keys stay only in this tab.
+                Never stored. Without a password, new secrets stay only in this tab.
               </span>
             </label>
           )}
@@ -2268,6 +2493,34 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   )}
 
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="assist-sources-box" aria-label="Retrieved web sources">
+                      <span className="assist-sources-label">Retrieved sources</span>
+                      <div className="assist-sources-list">
+                        {msg.sources.map(src => (
+                          <button
+                            key={src.id + src.url}
+                            type="button"
+                            className="assist-source-chip"
+                            title={src.url}
+                            onClick={async () => {
+                              const ok = await ask({
+                                title: 'Open research source?',
+                                message: src.url,
+                                confirmLabel: 'Open source',
+                                cancelLabel: 'Cancel',
+                              });
+                              if (ok) window.open(src.url, '_blank', 'noopener,noreferrer');
+                            }}
+                          >
+                            <ExternalLink size={11} aria-hidden="true" />
+                            <span>{src.id}: {src.title || src.url}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Actions for assistant messages */}
                   {msg.sender === 'assistant' && msg.id !== 'welcome' && (
                     <div className="flex flex-wrap items-center gap-2 mt-3 pt-2 border-t border-white/10">
@@ -2312,6 +2565,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <summary>Reasoning ({streaming.reasoning.length.toLocaleString()} chars)</summary>
                     <pre>{streaming.reasoning}</pre>
                   </details>
+                )}
+                {streaming.sources && streaming.sources.length > 0 && (
+                  <div className="assist-sources-box" aria-label="Retrieved web sources">
+                    <span className="assist-sources-label">Retrieved sources ({streaming.sources.length})</span>
+                  </div>
                 )}
                 {streaming.content &&
                   (streaming.editSource ? (
@@ -2360,6 +2618,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               }}
             >
               Edit source
+            </button>
+            <button
+              type="button"
+              className="assist-web-toggle"
+              aria-pressed={webResearchEnabled}
+              title={
+                isLocal
+                  ? 'Web research (Crawl4AI bridge): search public web/academic sources'
+                  : 'Web research: enable provider web search grounding'
+              }
+              onClick={() => setWebResearchEnabled(v => !v)}
+            >
+              <Globe size={12} aria-hidden="true" />
+              <span>Web research</span>
             </button>
             <button
               type="button"
@@ -2425,6 +2697,23 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               {imageError}
             </p>
           )}
+          {webResearchEnabled && isLocal && !crawlerToken.trim() && (
+            <div className="assist-web-banner" role="status">
+              <span>
+                {encryptedCrawlerToken
+                  ? 'Web research is ON — unlock your saved Crawl4AI token in Settings.'
+                  : 'Web research is ON — configure Crawl4AI bridge & token in Settings.'}
+              </span>
+              <span className="flex items-center gap-2">
+                <button type="button" onClick={() => setCrawlGuideOpen(true)}>
+                  Setup guide
+                </button>
+                <button type="button" onClick={() => setShowSettings(true)}>
+                  Settings
+                </button>
+              </span>
+            </div>
+          )}
           <div className="px-3 py-1 text-xs" role="status" style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}>
             {isLocal ? 'Local model' : 'Online request to ' + provider} / Message
             {sourceSharing === 'none'
@@ -2435,6 +2724,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             {includeHistory && messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped)
               ? ' + recent chat'
               : ''}
+            {webResearchEnabled ? ' + web research' : ''}
             {editSource && includeDiagnostics ? ' + compiler errors' : ''}
             {image ? ' + image' : ''}
           </div>
@@ -2563,6 +2853,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           onHistoryChanged?.();
         }}
       />
+
+      <Crawl4AIGuideModal open={crawlGuideOpen} onClose={() => setCrawlGuideOpen(false)} />
     </section>
   );
 };

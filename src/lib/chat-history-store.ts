@@ -21,6 +21,13 @@ export interface ChatHistoryImage {
   height: number;
 }
 
+export interface ChatHistoryWebSource {
+  id: string;
+  url: string;
+  title: string;
+  retrievedAt?: string;
+}
+
 export interface ChatHistoryMessage {
   id: string;
   sender: 'user' | 'assistant';
@@ -33,6 +40,7 @@ export interface ChatHistoryMessage {
   editOutcome?: 'proposed' | 'accepted' | 'rejected' | 'saved';
   error?: boolean;
   stopped?: boolean;
+  sources?: ChatHistoryWebSource[];
   elapsedSeconds?: number;
   provider?: ChatProvider;
   model?: string;
@@ -79,19 +87,19 @@ const VALID_PROVIDERS: readonly ChatProvider[] = ['gemini', 'openai', 'ollama', 
 const VALID_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const VALID_EDIT_OUTCOMES = new Set(['proposed', 'accepted', 'rejected', 'saved']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SECRET_KEY_RE = /^(apiKey|encryptedKey|masterPass|api_key|encrypted_key|master_pass|authorization|x-goog-api-key)$/i;
+const SECRET_KEY_RE = /^(apiKey|encryptedKey|masterPass|api_key|encrypted_key|master_pass|authorization|x-goog-api-key|crawlerToken|crawler_token|encryptedCrawlerToken|encrypted_crawler_token|x-crawler-token|VEZQUILL_CRAWL_TOKEN)$/i;
 const MAX_MESSAGES = 500;
 const MAX_TITLE_LENGTH = 160;
 const MAX_AUTO_TITLE_LENGTH = 72;
 const MAX_SCRUB_DEPTH = 32;
 
-export function chatHistoryDir(): string {
-  const explicit = process.env.VEZQUILL_CHAT_HISTORY_DIR?.trim();
-  if (explicit) return path.resolve(explicit);
+function sameFsPath(a: string, b: string): boolean {
+  const ra = path.resolve(a);
+  const rb = path.resolve(b);
+  return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
 
-  const dataDir = process.env.VEZQUILL_DATA_DIR?.trim();
-  if (dataDir) return path.join(path.resolve(dataDir), 'chat-history');
-
+export function osChatHistoryDir(): string {
   if (process.platform === 'win32') {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     return path.join(localAppData, 'Vezquill', 'chat-history');
@@ -101,6 +109,23 @@ export function chatHistoryDir(): string {
   }
   const xdgDataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
   return path.join(xdgDataHome, 'Vezquill', 'chat-history');
+}
+
+export function chatHistoryDir(): string {
+  const explicit = process.env.VEZQUILL_CHAT_HISTORY_DIR?.trim();
+  if (explicit) return path.resolve(explicit);
+
+  const dataDir = process.env.VEZQUILL_DATA_DIR?.trim();
+  if (dataDir) {
+    const appRoot = process.env.VEZQUILL_APP_ROOT?.trim();
+    const matchesAppRoot = Boolean(appRoot && sameFsPath(dataDir, appRoot));
+    const matchesCwd = sameFsPath(dataDir, process.cwd());
+    if (!matchesAppRoot && !matchesCwd) {
+      return path.join(path.resolve(dataDir), 'chat-history');
+    }
+  }
+
+  return osChatHistoryDir();
 }
 
 export function isValidSessionId(id: string): boolean {
@@ -114,8 +139,111 @@ function assertNotSymlink(targetPath: string, label: string): void {
   }
 }
 
+let migratingLegacyHistory = false;
+
+function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
+  if (migratingLegacyHistory) return;
+  if (process.env.VEZQUILL_CHAT_HISTORY_DIR?.trim()) return;
+  const dataDir = process.env.VEZQUILL_DATA_DIR?.trim();
+  if (!dataDir) return;
+
+  const legacyBaseDir = path.join(path.resolve(dataDir), 'chat-history');
+  if (sameFsPath(legacyBaseDir, targetBaseDir)) return;
+
+  const legacyBaseStat = fs.lstatSync(legacyBaseDir, { throwIfNoEntry: false });
+  if (!legacyBaseStat || legacyBaseStat.isSymbolicLink() || !legacyBaseStat.isDirectory()) return;
+
+  const legacySessionsDir = path.join(legacyBaseDir, 'sessions');
+  const legacySessionsStat = fs.lstatSync(legacySessionsDir, { throwIfNoEntry: false });
+  if (!legacySessionsStat || legacySessionsStat.isSymbolicLink() || !legacySessionsStat.isDirectory()) return;
+
+  migratingLegacyHistory = true;
+  try {
+    const entries = fs.readdirSync(legacySessionsDir, { withFileTypes: true });
+    let migratedAny = false;
+    const targetSessionsDir = path.join(targetBaseDir, 'sessions');
+    const targetIndexPath = path.join(targetBaseDir, 'index.json');
+
+    for (const entry of entries) {
+      if (entry.isSymbolicLink() || !entry.isFile()) continue;
+      if (!entry.name.toLowerCase().endsWith('.json')) continue;
+      const stem = entry.name.slice(0, -5);
+      if (!isValidSessionId(stem)) continue;
+
+      const srcFile = path.join(legacySessionsDir, entry.name);
+      const srcStat = fs.lstatSync(srcFile, { throwIfNoEntry: false });
+      if (!srcStat || srcStat.isSymbolicLink() || !srcStat.isFile()) continue;
+
+      assertNotSymlink(targetBaseDir, 'chat history directory');
+      assertNotSymlink(targetSessionsDir, 'chat history sessions directory');
+      if (!fs.existsSync(targetBaseDir)) fs.mkdirSync(targetBaseDir, { recursive: true, mode: 0o700 });
+      if (!fs.existsSync(targetSessionsDir)) fs.mkdirSync(targetSessionsDir, { recursive: true, mode: 0o700 });
+
+      const destFile = path.join(targetSessionsDir, `${stem.toLowerCase()}.json`);
+      assertNotSymlink(destFile, 'chat history session file');
+      if (fs.existsSync(destFile)) continue;
+
+      try {
+        fs.renameSync(srcFile, destFile);
+        migratedAny = true;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'EXDEV') {
+          const content = fs.readFileSync(srcFile);
+          const tmpDest = `${destFile}.tmp-${process.pid}-${crypto.randomUUID()}`;
+          try {
+            fs.writeFileSync(tmpDest, content, { mode: 0o600 });
+            fs.renameSync(tmpDest, destFile);
+            fs.rmSync(srcFile, { force: true });
+            migratedAny = true;
+          } catch (copyErr) {
+            try { if (fs.existsSync(tmpDest)) fs.rmSync(tmpDest, { force: true }); } catch {}
+            throw copyErr;
+          }
+        }
+      }
+    }
+
+    if (fs.readdirSync(legacySessionsDir).length === 0) {
+      try { fs.rmdirSync(legacySessionsDir); } catch {}
+      const legacyIndexPath = path.join(legacyBaseDir, 'index.json');
+      const legacyIndexStat = fs.lstatSync(legacyIndexPath, { throwIfNoEntry: false });
+      if (legacyIndexStat && !legacyIndexStat.isSymbolicLink() && legacyIndexStat.isFile()) {
+        try { fs.rmSync(legacyIndexPath, { force: true }); } catch {}
+      }
+      if (fs.existsSync(legacyBaseDir) && fs.readdirSync(legacyBaseDir).length === 0) {
+        try { fs.rmdirSync(legacyBaseDir); } catch {}
+      }
+    }
+
+    if (migratedAny) {
+      assertNotSymlink(targetIndexPath, 'chat history index');
+      const summaries: ChatHistorySummary[] = [];
+      for (const entry of fs.readdirSync(targetSessionsDir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink() || !entry.isFile() || !entry.name.toLowerCase().endsWith('.json')) continue;
+        const stem = entry.name.slice(0, -5);
+        if (!isValidSessionId(stem)) continue;
+        const fullPath = path.join(targetSessionsDir, entry.name);
+        try {
+          const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+          const session = parseSessionObject(parsed, stem);
+          if (session) summaries.push(toSummary(session));
+        } catch {}
+      }
+      atomicWriteJson(targetIndexPath, {
+        schema: 1,
+        updatedAt: new Date().toISOString(),
+        sessions: sortSummaries(summaries),
+      } satisfies ChatHistoryIndex);
+    }
+  } finally {
+    migratingLegacyHistory = false;
+  }
+}
+
 function ensureStorageLayout(): { baseDir: string; sessionsDir: string; indexPath: string } {
   const baseDir = chatHistoryDir();
+  migrateLegacyChatHistoryIfNeeded(baseDir);
   const sessionsDir = path.join(baseDir, 'sessions');
   const indexPath = path.join(baseDir, 'index.json');
 
@@ -138,6 +266,7 @@ function ensureStorageLayout(): { baseDir: string; sessionsDir: string; indexPat
 
 function inspectStoragePaths(): { baseDir: string; sessionsDir: string; indexPath: string } {
   const baseDir = chatHistoryDir();
+  migrateLegacyChatHistoryIfNeeded(baseDir);
   const sessionsDir = path.join(baseDir, 'sessions');
   const indexPath = path.join(baseDir, 'index.json');
 
@@ -161,6 +290,7 @@ function sessionFilePath(id: string): string {
 function redactTokenStrings(text: string): string {
   return text
     .replace(/\bBearer\s+[A-Za-z0-9._+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/(?:x-crawler-token\s*[:=]\s*|VEZQUILL_CRAWL_TOKEN\s*=\s*)[^\s"']+/gi, '[redacted]')
     .replace(/\b(?:AIza[\w-]{20,}|sk-[\w-]{16,})\b/g, '[redacted]');
 }
 
@@ -286,6 +416,29 @@ function normalizeImage(raw: unknown): ChatHistoryImage | undefined {
   };
 }
 
+function normalizeMessageSources(raw: unknown): ChatHistoryWebSource[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: ChatHistoryWebSource[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
+    if (!rawUrl || seen.has(rawUrl)) continue;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
+    } catch { continue; }
+    seen.add(rawUrl);
+    const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 220) : rawUrl;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 32) : `S${out.length + 1}`;
+    const retrievedAt = typeof obj.retrievedAt === 'string' && obj.retrievedAt.trim() ? obj.retrievedAt.trim().slice(0, 64) : undefined;
+    out.push({ id, url: rawUrl, title, ...(retrievedAt ? { retrievedAt } : {}) });
+    if (out.length >= 20) break;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizeMessages(rawMessages: unknown[]): ChatHistoryMessage[] {
   const sliced = rawMessages.slice(-MAX_MESSAGES);
   const nowIso = new Date().toISOString();
@@ -327,6 +480,8 @@ function normalizeMessages(rawMessages: unknown[]): ChatHistoryMessage[] {
     }
     const image = normalizeImage(m.image);
     if (image) msg.image = image;
+    const sources = normalizeMessageSources(m.sources);
+    if (sources) msg.sources = sources;
 
     normalized.push(msg);
   }
@@ -549,6 +704,7 @@ function readIndex(): ChatHistoryIndex {
 
 export function getChatHistoryStorageBytes(): number {
   const baseDir = chatHistoryDir();
+  migrateLegacyChatHistoryIfNeeded(baseDir);
   assertNotSymlink(baseDir, 'chat history directory');
   if (!fs.existsSync(baseDir)) return 0;
 

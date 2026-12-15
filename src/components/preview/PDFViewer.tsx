@@ -44,6 +44,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const pagesContainerRef = useRef<HTMLDivElement>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [scale, setScale] = useState<number>(1.25);
   const [darkPaper, setDarkPaper] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -149,6 +150,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
     if (target && containerRef.current) {
       containerRef.current.scrollTop += target.getBoundingClientRect().top - containerRef.current.getBoundingClientRect().top - 24;
       setCurrentPage(number);
+      setPageDraft(null);
     }
   };
 
@@ -369,7 +371,34 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         <span>Ctrl+Click PDF to jump to source</span>
         {numPages > 0 && <div className="flex items-center gap-1">
           <button className="btn-icon" aria-label="Previous PDF page" disabled={currentPage <= 1} onClick={() => jumpToPage(currentPage - 1)}><ChevronLeft size={14} /></button>
-          <input aria-label="PDF page number" type="number" min={1} max={numPages} value={currentPage} className="input-dark" style={{ width: 52, padding: '2px 5px' }} onChange={e => { const page = Number(e.target.value); if (Number.isInteger(page) && page >= 1 && page <= numPages) jumpToPage(page); }} />
+          <input
+            aria-label="PDF page number"
+            type="number"
+            min={1}
+            max={numPages}
+            value={pageDraft ?? String(currentPage)}
+            className="pdf-page-input"
+            onChange={e => {
+              const raw = e.target.value;
+              setPageDraft(raw);
+              if (raw.trim() === '') return;
+              const page = Number(raw);
+              if (Number.isInteger(page) && page >= 1 && page <= numPages) {
+                jumpToPage(page);
+              }
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                const raw = pageDraft ?? String(currentPage);
+                const page = Number(raw);
+                if (Number.isInteger(page) && page >= 1 && page <= numPages) jumpToPage(page);
+                setPageDraft(null);
+              } else if (e.key === 'Escape') {
+                setPageDraft(null);
+              }
+            }}
+            onBlur={() => setPageDraft(null)}
+          />
           <span>/ {numPages}</span>
           <button className="btn-icon" aria-label="Next PDF page" disabled={currentPage >= numPages} onClick={() => jumpToPage(currentPage + 1)}><ChevronRight size={14} /></button>
         </div>}

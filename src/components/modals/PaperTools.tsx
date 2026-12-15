@@ -3,6 +3,7 @@ import {Dropdown} from '../Dropdown';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {paperAnalysis} from '@/lib/paper-analysis';
 import {buildProjectIndex} from '@/lib/project-index';
+import {useNativeDialogBackdropDismiss} from './usePanelFocus';
 
 type Props={
   files:Record<string,string>;selected:string;active:string;
@@ -17,6 +18,7 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
   const [doi,setDoi]=useState('');
   const [bib,setBib]=useState('');
   const [busy,setBusy]=useState(false);
+  const backdropDismiss=useNativeDialogBackdropDismiss(close,busy);
   const [error,setError]=useState('');
   const [name,setName]=useState('');
   const [snippet,setSnippet]=useState(selected);
@@ -49,7 +51,7 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
   }
   function go(file:string,line:number){close();jump(file,line);}
   function put(value:string){close();insert(value);}
-  return <dialog className="work-tools paper-tools" ref={ref} onCancel={close} aria-label="Paper tools">
+  return <dialog className="work-tools paper-tools" ref={ref} onCancel={event=>{if(busy){event.preventDefault();return;}close();}} {...backdropDismiss} aria-label="Paper tools">
     <button className="btn-secondary" onClick={close}>Close</button>
     <h2>Paper tools</h2>
     <nav>{['Health','Citations','Words','Glossary','Snippets'].map(item=><button key={item} aria-pressed={tab===item} onClick={()=>{setTab(item);setError('');}}>{item}</button>)}</nav>

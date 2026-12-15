@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { sanitizePath } from '@/lib/security';
-import { runReview, checkCrawler, type ReviewConfig } from '@/lib/review-service';
+import { runReview, checkCrawler, MAX_CRAWLER_URLS, type ReviewConfig } from '@/lib/review-service';
 import { reviewURL } from '@/lib/paper-review';
 import { aiTimeoutSignal, normalizeAITimeout } from '@/lib/ai-providers';
 export async function POST(request: NextRequest) {
@@ -32,9 +32,10 @@ export async function POST(request: NextRequest) {
     });
     if(new Set(sources.map((source:{file:string})=>source.file)).size!==sources.length)throw new Error('Duplicate source selection.');
     const urls=Array.isArray(body.urls)?body.urls:[];
-    if(urls.length>5||urls.some((url:unknown)=>typeof url!=='string'||url.length>2048||!reviewURL(url)))throw new Error('Use up to five public HTTPS source URLs.');
+    if(urls.length>MAX_CRAWLER_URLS||urls.some((url:unknown)=>typeof url!=='string'||url.length>2048||!reviewURL(url)))throw new Error(`Use up to ${MAX_CRAWLER_URLS} public HTTPS source URLs.`);
+    const searchQuery=typeof body.searchQuery==='string'?body.searchQuery.trim().slice(0,400):undefined;
     const config:ReviewConfig={provider,model:body.config.model.trim(),apiKey:local?undefined:body.config.apiKey.trim(),baseUrl:typeof body.config.baseUrl==='string'?body.config.baseUrl.slice(0,300):undefined};
-    return NextResponse.json(await runReview(config,sources,body.web===true,urls,crawler,signal));
+    return NextResponse.json(await runReview(config,sources,body.web===true,urls,crawler,signal,searchQuery));
   } catch(error){
     let message=(error as Error).message||'Paper review failed.';
     for(const secret of secrets)message=message.split(secret).join('[redacted]');

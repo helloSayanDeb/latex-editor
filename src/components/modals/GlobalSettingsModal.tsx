@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Cpu,
   HardDrive,
   History,
@@ -16,8 +17,10 @@ import { AccentPicker } from '@/components/AccentPicker';
 import { useAppDialog } from '@/components/AppDialog';
 import { Checkbox } from '@/components/Checkbox';
 import { Dropdown } from '@/components/Dropdown';
+import { NumberStepper } from '@/components/NumberStepper';
+import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
-import { usePanelFocus } from '@/components/modals/usePanelFocus';
+import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
 import type { AIModel } from '@/lib/ai-images';
 import type { SourceSharing } from '@/lib/ai-privacy';
 import {
@@ -28,6 +31,7 @@ import {
   formatAITimeout,
   normalizeAITimeout,
 } from '@/lib/ai-providers';
+import { getSessionCrawlerConfig, setSessionCrawlerConfig } from '@/lib/crawler-session';
 import {
   CONTEXT_MENU_ZONES,
   type ContextMenuPolicy,
@@ -179,9 +183,10 @@ export function GlobalSettingsModal({
     }
   }
 
-  const { ask, dialog } = useAppDialog();
+  const { ask, choose, dialog } = useAppDialog();
   const [confirming, setConfirming] = useState(false);
-  const panelRef = usePanelFocus<HTMLElement>(open, onClose, confirming);
+  const [crawlGuideOpen, setCrawlGuideOpen] = useState(false);
+  const [aiDirty, setAiDirty] = useState(false);
 
   // System & storage state
   const [defaultEngine, setDefaultEngine] = useState<ProjectMetadata['engine']>('pdflatex');
@@ -202,6 +207,11 @@ export function GlobalSettingsModal({
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
   const [defaultSourceSharing, setDefaultSourceSharing] = useState<SourceSharing>('none');
+  const [crawlerEndpoint, setCrawlerEndpoint] = useState('');
+  const [crawlerToken, setCrawlerToken] = useState('');
+  const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState('');
+  const [crawlerCheckStatus, setCrawlerCheckStatus] = useState('');
+  const [crawlerChecking, setCrawlerChecking] = useState(false);
   const [aiMessage, setAiMessage] = useState('');
   const [aiSaving, setAiSaving] = useState(false);
   const profilesRef = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
@@ -271,6 +281,8 @@ export function GlobalSettingsModal({
           modelName?: string;
           timeoutSeconds?: unknown;
           defaultSourceSharing?: unknown;
+          crawlerEndpoint?: unknown;
+          encryptedCrawlerToken?: unknown;
         };
         const savedProvider: AIConfig['provider'] = PROVIDER_OPTIONS.some(o => o.value === parsed.provider)
           ? (parsed.provider as AIConfig['provider'])
@@ -299,13 +311,29 @@ export function GlobalSettingsModal({
             : parsed.modelName || defaultModelFor(savedProvider);
         setModelName(savedModel);
         setDefaultSourceSharing(isSourceSharing(parsed.defaultSourceSharing) ? parsed.defaultSourceSharing : 'none');
+        const sessionCrawler = getSessionCrawlerConfig();
+        const resolvedCrawlerEndpoint =
+          typeof parsed.crawlerEndpoint === 'string' && parsed.crawlerEndpoint.trim()
+            ? parsed.crawlerEndpoint.trim()
+            : sessionCrawler.endpoint;
+        setCrawlerEndpoint(resolvedCrawlerEndpoint);
+        setCrawlerToken(sessionCrawler.token);
+        setEncryptedCrawlerToken(typeof parsed.encryptedCrawlerToken === 'string' ? parsed.encryptedCrawlerToken : '');
+        setSessionCrawlerConfig({ endpoint: resolvedCrawlerEndpoint });
         profilesRef.current[savedProvider] = {
           encryptedKey: !local && parsed.encryptedKey ? parsed.encryptedKey : '',
           baseUrl: parsed.baseUrl || '',
           modelName: savedModel,
           timeoutSeconds: normalized,
         };
+      } else {
+        const sessionCrawler = getSessionCrawlerConfig();
+        setCrawlerEndpoint(sessionCrawler.endpoint);
+        setCrawlerToken(sessionCrawler.token);
+        setEncryptedCrawlerToken('');
       }
+      setAiDirty(false);
+      setCrawlerCheckStatus('');
     } catch {
       // Ignore malformed stored AI preferences
     }
@@ -396,34 +424,7 @@ export function GlobalSettingsModal({
     };
   }, [open, activeTab, isLocal, provider, baseUrl, refreshModelsTick]);
 
-  if (!open) return null;
-
-  const handleProviderChange = (value: string) => {
-    const next = value as AIConfig['provider'];
-    profilesRef.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
-    const profile = profilesRef.current[next] || {};
-    const nextIsLocal = next === 'lmstudio' || next === 'ollama';
-    setProvider(next);
-    setMasterPass('');
-    setAiMessage('');
-    setApiKey(nextIsLocal ? '' : profile.apiKey || '');
-    setEncryptedKey(nextIsLocal ? '' : profile.encryptedKey || '');
-    setBaseUrl(profile.baseUrl || '');
-    setModelName(
-      next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
-        ? defaultModelFor(next)
-        : profile.modelName || defaultModelFor(next)
-    );
-    if (profile.timeoutSeconds !== undefined) {
-      const normalized = normalizeAITimeout(profile.timeoutSeconds);
-      setTimeoutSeconds(normalized);
-      setTimeoutInput(String(normalized));
-    }
-    setLocalModelsList([]);
-    setModelsError('');
-  };
-
-  const handleSaveAiSettings = async () => {
+  const handleSaveAiSettings = async (): Promise<boolean> => {
     setAiSaving(true);
     setAiMessage('');
     try {
@@ -441,7 +442,20 @@ export function GlobalSettingsModal({
         cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
       }
 
-      // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey or masterPass in localStorage.
+      const trimmedEndpoint = crawlerEndpoint.trim();
+      let resolvedCrawlerToken = crawlerToken.trim();
+      let crawlerCipher = encryptedCrawlerToken;
+      if (resolvedCrawlerToken) {
+        crawlerCipher = masterPass ? await encryptApiKey(resolvedCrawlerToken, masterPass) : '';
+      } else if (crawlerCipher && masterPass) {
+        resolvedCrawlerToken = await decryptApiKey(crawlerCipher, masterPass);
+        if (!crawlerCipher.startsWith('v3:')) {
+          crawlerCipher = await encryptApiKey(resolvedCrawlerToken, masterPass);
+        }
+      }
+      setSessionCrawlerConfig({ endpoint: trimmedEndpoint, token: resolvedCrawlerToken });
+
+      // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
       localStorage.setItem(
         'vezquill_ai_config',
         JSON.stringify({
@@ -451,6 +465,8 @@ export function GlobalSettingsModal({
           modelName,
           timeoutSeconds: normalizedTimeout,
           defaultSourceSharing,
+          ...(trimmedEndpoint ? { crawlerEndpoint: trimmedEndpoint } : {}),
+          ...(crawlerCipher ? { encryptedCrawlerToken: crawlerCipher } : {}),
         })
       );
       profilesRef.current[provider] = {
@@ -478,10 +494,13 @@ export function GlobalSettingsModal({
       );
 
       setEncryptedKey(cipher);
+      setEncryptedCrawlerToken(crawlerCipher);
+      if (resolvedCrawlerToken) setCrawlerToken(resolvedCrawlerToken);
       setMasterPass('');
+      setAiDirty(false);
       setAiMessage(
-        apiKey && !masterPass
-          ? 'Settings saved. Plaintext API key was omitted from storage — enter a master password to store it encrypted.'
+        (apiKey || resolvedCrawlerToken) && !masterPass
+          ? 'Settings saved. Credentials without a master password stay session-only in memory.'
           : 'AI provider settings saved.'
       );
       window.dispatchEvent(
@@ -492,13 +511,114 @@ export function GlobalSettingsModal({
             modelName,
             timeoutSeconds: normalizedTimeout,
             defaultSourceSharing,
+            crawlerEndpoint: trimmedEndpoint,
           },
         })
       );
+      return true;
     } catch (err) {
       setAiMessage((err as Error).message || 'Could not save AI settings.');
+      return false;
     } finally {
       setAiSaving(false);
+    }
+  };
+
+  const attemptClose = async () => {
+    if (confirming || crawlGuideOpen || aiSaving) return;
+    if (!aiDirty) {
+      onClose();
+      return;
+    }
+    setConfirming(true);
+    try {
+      const choice = await choose({
+        title: 'Unsaved AI settings',
+        message: 'You have unsaved changes in AI Settings. Save them before closing?',
+        choices: [
+          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
+          { id: 'discard', label: 'Discard', variant: 'danger' },
+          { id: 'save', label: 'Save & close', variant: 'primary' },
+        ],
+      });
+      if (choice === 'discard') {
+        setAiDirty(false);
+        onClose();
+      } else if (choice === 'save') {
+        const saved = await handleSaveAiSettings();
+        if (saved) onClose();
+      }
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const panelRef = usePanelFocus<HTMLElement>(open, () => {
+    void attemptClose();
+  }, confirming || crawlGuideOpen || aiSaving);
+  const backdropDismiss = useBackdropDismiss(() => {
+    void attemptClose();
+  }, confirming || crawlGuideOpen || aiSaving);
+
+  if (!open) return null;
+
+  const handleProviderChange = (value: string) => {
+    const next = value as AIConfig['provider'];
+    profilesRef.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
+    const profile = profilesRef.current[next] || {};
+    const nextIsLocal = next === 'lmstudio' || next === 'ollama';
+    setProvider(next);
+    setMasterPass('');
+    setAiMessage('');
+    setApiKey(nextIsLocal ? '' : profile.apiKey || '');
+    setEncryptedKey(nextIsLocal ? '' : profile.encryptedKey || '');
+    setBaseUrl(profile.baseUrl || '');
+    setModelName(
+      next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
+        ? defaultModelFor(next)
+        : profile.modelName || defaultModelFor(next)
+    );
+    if (profile.timeoutSeconds !== undefined) {
+      const normalized = normalizeAITimeout(profile.timeoutSeconds);
+      setTimeoutSeconds(normalized);
+      setTimeoutInput(String(normalized));
+    }
+    setLocalModelsList([]);
+    setModelsError('');
+    setAiDirty(true);
+  };
+
+  const handleTestCrawler = async () => {
+    setCrawlerChecking(true);
+    setCrawlerCheckStatus('');
+    try {
+      let token = crawlerToken.trim();
+      if (!token && encryptedCrawlerToken && masterPass) {
+        token = await decryptApiKey(encryptedCrawlerToken, masterPass);
+        setCrawlerToken(token);
+      }
+      setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
+      const response = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'crawler-check',
+          crawler: { endpoint: crawlerEndpoint.trim() || undefined, token: token || undefined },
+        }),
+      });
+      const data = (await response.json()) as { ok?: boolean; ready?: boolean; error?: string };
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
+      }
+      setCrawlerCheckStatus(
+        data.ready
+          ? 'Crawl4AI bridge connected and ready.'
+          : 'Bridge reachable, but crawl4ai package is not installed yet. See setup guide.'
+      );
+    } catch (err) {
+      setCrawlerCheckStatus((err as Error).message || 'Could not test Crawl4AI bridge.');
+    } finally {
+      setCrawlerChecking(false);
     }
   };
 
@@ -516,6 +636,8 @@ export function GlobalSettingsModal({
         message:
           'This permanently deletes all saved conversations in your personal chat-history folder. Your LaTeX papers and snapshots are not affected.',
         confirmLabel: 'Delete all chat history',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
       });
       if (!answer) return;
       setHistoryClearing(true);
@@ -626,9 +748,7 @@ export function GlobalSettingsModal({
   return (
     <div
       className="global-settings-backdrop"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget && !confirming) onClose();
-      }}
+      {...backdropDismiss}
     >
       <section
         ref={panelRef}
@@ -642,7 +762,7 @@ export function GlobalSettingsModal({
             <h2>Vezquill Settings</h2>
             <p>Configure TeX engines, appearance, AI providers, editor productivity, context menus, and storage.</p>
           </div>
-          <button type="button" className="btn-icon" aria-label="Close settings" onClick={onClose}>
+          <button type="button" className="btn-icon" aria-label="Close settings" onClick={() => void attemptClose()}>
             <X size={20} />
           </button>
         </header>
@@ -731,195 +851,265 @@ export function GlobalSettingsModal({
                     onChange={handleProviderChange}
                   />
 
-                  {!isLocal && (
-                    <label className="gs-field">
-                      <span className="gs-field-label">API Key</span>
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        className="input-dark"
-                        placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : 'Enter API Key...'}
-                        value={apiKey}
-                        onChange={e => setApiKey(e.target.value)}
-                      />
-                    </label>
-                  )}
+                      {!isLocal && (
+                        <label className="gs-field">
+                          <span className="gs-field-label">API Key</span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            className="input-dark"
+                            placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : 'Enter API Key...'}
+                            value={apiKey}
+                            onChange={e => { setApiKey(e.target.value); setAiDirty(true); }}
+                          />
+                        </label>
+                      )}
 
-                  {(provider === 'ollama' || provider === 'lmstudio' || provider === 'openai') && (
-                    <label className="gs-field">
-                      <span className="gs-field-label">Base URL / Endpoint</span>
-                      <input
-                        type="text"
-                        className="input-dark"
-                        placeholder={
-                          provider === 'ollama'
-                            ? 'http://localhost:11434'
-                            : provider === 'lmstudio'
-                            ? 'http://localhost:1234/v1'
-                            : 'https://api.openai.com/v1'
-                        }
-                        value={baseUrl}
-                        onChange={e => setBaseUrl(e.target.value)}
-                      />
-                    </label>
-                  )}
+                      {(provider === 'ollama' || provider === 'lmstudio' || provider === 'openai') && (
+                        <label className="gs-field">
+                          <span className="gs-field-label">Base URL / Endpoint</span>
+                          <input
+                            type="text"
+                            className="input-dark"
+                            placeholder={
+                              provider === 'ollama'
+                                ? 'http://localhost:11434'
+                                : provider === 'lmstudio'
+                                ? 'http://localhost:1234/v1'
+                                : 'https://api.openai.com/v1'
+                            }
+                            value={baseUrl}
+                            onChange={e => { setBaseUrl(e.target.value); setAiDirty(true); }}
+                          />
+                        </label>
+                      )}
 
-                  {isLocal ? (
-                    <div className="local-model-settings">
+                      {isLocal ? (
+                        <div className="local-model-settings">
+                          <Dropdown
+                            label="Local model"
+                            value={modelName}
+                            options={localModelsList.map(model => {
+                              const detail = localModelDetails.find(item => item.id === model);
+                              return {
+                                value: model,
+                                label: detail?.label || model,
+                                capability: detail?.vision || 'unknown',
+                                detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
+                              };
+                            })}
+                            onChange={val => { setModelName(val); setAiDirty(true); }}
+                            disabled={modelsLoading || !localModelsList.length}
+                            placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'}
+                          />
+                          <div className="local-model-status">
+                            <span role="status">
+                              {modelsLoading
+                                ? 'Connecting to your local server…'
+                                : modelsError ||
+                                  `${localModelsList.length} chat ${localModelsList.length === 1 ? 'model' : 'models'} detected`}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => setRefreshModelsTick(v => v + 1)}
+                              disabled={modelsLoading}
+                            >
+                              Refresh
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="gs-field">
+                          <span className="gs-field-label">Model Name</span>
+                          <input
+                            type="text"
+                            className="input-dark"
+                            placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini'}
+                            value={modelName}
+                            onChange={e => { setModelName(e.target.value); setAiDirty(true); }}
+                          />
+                        </label>
+                      )}
+
+                      <div className="assist-timeout-settings">
+                        <div className="gs-row-between">
+                          <span className="gs-field-label">Request timeout</span>
+                          <span className="gs-help">{formatAITimeout(timeoutSeconds)}</span>
+                        </div>
+                        <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
+                          {TIMEOUT_PRESETS.map(preset => (
+                            <button
+                              key={preset.value}
+                              type="button"
+                              className="assist-timeout-preset"
+                              aria-pressed={timeoutSeconds === preset.value}
+                              onClick={() => {
+                                setTimeoutSeconds(preset.value);
+                                setTimeoutInput(String(preset.value));
+                                setAiDirty(true);
+                              }}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="gs-field">
+                          <span className="gs-help">Custom seconds (30–3600, or 0 for no limit)</span>
+                          <NumberStepper
+                            ariaLabel="Request timeout in seconds"
+                            min={0}
+                            max={3600}
+                            step={30}
+                            inputStep={1}
+                            defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
+                            value={timeoutInput}
+                            inputClassName="input-dark"
+                            onChange={raw => {
+                              setTimeoutInput(raw);
+                              setAiDirty(true);
+                              if (raw.trim() === '') return;
+                              const val = Number(raw);
+                              if (Number.isFinite(val) && val >= 0) {
+                                setTimeoutSeconds(Math.min(3600, Math.round(val)));
+                              }
+                            }}
+                            onBlur={() => {
+                              const normalized = normalizeAITimeout(
+                                timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
+                              );
+                              setTimeoutSeconds(normalized);
+                              setTimeoutInput(String(normalized));
+                            }}
+                          />
+                        </div>
+                      </div>
+
                       <Dropdown
-                        label="Local model"
-                        value={modelName}
-                        options={localModelsList.map(model => {
-                          const detail = localModelDetails.find(item => item.id === model);
-                          return {
-                            value: model,
-                            label: detail?.label || model,
-                            capability: detail?.vision || 'unknown',
-                            detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
-                          };
-                        })}
-                        onChange={setModelName}
-                        disabled={modelsLoading || !localModelsList.length}
-                        placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'}
+                        label="Default source context"
+                        value={defaultSourceSharing}
+                        options={SOURCE_SHARING_OPTIONS}
+                        onChange={val => { setDefaultSourceSharing(val as SourceSharing); setAiDirty(true); }}
                       />
-                      <div className="local-model-status">
-                        <span role="status">
-                          {modelsLoading
-                            ? 'Connecting to your local server…'
-                            : modelsError ||
-                              `${localModelsList.length} chat ${localModelsList.length === 1 ? 'model' : 'models'} detected`}
+
+                      <div className="gs-subsection">
+                        <div className="gs-subsection-head">
+                          <div>
+                            <span className="gs-field-label">Crawl4AI Web Research Bridge (Optional)</span>
+                            <p className="gs-help">
+                              Enables opt-in web search &amp; page retrieval for local models (Ollama / LM Studio) and Local Paper Review.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => setCrawlGuideOpen(true)}
+                          >
+                            <BookOpen size={14} aria-hidden="true" />
+                            Crawl4AI setup guide
+                          </button>
+                        </div>
+
+                        <label className="gs-field">
+                          <span className="gs-field-label">Crawler bridge endpoint</span>
+                          <input
+                            type="text"
+                            className="input-dark"
+                            placeholder="http://127.0.0.1:8769"
+                            value={crawlerEndpoint}
+                            onChange={e => {
+                              setCrawlerEndpoint(e.target.value);
+                              setSessionCrawlerConfig({ endpoint: e.target.value.trim() });
+                              setAiDirty(true);
+                            }}
+                          />
+                        </label>
+
+                        <label className="gs-field">
+                          <span className="gs-field-label">Crawler access token</span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            className="input-dark"
+                            placeholder={
+                              encryptedCrawlerToken
+                                ? 'Encrypted token saved — enter new token to replace'
+                                : 'VEZQUILL_CRAWL_TOKEN (session-only unless encrypted below)'
+                            }
+                            value={crawlerToken}
+                            onChange={e => {
+                              setCrawlerToken(e.target.value);
+                              setSessionCrawlerConfig({ token: e.target.value.trim() });
+                              setAiDirty(true);
+                            }}
+                          />
+                        </label>
+
+                        <div className="gs-inline-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={crawlerChecking}
+                            onClick={() => void handleTestCrawler()}
+                          >
+                            {crawlerChecking ? 'Testing bridge…' : 'Test bridge'}
+                          </button>
+                          {crawlerCheckStatus && (
+                            <span className="gs-help" role="status">{crawlerCheckStatus}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <label className="gs-field">
+                        <span className="gs-field-label">Master password</span>
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          className="input-dark"
+                          value={masterPass}
+                          onChange={e => { setMasterPass(e.target.value); setAiDirty(true); }}
+                          placeholder={
+                            encryptedKey || encryptedCrawlerToken
+                              ? 'Enter master password to unlock or re-encrypt'
+                              : 'Optional: encrypt saved API key or crawler token'
+                          }
+                        />
+                        <span className="gs-help">
+                          Never stored. Without a password, secrets stay only in memory and are omitted from browser storage.
                         </span>
+                      </label>
+
+                      {aiMessage && (
+                        <div className="gs-status" role="status">
+                          {aiMessage}
+                        </div>
+                      )}
+
+                      <div className="gs-actions">
                         <button
                           type="button"
-                          className="btn-secondary"
-                          onClick={() => setRefreshModelsTick(v => v + 1)}
-                          disabled={modelsLoading}
+                          className="btn-primary"
+                          disabled={aiSaving || (isLocal && (modelsLoading || !localModelsList.includes(modelName)))}
+                          onClick={() => void handleSaveAiSettings()}
                         >
-                          Refresh
+                          {aiSaving ? 'Saving…' : 'Save AI Settings'}
                         </button>
                       </div>
                     </div>
-                  ) : (
-                    <label className="gs-field">
-                      <span className="gs-field-label">Model Name</span>
-                      <input
-                        type="text"
-                        className="input-dark"
-                        placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini'}
-                        value={modelName}
-                        onChange={e => setModelName(e.target.value)}
-                      />
-                    </label>
-                  )}
 
-                  <div className="assist-timeout-settings">
-                    <div className="gs-row-between">
-                      <span className="gs-field-label">Request timeout</span>
-                      <span className="gs-help">{formatAITimeout(timeoutSeconds)}</span>
-                    </div>
-                    <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
-                      {TIMEOUT_PRESETS.map(preset => (
-                        <button
-                          key={preset.value}
-                          type="button"
-                          className="assist-timeout-preset"
-                          aria-pressed={timeoutSeconds === preset.value}
-                          onClick={() => {
-                            setTimeoutSeconds(preset.value);
-                            setTimeoutInput(String(preset.value));
-                          }}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                    <label className="gs-field">
-                      <span className="gs-help">Custom seconds (30–3600, or 0 for no limit)</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={3600}
-                        step={30}
-                        aria-label="Request timeout in seconds"
-                        value={timeoutInput}
-                        onChange={e => {
-                          const raw = e.target.value;
-                          setTimeoutInput(raw);
-                          if (raw.trim() === '') return;
-                          const val = Number(raw);
-                          if (Number.isFinite(val) && val >= 0) {
-                            setTimeoutSeconds(Math.min(3600, Math.round(val)));
-                          }
-                        }}
-                        onBlur={() => {
-                          const normalized = normalizeAITimeout(
-                            timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
-                          );
-                          setTimeoutSeconds(normalized);
-                          setTimeoutInput(String(normalized));
-                        }}
-                        className="input-dark"
-                      />
-                    </label>
-                  </div>
-
-                  <Dropdown
-                    label="Default source context"
-                    value={defaultSourceSharing}
-                    options={SOURCE_SHARING_OPTIONS}
-                    onChange={val => setDefaultSourceSharing(val as SourceSharing)}
-                  />
-
-                  {!isLocal && (
-                    <label className="gs-field">
-                      <span className="gs-field-label">Master password</span>
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        className="input-dark"
-                        value={masterPass}
-                        onChange={e => setMasterPass(e.target.value)}
-                        placeholder={
-                          encryptedKey
-                            ? 'Enter master password to unlock or re-encrypt'
-                            : 'Optional: encrypt your saved API key'
-                        }
-                      />
-                      <span className="gs-help">
-                        Never stored. Without a password, keys stay only in memory and are omitted from browser storage.
-                      </span>
-                    </label>
-                  )}
-
-                  {aiMessage && (
-                    <div className="gs-status" role="status">
-                      {aiMessage}
-                    </div>
-                  )}
-
-                  <div className="gs-actions">
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={aiSaving || (isLocal && (modelsLoading || !localModelsList.includes(modelName)))}
-                      onClick={handleSaveAiSettings}
-                    >
-                      {aiSaving ? 'Saving…' : 'Save AI Settings'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="gs-section">
-                  <div className="gs-section-head">
-                    <div>
-                      <h3>Local Chat History</h3>
-                      <p>
-                        Conversations are stored outside the Vezquill installation and project folders so upgrades,
-                        repairs, and uninstalls keep your chat history intact.
-                      </p>
-                    </div>
-                    <History size={18} />
-                  </div>
+                    <div className="gs-section">
+                      <div className="gs-section-head">
+                        <div>
+                          <h3 className="gs-section-title">
+                            <History size={16} aria-hidden="true" />
+                            <span>Local Chat History</span>
+                          </h3>
+                          <p>
+                            Conversations are stored outside the Vezquill installation and project folders so upgrades,
+                            repairs, and uninstalls keep your chat history intact.
+                          </p>
+                        </div>
+                      </div>
 
                   <Checkbox checked={chatHistoryEnabled} onChange={handleToggleChatHistory}>
                     Save chat history locally
@@ -1195,6 +1385,7 @@ export function GlobalSettingsModal({
         </div>
       </section>
       {dialog}
+      <Crawl4AIGuideModal open={crawlGuideOpen} onClose={() => setCrawlGuideOpen(false)} />
     </div>
   );
 }

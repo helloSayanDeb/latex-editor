@@ -1,11 +1,12 @@
 import { localAIBase } from './local-ai';
-import { serverFetch } from './ai-providers';
+import { redactAIError, serverFetch } from './ai-providers';
 import { readRequestText } from './request-limits';
 import { reviewURL, reviewPrompt, parseReview, type ReviewSource, type ReviewEvidence, type ReviewProvider } from './paper-review';
 export type ReviewConfig = { provider: ReviewProvider; model: string; apiKey?: string; baseUrl?: string };
 export type CrawlerConfig = { endpoint?: string; token?: string };
+export const MAX_CRAWLER_URLS = 20;
 
-function crawlerBase(input?: string) {
+export function crawlerBase(input?: string) {
   const url=new URL(input || 'http://127.0.0.1:8769');
   if(!['http:','https:'].includes(url.protocol)||!['localhost','127.0.0.1','[::1]'].includes(url.hostname)||url.username||url.password||url.search||url.hash||!['','/'].includes(url.pathname)) throw new Error('Use a loopback crawler address, for example http://127.0.0.1:8769.');
   if(url.hostname==='localhost') url.hostname='127.0.0.1';
@@ -25,20 +26,64 @@ export async function checkCrawler(config: CrawlerConfig, signal: AbortSignal) {
   return {ok:true,ready:result.ready===true};
 }
 
-export async function runReview(config: ReviewConfig, sources: ReviewSource[], web: boolean, urls: string[], crawler: CrawlerConfig, signal: AbortSignal) {
+function stripTexForQuery(sourceText: string): string {
+  const noComments = sourceText.replace(/^\s*%.*$/gm, ' ');
+  const titleMatch = noComments.match(/\\title(?:\[[^\]]*\])?\{([^}]{3,180})\}/);
+  const sectionMatch = noComments.match(/\\(?:sub)*section\*?(?:\[[^\]]*\])?\{([^}]{3,120})\}/);
+  const raw = [titleMatch?.[1], sectionMatch?.[1]].filter(Boolean).join(' ').trim() || noComments;
+  return raw
+    .replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, ' ')
+    .replace(/[{}~^_$\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+export async function collectCrawlerEvidence(
+  options: { urls: string[]; query?: string; crawler: CrawlerConfig; limit?: number; useSearchEndpoint?: boolean },
+  signal: AbortSignal
+): Promise<ReviewEvidence[]> {
+  const { urls, query, crawler, limit = 8, useSearchEndpoint = false } = options;
+  const token = crawler.token?.trim() || '';
+  if (!token) throw new Error('Configure the local Crawl4AI bridge and its access token.');
+  if (urls.length > MAX_CRAWLER_URLS) throw new Error(`Use up to ${MAX_CRAWLER_URLS} public HTTPS source URLs.`);
+
+  const trimmedQuery = typeof query === 'string' ? query.trim().slice(0, 400) : '';
+  const hitSearch = useSearchEndpoint || urls.length === 0 || Boolean(trimmedQuery);
+  const pathSuffix = hitSearch ? '/search' : '/evidence';
+  const payload = hitSearch
+    ? { ...(trimmedQuery ? { query: trimmedQuery } : {}), ...(urls.length ? { urls } : {}), limit: Math.max(1, Math.min(MAX_CRAWLER_URLS, limit)) }
+    : { urls };
+
+  let result: { sources?: unknown };
+  try {
+    result = await jsonRequest(crawlerBase(crawler.endpoint) + pathSuffix, payload, { Authorization: `Bearer ${token}` }, signal);
+  } catch (err) {
+    throw new Error(redactAIError((err as Error).message || 'Crawler request failed.', [token]));
+  }
+  if (!Array.isArray(result.sources) || result.sources.length > MAX_CRAWLER_URLS) throw new Error('Invalid crawler result.');
+
+  return result.sources.flatMap((entry: { url?: unknown; title?: unknown; text?: unknown; retrievedAt?: unknown }, index: number) => {
+    const url = typeof entry?.url === 'string' ? reviewURL(entry.url) : null;
+    if (!url || typeof entry?.text !== 'string' || !entry.text.trim()) return [];
+    return [{
+      id: `S${index + 1}`,
+      url,
+      title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : url,
+      text: entry.text.slice(0, 10000),
+      retrievedAt: typeof entry.retrievedAt === 'string' ? entry.retrievedAt.slice(0, 80) : undefined,
+    }];
+  });
+}
+
+export async function runReview(config: ReviewConfig, sources: ReviewSource[], web: boolean, urls: string[], crawler: CrawlerConfig, signal: AbortSignal, searchQuery?: string) {
   const local=config.provider==='lmstudio'||config.provider==='ollama';
   let evidence: ReviewEvidence[]=[], used=false;
   if(local&&web){
-    if(!urls.length) throw new Error('Local web review needs one to five approved source URLs. A crawler reads pages; it does not discover papers automatically.');
-    if(!crawler.token?.trim()) throw new Error('Configure the local Crawl4AI bridge and its access token.');
-    const result=await jsonRequest(crawlerBase(crawler.endpoint)+'/evidence',{urls},{Authorization:`Bearer ${crawler.token}`},signal);
-    if(!Array.isArray(result.sources)||result.sources.length>5) throw new Error('Invalid crawler result.');
-    evidence=result.sources.flatMap((entry: {url?:unknown;title?:unknown;text?:unknown;retrievedAt?:unknown},index:number)=>{
-      const url=typeof entry.url==='string'?reviewURL(entry.url):null;
-      if(!url||typeof entry.text!=='string'||!entry.text.trim()) return [];
-      return [{id:`S${index+1}`,url,title:typeof entry.title==='string'?entry.title.slice(0,200):url,text:entry.text.slice(0,10000),retrievedAt:typeof entry.retrievedAt==='string'?entry.retrievedAt.slice(0,80):undefined}];
-    });
-    if(!evidence.length) throw new Error('The crawler returned no usable evidence. Check the approved URLs and robots/access restrictions.');
+    const derivedQuery = searchQuery?.trim() || (!urls.length ? stripTexForQuery(sources.map(s => s.text).join('\n').slice(0, 6000)) : '');
+    if(!urls.length && !derivedQuery) throw new Error('Provide source URLs or a non-empty LaTeX draft for query-driven retrieval.');
+    evidence = await collectCrawlerEvidence({ urls, query: derivedQuery || undefined, crawler, limit: 8 }, signal);
+    if(!evidence.length) throw new Error('The crawler returned no usable evidence. Check your query, URLs, and bridge setup.');
     used=true;
   }
   const prompt=reviewPrompt(sources,evidence,web), key=config.apiKey?.trim()||'';

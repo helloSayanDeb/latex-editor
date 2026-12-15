@@ -1,6 +1,7 @@
 'use client';
 import {Dropdown} from './Dropdown';
 import {ContextMenuProvider} from './ContextMenuProvider';
+import {TooltipProvider} from './TooltipProvider';
 import {usePathname} from 'next/navigation';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 export async function read(url:string,body?:object){
@@ -174,7 +175,7 @@ export function BackupSession({children}:{children:ReactNode}){
       if(fallbackTimer)clearTimeout(fallbackTimer);
     };
   },[pathname,serverStopped]);
-  return <ScheduleContext.Provider value={{dir,setDir,minutes,setMinutes,status,setStatus,backup,stopHeartbeat}}><ContextMenuProvider>{children}</ContextMenuProvider></ScheduleContext.Provider>;
+  return <ScheduleContext.Provider value={{dir,setDir,minutes,setMinutes,status,setStatus,backup,stopHeartbeat}}><ContextMenuProvider>{children}<TooltipProvider /></ContextMenuProvider></ScheduleContext.Provider>;
 }
 export function Backups(){
   const {dir,setDir,minutes,setMinutes,status,setStatus,backup}=useContext(ScheduleContext)!;

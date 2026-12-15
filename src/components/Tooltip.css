@@ -1,0 +1,40 @@
+.vq-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 2147483647;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-accent, rgba(216, 173, 121, 0.42));
+  background: #141518;
+  color: #f4efe7;
+  font-family: var(--font-ui, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.1s ease, transform 0.1s ease;
+}
+
+.vq-tooltip[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.vq-tooltip:not(:popover-open) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vq-tooltip {
+    transition: none;
+    transform: none;
+  }
+}

@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { History, X, Plus, RotateCcw, Trash2, Clock, HardDrive } from 'lucide-react';
 import type { SnapshotItem } from '@/lib/project-store';
 import { useAppDialog } from '../AppDialog';
+import { useBackdropDismiss } from '../modals/usePanelFocus';
 
 interface SnapshotDrawerProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
 }) => {
   const [comparing,setComparing] = useState<SnapshotItem|null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotItem[]>([]);
-  const { ask, dialog } = useAppDialog();
+  const { ask, dialog, isOpen: confirmOpen } = useAppDialog();
   const [autoCount, setAutoCount] = useState(0);
   const [manualCount, setManualCount] = useState(0);
   const [totalSize, setTotalSize] = useState(0);
@@ -34,6 +35,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [restoreError, setRestoreError] = useState('');
+  const backdropDismiss = useBackdropDismiss(onClose, loading || confirmOpen);
 
   const fetchSnapshots = async () => {
     try {
@@ -116,9 +118,9 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
   };
 
   return (
-    <div className="snapshot-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="snapshot-backdrop" {...backdropDismiss}>
     <div
-      tabIndex={-1} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } if (event.key === 'Tab') { const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),[tabindex="0"]')]; const first = buttons[0], last = buttons[buttons.length-1]; if (event.shiftKey && document.activeElement === first) {event.preventDefault();last?.focus();} else if (!event.shiftKey && document.activeElement === last) {event.preventDefault();first?.focus();} } }}
+      tabIndex={-1} onKeyDown={event => { if ((event.target as HTMLElement).closest('dialog')) { event.stopPropagation(); return; } if (event.key === 'Escape' && !loading && !confirmOpen) { event.stopPropagation(); onClose(); } if (event.key === 'Tab' && !confirmOpen) { const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),[tabindex="0"]')]; const first = buttons[0], last = buttons[buttons.length-1]; if (event.shiftKey && document.activeElement === first) {event.preventDefault();last?.focus();} else if (!event.shiftKey && document.activeElement === last) {event.preventDefault();first?.focus();} } }}
       role="dialog" aria-label="Project snapshots" aria-modal="true"
       className="snapshot-dialog fixed z-50 flex flex-col shadow-2xl"
       style={{

@@ -50,7 +50,43 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
 
     await settingsDialog.getByRole('tab', { name: 'Backups & Storage' }).click();
     await settingsDialog.getByText('Personal AI Chat History Storage').waitFor();
-    await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
+
+    // Clean drag-out (selection inside modal ending on backdrop) MUST NOT close, and clean single click on backdrop MUST close!
+    const cleanTextBox = await settingsDialog.boundingBox();
+    assert(cleanTextBox);
+    await page.mouse.move(cleanTextBox.x + 80, cleanTextBox.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(4, 4);
+    await page.mouse.up();
+    assert.equal(await settingsDialog.isVisible(), true, 'Dragging from inside modal onto backdrop must not close');
+    await page.mouse.click(4, 4);
+    await settingsDialog.waitFor({ state: 'hidden' });
+
+    // Reopen Settings -> AI tab -> test NumberStepper, Crawl4AI guide portal, and dirty backdrop AppDialog guard!
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await settingsDialog.waitFor();
+    await settingsDialog.getByRole('tab', { name: 'AI Assistant & History' }).click();
+    await settingsDialog.getByLabel('Request timeout in seconds').waitFor();
+
+    // Crawl4AI setup guide opens cleanly via portal without closing Settings, switches tabs, closes cleanly
+    await settingsDialog.getByRole('button', { name: 'Crawl4AI setup guide' }).click();
+    const crawlGuide = page.getByRole('dialog', { name: 'Crawl4AI Setup Guide' });
+    await crawlGuide.waitFor();
+    assert.equal(await crawlGuide.getByRole('tab', { name: 'System Python (venv)' }).getAttribute('aria-selected'), 'true');
+    await crawlGuide.getByRole('tab', { name: 'Docker Container' }).click();
+    await crawlGuide.getByText(/docker run/).waitFor();
+    await crawlGuide.getByRole('button', { name: 'Done' }).click();
+    await crawlGuide.waitFor({ state: 'hidden' });
+
+    // NumberStepper steps value AND marks aiDirty -> dirty backdrop click shows AppDialog guard -> Discard closes cleanly
+    const timeoutStepper = settingsDialog.locator('.vq-stepper[data-stepper="Request timeout in seconds"]');
+    await timeoutStepper.getByRole('button', { name: 'Increase value' }).click();
+    await timeoutStepper.getByRole('button', { name: 'Decrease value' }).click();
+    await page.mouse.click(4, 4);
+    const unsavedAiDlg = page.locator('dialog.app-dialog[open]');
+    await unsavedAiDlg.waitFor();
+    assert.match(await unsavedAiDlg.innerText(), /Unsaved AI settings/);
+    await unsavedAiDlg.getByRole('button', { name: 'Discard', exact: true }).click();
     await settingsDialog.waitFor({ state: 'hidden' });
 
     // Create disposable multi-file project.
@@ -94,11 +130,11 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(seedRes.ok, true);
     seededSessionId = seedRes.session.id;
 
+    const startup = page.waitForResponse(r => r.url() === base + '/api/system');
     await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
-    const welcome = page.getByRole('dialog', { name: 'Welcome to Vezquill' });
-    if (await welcome.isVisible().catch(() => false)) {
+    if (!(await (await startup).json()).setupAcknowledged) {
       await page.getByRole('button', { name: 'Continue editing only' }).click();
-      await welcome.waitFor({ state: 'hidden' });
+      await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' });
     }
     await page.locator('.cm-content').waitFor();
 
@@ -235,17 +271,56 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await settingsDialog.getByRole('group', { name: 'Spreadsheet / CSV Table Paste' }).getByRole('button', { name: 'Prompt' }).click();
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
 
-    // 5. Zen / Focus Writing Mode (Alt+Shift+Z, data-zen-width) + wordGoal in BuildSettings -> StatusBar pill.
+    // 5. Zen / Focus Writing Mode (Alt+Shift+Z, data-zen-width, styled Exit focus button) + NumberStepper in BuildSettings -> StatusBar pill + global custom TooltipProvider.
     await page.locator('.cm-content').click();
+    await page.keyboard.press('Alt+Shift+z');
+    await page.locator('.workspace.writing-only[data-zen-width="comfortable"]').waitFor();
+    const exitFocusBtn = page.locator('.workspace-exit-focus');
+    await exitFocusBtn.waitFor();
+    assert.equal(await exitFocusBtn.locator('svg.lucide-minimize2').count(), 1, 'Exit focus button must include Minimize2 icon');
+    const exitFocusStyle = await exitFocusBtn.evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, border: parseFloat(cs.borderTopWidth), radius: parseFloat(cs.borderTopLeftRadius) };
+    });
+    assert(exitFocusStyle.bg !== 'rgba(0, 0, 0, 0)' && exitFocusStyle.border >= 1 && exitFocusStyle.radius >= 4, 'Exit focus button must be styled: ' + JSON.stringify(exitFocusStyle));
+    // Verify global TooltipProvider shows custom .vq-tooltip without native title leak and hides on pointer click
+    await exitFocusBtn.hover();
+    const vqTip = page.locator('.vq-tooltip[data-visible="true"]');
+    await vqTip.waitFor();
+    assert.equal(await exitFocusBtn.evaluate(el => el.hasAttribute('title')), false, 'TooltipProvider must stash native title attribute while hovered');
+    await exitFocusBtn.click();
+    await page.locator('.workspace.writing-only').waitFor({ state: 'hidden' });
+    await page.locator('.workspace').hover({ position: { x: 10, y: 10 } });
+
     await page.keyboard.press('Alt+Shift+z');
     await page.locator('.workspace.writing-only[data-zen-width="comfortable"]').waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.workspace.writing-only').waitFor({ state: 'hidden' });
 
+    // Clean backdrop click closes BuildSettings; dirty backdrop prompts styled AppDialog guard
     await page.getByRole('button', { name: 'Project & build settings' }).click();
     const buildDialog = page.getByRole('dialog', { name: 'Project & build settings' });
     await buildDialog.waitFor();
-    await buildDialog.getByLabel('Word target (optional)').fill('4000');
+    await page.mouse.click(4, 4);
+    await buildDialog.waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Project & build settings' }).click();
+    await buildDialog.waitFor();
+    const wordTargetInput = buildDialog.getByLabel('Word target (optional)');
+    const wordIncreaseBtn = buildDialog.locator('.vq-stepper[data-stepper="Word target (optional)"]').getByRole('button', { name: 'Increase value' });
+    await wordIncreaseBtn.click();
+    assert.equal(await wordTargetInput.inputValue(), '1000');
+    await wordIncreaseBtn.click();
+    assert.equal(await wordTargetInput.inputValue(), '1250');
+    const spinnerHidden = await wordTargetInput.evaluate(el => getComputedStyle(el).appearance === 'textfield' || getComputedStyle(el, '::-webkit-inner-spin-button').appearance === 'none');
+    assert(spinnerHidden || (await buildDialog.locator('.vq-stepper').count()) > 0);
+    // Dirty backdrop prompts AppDialog guard, Keep editing stays open, then fill 4000 and Save!
+    await page.mouse.click(4, 4);
+    const unsavedBuildDlg = page.locator('dialog.app-dialog[open]');
+    await unsavedBuildDlg.waitFor();
+    assert.match(await unsavedBuildDlg.innerText(), /Unsaved project settings/);
+    await unsavedBuildDlg.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await wordTargetInput.fill('4000');
     await buildDialog.getByRole('button', { name: 'Save project settings' }).click();
     await buildDialog.waitFor({ state: 'hidden' });
 

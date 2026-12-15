@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { BarChart3, X, FileText, Sigma, Image as ImageIcon, Table } from 'lucide-react';
+import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 interface WordCountModalProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
   const [stats, setStats] = useState<Stats | null>(null);
   const [counted,setCounted]=useState<string|null>(null);
   const loading=counted!==documentText;
+  const panelRef = usePanelFocus<HTMLDivElement>(isOpen, onClose);
+  const backdropDismiss = useBackdropDismiss(onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -55,8 +58,12 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Academic Document Statistics"
         className="glass-card flex flex-col w-full max-w-md overflow-hidden shadow-2xl"
         style={{
           background: 'var(--bg-secondary)',

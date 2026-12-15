@@ -4,13 +4,15 @@ import { useRef } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {Download, X} from 'lucide-react';
+import { useNativeDialogBackdropDismiss } from './modals/usePanelFocus';
 
 export function ReleaseNotes({notes,version}:{notes:string;version:string}){
   const dialog=useRef<HTMLDialogElement>(null);
+  const backdropDismiss=useNativeDialogBackdropDismiss(()=>dialog.current?.close());
   return <>
     <button className="btn-secondary" onClick={()=>dialog.current?.showModal()}>Release notes</button>
     <dialog ref={dialog} className="release-sheet" aria-labelledby="release-title"
-      onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
+      {...backdropDismiss}>
       <div className="report-title">
         <h2 id="release-title">Vezquill {version}</h2>
         <button className="btn-icon" aria-label="Close release notes" onClick={()=>dialog.current?.close()}><X size={18}/></button>

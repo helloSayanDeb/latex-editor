@@ -36,6 +36,7 @@ function load(file) {
 }
 
 const prevEnv = {
+  VEZQUILL_APP_ROOT: process.env.VEZQUILL_APP_ROOT,
   VEZQUILL_DATA_DIR: process.env.VEZQUILL_DATA_DIR,
   VEZQUILL_CHAT_HISTORY_DIR: process.env.VEZQUILL_CHAT_HISTORY_DIR,
   LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -62,7 +63,8 @@ function restoreEnv(key, val) {
   const projectLibrary = load('src/lib/project-library.ts');
   const { NextRequest } = require('next/server');
 
-  // 1. OS path resolution precedence: VEZQUILL_CHAT_HISTORY_DIR > VEZQUILL_DATA_DIR/chat-history > OS personal folder
+  // 1. OS path resolution precedence & production source/chat-history auto-migration
+  delete process.env.VEZQUILL_APP_ROOT;
   assert.equal(store.chatHistoryDir(), path.resolve(historyDir));
 
   delete process.env.VEZQUILL_CHAT_HISTORY_DIR;
@@ -81,12 +83,61 @@ function restoreEnv(key, val) {
     assert.equal(store.chatHistoryDir(), path.join(fakeXdg, 'Vezquill', 'chat-history'));
   }
 
-  // Restore isolated directories before writing any files
+  // Production contract: when VEZQUILL_DATA_DIR === VEZQUILL_APP_ROOT (installed source/ dir),
+  // chat-history MUST resolve to OS personal dir outside source/ AND auto-migrate legacy sessions.
+  const fakeInstallSource = path.join(testRoot, 'install-source');
+  const legacySessionsDir = path.join(fakeInstallSource, 'chat-history', 'sessions');
+  fs.mkdirSync(legacySessionsDir, { recursive: true });
+  const legacyId = crypto.randomUUID();
+  fs.writeFileSync(
+    path.join(legacySessionsDir, `${legacyId}.json`),
+    JSON.stringify({
+      schema: 1,
+      id: legacyId,
+      title: 'Legacy Source Session',
+      autoTitled: false,
+      pinned: false,
+      projectId: 'legacy-proj',
+      projectName: 'Legacy Paper',
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      updatedAt: '2026-12-10T10:00:00.000Z',
+      messages: [
+        {
+          id: 'legacy-m1',
+          sender: 'user',
+          content: 'Verify legacy source/chat-history migration',
+          isAcademic: true,
+          timestamp: '2026-12-10T10:00:00.000Z',
+        },
+      ],
+    })
+  );
+  fs.writeFileSync(path.join(fakeInstallSource, 'chat-history', 'index.json'), JSON.stringify({ schema: 1, sessions: [] }));
+  const prodFakeLocal = path.join(testRoot, 'prod-localappdata');
+  const prodFakeXdg = path.join(testRoot, 'prod-xdg');
+  if (process.platform === 'win32') process.env.LOCALAPPDATA = prodFakeLocal;
+  else process.env.XDG_DATA_HOME = prodFakeXdg;
+  process.env.VEZQUILL_APP_ROOT = fakeInstallSource;
+  process.env.VEZQUILL_DATA_DIR = fakeInstallSource;
+  const resolvedProdDir = store.chatHistoryDir();
+  assert.equal(resolvedProdDir, store.osChatHistoryDir());
+  assert.equal(resolvedProdDir.startsWith(fakeInstallSource), false, 'Production chat-history must stay outside VEZQUILL_APP_ROOT');
+  const migratedList = store.listSessions();
+  assert.equal(migratedList.sessions.some((s) => s.id === legacyId), true, 'Legacy session should auto-migrate');
+  assert.equal(fs.existsSync(path.join(resolvedProdDir, 'sessions', `${legacyId}.json`)), true);
+  assert.equal(fs.existsSync(path.join(legacySessionsDir, `${legacyId}.json`)), false);
+  const migratedLoaded = store.getSession(legacyId);
+  assert.ok(migratedLoaded && migratedLoaded.messages[0].content.includes('legacy source/chat-history'));
+
+  // Restore isolated directories before writing any test fixture files
+  restoreEnv('VEZQUILL_APP_ROOT', prevEnv.VEZQUILL_APP_ROOT);
   process.env.VEZQUILL_DATA_DIR = dataDir;
   process.env.VEZQUILL_CHAT_HISTORY_DIR = historyDir;
   restoreEnv('LOCALAPPDATA', prevEnv.LOCALAPPDATA);
   restoreEnv('XDG_DATA_HOME', prevEnv.XDG_DATA_HOME);
-  console.log('PASS OS path resolution precedence (VEZQUILL_CHAT_HISTORY_DIR > VEZQUILL_DATA_DIR/chat-history > OS personal folder)');
+  console.log('PASS OS path resolution precedence & production source/chat-history auto-migration');
 
   // 2. Schema round-trip, auto-title, and >4500 char message preservation without truncation
   const longContent = 'Long assistant derivation: ' + 'x'.repeat(4800) + ' END_MARKER_4800';
@@ -139,6 +190,7 @@ function restoreEnv(key, val) {
         elapsedSeconds: 4.2,
         provider: 'openai',
         model: 'gpt-5',
+        sources: [{ id: 'S1', url: 'https://example.org/euler-lagrange', title: 'Euler-Lagrange Notes' }],
       },
     ],
   });
@@ -169,6 +221,9 @@ function restoreEnv(key, val) {
   });
   assert.equal(loadedSession.messages[2].editOutcome, 'accepted');
   assert.equal(loadedSession.messages[2].elapsedSeconds, 4.2);
+  assert.deepEqual(loadedSession.messages[2].sources, [
+    { id: 'S1', url: 'https://example.org/euler-lagrange', title: 'Euler-Lagrange Notes' },
+  ]);
   console.log('PASS schema round-trip, auto-title, and >4500 char content/reasoning preservation');
 
   // 3. Secret scrubbing across nested objects, arrays, and long strings
@@ -176,12 +231,16 @@ function restoreEnv(key, val) {
     apiKey: 'top-secret-apikey',
     encryptedKey: 'v3:encrypted',
     masterPass: 'my-master-password',
+    crawlerToken: 'secret-crawler-tok',
+    encryptedCrawlerToken: 'v3:enc-crawler',
     nested: {
       deep: [
         {
           api_key: 'snake-api-key',
           encrypted_key: 'snake-encrypted',
           master_pass: 'snake-master',
+          crawler_token: 'snake-crawler-token',
+          'x-crawler-token': 'crawl-header-secret',
           authorization: 'Bearer header-secret-xyz',
           'x-goog-api-key': 'AIzaSyFakeSecretKey12345678901234',
           note: 'keep-me',
@@ -192,13 +251,15 @@ function restoreEnv(key, val) {
   assert.equal('apiKey' in secretScrubCheck, false);
   assert.equal('encryptedKey' in secretScrubCheck, false);
   assert.equal('masterPass' in secretScrubCheck, false);
+  assert.equal('crawlerToken' in secretScrubCheck, false);
+  assert.equal('encryptedCrawlerToken' in secretScrubCheck, false);
   assert.deepEqual(secretScrubCheck.nested.deep[0], { note: 'keep-me' });
 
   const secretSessionId = crypto.randomUUID();
   const longWithTokens =
     'Prefix ' +
     'z'.repeat(4700) +
-    ' Bearer super_secret_token_999 sk-abcdefghijklmnop1234 AIzaSyTestKey1234567890abcdef END_AFTER_TOKENS';
+    ' Bearer super_secret_token_999 sk-abcdefghijklmnop1234 AIzaSyTestKey1234567890abcdef x-crawler-token: crawl_secret_456 VEZQUILL_CRAWL_TOKEN=crawl_env_789 END_AFTER_TOKENS';
   store.saveSession({
     id: secretSessionId,
     projectId: 'paper-alpha',
@@ -208,6 +269,8 @@ function restoreEnv(key, val) {
     apiKey: 'raw-api-key-leak',
     encryptedKey: 'raw-encrypted-leak',
     masterPass: 'raw-master-leak',
+    crawlerToken: 'raw-crawler-tok-leak',
+    encryptedCrawlerToken: 'raw-enc-crawler-leak',
     messages: [
       {
         id: 'sec-1',
@@ -236,9 +299,13 @@ function restoreEnv(key, val) {
     'apiKey',
     'encryptedKey',
     'masterPass',
+    'crawlerToken',
+    'encryptedCrawlerToken',
     'raw-api-key-leak',
     'raw-encrypted-leak',
     'raw-master-leak',
+    'raw-crawler-tok-leak',
+    'raw-enc-crawler-leak',
     'msg-apikey-leak',
     'deep-master-leak',
     'super_secret_token_999',
@@ -246,6 +313,8 @@ function restoreEnv(key, val) {
     'sk-secretkey9876543210',
     'AIzaSyTestKey1234567890abcdef',
     'AIzaSyContextLeak1234567890123456',
+    'crawl_secret_456',
+    'crawl_env_789',
   ]) {
     assert.equal(rawSessionFile.includes(forbidden), false, `Session file leaked ${forbidden}`);
     assert.equal(rawIndexFile.includes(forbidden), false, `Index file leaked ${forbidden}`);
@@ -592,6 +661,7 @@ function restoreEnv(key, val) {
     process.exitCode = 1;
   })
   .finally(() => {
+    restoreEnv('VEZQUILL_APP_ROOT', prevEnv.VEZQUILL_APP_ROOT);
     restoreEnv('VEZQUILL_DATA_DIR', prevEnv.VEZQUILL_DATA_DIR);
     restoreEnv('VEZQUILL_CHAT_HISTORY_DIR', prevEnv.VEZQUILL_CHAT_HISTORY_DIR);
     restoreEnv('LOCALAPPDATA', prevEnv.LOCALAPPDATA);

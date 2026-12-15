@@ -29,7 +29,9 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
   // Exercise the actual React renderer, including sanitization and TeX delimiter normalization.
   const output = path.resolve('scripts/.chat-markdown-test.mjs');
   const dialogOutput = path.resolve('scripts/.chat-dialog-test.mjs');
-  fs.writeFileSync(dialogOutput, ts.transpileModule(fs.readFileSync('src/components/AppDialog.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
+  const focusOutput = path.resolve('scripts/.chat-focus-test.mjs');
+  fs.writeFileSync(focusOutput, ts.transpileModule(fs.readFileSync('src/components/modals/usePanelFocus.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
+  fs.writeFileSync(dialogOutput, ts.transpileModule(fs.readFileSync('src/components/AppDialog.tsx', 'utf8').replace('./modals/usePanelFocus', './.chat-focus-test.mjs'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(output, ts.transpileModule(fs.readFileSync('src/components/ai/ChatMarkdown.tsx', 'utf8').replace('@/components/AppDialog', './.chat-dialog-test.mjs'),
     { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   try {
@@ -45,7 +47,11 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
     assert.match(reference, /<button[^>]*class="chat-reference-link"/);
     assert.doesNotMatch(reference, /<a\b|href=/);
     console.log('PASS real Markdown formatting, math, code preservation and unsafe HTML/URL stripping');
-  } finally { fs.unlinkSync(output); fs.unlinkSync(dialogOutput); }
+  } finally {
+    for (const tempFile of [output, dialogOutput, focusOutput]) {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    }
+  }
 
   // Controlled DOM/render tasks verify no blank zoom frames and no all-page rasterization.
   class Element {

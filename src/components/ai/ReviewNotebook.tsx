@@ -4,8 +4,13 @@ import { Check, MessageSquare, RefreshCw, Trash2, X } from 'lucide-react';
 import type { ReviewState, SavedReviewNote } from '@/lib/review-store';
 import type { ReviewReport } from '@/lib/paper-review';
 import { useAppDialog } from '../AppDialog';
-export function ReviewNotebook({ project, files, activeFile, cursorLine, report, onJump, onApply }: { project: string; files: Record<string,string>; activeFile: string; cursorLine: number; report?: ReviewReport | null; onJump: (file: string, line: number) => void; onApply: (file: string, search: string, replace: string) => void }) {
+export function ReviewNotebook({ project, files, activeFile, cursorLine, report, onJump, onApply, onDirtyChange }: { project: string; files: Record<string,string>; activeFile: string; cursorLine: number; report?: ReviewReport | null; onJump: (file: string, line: number) => void; onApply: (file: string, search: string, replace: string) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const [state, setState] = useState<ReviewState>({ revision: 0, notes: [] }), [error, setError] = useState(''), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [filter, setFilter] = useState('open'), [replies, setReplies] = useState<Record<string,string>>({});
+  useEffect(() => {
+    const dirty = Boolean(draft.trim() || Object.values(replies).some(v => v.trim()));
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [draft, replies, onDirtyChange]);
   const url = '/api/projects/' + encodeURIComponent(project) + '/reviews';
   const { ask, dialog } = useAppDialog();
   async function reload() { const response = await fetch(url); const value = await response.json(); if (!response.ok) throw new Error(value.error); setState(value); }

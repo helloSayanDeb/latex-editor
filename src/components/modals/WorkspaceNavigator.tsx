@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Command, FileCode, X, ListTree, MessageSquare } from 'lucide-react';
 import { Checkbox } from '../Checkbox';
+import { useBackdropDismiss } from './usePanelFocus';
 import { searchProject } from '@/lib/project-search';
 import { buildProjectOutline } from '@/lib/project-outline';
 import type { ChatHistorySummary } from '@/lib/chat-history-store';
@@ -52,6 +53,7 @@ export function WorkspaceNavigator({
   const [chatsError, setChatsError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const backdropDismiss = useBackdropDismiss(onClose);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -225,7 +227,7 @@ export function WorkspaceNavigator({
       ? 'Search saved AI conversations…'
       : 'Type a command…';
 
-  return <div className="navigator-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section role="dialog" aria-modal="true" aria-label="Workspace navigator" className="workspace-navigator" onKeyDown={event => {
+  return <div className="navigator-backdrop" {...backdropDismiss}><section role="dialog" aria-modal="true" aria-label="Workspace navigator" className="workspace-navigator" onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setActive((selected + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % Math.max(1, results.length)); }
     if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); choose(selected); }

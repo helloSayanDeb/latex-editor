@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { FilePlus, X, Upload } from 'lucide-react';
 import { validateFilename } from '@/lib/security';
+import { useAppDialog } from '../AppDialog';
+import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 interface NewFileModalProps {
   isOpen: boolean;
@@ -19,35 +21,76 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
 }) => {
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const { choose, dialog, isOpen: dialogOpen } = useAppDialog();
+  const dirty = fileName.trim() !== '';
 
-  if (!isOpen) return null;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const createCurrentFile = (): boolean => {
     const cleanName = fileName.trim();
     if (existingFiles.some(name => name.toLowerCase() === cleanName.replace(/\\/g, '/').toLowerCase())) {
       setError('A file with this name already exists. Choose another name.');
-      return;
+      return false;
     }
     if (!cleanName) {
       setError('Please provide a file name');
-      return;
+      return false;
     }
 
     if (!cleanName.includes('.')) {
       setError('Please include an extension (e.g. .tex, .bib)');
-      return;
+      return false;
     }
 
     if (!validateFilename(cleanName)) {
       setError('Invalid file extension or name');
-      return;
+      return false;
     }
 
     onCreateFile(cleanName, cleanName.endsWith('.bib') ? '% Bibliography entries\n' : '% LaTeX file\n');
     setFileName('');
     setError('');
     onClose();
+    return true;
+  };
+
+  const attemptClose = async () => {
+    if (confirming || dialogOpen) return;
+    if (!dirty) {
+      setError('');
+      onClose();
+      return;
+    }
+    setConfirming(true);
+    try {
+      const choice = await choose({
+        title: 'Discard new file draft?',
+        message: 'You entered a filename that has not been created yet.',
+        choices: [
+          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
+          { id: 'discard', label: 'Discard', variant: 'danger' },
+          { id: 'save', label: 'Create & close', variant: 'primary' },
+        ],
+      });
+      if (choice === 'discard') {
+        setFileName('');
+        setError('');
+        onClose();
+      } else if (choice === 'save') {
+        createCurrentFile();
+      }
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const panelRef = usePanelFocus<HTMLDivElement>(isOpen, () => { void attemptClose(); }, confirming || dialogOpen);
+  const backdropDismiss = useBackdropDismiss(() => { void attemptClose(); }, confirming || dialogOpen);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    createCurrentFile();
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,26 +116,35 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
       reader.readAsDataURL(file);
       reader.onload = () => {
         onCreateFile(file.name, reader.result as string);
+        setFileName('');
+        setError('');
         onClose();
       };
     } else {
       reader.readAsText(file);
       reader.onload = () => {
         onCreateFile(file.name, reader.result as string);
+        setFileName('');
+        setError('');
         onClose();
       };
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add Project File"
         className="glass-card flex flex-col w-full max-w-sm overflow-hidden shadow-2xl"
         style={{
           background: 'var(--bg-secondary)',
           border: '1px solid var(--border-medium)',
         }}
       >
+        {dialog}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
@@ -100,7 +152,7 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
             </div>
             <h2 className="text-sm font-bold text-white">Add Project File</h2>
           </div>
-          <button onClick={onClose} className="btn-icon" aria-label="Close add file">
+          <button type="button" onClick={() => { void attemptClose(); }} className="btn-icon" aria-label="Close add file">
             <X size={17} />
           </button>
         </div>

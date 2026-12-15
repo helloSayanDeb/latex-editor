@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Sigma, Search, X } from 'lucide-react';
+import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 interface SymbolPaletteProps {
   isOpen: boolean;
@@ -110,12 +111,18 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState(SYMBOL_CATEGORIES[0].name);
+  const panelRef = usePanelFocus<HTMLDivElement>(isOpen, onClose);
+  const backdropDismiss = useBackdropDismiss(onClose);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="LaTeX Symbol Palette"
         className="glass-card flex flex-col w-full max-w-xl overflow-hidden shadow-2xl"
         style={{
           background: 'var(--bg-secondary)',

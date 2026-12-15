@@ -6,6 +6,8 @@ import {FileText,Folder,FolderPlus,LayoutGrid,List,Trash2,X,MoreHorizontal,Star,
 import type {ProjectMetadata} from '@/lib/project-store';
 import type {Organization,RecycledFolder} from '@/lib/project-library';
 import {Dropdown} from './Dropdown';
+import {useAppDialog} from './AppDialog';
+import {useNativeDialogBackdropDismiss} from './modals/usePanelFocus';
 import {isContextMenuZoneEnabled} from '@/lib/context-menu-policy';
 import './documents.css';
 
@@ -49,6 +51,7 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
   const [undo,setUndo]=useState<UndoState>(null);
   const [recent,setRecent]=useState<string[]>([]);
   const dialog=useRef<HTMLDialogElement>(null);
+  const {ask,dialog:confirmDialog,isOpen:confirmOpen}=useAppDialog();
   const bin=view==='Recycle bin';
   const dirs=new Map(library?.folders);
   for(const meta of Object.values(library?.labels||{})){
@@ -108,8 +111,26 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
 
   async function act(action:string,ids:string[],extra:Record<string,unknown>={}){
     if(busy||!ids.length)return;
-    if(action==='purge'&&!confirm('Permanently delete '+ids.length+' recycled paper(s), including snapshots and reviews? This cannot be undone.'))return;
-    if(action==='recycle'&&!confirm('Move '+ids.length+' paper(s) and their history to the recycle bin?'))return;
+    if(action==='purge'){
+      const ok=await ask({
+        title:'Delete permanently?',
+        message:`Permanently delete ${ids.length} recycled paper(s), including snapshots and reviews? This cannot be undone.`,
+        confirmLabel:'Delete permanently',
+        cancelLabel:'Cancel',
+        tone:'danger',
+      });
+      if(!ok)return;
+    }
+    if(action==='recycle'){
+      const ok=await ask({
+        title:'Move to recycle bin?',
+        message:`Move ${ids.length} paper(s) and their history to the recycle bin?`,
+        confirmLabel:'Move to bin',
+        cancelLabel:'Cancel',
+        tone:'danger',
+      });
+      if(!ok)return;
+    }
     setBusy(true);setError('');setMenu(null);tell('');setUndo(null);
     try{
       let lastData:Library&{recycledIds?:string[];keptDefault?:boolean}|null=null;
@@ -170,20 +191,41 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     const promptText=contents
       ? `Move folder "${path}" and ${contents} inside it to the recycle bin?`+(hasDefault?' Default Workspace will move to the parent folder.':'')
       : `Move folder "${path}" to the recycle bin?`+(hasDefault?' Default Workspace will move to the parent folder.':'');
-    if(!confirm(promptText))return;
+    const ok=await ask({
+      title:'Delete folder?',
+      message:promptText,
+      confirmLabel:'Move to bin',
+      cancelLabel:'Cancel',
+      tone:'danger',
+    });
+    if(!ok)return;
     await act('recycleFolder',['folder'],{name:path});
   }
   async function purgeFolderAction(path:string){
     if(busy)return;
     const paperCount=(library?.trash||[]).filter(p=>insideFolder(library?.trashLabels?.[p.id]?.folder||'',path)).length;
-    if(!confirm(`Permanently delete recycled folder "${path}"`+(paperCount?` and ${paperCount} paper(s) inside it`:'')+'? This cannot be undone.'))return;
+    const ok=await ask({
+      title:'Delete folder permanently?',
+      message:`Permanently delete recycled folder "${path}"`+(paperCount?` and ${paperCount} paper(s) inside it`:'')+'? This cannot be undone.',
+      confirmLabel:'Delete permanently',
+      cancelLabel:'Cancel',
+      tone:'danger',
+    });
+    if(!ok)return;
     await act('purgeFolder',['folder'],{name:path});
   }
   async function emptyBin(){
     if(busy)return;
     const count=(library?.trash.length||0)+allRecycledFolders.length;
     if(!count)return;
-    if(!confirm(`Permanently delete all ${library?.trash.length||0} recycled paper(s) and ${allRecycledFolders.length} recycled folder(s), including snapshots and reviews? This cannot be undone.`))return;
+    const ok=await ask({
+      title:'Empty recycle bin?',
+      message:`Permanently delete all ${library?.trash.length||0} recycled paper(s) and ${allRecycledFolders.length} recycled folder(s), including snapshots and reviews? This cannot be undone.`,
+      confirmLabel:'Empty recycle bin',
+      cancelLabel:'Cancel',
+      tone:'danger',
+    });
+    if(!ok)return;
     await act('emptyBin',['bin']);
   }
 
@@ -269,6 +311,11 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
   const moveSource=editing.startsWith('move-folder:')?editing.slice('move-folder:'.length):'';
   const moveDestinations=moveSource?['',...[...dirs.keys()].sort()].filter(dest=>dest!==moveSource&&!dest.startsWith(moveSource+'/')&&dest!==parentOf(moveSource)):[];
 
+  const libraryBackdrop=useNativeDialogBackdropDismiss(()=>{
+    if(menu)setMenu(null);
+    else dialog.current?.close();
+  },busy||Boolean(editing)||confirmOpen);
+
   return <>
     {active.slice(0,4).map(p=><Link key={p.id} className="paper-row" href={'/vezquill?project='+p.id}>
       <FileText size={20}/><span><strong>{p.name}</strong><small>{p.mainFile} · {p.engine}</small></span><time>{new Date(p.updatedAt).toLocaleDateString()}</time>
@@ -276,7 +323,10 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     {!library&&error&&<p role="alert">{error}</p>}
     <button className="btn-secondary browse-docs" onClick={()=>{navigate('All papers');dialog.current?.showModal();}}><Files size={16}/> Browse all documents</button>
     <Backups/>
-    <dialog className="documents" data-context-zone="documents" ref={dialog} aria-label="Documents" onClick={()=>setMenu(null)} onContextMenu={()=>setMenu(null)}
+    <dialog className="documents" data-context-zone="documents" ref={dialog} aria-label="Documents"
+      onPointerDown={libraryBackdrop.onPointerDown}
+      onClick={e=>{setMenu(null);libraryBackdrop.onClick(e);}}
+      onContextMenu={()=>setMenu(null)}
       onCancel={e=>{if(menu||editing){e.preventDefault();setMenu(null);edit('');}}}
       onKeyDown={e=>{
         if(menu){
@@ -468,5 +518,6 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
         </>}
       </div>}
     </dialog>
+    {confirmDialog}
   </>;
 }

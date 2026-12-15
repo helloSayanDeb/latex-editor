@@ -516,12 +516,25 @@
   flex-wrap: wrap;
 }
 
+.assistant-header {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
 .assist-header-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 3px;
+  flex-wrap: nowrap;
   justify-content: flex-end;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.assist-header-controls .btn-icon {
+  width: 27px;
+  height: 27px;
+  flex-shrink: 0;
 }
 
 .assist-mode-pill {
@@ -530,13 +543,16 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   border: 1px solid var(--border-medium, rgba(255, 255, 255, 0.16));
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted, #a0a3ac);
   cursor: pointer;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .assist-mode-pill[data-mode='saved'] {
@@ -563,6 +579,7 @@
   color: var(--text-main, #e6e7ea);
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .assist-new-chat-btn:hover:not(:disabled) {

@@ -35,9 +35,17 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
       }
       const body = route.request().postDataJSON() || {};
       const prompt = String(body.prompt || '');
+      const webOn = Boolean(body.webResearch?.enabled);
       return route.fulfill({
         json: {
-          text: `Mock reply for: ${prompt.slice(0, 60)}`,
+          text: webOn ? `Web reply [S1] for: ${prompt.slice(0, 60)}` : `Mock reply for: ${prompt.slice(0, 60)}`,
+          ...(webOn
+            ? {
+                sources: [
+                  { id: 'S1', url: 'https://example.org/lagrange-proof', title: 'Lagrange Proof Notes' },
+                ],
+              }
+            : {}),
         },
       });
     });
@@ -87,6 +95,20 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await drawer.getByRole('button', { name: 'Local model', exact: true }).click();
     await page.getByRole('option', { name: /History Test Model/ }).click();
     await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
+
+    // Verify top-bar redundant Trash2 Clear conversation button is removed & Web research defaults OFF.
+    assert.equal(await drawer.getByRole('button', { name: 'Clear conversation' }).count(), 0, 'Redundant top-bar Clear conversation Trash2 button must be removed');
+    const webToggle = drawer.locator('.assist-web-toggle');
+    await webToggle.waitFor();
+    assert.equal(await webToggle.getAttribute('aria-pressed'), 'false', 'Assist Web research toggle must default OFF');
+    // Verify header buttons align in one neat row without awkward vertical wrapping
+    const headerWrapCheck = await drawer.locator('.assist-header-controls button').evaluateAll(btns => {
+      const rects = btns.map(b => b.getBoundingClientRect());
+      if (!rects.length) return true;
+      const top = rects[0].top;
+      return rects.every(r => Math.abs(r.top - top) < 8);
+    });
+    assert.equal(headerWrapCheck, true, 'Assist header buttons should align cleanly without wrapping');
 
     const composer = drawer.getByRole('textbox', { name: 'Message Vezquill Assist' });
     await composer.waitFor();
@@ -168,6 +190,30 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(save2Data.ok, true);
     const session2Id = save2Data.session.id;
     assert.notEqual(session2Id, session1Id);
+
+    // 4b. Toggle Web research ON (and configure Crawl4AI token in session memory) -> verify sources render safely, persist in History, and NEVER leak crawlerToken to history JSON.
+    const testCrawlToken = 'crawl_secret_token_never_save_in_history_12345';
+    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await drawer.getByLabel('Crawler access token').fill(testCrawlToken);
+    await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
+    await webToggle.click();
+    assert.equal(await webToggle.getAttribute('aria-pressed'), 'true');
+    const webPrompt = 'Find proof outline with Web research enabled';
+    await composer.fill(webPrompt);
+    const saveWebPromise = page.waitForResponse(
+      r =>
+        r.url().includes('/api/ai/history') &&
+        r.request().method() === 'POST' &&
+        Boolean(r.request().postData()?.includes(webPrompt))
+    );
+    await drawer.getByRole('button', { name: 'Send message' }).click();
+    await drawer.getByText('Web reply [S1] for: ' + webPrompt.slice(0, 60)).waitFor();
+    await drawer.locator('.assist-source-chip', { hasText: 'S1: Lagrange Proof Notes' }).waitFor();
+    const saveWebData = await (await saveWebPromise).json();
+    assert.equal(saveWebData.ok, true);
+    assert.equal(JSON.stringify(saveWebData).includes(testCrawlToken), false, 'crawlerToken must never persist in saved chat history');
+    await webToggle.click();
+    assert.equal(await webToggle.getAttribute('aria-pressed'), 'false');
 
     // 5. Reload page -> verify auto-restore of latest thread on disposable project.
     await page.reload();
@@ -251,14 +297,18 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const docsDialog = page.locator('dialog.documents[open]');
     await docsDialog.waitFor();
     await docsDialog.getByRole('button', { name: `Actions for ${projectName}` }).click();
-    page.once('dialog', d => d.accept());
     await docsDialog.locator('.doc-menu').getByText('Move to recycle bin', { exact: true }).click();
+    const binConfirm = page.locator('dialog.app-dialog[open]');
+    await binConfirm.waitFor();
+    await binConfirm.getByRole('button', { name: 'Move to bin', exact: true }).click();
     await docsDialog.locator('article').filter({ hasText: projectName }).waitFor({ state: 'hidden' });
     await docsDialog.getByRole('button', { name: 'Recycle bin', exact: true }).click();
     const binArticle = docsDialog.locator('article').filter({ hasText: projectName });
     await binArticle.waitFor();
-    page.once('dialog', d => d.accept());
     await binArticle.getByRole('button', { name: 'Delete permanently', exact: true }).click();
+    const purgeConfirm = page.locator('dialog.app-dialog[open]');
+    await purgeConfirm.waitFor();
+    await purgeConfirm.getByRole('button', { name: 'Delete permanently', exact: true }).click();
     await binArticle.waitFor({ state: 'hidden' });
     await docsDialog.getByRole('button', { name: 'Close documents' }).click();
 

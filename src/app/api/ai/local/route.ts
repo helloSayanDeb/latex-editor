@@ -2,14 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   classifyAIError,
   normalizeAITimeout,
+  redactAIError,
   sendAIPrompt,
   streamAIPrompt,
   type AIConfig,
   type AIStreamEvent,
+  type AIWebSource,
 } from '@/lib/ai-providers';
+import type { AIContext } from '@/lib/ai-conversation';
 import { localAIBase, localModelDetails } from '@/lib/local-ai';
 import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
+import { collectCrawlerEvidence, MAX_CRAWLER_URLS } from '@/lib/review-service';
+import { reviewURL } from '@/lib/paper-review';
 
 export async function GET(request: NextRequest) {
   const provider = request.nextUrl.searchParams.get('provider');
@@ -28,6 +33,7 @@ export async function POST(request: NextRequest) {
   const release = acquireJob('local-ai', 2);
   if (!release) return NextResponse.json({ error: 'Two local AI requests are already running. Please try again shortly.' }, { status: 429 });
   let streamingStarted = false;
+  let crawlerSecret = '';
   try {
     const body = await readRequestJSON(request, 6 * 1024 * 1024);
     const provider = body.config?.provider;
@@ -60,6 +66,69 @@ export async function POST(request: NextRequest) {
       if (model?.vision !== 'vision') return NextResponse.json({ error: 'Select a model with verified vision support before attaching an image.' }, { status: 400 });
     }
 
+    let effectiveContext: AIContext | undefined = body.context
+      ? {
+          ...(typeof body.context.selectedText === 'string' ? { selectedText: body.context.selectedText } : {}),
+          ...(typeof body.context.fullDocument === 'string' ? { fullDocument: body.context.fullDocument } : {}),
+          ...(typeof body.context.activeFile === 'string' ? { activeFile: body.context.activeFile.slice(0, 240) } : {}),
+          ...(body.context.mode === 'edit' ? { mode: 'edit' as const } : body.context.mode === 'ask' ? { mode: 'ask' as const } : {}),
+          ...(typeof body.context.compilerErrors === 'string' ? { compilerErrors: body.context.compilerErrors } : {}),
+        }
+      : undefined;
+
+    let retrievedSources: AIWebSource[] = [];
+    if (body.webResearch?.enabled === true) {
+      const rawUrls: unknown[] = Array.isArray(body.webResearch.urls) ? body.webResearch.urls : [];
+      if (rawUrls.length > MAX_CRAWLER_URLS || rawUrls.some(url => typeof url !== 'string' || url.length > 2048 || !reviewURL(url))) {
+        return NextResponse.json({ error: `Use up to ${MAX_CRAWLER_URLS} public HTTPS source URLs.` }, { status: 400 });
+      }
+      const urls = rawUrls as string[];
+      const crawlerEndpoint = typeof body.webResearch?.crawler?.endpoint === 'string' ? body.webResearch.crawler.endpoint.slice(0, 300) : undefined;
+      crawlerSecret = typeof body.webResearch?.crawler?.token === 'string' ? body.webResearch.crawler.token.slice(0, 1000) : '';
+      const explicitQuery = typeof body.webResearch?.searchQuery === 'string'
+        ? body.webResearch.searchQuery.trim().slice(0, 400)
+        : '';
+      const searchQuery = explicitQuery || (!urls.length ? body.prompt.trim().slice(0, 400) : '');
+      try {
+        const evidence = await collectCrawlerEvidence(
+          {
+            urls,
+            query: searchQuery || undefined,
+            crawler: { endpoint: crawlerEndpoint, token: crawlerSecret },
+            limit: 6,
+            useSearchEndpoint: Boolean(searchQuery) || !urls.length,
+          },
+          request.signal
+        );
+        if (evidence.length) {
+          effectiveContext = { ...(effectiveContext || {}), webEvidence: evidence };
+          retrievedSources = evidence.map(item => ({
+            id: item.id,
+            url: item.url,
+            title: item.title,
+            ...(item.retrievedAt ? { retrievedAt: item.retrievedAt } : {}),
+          }));
+        }
+      } catch (err) {
+        const safeMsg = redactAIError((err as Error).message || 'Web research retrieval failed.', [crawlerSecret]);
+        if (body.stream === true) {
+          const encoder = new TextEncoder();
+          return new Response(
+            encoder.encode(`data: ${JSON.stringify({ type: 'error', message: safeMsg })}\n\n`),
+            {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/event-stream; charset=utf-8',
+                'Cache-Control': 'no-cache, no-transform',
+                'X-Accel-Buffering': 'no',
+              },
+            }
+          );
+        }
+        return NextResponse.json({ error: safeMsg }, { status: 400 });
+      }
+    }
+
     if (body.stream === true) {
       streamingStarted = true;
       let released = false;
@@ -81,10 +150,13 @@ export async function POST(request: NextRequest) {
         async start(controller) {
           try {
             sendFrame(controller, { type: 'status', stage: 'connecting' });
+            if (retrievedSources.length) {
+              sendFrame(controller, { type: 'sources', sources: retrievedSources });
+            }
             const text = await streamAIPrompt(
               config,
               body.prompt,
-              body.context,
+              effectiveContext,
               body.history,
               images,
               event => {
@@ -101,7 +173,7 @@ export async function POST(request: NextRequest) {
           } catch (error) {
             if (!upstreamController.signal.aborted) {
               const classified = classifyAIError(error, timeoutSeconds, true, false, provider === 'lmstudio' ? 'LM Studio' : 'Ollama');
-              const fullMsg = classified.hint ? `${classified.message} ${classified.hint}` : classified.message;
+              const fullMsg = redactAIError(classified.hint ? `${classified.message} ${classified.hint}` : classified.message, [crawlerSecret]);
               try {
                 sendFrame(controller, { type: 'error', message: fullMsg });
                 controller.close();
@@ -127,10 +199,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const text = await sendAIPrompt(config, body.prompt, body.context, body.history, images, request.signal);
-    return NextResponse.json({ text });
+    const text = await sendAIPrompt(config, body.prompt, effectiveContext, body.history, images, request.signal);
+    return NextResponse.json({ text, ...(retrievedSources.length ? { sources: retrievedSources } : {}) });
   } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 502 });
+    return NextResponse.json({ error: redactAIError((error as Error).message || 'Local AI request failed.', [crawlerSecret]) }, { status: 502 });
   } finally {
     if (!streamingStarted) release();
   }

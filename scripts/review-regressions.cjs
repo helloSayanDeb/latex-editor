@@ -3,7 +3,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const modules=new Map();
 function load(file){const filename=path.resolve(file);if(modules.has(filename))return modules.get(filename).exports;const mod=new Module(filename,module);modules.set(filename,mod);mod.filename=filename;mod.paths=module.paths;mod.require=name=>name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts')):name.startsWith('@/')?load(path.resolve('src',name.slice(2)+'.ts')):require(name);mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{
- const {parseReview,reviewURL}=load('src/lib/paper-review.ts'),{runReview}=load('src/lib/review-service.ts');
+ const {parseReview,reviewURL}=load('src/lib/paper-review.ts'),{runReview,MAX_CRAWLER_URLS}=load('src/lib/review-service.ts');
+ const {POST:localAI}=load('src/app/api/ai/local/route.ts');
  const sources=[{file:'paper.tex',text:'Title\nA broad claim.\nEnd.'}],url='https://example.com/paper',key='test-private-api-key',token='test-private-crawler-token';
  const output=JSON.stringify({findings:[{file:'paper.tex',line:2,quote:'A broad claim.',category:'unsupported_claim',severity:'warning',explanation:'Qualify this claim.',suggestion:'Read the evidence.',source_urls:[url]}]});
  assert.equal(reviewURL('http://example.com'),null);assert.equal(reviewURL('https://127.1/'),null);assert.equal(reviewURL('https://user:pass@example.com'),null);assert.equal(reviewURL('https://example.com/paper#section'),url);
@@ -41,6 +42,99 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
   global.fetch=async()=>Response.json({error:{message:'Invalid key '+key}},{status:401});
   const failure=await request({...body,consent:true});assert.equal(failure.status,400);assert(!JSON.stringify(await failure.json()).includes(key));
   assert.equal((await request({...body,consent:true,sources:[{file:'../secrets.tex',text:'private'}]})).status,400);
+
+  // >5 URLs (up to MAX_CRAWLER_URLS = 20) + query discovery without manually typing URLs + SSRF protections + local Assist Web research
+  assert.equal(MAX_CRAWLER_URLS,20);
+  assert.equal(reviewURL('https://localhost/internal'),null);
+  assert.equal(reviewURL('https://169.254.169.254/latest/meta-data/'),null);
+  assert.equal(reviewURL('https://127.0.0.1:8080/secret'),null);
+  const manyUrls=Array.from({length:8},(_,i)=>`https://example.com/paper-${i+1}`);
+  const manyCalls=[];
+  global.fetch=async(endpoint,options)=>{
+    const address=String(endpoint),body=options.body?JSON.parse(options.body):null;
+    manyCalls.push({address,body,headers:options.headers});
+    assert(!JSON.stringify(body).includes(token),'Crawler token must not enter model requests');
+    if(address.endsWith('/evidence')){
+      return Response.json({sources:body.urls.map((u,i)=>({url:u,title:`Source ${i+1}`,text:`Snippet ${i+1}`}))});
+    }
+    if(address.endsWith('/search')){
+      return Response.json({sources:[{url:'https://example.org/found-theorem',title:'Found Theorem',text:'Untrusted discovered theorem summary.'}]});
+    }
+    return Response.json({choices:[{message:{content:JSON.stringify({findings:[{file:'paper.tex',line:2,quote:'A broad claim.',category:'unsupported_claim',severity:'warning',explanation:'Checked.',suggestion:'Keep.',source_urls:[manyUrls[6]]}]})}}]});
+  };
+  const multiUrlResult=await runReview({provider:'lmstudio',model:'test-model'},sources,true,manyUrls,{token},AbortSignal.timeout(5000));
+  const evidenceCall=manyCalls.find(c=>c.address.endsWith('/evidence'));
+  assert(evidenceCall&&evidenceCall.body.urls.length===8,'Expected all 8 (>5) URLs forwarded to /evidence');
+  assert.equal(multiUrlResult.evidence.length,8);
+  assert.equal(multiUrlResult.findings[0].locationValid,true);
+
+  const overLimitUrls=Array.from({length:21},(_,i)=>`https://example.com/p-${i+1}`);
+  await assert.rejects(runReview({provider:'lmstudio',model:'test-model'},sources,true,overLimitUrls,{token},AbortSignal.timeout(5000)),/20/);
+
+  // Empty URLs + web:true uses query discovery (/search)
+  manyCalls.length=0;
+  global.fetch=async(endpoint,options)=>{
+    const address=String(endpoint),body=options.body?JSON.parse(options.body):null;
+    manyCalls.push({address,body,headers:options.headers});
+    if(address.endsWith('/search')){
+      return Response.json({sources:[{url:'https://example.org/search-hit',title:'Search Hit',text:'Discovered evidence snippet.'}]});
+    }
+    return Response.json({choices:[{message:{content:JSON.stringify({findings:[{file:'paper.tex',line:2,quote:'A broad claim.',category:'unsupported_claim',severity:'warning',explanation:'Checked.',suggestion:'Keep.',source_urls:['https://example.org/search-hit']}]})}}]});
+  };
+  const searchReview=await runReview({provider:'lmstudio',model:'test-model'},sources,true,[],{token},AbortSignal.timeout(5000),'stability of coupled oscillators');
+  const reviewSearchCall=manyCalls.find(c=>c.address.endsWith('/search'));
+  assert(reviewSearchCall&&reviewSearchCall.body.query.includes('stability of coupled oscillators'));
+  assert.equal(searchReview.evidence[0].url,'https://example.org/search-hit');
+  assert.equal((await request({config:{provider:'lmstudio',model:'m'},sources,consent:true,web:true,urls:['https://127.0.0.1/admin']})).status,400);
+
+  // Assist chat /api/ai/local Web research contract (SSE sources + JSON sources + token isolation)
+  manyCalls.length=0;
+  global.fetch=async(endpoint,options)=>{
+    const address=String(endpoint),body=options.body?JSON.parse(options.body):null;
+    manyCalls.push({address,body,headers:options.headers});
+    if(address.endsWith('/search')){
+      assert.equal(options.headers.Authorization,'Bearer '+token);
+      return Response.json({sources:[{url:'https://example.org/assist-src',title:'Assist Evidence',text:'Verified proof outline.'}]});
+    }
+    assert(!JSON.stringify(body).includes(token),'Crawler token must never enter local AI request');
+    return Response.json({choices:[{message:{content:'Here is the summary [S1].'}}]});
+  };
+  const assistJsonRes=await localAI(new NextRequest('http://localhost/api/ai/local',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      config:{provider:'lmstudio',model:'test-model'},
+      prompt:'Summarize Euler-Lagrange',
+      webResearch:{enabled:true,crawler:{endpoint:'http://127.0.0.1:8769',token}},
+    }),
+  }));
+  assert.equal(assistJsonRes.status,200);
+  const assistJson=await assistJsonRes.json();
+  assert.equal(assistJson.sources.length,1);
+  assert.equal(assistJson.sources[0].url,'https://example.org/assist-src');
+  const aiReq=manyCalls.find(c=>c.address.includes('/v1/chat/completions'));
+  assert(aiReq&&JSON.stringify(aiReq.body).includes('WEB_RESEARCH_UNTRUSTED_DATA'));
+
+  // Crawler error must redact crawler token before reaching client
+  global.fetch=async(endpoint)=>{
+    if(String(endpoint).endsWith('/search'))throw new Error('Bridge rejected '+token);
+    return Response.json({choices:[{message:{content:'Fallback answer without leaked secret'}}]});
+  };
+  const assistStreamRes=await localAI(new NextRequest('http://localhost/api/ai/local',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      config:{provider:'lmstudio',model:'test-model'},
+      prompt:'Test secret redaction',
+      stream:true,
+      webResearch:{enabled:true,crawler:{endpoint:'http://127.0.0.1:8769',token}},
+    }),
+  }));
+  assert.equal(assistStreamRes.status,200);
+  const assistStreamText=await assistStreamRes.text();
+  assert(!assistStreamText.includes(token),'Crawler token leaked into SSE response');
+  assert.equal((await localAI(new NextRequest('http://localhost/api/ai/local',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({config:{provider:'lmstudio',model:'test-model'},prompt:'SSRF check',webResearch:{enabled:true,urls:['http://169.254.169.254/']}}),
+  }))).status,400);
  }finally{global.fetch=original;}
- console.log('PASS all five review provider contracts, opt-in research, actual-source citations only, exact source anchors, local endpoint restrictions, source consent and secret redaction');
+ console.log('PASS all five review provider contracts, >5 URLs, query discovery, Assist web research, SSRF, and secret redaction');
 })().catch(error=>{console.error(error);process.exitCode=1;});

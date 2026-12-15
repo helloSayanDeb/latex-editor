@@ -79,18 +79,41 @@ svg { flex-shrink: 0; }
 .assist-mascot[data-state=compiling] .assist-body { animation:assist-float 1.8s ease-in-out infinite; }
 .assist-mascot[data-state=error] .assist-body { transform:rotate(-6deg); animation:none; }
 @keyframes assist-float { 50% { transform:translateY(-5px) rotate(2deg); } }
-input[type=checkbox] { appearance:none; width:15px; height:15px; flex-shrink:0; border:1px solid #615a52; border-radius:4px; background:#1c1813; display:inline-grid; place-content:center; cursor:pointer; vertical-align:middle; transition:background .15s,border-color .15s; }
-input[type=checkbox]::before { content:''; width:7px; height:4px; border-left:2px solid #291e10; border-bottom:2px solid #291e10; transform:rotate(-45deg) scale(0); margin-top:-2px; }
-input[type=checkbox]:checked { background:#d8ad79; border-color:#d8ad79; }
+input[type=checkbox] { appearance:none; width:15px; height:15px; flex-shrink:0; border:1px solid var(--border-accent, rgba(255, 180, 94, 0.35)); border-radius:4px; background:var(--bg-secondary, #1d1e20); display:inline-grid; place-content:center; cursor:pointer; vertical-align:middle; }
+input[type=checkbox]::before { content:''; width:7px; height:4px; border-left:2px solid #161719; border-bottom:2px solid #161719; transform:rotate(-45deg) scale(0); margin-top:-2px; }
+input[type=checkbox]:hover:not(:disabled) { border-color:var(--accent-text); }
+input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
 input[type=checkbox]:checked::before { transform:rotate(-45deg) scale(1); }
-input[type=checkbox]:focus-visible { outline:2px solid #f3d6b3; outline-offset:3px; }
+input[type=checkbox]:focus-visible { outline:2px solid var(--accent-text); outline-offset:3px; }
 @media(prefers-reduced-motion:reduce) { .assist-body,.assist-spark { animation:none !important; } }
 .app-dialog { margin:auto; width:min(440px,calc(100vw - 32px)); padding:24px; color:#ece9e5; background:#151c21; border:1px solid #504940; border-radius:16px; box-shadow:0 24px 80px #0009; }
 .app-dialog::backdrop { background:#0009; backdrop-filter:blur(5px); }
 .app-dialog h2 { font-size:18px; font-weight:700; }
-.app-dialog p { margin:12px 0 20px; color:#bab2a9; font-size:13px; line-height:1.6; }
+.app-dialog p { margin:12px 0 20px; color:#bab2a9; font-size:13px; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; }
 .app-dialog label { display:grid; gap:8px; font-size:13px; }
-.app-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:24px; }
+.app-dialog-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:24px; }
+.app-dialog .btn-primary.app-dialog-danger, html[data-palette] .app-dialog .btn-primary.app-dialog-danger { background:#dc2626; border-color:rgba(248,113,113,0.55); color:#fff; box-shadow:none; }
+.app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled), html[data-palette] .app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled) { background:#ef4444; color:#fff; }
+
+input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+
+.vq-stepper-wrap { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.vq-stepper-label { font-size:12px; font-weight:500; color:var(--text-muted, #a0a3ac); }
+.vq-stepper { display:flex; align-items:stretch; width:100%; min-height:36px; border:1px solid rgba(255,255,255,0.16); border-radius:8px; background:var(--bg-primary, #141517); overflow:hidden; transition:border-color .15s, box-shadow .15s; }
+.vq-stepper:hover { border-color:rgba(255,255,255,0.28); }
+.vq-stepper:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent); }
+.vq-stepper-btn { flex:0 0 34px; width:34px; display:inline-flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.035); color:var(--text-muted, #a0a3ac); transition:background .14s, color .14s; }
+.vq-stepper-btn:first-child { border-right:1px solid rgba(255,255,255,0.1); }
+.vq-stepper-btn:last-child { border-left:1px solid rgba(255,255,255,0.1); }
+.vq-stepper-btn:hover:not(:disabled) { background:var(--accent-dim, rgba(255,180,94,0.14)); color:var(--accent-text, #e9c397); }
+.vq-stepper .vq-stepper-input { flex:1 1 0; min-width:0; width:100%; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; text-align:center; font-family:var(--font-mono); font-variant-numeric:tabular-nums; padding:6px 8px; min-height:34px; color:var(--text-main, #e6e7ea); }
+.vq-stepper .vq-stepper-input:focus { outline:none; box-shadow:none !important; }
+
+.pdf-page-input { width:46px; min-height:24px; padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.05); color:var(--text-main, #e6e7ea); text-align:center; font-family:var(--font-mono); font-size:11px; font-variant-numeric:tabular-nums; transition:border-color .15s, background .15s; }
+.pdf-page-input:hover { border-color:rgba(255,255,255,0.28); }
+.pdf-page-input:focus { outline:none; border-color:var(--accent); background:rgba(0,0,0,0.35); }
 
 .pdf-empty-state {
   display: flex;
@@ -256,7 +279,7 @@ input[type=checkbox]:focus-visible { outline:2px solid #f3d6b3; outline-offset:3
 .workspace-checkbox-box svg { opacity: 0; color: #291e10; }
 .workspace-checkbox > input:checked + .workspace-checkbox-box { background: var(--accent-text); border-color: var(--accent-text); }
 .workspace-checkbox > input:checked + .workspace-checkbox-box svg { opacity: 1; }
-.workspace-checkbox > input:focus-visible + .workspace-checkbox-box { outline: 2px solid #f3d6b3; outline-offset: 3px; }
+.workspace-checkbox > input:focus-visible + .workspace-checkbox-box { outline: 2px solid var(--accent-text); outline-offset: 3px; }
 .workspace-checkbox:hover .workspace-checkbox-box { border-color: var(--accent-text); }
 .assist-sharing-disclosure { display: flex; align-items: center; gap: 7px; width: 100%; padding: 8px 12px; border-top: 1px solid #ffffff0b; color: #d0c8be; text-align: left; font-size: 11px; background: #ffffff02; flex-shrink: 0; }
 .assist-sharing-disclosure small { margin-left: auto; color: #a59c91; font-size: 10px; }

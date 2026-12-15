@@ -137,6 +137,7 @@ async function launch() {
       HOSTNAME: '127.0.0.1',
       PORT: port,
       VEZQUILL_PORT: port,
+      VEZQUILL_APP_ROOT: root,
       VEZQUILL_DATA_DIR: process.env.VEZQUILL_DATA_DIR || root,
       VEZQUILL_INSTALL_ID: require('./install-ledger.cjs').read(root).id,
       VEZQUILL_SESSION_TOKEN: randomBytes(32).toString('hex'),

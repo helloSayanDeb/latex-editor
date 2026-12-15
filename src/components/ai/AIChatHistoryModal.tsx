@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Copy,
+  ExternalLink,
   FileText,
   History,
   MessageSquare,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAppDialog } from '@/components/AppDialog';
 import { Dropdown } from '@/components/Dropdown';
+import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
 import { ChatMarkdown } from '@/components/ai/ChatMarkdown';
 import type {
   ChatHistoryMessage,
@@ -144,7 +146,15 @@ export function AIChatHistoryModal({
 
   const panelRef = useRef<HTMLElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const { ask, dialog } = useAppDialog();
+  const { ask, dialog, isOpen: confirmOpen } = useAppDialog();
+  const backdropDismiss = useBackdropDismiss(() => {
+    if (renamingId) {
+      setRenamingId(null);
+      setRenameDraft('');
+      return;
+    }
+    onClose();
+  }, Boolean(busyId || confirmOpen));
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -408,11 +418,7 @@ export function AIChatHistoryModal({
   return createPortal(
     <div
       className="chat-history-backdrop"
-      onPointerDown={event => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+      {...backdropDismiss}
     >
       <section
         ref={panelRef}
@@ -819,6 +825,33 @@ export function AIChatHistoryModal({
                             <ChatMarkdown content={msg.content} />
                           ) : (
                             <div className="whitespace-pre-wrap">{msg.content}</div>
+                          )}
+                          {msg.sources && msg.sources.length > 0 && (
+                            <div className="assist-sources-box" aria-label="Retrieved web sources">
+                              <span className="assist-sources-label">Retrieved sources</span>
+                              <div className="assist-sources-list">
+                                {msg.sources.map(src => (
+                                  <button
+                                    key={src.id + src.url}
+                                    type="button"
+                                    className="assist-source-chip"
+                                    title={src.url}
+                                    onClick={async () => {
+                                      const ok = await ask({
+                                        title: 'Open research source?',
+                                        message: src.url,
+                                        confirmLabel: 'Open source',
+                                        cancelLabel: 'Cancel',
+                                      });
+                                      if (ok) window.open(src.url, '_blank', 'noopener,noreferrer');
+                                    }}
+                                  >
+                                    <ExternalLink size={11} aria-hidden="true" />
+                                    <span>{src.id}: {src.title || src.url}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           )}
                         </div>
 

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, PackageSearch, RefreshCw, X } from 'lucide-react';
 import { Dropdown } from '../Dropdown';
+import { useBackdropDismiss } from './usePanelFocus';
 type Lookup = { sizes?:Record<string,number>; token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string; packageArgumentPrefix?:string };
 type BusyPhase = 'lookup' | 'refresh' | 'install';
 type BusyState = { phase: BusyPhase; message: string; startedAt: number; elapsed: number };
@@ -20,6 +21,7 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
   const closeRef=useRef(onClose);
   const busyRef=useRef(false);
   const isBusy=Boolean(busyState);
+  const backdropDismiss=useBackdropDismiss(onClose,isBusy);
   useEffect(()=>{busyRef.current=isBusy;},[isBusy]);
   useEffect(()=>{installed.current=onInstalled;},[onInstalled]);
   useEffect(()=>{closeRef.current=onClose;},[onClose]);
@@ -158,7 +160,7 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
       state: 'pending',
     },
   ] as const : [];
-  return <div className="package-recovery-backdrop" onPointerDown={event=>{if(event.target===event.currentTarget&&!isBusy)onClose();}}>
+  return <div className="package-recovery-backdrop" {...backdropDismiss}>
     <div ref={root} tabIndex={-1} className="package-recovery glass-card" role="dialog" aria-modal="true" aria-labelledby="package-recovery-title" aria-busy={isBusy}>
       <header><div><PackageSearch size={23}/><h2 id="package-recovery-title">{dashboard?'Manage packages':'This document needs extra packages'}</h2></div><button className="btn-icon" aria-label="Close package installer" disabled={isBusy} onClick={onClose}><X size={18}/></button></header>
       <div className="package-recovery-body">

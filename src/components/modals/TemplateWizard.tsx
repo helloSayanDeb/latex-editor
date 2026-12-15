@@ -1,6 +1,7 @@
 'use client';
 
-import {usePanelFocus} from './usePanelFocus';
+import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
+import { useAppDialog } from '../AppDialog';
 import { Dropdown } from '../Dropdown';
 import { generateTemplate } from '@/lib/templates';
 import React, { useState } from 'react';
@@ -87,32 +88,69 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
   const [margin, setMargin] = useState('0.85in');
   const [selectedPackages, setSelectedPackages] = useState<string[]>(TEMPLATE_OPTIONS[0].defaultPackages);
   const [sections, setSections] = useState<string>('Introduction, Methodology, Experiments, Discussion, Conclusion');
-
-  const panel=usePanelFocus<HTMLDivElement>(isOpen,onClose);
-  if (!isOpen) return null;
-
-  const handleSelectTemplate = (tmpl: TemplateOption) => {
-    setSelectedTemplate(tmpl);
-    setSelectedPackages(tmpl.defaultPackages);
-    setStep(2);
-  };
-
-  const togglePackage = (pkg: string) => {
-    setSelectedPackages(prev =>
-      prev.includes(pkg) ? prev.filter(p => p !== pkg) : [...prev, pkg]
-    );
-  };
+  const [dirty, setDirty] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { choose, dialog, isOpen: dialogOpen } = useAppDialog();
 
   const generateLatex = () => generateTemplate({ docClass: selectedTemplate.docClass, templateId: selectedTemplate.id, title, author, fontSize, margin, selectedPackages, sections });
 
   const handleFinish = () => {
     const finalCode = generateLatex();
     onApplyTemplate(finalCode);
+    setDirty(false);
+    setStep(1);
     onClose();
   };
 
+  const attemptClose = async () => {
+    if (confirming || dialogOpen) return;
+    if (!dirty && step === 1) {
+      onClose();
+      return;
+    }
+    setConfirming(true);
+    try {
+      const choice = await choose({
+        title: 'Discard template setup?',
+        message: 'You have unsaved configuration in the Template Wizard. Create the document or discard before closing?',
+        choices: [
+          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
+          { id: 'discard', label: 'Discard', variant: 'danger' },
+          ...(step >= 2 ? [{ id: 'save', label: 'Create & close', variant: 'primary' as const }] : []),
+        ],
+      });
+      if (choice === 'discard') {
+        setDirty(false);
+        setStep(1);
+        onClose();
+      } else if (choice === 'save') {
+        handleFinish();
+      }
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const panel = usePanelFocus<HTMLDivElement>(isOpen, () => { void attemptClose(); }, confirming || dialogOpen);
+  const backdropDismiss = useBackdropDismiss(() => { void attemptClose(); }, confirming || dialogOpen);
+  if (!isOpen) return null;
+
+  const handleSelectTemplate = (tmpl: TemplateOption) => {
+    setSelectedTemplate(tmpl);
+    setSelectedPackages(tmpl.defaultPackages);
+    setDirty(true);
+    setStep(2);
+  };
+
+  const togglePackage = (pkg: string) => {
+    setDirty(true);
+    setSelectedPackages(prev =>
+      prev.includes(pkg) ? prev.filter(p => p !== pkg) : [...prev, pkg]
+    );
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4" {...backdropDismiss}>
       <div
         role="dialog" aria-modal="true" aria-label="Document Template Wizard" ref={panel}
         className="template-wizard glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
@@ -122,6 +160,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
           maxHeight: '90vh',
         }}
       >
+        {dialog}
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
@@ -133,7 +172,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
               Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
             </p>
           </div>
-          <button title="Close template wizard" aria-label="Close template wizard" onClick={onClose} className="btn-icon">
+          <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="btn-icon">
             <X size={18} />
           </button>
         </div>
@@ -172,7 +211,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
                   <input
                     type="text"
                     value={title}
-                    onChange={e => setTitle(e.target.value)}
+                    onChange={e => { setTitle(e.target.value); setDirty(true); }}
                     className="input-dark"
                   />
                 </label>
@@ -181,15 +220,15 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
                   <input
                     type="text"
                     value={author}
-                    onChange={e => setAuthor(e.target.value)}
+                    onChange={e => { setAuthor(e.target.value); setDirty(true); }}
                     className="input-dark"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <Dropdown label="Base font size" value={fontSize} onChange={setFontSize} options={[{value:'10pt',label:'10pt · Standard publication'},{value:'11pt',label:'11pt · Modern readable'},{value:'12pt',label:'12pt · Comfort / Thesis'}]}/>
-                <Dropdown label="Margins" value={margin} onChange={setMargin} options={[{value:'0.75in',label:'Narrow · 0.75 in'},{value:'0.85in',label:'Standard · 0.85 in'},{value:'1.0in',label:'Wide / Thesis · 1.0 in'}]}/>
+                <Dropdown label="Base font size" value={fontSize} onChange={v => { setFontSize(v); setDirty(true); }} options={[{value:'10pt',label:'10pt · Standard publication'},{value:'11pt',label:'11pt · Modern readable'},{value:'12pt',label:'12pt · Comfort / Thesis'}]}/>
+                <Dropdown label="Margins" value={margin} onChange={v => { setMargin(v); setDirty(true); }} options={[{value:'0.75in',label:'Narrow · 0.75 in'},{value:'0.85in',label:'Standard · 0.85 in'},{value:'1.0in',label:'Wide / Thesis · 1.0 in'}]}/>
               </div>
 
               <label className="flex flex-col gap-1">
@@ -197,7 +236,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
                 <input
                   type="text"
                   value={sections}
-                  onChange={e => setSections(e.target.value)}
+                  onChange={e => { setSections(e.target.value); setDirty(true); }}
                   className="input-dark"
                 />
               </label>

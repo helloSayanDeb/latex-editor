@@ -2,6 +2,8 @@
 import {Dropdown} from '../Dropdown';
 
 import { Checkbox } from '../Checkbox';
+import { useAppDialog } from '../AppDialog';
+import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 import { escapeLatexText } from '@/lib/latex-text';
 import React, { useState } from 'react';
 import { Table, Check, X, Plus } from 'lucide-react';
@@ -27,24 +29,28 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
   ]);
   const [caption, setCaption] = useState('Experimental Performance Comparison');
   const [label, setLabel] = useState('tab:comparison');
-
-  if (!isOpen) return null;
+  const [dirty, setDirty] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { choose, dialog, isOpen: dialogOpen } = useAppDialog();
 
   const updateCell = (r: number, c: number, val: string) => {
     const copy = tableData.map(row => [...row]);
     if (!copy[r]) copy[r] = [];
     copy[r][c] = val;
     setTableData(copy);
+    setDirty(true);
   };
 
   const addRow = () => {
     setTableData(prev => [...prev, new Array(cols).fill('')]);
+    setDirty(true);
   };
 
   const addCol = () => {
     setCols(c => c + 1);
     setAlignments(prev => [...prev, 'c']);
     setTableData(prev => prev.map(row => [...row, '']));
+    setDirty(true);
   };
 
   const generateLatex = (): string => {
@@ -86,12 +92,50 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
 
   const handleInsert = () => {
     onInsertTable(generateLatex());
+    setDirty(false);
     onClose();
   };
 
+  const attemptClose = async () => {
+    if (confirming || dialogOpen) return;
+    if (!dirty) {
+      onClose();
+      return;
+    }
+    setConfirming(true);
+    try {
+      const choice = await choose({
+        title: 'Discard table edits?',
+        message: 'You edited the table generator without inserting it. Insert or discard before closing?',
+        choices: [
+          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
+          { id: 'discard', label: 'Discard', variant: 'danger' },
+          { id: 'save', label: 'Insert & close', variant: 'primary' },
+        ],
+      });
+      if (choice === 'discard') {
+        setDirty(false);
+        onClose();
+      } else if (choice === 'save') {
+        handleInsert();
+      }
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const panelRef = usePanelFocus<HTMLDivElement>(isOpen, () => { void attemptClose(); }, confirming || dialogOpen);
+  const backdropDismiss = useBackdropDismiss(() => { void attemptClose(); }, confirming || dialogOpen);
+
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Visual Table Generator"
         className="glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
         style={{
           background: 'var(--bg-secondary)',
@@ -99,6 +143,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
           maxHeight: '90vh',
         }}
       >
+        {dialog}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
@@ -109,7 +154,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
               <p className="text-xs text-slate-400">Design academic booktabs & standard tables</p>
             </div>
           </div>
-          <button onClick={onClose} className="btn-icon">
+          <button type="button" onClick={() => { void attemptClose(); }} className="btn-icon" aria-label="Close table generator">
             <X size={18} />
           </button>
         </div>
@@ -117,15 +162,15 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4 text-xs">
           {/* Controls */}
           <div className="flex items-center gap-4 flex-wrap">
-            <Checkbox checked={useBooktabs} onChange={setUseBooktabs}>
+            <Checkbox checked={useBooktabs} onChange={v => { setUseBooktabs(v); setDirty(true); }}>
               <span className="text-slate-300 font-semibold">Use Booktabs (\\toprule, \\midrule)</span>
             </Checkbox>
 
-            <button onClick={addRow} className="btn-secondary text-xs">
+            <button type="button" onClick={addRow} className="btn-secondary text-xs">
               <Plus size={13} />
               <span>Add Row</span>
             </button>
-            <button onClick={addCol} className="btn-secondary text-xs">
+            <button type="button" onClick={addCol} className="btn-secondary text-xs">
               <Plus size={13} />
               <span>Add Column</span>
             </button>
@@ -144,6 +189,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
                           const copy=[...alignments];
                           copy[cIdx]=value as 'l'|'c'|'r';
                           setAlignments(copy);
+                          setDirty(true);
                         }}/>
                     </th>
                   ))}
@@ -177,7 +223,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
               <input
                 type="text"
                 value={caption}
-                onChange={e => setCaption(e.target.value)}
+                onChange={e => { setCaption(e.target.value); setDirty(true); }}
                 className="input-dark"
               />
             </label>
@@ -186,7 +232,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
               <input
                 type="text"
                 value={label}
-                onChange={e => setLabel(e.target.value)}
+                onChange={e => { setLabel(e.target.value); setDirty(true); }}
                 className="input-dark font-mono text-[11px]"
               />
             </label>
@@ -194,10 +240,10 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-2 px-6 py-3 border-t border-white/10">
-          <button onClick={onClose} className="btn-secondary text-xs">
+          <button type="button" onClick={() => { setDirty(false); onClose(); }} className="btn-secondary text-xs">
             Cancel
           </button>
-          <button onClick={handleInsert} className="btn-primary text-xs">
+          <button type="button" onClick={handleInsert} className="btn-primary text-xs">
             <Check size={14} />
             <span>Insert Table at Cursor</span>
           </button>

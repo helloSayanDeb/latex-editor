@@ -4,11 +4,15 @@
 
 ## What works in the current application
 
-Vezquill Assist's ordinary chat supports Gemini, OpenAI, LM Studio and Ollama; it does not browse. The separate **built-in Paper review panel** supports those providers plus Claude and explicitly enabled research tools. Entering an API key alone does not activate research.
+Vezquill Assist's ordinary chat supports Gemini, OpenAI, LM Studio and Ollama with an opt-in **Web research** toggle (default **OFF**). The separate **built-in Paper review panel** supports those providers plus Claude and explicitly enabled research tools. Entering an API key or Crawl4AI token alone does not activate research.
 
-Open Vezquill Assist, then click the book icon labelled **Paper review**. Select up to ten `.tex` files (100,000 characters total), preview the source, choose a provider/model and approve sharing. When the provider matches Vezquill Assist, you can reuse its unlocked key by leaving the review key field blank; other cloud keys are entered in the panel and stay in memory. Changing the source or destination requires renewed approval.
+Open **Vezquill Assist** to chat or toggle **Web research** inside the composer bar:
+- **Cloud providers (Gemini / OpenAI)** use their native search grounding (`google_search` / `web_search`) when Web research is enabled.
+- **Local providers (LM Studio / Ollama)** route Web research requests through `/api/ai/local` to your configured loopback Crawl4AI bridge (`/search`), sharing the endpoint and token from **Settings → AI Assistant & History**. Retrieved source links are displayed safely with explicit open confirmation; `crawlerToken` is kept only in memory (or encrypted under your master password) and is never saved in `chat-history` JSON or model prompts.
 
-Leave **Enable web research** off for source-only feedback. Turn it on explicitly for cloud search or approved-URL local retrieval. The panel reports whether research actually ran and lists only evidence recorded by provider metadata or the crawler. Model-invented URLs do not become trusted citations. Findings jump to an exact quoted source line; changed/unverifiable locations are disabled. No source edits are applied. Cancel aborts the request. AI reports/crawler settings are not saved automatically and can be lost when the assistant closes or the project changes. Use Persistent notes to explicitly retain findings, source notes, replies and decisions with the project. Provider retention policies still apply to content you send remotely.
+To run structured manuscript feedback, click the book icon labelled **Paper review**. Select up to ten `.tex` files (100,000 characters total), preview the source, choose a provider/model and approve sharing. When the provider matches Vezquill Assist, you can reuse its unlocked key by leaving the review key field blank; other cloud keys are entered in the panel and stay in memory. Changing the source or destination requires renewed approval.
+
+Leave **Enable web research** off for source-only feedback. Turn it on explicitly for cloud search or local Crawl4AI query discovery and URL retrieval (up to 20 public HTTPS URLs, optional when using query discovery). The panel reports whether research actually ran and lists only evidence recorded by provider metadata or the crawler. Model-invented URLs do not become trusted citations. Findings jump to an exact quoted source line; changed/unverifiable locations are disabled. No source edits are applied. Cancel aborts the request. AI reports/crawler settings are not saved automatically and can be lost when the assistant closes or the project changes. Use Persistent notes to explicitly retain findings, source notes, replies and decisions with the project. Provider retention policies still apply to content you send remotely.
 
 You may alternatively collect evidence externally, paste selected evidence into ordinary chat or import structured findings without making an AI request.
 
@@ -17,13 +21,13 @@ You may alternatively collect evidence externally, paste selected evidence into 
 | Workflow | Additional setup | What leaves the computer | Internet |
 | --- | --- | --- | --- |
 | Review only the supplied draft | Existing provider | Cloud: approved source and review prompt (no chat history). Local: configured local model server only | Optional with local model |
-| Gemini grounded research | Supported model, API key and research enabled in Paper review | Approved prompt, excerpts and search queries reach the provider | Required |
-| OpenAI grounded research | Supported Responses model, API key and research enabled in Paper review | Approved prompt, excerpts and search queries reach the provider | Required |
+| Gemini grounded research | Supported model, API key and research enabled in Assist or Paper review | Approved prompt, excerpts and search queries reach the provider | Required |
+| OpenAI grounded research | Supported Responses model, API key and research enabled in Assist or Paper review | Approved prompt, excerpts and search queries reach the provider | Required |
 | Claude grounded research | Supported Claude model, API key and research enabled in Paper review | Approved prompt, excerpts and search queries reach the provider | Required |
-| Local model with web evidence | LM Studio/Ollama plus a retriever such as Crawl4AI; optionally a search service | The crawler visits approved websites; inference remains local if the endpoint is loopback | Required for fresh research |
+| Local model with web evidence | LM Studio/Ollama plus the bundled Crawl4AI bridge (`/search` & `/evidence`) | The bridge discovers public web/academic results and visits approved public HTTPS sites; inference remains local on your loopback model server | Required for fresh research |
 | Entirely offline review | Local model and a previously saved evidence set | No new network traffic if all tools are offline | No fresh web research |
 
-Crawl4AI retrieves and extracts pages. It is not, by itself, an academic search index, a fact checker or a stronger reasoning model. For discovery, supply approved URLs manually or connect a search service separately. Small local models may need short evidence batches and a narrow review rubric.
+The bundled Crawl4AI bridge retrieves and extracts static text from public HTTPS pages and supports SSRF-guarded query discovery (`/search`) across public web and academic indexes (DuckDuckGo, arXiv, Crossref) before extracting top pages. It is not a fact checker or a stronger reasoning model. Small local models may need short evidence batches and a narrow review rubric.
 
 ## 1. Prepare a review scope
 
@@ -204,33 +208,50 @@ A source-linked panel must validate that the filename belongs to the current pro
 
 The built-in panel enforces these source checks. Imported JSON is treated as unverified; external URLs in imported findings are not automatically trusted or opened.
 
-## 5. Local bridge setup for the built-in panel
+## 5. Local bridge setup for Vezquill Assist & Paper review
 
-The included bridge runs separately from the app, bound to `127.0.0.1:8769`. Its token protects crawler control; it is not an LM Studio/Ollama API key or a master password. After installing Crawl4AI above, generate a random token and start it:
+The included bridge runs separately from the app, bound to `127.0.0.1:8769`. Its token protects crawler control; it is not an LM Studio/Ollama API key or a master password. You can run it either in **System Python (venv)** or inside a **Docker container**, or open the interactive **Crawl4AI setup guide** popup from **Settings → AI Assistant & History**, **Assistant settings**, or **Paper review**.
 
-Windows PowerShell, from the source repository:
+### Option A: System Python (venv)
+
+Generate a random token (minimum 24 characters) and start the bridge from the source repository:
+
+Windows PowerShell:
 
 ```powershell
 $env:VEZQUILL_CRAWL_TOKEN = (& .\.venv-research\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))")
 $env:VEZQUILL_CRAWL_TOKEN | Set-Clipboard
-.\.venv-research\Scripts\python scripts/crawl4ai-bridge.py
+.\.venv-research\Scripts\python scripts/crawl4ai-bridge.py --port 8769
 ```
 
-macOS, from the source repository:
+macOS / Linux:
 
 ```sh
 export VEZQUILL_CRAWL_TOKEN="$(.venv-research/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 printf '%s' "$VEZQUILL_CRAWL_TOKEN" | pbcopy
-.venv-research/bin/python scripts/crawl4ai-bridge.py
+.venv-research/bin/python scripts/crawl4ai-bridge.py --port 8769
 ```
 
-Paste that token into **Paper review → Enable web research → Crawler access token**, not into chat. Use `http://127.0.0.1:8769`, enter up to five public HTTPS URLs and click **Check crawler**. The health check confirms the service/package; actual retrieval verifies browser readiness. Then approve source sharing and run review. Closing the terminal stops the bridge.
+### Option B: Docker container
 
-Desktop installers carry the same Python script under the installation's `resources/research/crawl4ai-bridge.py` on Windows, or `Vezquill.app/Contents/Resources/research/crawl4ai-bridge.py` on macOS. Pass that script's full path to your research environment's Python instead of `scripts/crawl4ai-bridge.py`. Python/Crawl4AI remain optional installations; the app does not silently install system packages.
+Mount `scripts/crawl4ai-bridge.py` read-only and bind the published port strictly to `127.0.0.1:8769`:
 
-The bundled bridge deliberately uses static text retrieval: JavaScript, frames, images/fonts/scripts and unapproved origins are blocked; approved public DNS addresses are pinned for browser requests. It requires HTTPS and normal TLS verification, limits pages/time/bytes, and strips credential environment variables before launching the browser. Some dynamic pages, cross-origin redirects, PDFs and IPv6-only sites will not work. It does not perform automatic discovery or robots-driven crawling; choose permitted public sources and respect their access policies. These controls are not an OS sandbox.
+```sh
+docker run --rm -it \
+  -p 127.0.0.1:8769:8769 \
+  -e VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>" \
+  -v "$(pwd)/scripts/crawl4ai-bridge.py:/app/crawl4ai-bridge.py:ro" \
+  unclecode/crawl4ai:latest \
+  python /app/crawl4ai-bridge.py --bind 0.0.0.0 --port 8769
+```
 
-The bridge is not compatible with every arbitrary Crawl4AI server endpoint. Its `/health` and `/evidence` contract is intentionally small and token-protected. A different retriever needs an adapter with equivalent access controls.
+Paste the exact same token into **Settings → AI Assistant & History → Crawler access token** (shared with Vezquill Assist) or **Paper review → Enable web research → Crawler access token**, never into chat prompts. Use `http://127.0.0.1:8769`, optionally enter a search query and/or up to 20 public HTTPS URLs (leaving URLs blank triggers automatic query discovery from your prompt or selected TeX scope), and click **Test bridge** / **Check crawler**. The health check confirms the service/package; actual retrieval verifies browser readiness. Closing the terminal or container stops the bridge.
+
+Desktop installers carry the same Python script under the installation's `resources/research/crawl4ai-bridge.py` on Windows, or `Vezquill.app/Contents/Resources/research/crawl4ai-bridge.py` on macOS. Pass that script's full path to your research environment's Python or Docker volume mount instead of `scripts/crawl4ai-bridge.py`. Python/Crawl4AI/Docker remain optional installations; the app does not silently install system packages.
+
+The bundled bridge deliberately uses static text retrieval: JavaScript, frames, images/fonts/scripts and unapproved origins are blocked; approved public DNS addresses are pinned for both discovery sockets and Chromium requests. It requires HTTPS on port 443 and normal TLS verification, rejects localhost/private/reserved IP addresses before connecting and across redirects, limits pages (up to 20 URLs per request), bytes and time, and strips credential environment variables before launching the browser. Some dynamic pages, cross-origin redirects, PDFs and IPv6-only sites will not work. These controls are not an OS sandbox.
+
+The bridge is not compatible with every arbitrary Crawl4AI server endpoint. Its `/health`, `/evidence`, and `/search` contract is intentionally small and token-protected. A different retriever needs an adapter with equivalent SSRF and access controls.
 
 ## 6. Checking evidence
 

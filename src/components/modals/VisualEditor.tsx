@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import { X, Plus, Minus, Eye, Code2 } from 'lucide-react';
 import katex from 'katex';
 import { Dropdown } from '../Dropdown';
+import { useAppDialog } from '../AppDialog';
+import { useBackdropDismiss } from './usePanelFocus';
 import { environmentAt, parseTabular, splitCells, tableLatex, matrixLatex, parseFigure, figureLatex, type FigureOptions, type Region } from '@/lib/visual-latex';
 export type VisualTarget = { kind: 'equation' | 'table' | 'figure'; source: string; cursor: number; file: string; project: string; files: Record<string,string> };
 export function VisualEditor({ target, onClose, onApply }: { target: VisualTarget; onClose: () => void; onApply: (from: number, to: number, code: string) => void }) {
@@ -19,14 +21,32 @@ export function VisualEditor({ target, onClose, onApply }: { target: VisualTarge
       return { region, error: '' };
     } catch (problem) { return { region, error: (problem as Error).message }; }
   }, [target]);
-  const [cells, setCells] = useState<string[][]>(initial.cells?.length ? initial.cells : [['a','b'],['c','d']]);
-  const [columns, setColumns] = useState(initial.columns || 'cc');
-  const [booktabs, setBooktabs] = useState(initial.booktabs || false);
-  const [matrix, setMatrix] = useState(initial.region?.environment.includes('matrix') ?? true);
-  const [environment, setEnvironment] = useState(initial.region?.environment.includes('matrix') ? initial.region.environment : 'pmatrix');
-  const [equation, setEquation] = useState(initial.region && !initial.region.environment.includes('matrix') ? initial.region.text.replace(/^\\begin\{[^}]+\}|\\end\{[^}]+\}$/g, '').trim() : 'E = mc^2');
-  const [figure, setFigure] = useState<FigureOptions>(initial.figure || { path: Object.keys(target.files).find(file => /\.(png|jpg|jpeg|pdf)$/i.test(file)) || '', width: 80, caption: '', label: '', placement: 'htbp' });
+  const initialCells = useMemo(() => (initial.cells?.length ? initial.cells : [['a','b'],['c','d']]), [initial.cells]);
+  const initialColumns = initial.columns || 'cc';
+  const initialBooktabs = initial.booktabs || false;
+  const initialMatrix = initial.region?.environment.includes('matrix') ?? true;
+  const initialEnvironment = initial.region?.environment.includes('matrix') ? initial.region.environment : 'pmatrix';
+  const initialEquation = initial.region && !initial.region.environment.includes('matrix') ? initial.region.text.replace(/^\\begin\{[^}]+\}|\\end\{[^}]+\}$/g, '').trim() : 'E = mc^2';
+  const initialFigure = useMemo<FigureOptions>(() => initial.figure || { path: Object.keys(target.files).find(file => /\.(png|jpg|jpeg|pdf)$/i.test(file)) || '', width: 80, caption: '', label: '', placement: 'htbp' }, [initial.figure, target.files]);
+  const [cells, setCells] = useState<string[][]>(initialCells);
+  const [columns, setColumns] = useState(initialColumns);
+  const [booktabs, setBooktabs] = useState(initialBooktabs);
+  const [matrix, setMatrix] = useState(initialMatrix);
+  const [environment, setEnvironment] = useState(initialEnvironment);
+  const [equation, setEquation] = useState(initialEquation);
+  const [figure, setFigure] = useState<FigureOptions>(initialFigure);
   const [error, setError] = useState(initial.error);
+  const [confirming, setConfirming] = useState(false);
+  const { choose, dialog, isOpen: dialogOpen } = useAppDialog();
+  const dirty = useMemo(() => (
+    JSON.stringify(cells) !== JSON.stringify(initialCells) ||
+    columns !== initialColumns ||
+    booktabs !== initialBooktabs ||
+    matrix !== initialMatrix ||
+    environment !== initialEnvironment ||
+    equation !== initialEquation ||
+    JSON.stringify(figure) !== JSON.stringify(initialFigure)
+  ), [cells, initialCells, columns, initialColumns, booktabs, initialBooktabs, matrix, initialMatrix, environment, initialEnvironment, equation, initialEquation, figure, initialFigure]);
   const generated = useMemo(() => {
     try {
       if (target.kind === 'table') return { code: tableLatex(cells, columns, booktabs), error: '' };
@@ -37,11 +57,38 @@ export function VisualEditor({ target, onClose, onApply }: { target: VisualTarge
   const math = matrix ? matrixLatex(cells, environment) : equation;
   let preview = ''; try { preview = katex.renderToString(math, { displayMode: true, throwOnError: false, trust: false, maxExpand: 500 }); } catch { /* LaTeX source remains visible. */ }
   const changeSize = (rows: number, cols: number) => { if (rows < 1 || rows > (target.kind === 'table' ? 30 : 12) || cols < 1 || cols > 12) return; if (cols !== cells[0].length) setColumns(columns.replace(/[| ]/g, '').slice(0,cols).padEnd(cols,'c')); setCells(Array.from({ length: rows }, (_,r) => Array.from({ length: cols }, (_,c) => cells[r]?.[c] || ''))); };
-  return createPortal(<div className="visual-backdrop"><section className="visual-editor" role="dialog" aria-modal="true" aria-labelledby="visual-title" onKeyDown={event => {
-    if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-    if (event.key === 'Tab') { const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)')].filter(item => item.tabIndex >= 0 && item.getClientRects().length); if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus(); } else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); } }
+  const canApply = !Boolean(initial.error || generated.error) && Boolean(generated.code);
+  const attemptClose = async () => {
+    if (confirming || dialogOpen) return;
+    if (!dirty) { onClose(); return; }
+    setConfirming(true);
+    try {
+      const choice = await choose({
+        title: 'Discard visual edits?',
+        message: 'You have unapplied edits in the Visual Studio. Apply or discard them before closing?',
+        choices: [
+          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
+          { id: 'discard', label: 'Discard', variant: 'danger' },
+          ...(canApply ? [{ id: 'save', label: initial.region ? 'Apply & close' : 'Insert & close', variant: 'primary' as const }] : []),
+        ],
+      });
+      if (choice === 'discard') onClose();
+      else if (choice === 'save') {
+        try { onApply(initial.region?.from ?? target.cursor, initial.region?.to ?? target.cursor, generated.code); }
+        catch (problem) { setError((problem as Error).message); }
+      }
+    } finally {
+      setConfirming(false);
+    }
+  };
+  const backdropDismiss = useBackdropDismiss(() => { void attemptClose(); }, confirming || dialogOpen);
+  return createPortal(<div className="visual-backdrop" {...backdropDismiss}><section className="visual-editor" role="dialog" aria-modal="true" aria-labelledby="visual-title" onKeyDown={event => {
+    if (confirming || dialogOpen || (event.target as HTMLElement).closest('dialog')) { event.stopPropagation(); return; }
+    if (event.key === 'Escape') { event.stopPropagation(); void attemptClose(); }
+    if (event.key === 'Tab') { const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)')].filter(item => item.tabIndex >= 0 && item.getClientRects().length); if (!controls.length) return; if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus(); } else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); } }
   }}>
-    <header><div><span className="studio-eyebrow">VISUAL STUDIO · {target.file}</span><h2 id="visual-title">{initial.region ? 'Edit' : 'Create'} {target.kind === 'equation' ? 'equation or matrix' : target.kind}</h2></div><button autoFocus className="btn-icon" aria-label="Close visual editor" onClick={onClose}><X size={18}/></button></header>
+    {dialog}
+    <header><div><span className="studio-eyebrow">VISUAL STUDIO · {target.file}</span><h2 id="visual-title">{initial.region ? 'Edit' : 'Create'} {target.kind === 'equation' ? 'equation or matrix' : target.kind}</h2></div><button autoFocus className="btn-icon" aria-label="Close visual editor" onClick={() => { void attemptClose(); }}><X size={18}/></button></header>
     <div className="visual-columns"><div className="visual-controls">
       {initial.error ? <p role="alert" className="workspace-error">{initial.error} Nothing will be replaced.</p> : <>
       {target.kind === 'equation' && <><div className="layout-switch"><button aria-pressed={!matrix} onClick={() => setMatrix(false)}>Equation</button><button aria-pressed={matrix} onClick={() => setMatrix(true)}>Matrix</button></div>{!matrix && <><label>LaTeX expression<textarea className="input-dark" rows={5} value={equation} onChange={event => setEquation(event.target.value)}/></label><div className="formula-parts">{[['Fraction','\\frac{a}{b}'],['Root','\\sqrt{x}'],['Sum','\\sum_{i=1}^{n} x_i'],['Integral','\\int_a^b f(x)\\,dx']].map(([label,code]) => <button className="btn-secondary" key={label} onClick={() => setEquation(value => value + ' ' + code)}>{label}</button>)}</div></>}</>}
