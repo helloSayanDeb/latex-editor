@@ -14,7 +14,7 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await page.goto(base);
     const check=page.getByRole('button',{name:'Check for updates'});
     await check.waitFor();
-    await page.waitForFunction(()=>!document.querySelector('.home-actions button').disabled);
+    await page.waitForFunction(()=>!document.querySelector('.dashboard-updates button').disabled);
     assert.equal(checks,0);
     await page.context().setOffline(true);
     await page.getByText(/Offline .*connect to check releases/).waitFor();

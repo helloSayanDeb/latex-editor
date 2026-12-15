@@ -48,7 +48,7 @@ async function verifyAll(root){
  const interactive=process.stdout.isTTY&&!process.argv.includes('--check');
  for(const engine of engines){
   const result=interactive
-   ?await term.spinTask(`Checking ${engine}...`,()=>verifyEngine(engine,resolve(engine,dirs)),{successMessage:r=>`${r.ok?'PASS':'FAIL'} ${r.engine}${r.ok?' — actual PDF generated':' — '+r.error}`})
+   ?await term.spinTask(`Checking ${engine}...`,()=>verifyEngine(engine,resolve(engine,dirs)),{isSuccess:r=>r.ok,successMessage:r=>`${r.ok?'PASS':'FAIL'} ${r.engine}${r.ok?' — actual PDF generated':' — '+r.error}`})
    :await verifyEngine(engine,resolve(engine,dirs));
   results.push(result);
   if(!interactive)console.log(`  ${result.ok?'PASS':'FAIL'} ${engine}${result.ok?' — actual PDF generated':' — '+result.error}`);

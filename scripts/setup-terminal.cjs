@@ -29,6 +29,7 @@ function resolveClackPath(){
 }
 function hasClack(){return Boolean(resolveClackPath());}
 async function loadClack(){
+ if(process.env.VEZQUILL_DISABLE_CLACK==='1')return null;
  if(cachedClack)return cachedClack;
  const promptsPath=resolveClackPath();
  if(!promptsPath)return null;
@@ -122,8 +123,10 @@ async function chooseClack(clack,title,options){
    options:numbered,
    render(){
     const withGuide=core.settings.withGuide;
-    const activeSym=this.state==='initial'||this.state==='active'?amber(prompts.S_STEP_ACTIVE):prompts.symbol(this.state);
-    const barSym=this.state==='initial'||this.state==='active'?amber(prompts.S_BAR):prompts.symbolBar(this.state);
+    const isEscapeBack=this.state==='cancel'&&lastKey==='escape'&&hasBack;
+    const renderState=isEscapeBack?'submit':this.state;
+    const activeSym=renderState==='initial'||renderState==='active'?amber(prompts.S_STEP_ACTIVE):prompts.symbol(renderState);
+    const barSym=renderState==='initial'||renderState==='active'?amber(prompts.S_BAR):prompts.symbolBar(renderState);
     const heading=core.wrapTextWithPrefix(this.output,clean(title),`${barSym}  `,`${activeSym}  `);
     const top=`${withGuide?`${muted(prompts.S_BAR)}\n`:''}${heading}\n`;
     if(this.state==='submit'){
@@ -135,7 +138,7 @@ async function chooseClack(clack,title,options){
      const backOpt=lastKey==='escape'?this.options.find(option=>['back','no','done'].includes(option.value)):null;
      const label=backOpt?backOpt.label:(this.options[this.cursor]?.label||'');
      const bar=withGuide?`${muted(prompts.S_BAR)}  `:'';
-     return `${top}${core.wrapTextWithPrefix(this.output,muted(label),bar)}${withGuide?`\n${muted(prompts.S_BAR)}`:''}`;
+     return `${top}${core.wrapTextWithPrefix(this.output,muted(label),bar)}${withGuide&&!isEscapeBack?`\n${muted(prompts.S_BAR)}`:''}`;
     }
     const bar=withGuide?`${amber(prompts.S_BAR)}  `:'';
     const current=this.options[this.cursor];
@@ -173,7 +176,9 @@ async function chooseClack(clack,title,options){
   });
   prompt.on('key',(ch,key)=>{
    lastKey=key?.name||'';
-   if(/^[1-9]$/.test(ch||'')&&Number(ch)<=numbered.length){
+   if(lastKey==='enter'){
+    prompt.state='submit';
+   }else if(/^[1-9]$/.test(ch||'')&&Number(ch)<=numbered.length){
     const idx=Number(ch)-1;
     if(!numbered[idx]?.disabled){prompt.cursor=idx;prompt.changeValue();}
    }else if(lastKey==='home'){
@@ -203,7 +208,16 @@ async function chooseClack(clack,title,options){
 }
 
 async function chooseStageA(title,options){
- let selected=0;const wasRaw=process.stdin.isRaw;
+ const firstEnabled=options.findIndex(o=>!o.disabled);
+ let selected=firstEnabled>=0?firstEnabled:0;
+ const nextEnabled=(from,step)=>{
+  for(let k=1;k<=options.length;k++){
+   const idx=(from+step*k+options.length*2)%options.length;
+   if(!options[idx]?.disabled)return idx;
+  }
+  return from;
+ };
+ const wasRaw=process.stdin.isRaw;
  readline.emitKeypressEvents(process.stdin);process.stdin.setRawMode(true);process.stdout.write('\x1b[?25l');
  const activeDot=sym('●','>'),idleDot=sym('○',' '),bar=sym('│','|'),headMark=sym('◆','*'),doneMark=sym('◇','o'),endMark=sym('╰','+'),horiz=sym('─','-');
  const render=()=>{
@@ -214,9 +228,10 @@ async function chooseStageA(title,options){
    process.stdout.write('\x1b[H\x1b[2J'+small.join('\r\n'));
    return;
   }
-  const brand=require('./setup-banner.cjs').banner(columns,rows).map(line=>line.startsWith('✻')?amber(line):paintLetters(line));
-  const out=[...brand,'',`${amber(headMark)}  ${bold(clean(title))}`];
   const innerWidth=Math.max(12,width-5);
+  const brand=require('./setup-banner.cjs').banner(columns,rows).map(line=>line.startsWith('✻')?amber(line):paintLetters(line));
+  const titleLines=wrap(title,innerWidth).slice(0,2);
+  const out=[...brand,'',`${amber(headMark)}  ${bold(titleLines[0])}`,...titleLines.slice(1).map(l=>`${amber(bar)}  ${bold(l)}`)];
   const summaries=options.map(item=>item.summary?wrap(item.summary,innerWidth-4):[]);
   const extra=summaries.reduce((sum,l)=>sum+l.length,0);
   const details=wrap(options[selected].detail||'',innerWidth);
@@ -227,7 +242,8 @@ async function chooseStageA(title,options){
   for(let i=start;i<start+slots;i++){
    const isSel=i===selected;
    const text=`${i+1}. ${clean(options[i].label)}`.slice(0,innerWidth);
-   out.push(`${amber(bar)}  ${isSel?amber(activeDot+' '+text):muted(idleDot+' '+text)}`);
+   if(options[i].disabled)out.push(`${amber(bar)}  ${muted('  '+text)}`);
+   else out.push(`${amber(bar)}  ${isSel?amber(activeDot+' '+text):muted(idleDot+' '+text)}`);
    if(expanded)for(const line of summaries[i])out.push(`${amber(bar)}      ${muted(line)}`);
   }
   out.push(`${amber(bar)}  ${muted(horiz.repeat(Math.min(48,innerWidth)))}`);
@@ -242,13 +258,13 @@ async function chooseStageA(title,options){
   const finish=()=>{process.stdin.removeListener('keypress',key);process.stdout.removeListener('resize',render);process.stdin.setRawMode(Boolean(wasRaw));process.stdin.pause();process.stdout.write('\x1b[?25h\r\n');};
   const key=(_,key={})=>{
    if(key.ctrl&&key.name==='c'){finish();reject(new Error('Setup cancelled.'));return;}
-   if(key.name==='escape'){const back=options.findIndex(option=>['back','no','done'].includes(option.value));if(back>=0){finish();resolve(options[back].value);return;}return;}
-   if(key.name==='up')selected=(selected+options.length-1)%options.length;
-   else if(key.name==='home')selected=0;
-   else if(key.name==='end')selected=options.length-1;
-   else if(key.name==='down')selected=(selected+1)%options.length;
-   else if(key.name==='return'||key.name==='enter'){finish();console.log(`${successText(doneMark)}  ${clean(title)}\n${muted(bar)}  ${muted((selected+1)+'. '+clean(options[selected].label))}`);resolve(options[selected].value);return;}
-   else if(/^[1-9]$/.test(key.name||'')&&Number(key.name)<=options.length)selected=Number(key.name)-1;
+   if(key.name==='escape'){const back=options.findIndex(option=>['back','no','done'].includes(option.value)&&!option.disabled);if(back>=0){finish();console.log(`${successText(doneMark)}  ${clean(title)}\n${muted(bar)}  ${muted((back+1)+'. '+clean(options[back].label))}`);resolve(options[back].value);return;}return;}
+   if(key.name==='up')selected=nextEnabled(selected,-1);
+   else if(key.name==='home'){const idx=options.findIndex(o=>!o.disabled);if(idx>=0)selected=idx;}
+   else if(key.name==='end'){for(let i=options.length-1;i>=0;i--)if(!options[i].disabled){selected=i;break;}}
+   else if(key.name==='down')selected=nextEnabled(selected,1);
+   else if(key.name==='return'||key.name==='enter'){if(options[selected]?.disabled)return;finish();console.log(`${successText(doneMark)}  ${clean(title)}\n${muted(bar)}  ${muted((selected+1)+'. '+clean(options[selected].label))}`);resolve(options[selected].value);return;}
+   else if(/^[1-9]$/.test(key.name||'')&&Number(key.name)<=options.length){const idx=Number(key.name)-1;if(!options[idx]?.disabled)selected=idx;else return;}
    else return;
    render();
   };
@@ -307,7 +323,7 @@ async function confirmChoice(message,{initialValue=false,active='Yes',inactive='
  return ['y','yes'].includes(answer);
 }
 
-async function spinTask(title,fn,{successMessage,errorMessage}={}){
+async function spinTask(title,fn,{successMessage,errorMessage,isSuccess}={}){
  const clack=await loadClack();
  if(clack&&process.stdout.isTTY){
   const s=clack.prompts.spinner({styleFrame:amber});
@@ -315,7 +331,9 @@ async function spinTask(title,fn,{successMessage,errorMessage}={}){
   try{
    const result=await fn(msg=>s.message(clean(msg)));
    const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
-   s.stop(clean(done));
+   const ok=typeof isSuccess==='function'?Boolean(isSuccess(result)):true;
+   if(ok)s.stop(clean(done));
+   else s.error(clean(done));
    return result;
   }catch(error){
    s.error(clean(typeof errorMessage==='function'?errorMessage(error):(errorMessage||error.message)));
@@ -325,7 +343,8 @@ async function spinTask(title,fn,{successMessage,errorMessage}={}){
  console.log(`${amber(sym('◆','*'))}  ${clean(title)}`);
  const result=await fn(()=>{});
  const done=typeof successMessage==='function'?successMessage(result):(successMessage||title);
- console.log(`${successText(sym('◇','o'))}  ${clean(done)}`);
+ const ok=typeof isSuccess==='function'?Boolean(isSuccess(result)):true;
+ console.log(`${ok?successText(sym('◇','o')):warnText(sym('▲','!'))}  ${clean(done)}`);
  return result;
 }
 

@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path');
 const ledger=require('./install-ledger.cjs');
 const core=require('./setup-core.cjs');
 const {
- choose,question,pressEnter,confirmChoice,amber,printBanner,renderHeader,
+ choose,question,pressEnter,confirmChoice,renderHeader,
  spinTask,showNote,showOutro,logStep,logSuccess,logInfo,logWarn,loadClack,
 }=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
@@ -264,10 +264,7 @@ async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run'
  }
  const verifiedFlag=core.readSettings(targetData).defaultEngine?['--setup-verified']:[];
  if(desktop){
-  printBanner();
-  const clack=await loadClack();
-  if(clack)clack.prompts.intro(amber(' Opening Vezquill… '));
-  else await logStep('Opening Vezquill…');
+  await renderHeader('Opening Vezquill…');
   await new Promise((resolve,reject)=>{
    const launcher=require('node:child_process').spawn(process.execPath,[path.join(targetRoot,'scripts','launch-local.cjs'),'start','--detached','--idle-shutdown','--no-engine-prompt',...verifiedFlag],{cwd:targetRoot,stdio:['ignore','pipe','pipe'],windowsHide:true,env:{...process.env,VEZQUILL_DATA_DIR:targetData}});
    let errOut='';

@@ -107,8 +107,13 @@ async function testLifecycleUnit() {
   nowMs = 1_000_000 + 4 * 60 * 1000 + 1;
   assert.equal(mgr.snapshot().activeTabs, 1);
 
-  // Explicit bye removes tab and starts fresh idle countdown from 0
-  assert.deepEqual(mgr.bye('tab-alpha-01'), { activeTabs: 0 });
+  // Adding a second tab and closing only the first keeps activeTabs = 1
+  mgr.heartbeat('tab-gamma-003');
+  assert.deepEqual(mgr.bye('tab-alpha-01'), { activeTabs: 1 });
+  assert.equal(mgr.evaluateTick().reason, 'active-tabs');
+
+  // Explicit bye removes remaining tab and starts fresh idle countdown from 0
+  assert.deepEqual(mgr.bye('tab-gamma-003'), { activeTabs: 0 });
   assert.equal(mgr.snapshot().activeTabs, 0);
   assert.equal(mgr.snapshot().consecutiveIdleCount, 0);
 
