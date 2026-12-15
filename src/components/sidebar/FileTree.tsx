@@ -10,6 +10,11 @@ import {
   Trash2,
   FolderOpen,
 } from 'lucide-react';
+import {
+  useContextMenuToast,
+  useContextMenuZone,
+  type ContextMenuItem,
+} from '@/components/ContextMenuProvider';
 
 interface FileTreeProps {
   files: Record<string, string>;
@@ -26,10 +31,62 @@ export const FileTree: React.FC<FileTreeProps> = ({
   onNewFile,
   onDeleteFile,
 }) => {
+  const toast = useContextMenuToast();
   const fileNames = Object.keys(files).sort((a, b) => {
     if (a === 'main.tex') return -1;
     if (b === 'main.tex') return 1;
     return a.localeCompare(b);
+  });
+
+  useContextMenuZone('files', info => {
+    const row = info.target?.closest<HTMLElement>('[data-file-name]');
+    const targetFile = row?.dataset.fileName;
+
+    if (targetFile && Object.hasOwn(files, targetFile)) {
+      const items: ContextMenuItem[] = [
+        {
+          id: 'open-file',
+          label: 'Open file',
+          onSelect: () => onSelectFile(targetFile),
+        },
+        {
+          id: 'new-file',
+          label: 'New file',
+          onSelect: onNewFile,
+        },
+        {
+          id: 'copy-filename',
+          label: 'Copy filename',
+          dividerBefore: true,
+          onSelect: async () => {
+            try {
+              await navigator.clipboard.writeText(targetFile);
+              toast(`Copied ${targetFile}`);
+            } catch {
+              toast('Use Ctrl+C or allow clipboard permission');
+            }
+          },
+        },
+        {
+          id: 'delete-file',
+          label: 'Delete file',
+          danger: true,
+          disabled: targetFile === 'main.tex',
+          onSelect: () => {
+            if (targetFile !== 'main.tex') onDeleteFile(targetFile);
+          },
+        },
+      ];
+      return items;
+    }
+
+    return [
+      {
+        id: 'new-file',
+        label: 'New file',
+        onSelect: onNewFile,
+      },
+    ];
   });
 
   const getFileIcon = (name: string) => {
@@ -42,7 +99,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-1 select-none">
+    <div className="flex flex-col gap-1 select-none" data-context-zone="files">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-1.5 text-xs text-slate-400 font-bold uppercase tracking-wider">
         <div className="flex items-center gap-1.5">
@@ -66,6 +123,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           return (
             <div
               key={fileName}
+              data-file-name={fileName}
               onClick={() => onSelectFile(fileName)}
               className={`group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
                 isActive

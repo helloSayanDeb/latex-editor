@@ -23,10 +23,13 @@ import {
   Search,
   SlidersHorizontal,
   Power,
+  Settings,
+  Focus,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useOutsideDismiss } from './Dropdown';
 import type { ProjectMetadata } from '@/lib/project-store';
+import './editor/EditorQoL.css';
 
 interface NavbarProps {
   onDashboard: () => Promise<void>;
@@ -56,6 +59,9 @@ interface NavbarProps {
   onResetDefault: () => void;
   canStopServer?: boolean;
   onStopServer?: () => Promise<void> | void;
+  zenMode?: boolean;
+  onToggleZenMode?: () => void;
+  onOpenGlobalSettings?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -85,6 +91,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onResetDefault,
   canStopServer = false,
   onStopServer,
+  zenMode = false,
+  onToggleZenMode,
+  onOpenGlobalSettings,
 }) => {
   const [searchHint, setSearchHint] = useState(0);
   useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; const timer = setInterval(() => setSearchHint(value => (value + 1) % 3), 2800); return () => clearInterval(timer); }, []);
@@ -249,11 +258,24 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       <div className="navbar-actions flex items-center gap-2">
+        {onToggleZenMode && (
+          <button
+            type="button"
+            onClick={onToggleZenMode}
+            aria-pressed={Boolean(zenMode)}
+            className="btn-secondary text-xs workspace-zen-toggle"
+            title="Toggle Zen writing mode (Alt+Shift+Z)"
+          >
+            <Focus size={14} />
+            <span>{zenMode ? 'Exit Zen' : 'Zen'}</span>
+          </button>
+        )}
         <button onClick={onOpenTemplates} className="btn-secondary text-xs" title="Document Templates Wizard"><Layers size={14} /><span>Templates</span></button>
         <details className="tools-menu" ref={toolsMenu}>
           <summary>Tools <ChevronDown size={12} /></summary>
           <div className="tools-menu-panel" onClick={e => e.currentTarget.closest('details')?.removeAttribute('open')}>
             <button onClick={onOpenBuildSettings}><SlidersHorizontal size={15}/>Project & build settings</button>
+            {onOpenGlobalSettings && <button onClick={onOpenGlobalSettings}><Settings size={15} />Global settings</button>}
             <button onClick={onOpenCommands}><Search size={15} />Commands & project search</button>
             <button onClick={onOpenPaperTools}><FileText size={15}/>Paper tools</button>
             <button onClick={onOpenJournal}><FileText size={15}/>Journal templates & submission check</button>

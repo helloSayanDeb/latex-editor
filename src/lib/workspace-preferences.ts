@@ -1,0 +1,238 @@
+import { PREFERENCES_CHANGE_EVENT } from './preferences';
+
+export { PREFERENCES_CHANGE_EVENT } from './preferences';
+export {
+  CONTEXT_MENU_STORAGE_KEY,
+  CONTEXT_MENU_EVENT,
+  CONTEXT_MENU_ZONES,
+  DEFAULT_CONTEXT_MENU_POLICY,
+  readContextMenuPolicy,
+  writeContextMenuPolicy,
+  resetContextMenuPolicy,
+  isContextMenuZoneEnabled,
+  subscribeContextMenuPolicy,
+  type ContextMenuZone,
+  type ContextMenuPolicy,
+} from './context-menu-policy';
+
+export type FeatureTriMode = 'auto' | 'manual' | 'off';
+export type CsvPasteMode = 'prompt' | 'auto' | 'off';
+export type ZenReadingWidth = 'comfortable' | 'wide';
+
+export interface EditorProductivityPreferences {
+  mathPreviewMode: FeatureTriMode;
+  quickAiPillMode: FeatureTriMode;
+  csvPasteMode: CsvPasteMode;
+  multiFileTabs: boolean;
+  zenReadingWidth: ZenReadingWidth;
+}
+
+export const EDITOR_PRODUCTIVITY_STORAGE_KEY = 'vezquill_editor_productivity';
+export const EDITOR_PRODUCTIVITY_EVENT = 'vezquill_editor_productivity';
+
+export const AI_CHAT_HISTORY_ENABLED_STORAGE_KEY = 'vezquill_ai_chat_history_enabled';
+export const AI_CHAT_HISTORY_ENABLED_EVENT = 'vezquill_ai_chat_history_enabled';
+
+export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferences = {
+  mathPreviewMode: 'auto',
+  quickAiPillMode: 'auto',
+  csvPasteMode: 'prompt',
+  multiFileTabs: true,
+  zenReadingWidth: 'comfortable',
+};
+
+export const DEFAULT_AI_CHAT_HISTORY_ENABLED = true;
+
+let activeDispatchKey: string | null = null;
+
+function isTriMode(value: unknown): value is FeatureTriMode {
+  return value === 'auto' || value === 'manual' || value === 'off';
+}
+
+function isCsvPasteMode(value: unknown): value is CsvPasteMode {
+  return value === 'prompt' || value === 'auto' || value === 'off';
+}
+
+function isZenReadingWidth(value: unknown): value is ZenReadingWidth {
+  return value === 'comfortable' || value === 'wide';
+}
+
+function sanitizeProductivityPreferences(raw: unknown): EditorProductivityPreferences {
+  const result: EditorProductivityPreferences = { ...DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const record = raw as Record<string, unknown>;
+  if (isTriMode(record.mathPreviewMode)) {
+    result.mathPreviewMode = record.mathPreviewMode;
+  }
+  if (isTriMode(record.quickAiPillMode)) {
+    result.quickAiPillMode = record.quickAiPillMode;
+  }
+  if (isCsvPasteMode(record.csvPasteMode)) {
+    result.csvPasteMode = record.csvPasteMode;
+  }
+  if (typeof record.multiFileTabs === 'boolean') {
+    result.multiFileTabs = record.multiFileTabs;
+  }
+  if (isZenReadingWidth(record.zenReadingWidth)) {
+    result.zenReadingWidth = record.zenReadingWidth;
+  }
+  return result;
+}
+
+function dispatchPreferenceEvents(key: string, value: unknown): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') {
+    return;
+  }
+  window.dispatchEvent(new Event(key));
+  const previous = activeDispatchKey;
+  activeDispatchKey = key;
+  try {
+    window.dispatchEvent(
+      new CustomEvent(PREFERENCES_CHANGE_EVENT, {
+        detail: { key, value },
+      })
+    );
+  } finally {
+    activeDispatchKey = previous;
+  }
+}
+
+function subscribeKey<T>(key: string, readValue: () => T, cb: (value: T) => void): () => void {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.addEventListener !== 'function' ||
+    typeof window.removeEventListener !== 'function'
+  ) {
+    return () => {};
+  }
+
+  const onDirectEvent = () => {
+    cb(readValue());
+  };
+
+  const onPreferenceChange = (event: Event) => {
+    if (activeDispatchKey === key) {
+      return;
+    }
+    const detail = (event as CustomEvent<{ key?: unknown }>).detail;
+    if (detail?.key === key) {
+      cb(readValue());
+    }
+  };
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === key) {
+      cb(readValue());
+    }
+  };
+
+  window.addEventListener(key, onDirectEvent);
+  window.addEventListener(PREFERENCES_CHANGE_EVENT, onPreferenceChange);
+  window.addEventListener('storage', onStorage);
+
+  return () => {
+    window.removeEventListener(key, onDirectEvent);
+    window.removeEventListener(PREFERENCES_CHANGE_EVENT, onPreferenceChange);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+export function readEditorProductivityPreferences(): EditorProductivityPreferences {
+  if (typeof window === 'undefined') {
+    return { ...DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES };
+  }
+  try {
+    const raw = window.localStorage?.getItem(EDITOR_PRODUCTIVITY_STORAGE_KEY);
+    if (!raw) {
+      return { ...DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES };
+    }
+    return sanitizeProductivityPreferences(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES };
+  }
+}
+
+export function writeEditorProductivityPreferences(
+  next: Partial<EditorProductivityPreferences>
+): EditorProductivityPreferences {
+  const current = readEditorProductivityPreferences();
+  const merged: EditorProductivityPreferences = { ...current };
+  if (next && typeof next === 'object') {
+    if (isTriMode(next.mathPreviewMode)) merged.mathPreviewMode = next.mathPreviewMode;
+    if (isTriMode(next.quickAiPillMode)) merged.quickAiPillMode = next.quickAiPillMode;
+    if (isCsvPasteMode(next.csvPasteMode)) merged.csvPasteMode = next.csvPasteMode;
+    if (typeof next.multiFileTabs === 'boolean') merged.multiFileTabs = next.multiFileTabs;
+    if (isZenReadingWidth(next.zenReadingWidth)) merged.zenReadingWidth = next.zenReadingWidth;
+  }
+  if (typeof window === 'undefined') {
+    return merged;
+  }
+  try {
+    window.localStorage?.setItem(EDITOR_PRODUCTIVITY_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota or disabled storage errors; still notify active listeners.
+  }
+  dispatchPreferenceEvents(EDITOR_PRODUCTIVITY_EVENT, merged);
+  return merged;
+}
+
+export function resetEditorProductivityPreferences(): EditorProductivityPreferences {
+  const defaults: EditorProductivityPreferences = { ...DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES };
+  if (typeof window === 'undefined') {
+    return defaults;
+  }
+  try {
+    window.localStorage?.setItem(EDITOR_PRODUCTIVITY_STORAGE_KEY, JSON.stringify(defaults));
+  } catch {
+    // Ignore storage quota or disabled storage errors; still notify active listeners.
+  }
+  dispatchPreferenceEvents(EDITOR_PRODUCTIVITY_EVENT, defaults);
+  return defaults;
+}
+
+export function subscribeEditorProductivityPreferences(
+  cb: (prefs: EditorProductivityPreferences) => void
+): () => void {
+  return subscribeKey(EDITOR_PRODUCTIVITY_EVENT, readEditorProductivityPreferences, cb);
+}
+
+export function readAiChatHistoryEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return DEFAULT_AI_CHAT_HISTORY_ENABLED;
+  }
+  try {
+    const raw = window.localStorage?.getItem(AI_CHAT_HISTORY_ENABLED_STORAGE_KEY);
+    if (raw === null || raw === '') {
+      return DEFAULT_AI_CHAT_HISTORY_ENABLED;
+    }
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'boolean') {
+      return parsed;
+    }
+    return DEFAULT_AI_CHAT_HISTORY_ENABLED;
+  } catch {
+    return DEFAULT_AI_CHAT_HISTORY_ENABLED;
+  }
+}
+
+export function writeAiChatHistoryEnabled(enabled: boolean): boolean {
+  const value = Boolean(enabled);
+  if (typeof window === 'undefined') {
+    return value;
+  }
+  try {
+    window.localStorage?.setItem(AI_CHAT_HISTORY_ENABLED_STORAGE_KEY, String(value));
+  } catch {
+    // Ignore storage quota or disabled storage errors; still notify active listeners.
+  }
+  dispatchPreferenceEvents(AI_CHAT_HISTORY_ENABLED_EVENT, value);
+  return value;
+}
+
+export function subscribeAiChatHistoryEnabled(cb: (enabled: boolean) => void): () => void {
+  return subscribeKey(AI_CHAT_HISTORY_ENABLED_EVENT, readAiChatHistoryEnabled, cb);
+}

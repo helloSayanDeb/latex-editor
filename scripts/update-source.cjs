@@ -27,7 +27,7 @@ function inspect(root, expected) {
   const files = new Map();
   for (const line of bytes.toString().split(/\r?\n/).filter(Boolean)) {
     const match = /^([a-f0-9]{64})  \.\/(.+)$/.exec(line);
-    if (!match || /^(projects|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(match[2])) {
+    if (!match || /^(projects|chat-history|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(match[2])) {
       throw Error('Invalid source manifest.');
     }
     const [,digest,name] = match;

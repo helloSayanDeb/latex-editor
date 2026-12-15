@@ -55,6 +55,7 @@ export async function PUT(
       mainFile: body.mainFile,
       buildRecipe: body.buildRecipe,
       autoCompile: body.autoCompile,
+      wordGoal: body.wordGoal,
       files: body.files || {},
     });
     notifyServerActivity();

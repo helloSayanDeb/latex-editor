@@ -2,14 +2,33 @@
 import { readPreference } from '@/lib/preferences';
 
 import NextImage from 'next/image';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dropdown } from '@/components/Dropdown';
 import { Checkbox } from '@/components/Checkbox';
+import { useAppDialog } from '@/components/AppDialog';
+import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMenuProvider';
 import { resolveAIConfig } from '@/lib/ai-config';
-import { parseFocusedEdit, minimalAIEdit, validEditTarget, type AIEditTarget, type AIChatTurn } from '@/lib/ai-conversation';
+import {
+  parseFocusedEdit,
+  minimalAIEdit,
+  validEditTarget,
+  type AIEditTarget,
+  type AIChatTurn,
+} from '@/lib/ai-conversation';
+import type {
+  ChatHistoryImage,
+  ChatHistoryMessage,
+  ChatHistorySession,
+} from '@/lib/chat-history-store';
+import {
+  readAiChatHistoryEnabled,
+  subscribeAiChatHistoryEnabled,
+  writeAiChatHistoryEnabled,
+} from '@/lib/workspace-preferences';
 import { PromptCarousel } from './PromptCarousel';
 import { ChatMarkdown } from './ChatMarkdown';
 import { PaperReviewPanel } from './PaperReviewPanel';
+import { AIChatHistoryModal } from './AIChatHistoryModal';
 import { cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
 import { Mascot } from '../Mascot';
 import { sharedSource, conversationScope, type SourceSharing } from '@/lib/ai-privacy';
@@ -28,6 +47,7 @@ import {
   ChevronDown,
   BookOpen,
   ArrowLeft,
+  History,
 } from 'lucide-react';
 import {
   AIConfig,
@@ -42,14 +62,35 @@ import {
   type AIStreamStage,
 } from '@/lib/ai-providers';
 
-type ProviderProfile = { apiKey?: string; encryptedKey?: string; baseUrl?: string; modelName?: string; timeoutSeconds?: number };
-const defaultModel = (provider: AIConfig['provider']) => provider === 'gemini' ? 'gemini-3.8-flash' : provider === 'openai' ? 'gpt-4o-mini' : '';
+export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' | 'storage';
+
+export interface ExternalAssistPrompt {
+  id: number;
+  prompt: string;
+  editSource?: boolean;
+  sourceSharing?: SourceSharing;
+  includeDiagnostics?: boolean;
+  autoSend?: boolean;
+}
+
+type ProviderProfile = {
+  apiKey?: string;
+  encryptedKey?: string;
+  baseUrl?: string;
+  modelName?: string;
+  timeoutSeconds?: number;
+};
+
+const defaultModel = (provider: AIConfig['provider']) =>
+  provider === 'gemini' ? 'gemini-3.8-flash' : provider === 'openai' ? 'gpt-4o-mini' : '';
+
 const providerOptions = [
   { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · cloud' },
   { value: 'openai', label: 'OpenAI', detail: 'API key · cloud or compatible endpoint' },
   { value: 'lmstudio', label: 'LM Studio', detail: 'Models on this computer · no key needed' },
   { value: 'ollama', label: 'Ollama', detail: 'Models on this computer · no key needed' },
 ];
+
 const timeoutPresets = [
   { label: '2 min', value: 120 },
   { label: '5 min', value: 300 },
@@ -81,9 +122,13 @@ interface Message {
   contextSnippet?: string;
   timestamp: string;
   editTarget?: AIEditTarget;
+  editOutcome?: 'proposed' | 'accepted' | 'rejected' | 'saved';
   error?: boolean;
   stopped?: boolean;
-  image?: AIImage;
+  elapsedSeconds?: number;
+  provider?: AIConfig['provider'];
+  model?: string;
+  image?: AIImage | ChatHistoryImage;
   retryPayload?: RetryPayload;
 }
 
@@ -102,8 +147,92 @@ function formatElapsed(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function createSessionUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().toLowerCase();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function createWelcomeMessage(text?: string): Message {
+  return {
+    id: 'welcome',
+    sender: 'assistant',
+    content:
+      text ||
+      'Ask about LaTeX, brainstorm ideas or attach a reference image. Use Edit source for focused changes. Choose what to share in settings.',
+    isAcademic: true,
+    timestamp: new Date().toLocaleTimeString(),
+  };
+}
+
+function deriveLocalAutoTitle(msgs: Message[], fallback = 'New conversation'): string {
+  for (const msg of msgs) {
+    if (msg.sender !== 'user' || msg.id === 'welcome') continue;
+    const collapsed = msg.content.replace(/\s+/g, ' ').trim();
+    if (collapsed) return collapsed.slice(0, 72);
+  }
+  return fallback;
+}
+
+function serializeMessagesForHistory(msgs: Message[]): ChatHistoryMessage[] {
+  return msgs.map(m => {
+    const out: ChatHistoryMessage = {
+      id: m.id,
+      sender: m.sender,
+      content: m.content,
+      isAcademic: m.isAcademic,
+      timestamp: m.timestamp,
+    };
+    if (m.reasoning) out.reasoning = m.reasoning;
+    if (m.contextSnippet) out.contextSnippet = m.contextSnippet;
+    if (m.editTarget) out.editTarget = m.editTarget;
+    if (m.editOutcome) out.editOutcome = m.editOutcome;
+    if (m.error) out.error = true;
+    if (m.stopped) out.stopped = true;
+    if (typeof m.elapsedSeconds === 'number') out.elapsedSeconds = m.elapsedSeconds;
+    if (m.provider) out.provider = m.provider;
+    if (m.model) out.model = m.model;
+    if (m.image) out.image = m.image;
+    return out;
+  });
+}
+
+function deserializeMessagesFromHistory(raw: ChatHistoryMessage[]): Message[] {
+  const mapped: Message[] = raw.map(m => ({
+    id: m.id,
+    sender: m.sender,
+    content: m.content,
+    reasoning: m.reasoning,
+    isAcademic: m.isAcademic,
+    contextSnippet: m.contextSnippet,
+    timestamp: m.timestamp,
+    editTarget: m.editTarget,
+    editOutcome: m.editOutcome,
+    error: m.error,
+    stopped: m.stopped,
+    elapsedSeconds: m.elapsedSeconds,
+    provider: m.provider,
+    model: m.model,
+    image: m.image,
+  }));
+  return mapped.length > 0 ? mapped : [createWelcomeMessage()];
+}
+
 interface AIAssistantDrawerProps {
   projectId: string;
+  projectName?: string;
   cursorLine: number;
   diagnostics: string;
   diagnosticsStale: boolean;
@@ -116,8 +245,12 @@ interface AIAssistantDrawerProps {
   activeFile: string;
   getEditTarget: (finalizePending?: boolean) => AIEditTarget | null;
   onRequestDiff: (target: AIEditTarget, suggestedText: string) => void;
-  projectFiles: Record<string,string>;
+  projectFiles: Record<string, string>;
   onJumpToSource: (file: string, line: number) => void;
+  onOpenGlobalSettings?: (tab: GlobalSettingsTab) => void;
+  externalPrompt?: ExternalAssistPrompt | null;
+  resumeSessionId?: string | null;
+  onHistoryChanged?: () => void;
 }
 
 export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
@@ -131,24 +264,25 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   onRequestDiff,
   getEditTarget,
   projectId,
+  projectName,
   cursorLine,
   diagnostics,
   diagnosticsStale,
   verifyCandidate,
   applySavedEdit,
+  onOpenGlobalSettings,
+  externalPrompt,
+  resumeSessionId,
+  onHistoryChanged,
 }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      sender: 'assistant',
-      content:
-        'Ask about LaTeX, brainstorm ideas or attach a reference image. Use Edit source for focused changes. Choose what to share in settings.',
-      isAcademic: true,
-      timestamp: new Date().toLocaleTimeString(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(() => [createWelcomeMessage()]);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
+  const loadingRef = useRef(false);
+  useEffect(() => {
+    loadingRef.current = loading;
+  }, [loading]);
+
   const [streaming, setStreaming] = useState<StreamState | null>(null);
   const [image, setImage] = useState<AIImage | null>(null);
   const [imagePreparing, setImagePreparing] = useState(false);
@@ -161,59 +295,142 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [editSource, setEditSource] = useState(false);
   const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [verification, setVerification] = useState('');
-  const [savedProposal, setSavedProposal] = useState<{ target: AIEditTarget; code: string } | null>(null);
-  async function saveProposal() {
-    if (!savedProposal) return;
-    try {
-      const minimal = minimalAIEdit(savedProposal.target, savedProposal.code), search = minimal.target.document.slice(minimal.target.from, minimal.target.to);
-      if (!search || search.length > 12000 || minimal.code.length > 12000) throw new Error('Save a smaller focused change. Insertion-only proposals stay in the inline editor.');
-      const url = '/api/projects/' + projectId + '/reviews'; const state = await (await fetch(url)).json();
-      const line = minimal.target.document.slice(0,minimal.target.from).split('\n').length;
-      const quote = minimal.target.document.split('\n')[line - 1].slice(0,1000);
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'add', revision: state.revision, note: { file: minimal.target.file, line, quote, message: 'Source change proposed by Vezquill Assist. Recheck against current source before applying.', origin: 'ai', edit: { search, replace: minimal.code } } }) });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error);
-      setVerification('Proposal saved in Paper review → Persistent notes.'); setSavedProposal(null);
-    } catch (problem) { setVerification((problem as Error).message); }
-  }
+  const [savedProposal, setSavedProposal] = useState<{
+    messageId: string;
+    target: AIEditTarget;
+    code: string;
+  } | null>(null);
+
   const [sourceSharing, setSourceSharing] = useState<SourceSharing>('none');
   const [includeHistory, setIncludeHistory] = useState(true);
   const [showSourcePreview, setShowSourcePreview] = useState(false);
+  const [sourcePreviewText, setSourcePreviewText] = useState('');
 
   const conversations = useRef<Record<string, Message[]>>({});
   const messagesRef = useRef(messages);
-  useEffect(() => { messagesRef.current = messages; }, [messages]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
   const scopeRef = useRef('');
+  const skipNextScopeResetRef = useRef(false);
   const requestEpoch = useRef(0);
   const [showSettings, setShowSettings] = useState(false);
+
+  // Chat history session & preference state
+  const [sessionId, setSessionId] = useState<string>(() => createSessionUuid());
+  const sessionIdRef = useRef(sessionId);
   useEffect(() => {
-    const input = composerInput.current; if (!input) return;
-    const resize = () => { input.style.height = 'auto'; const height = Math.max(44,Math.min(132,input.scrollHeight)); input.style.height = height + 'px'; input.style.overflowY = input.scrollHeight > 132 ? 'auto' : 'hidden'; };
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+
+  const [sessionTitle, setSessionTitle] = useState<string>('New conversation');
+  const sessionTitleRef = useRef(sessionTitle);
+  useEffect(() => {
+    sessionTitleRef.current = sessionTitle;
+  }, [sessionTitle]);
+
+  const [autoTitled, setAutoTitled] = useState<boolean>(true);
+  const autoTitledRef = useRef(autoTitled);
+  useEffect(() => {
+    autoTitledRef.current = autoTitled;
+  }, [autoTitled]);
+
+  const [sessionPinned, setSessionPinned] = useState<boolean>(false);
+  const sessionPinnedRef = useRef(sessionPinned);
+  useEffect(() => {
+    sessionPinnedRef.current = sessionPinned;
+  }, [sessionPinned]);
+
+  const [globalHistoryEnabled, setGlobalHistoryEnabled] = useState<boolean>(() =>
+    readAiChatHistoryEnabled()
+  );
+  const globalHistoryEnabledRef = useRef(globalHistoryEnabled);
+  useEffect(() => {
+    globalHistoryEnabledRef.current = globalHistoryEnabled;
+  }, [globalHistoryEnabled]);
+
+  const [temporaryMode, setTemporaryMode] = useState<boolean>(false);
+  const temporaryModeRef = useRef(temporaryMode);
+  useEffect(() => {
+    temporaryModeRef.current = temporaryMode;
+  }, [temporaryMode]);
+
+  const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
+  const [historyStorage, setHistoryStorage] = useState<{ storageDir: string; totalBytes: number }>({
+    storageDir: '',
+    totalBytes: 0,
+  });
+  const [historyBusy, setHistoryBusy] = useState<boolean>(false);
+  const userStartedNewChatRef = useRef<boolean>(false);
+  const restoredFromHistoryRef = useRef<boolean>(false);
+  const savingLocalConfigRef = useRef<boolean>(false);
+  const lastResumeSessionIdRef = useRef<string | null>(null);
+
+  const { ask, dialog } = useAppDialog();
+  const showContextMenuToast = useContextMenuToast();
+
+  useEffect(() => {
+    const input = composerInput.current;
+    if (!input) return;
+    const resize = () => {
+      input.style.height = 'auto';
+      const height = Math.max(44, Math.min(132, input.scrollHeight));
+      input.style.height = height + 'px';
+      input.style.overflowY = input.scrollHeight > 132 ? 'auto' : 'hidden';
+    };
     const frame = requestAnimationFrame(resize);
     let width = input.clientWidth;
-    const observer = new ResizeObserver(entries => { const next = entries[0]?.contentRect.width; if (next !== width) { width = next; resize(); } });
+    const observer = new ResizeObserver(entries => {
+      const next = entries[0]?.contentRect.width;
+      if (next !== width) {
+        width = next;
+        resize();
+      }
+    });
     observer.observe(input);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [prompt, isOpen, showSettings]);
 
   const [reviewStarted, setReviewStarted] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const conversationEnd = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (isOpen) conversationEnd.current?.scrollIntoView({ block: 'nearest' }); }, [messages, loading, streaming?.stage, isOpen]);
+  useEffect(() => {
+    if (isOpen) conversationEnd.current?.scrollIntoView({ block: 'nearest' });
+  }, [messages, loading, streaming?.stage, isOpen]);
 
   const streamStartedAt = streaming?.startedAt;
   useEffect(() => {
     if (!loading || !streamStartedAt) return;
     const timer = setInterval(() => {
-      setStreaming(current => current ? { ...current, elapsed: Math.floor((Date.now() - streamStartedAt) / 1000) } : null);
+      setStreaming(current =>
+        current ? { ...current, elapsed: Math.floor((Date.now() - streamStartedAt) / 1000) } : null
+      );
     }, 500);
     return () => clearInterval(timer);
   }, [loading, streamStartedAt]);
 
   // Provider configuration
   const [provider, setProvider] = useState<'gemini' | 'openai' | 'ollama' | 'lmstudio'>('gemini');
+  const providerRef = useRef(provider);
+  useEffect(() => {
+    providerRef.current = provider;
+  }, [provider]);
+
   const [apiKey, setApiKey] = useState('');
+  const apiKeyRef = useRef(apiKey);
+  useEffect(() => {
+    apiKeyRef.current = apiKey;
+  }, [apiKey]);
+
   const [encryptedKey, setEncryptedKey] = useState('');
+  const encryptedKeyRef = useRef(encryptedKey);
+  useEffect(() => {
+    encryptedKeyRef.current = encryptedKey;
+  }, [encryptedKey]);
   const [settingsMessage, setSettingsMessage] = useState('');
   const [settingsToast, setSettingsToast] = useState<{ id: number; text: string } | null>(null);
   useEffect(() => {
@@ -224,6 +441,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [masterPass, setMasterPass] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [modelName, setModelName] = useState('gemini-3.8-flash');
+  const modelNameRef = useRef(modelName);
+  useEffect(() => {
+    modelNameRef.current = modelName;
+  }, [modelName]);
+
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
@@ -233,102 +455,607 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState('');
   const [refreshModels, setRefreshModels] = useState(0);
-  const vision = isLocal ? modelDetails.find(model => model.id === modelName)?.vision || 'unknown' : cloudVisionSupport(provider, modelName, baseUrl);
+  const vision = isLocal
+    ? modelDetails.find(model => model.id === modelName)?.vision || 'unknown'
+    : cloudVisionSupport(provider, modelName, baseUrl);
   const imageAllowed = vision === 'vision' && !modelsLoading;
-  const imageHint = imageAllowed ? 'Attach reference image · PNG, JPEG or WebP, up to 8 MB' : vision === 'text' ? 'This model accepts text only. Select a vision model to attach an image.' : 'Image support is unverified. Select a model with verified vision support.';
+  const imageHint = imageAllowed
+    ? 'Attach reference image · PNG, JPEG or WebP, up to 8 MB'
+    : vision === 'text'
+    ? 'This model accepts text only. Select a vision model to attach an image.'
+    : 'Image support is unverified. Select a model with verified vision support.';
+
   const scope = conversationScope(provider, baseUrl);
   useEffect(() => {
     if (scopeRef.current === scope) return;
+    if (skipNextScopeResetRef.current) {
+      skipNextScopeResetRef.current = false;
+      scopeRef.current = scope;
+      return;
+    }
     if (scopeRef.current) conversations.current[scopeRef.current] = messagesRef.current;
     scopeRef.current = scope;
     requestEpoch.current++;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
-    setLoading(false); setStreaming(null); setPrompt(''); setEditSource(false); setSourceSharing('none'); setShowSourcePreview(false);
-    setMessages(conversations.current[scope] || [{ id: 'welcome', sender: 'assistant', content: 'Vezquill Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.', isAcademic: true, timestamp: new Date().toLocaleTimeString() }]);
+    setLoading(false);
+    setStreaming(null);
+    setPrompt('');
+    setEditSource(false);
+    setSourceSharing('none');
+    setShowSourcePreview(false);
+    setMessages(
+      conversations.current[scope] || [
+        createWelcomeMessage(
+          'Vezquill Assist helps with LaTeX and reference images. Control source sharing in Assistant settings. I cannot inspect your computer or other projects.'
+        ),
+      ]
+    );
   }, [scope]);
-  const imageScope=JSON.stringify([provider,modelName,baseUrl]);
-  const [lastImageScope,setLastImageScope]=useState(imageScope);
-  if(lastImageScope!==imageScope){
-    setLastImageScope(imageScope); setImage(null); setImageError(''); setImagePreparing(false);
+
+  const imageScope = JSON.stringify([provider, modelName, baseUrl]);
+  const [lastImageScope, setLastImageScope] = useState(imageScope);
+  if (lastImageScope !== imageScope) {
+    setLastImageScope(imageScope);
+    setImage(null);
+    setImageError('');
+    setImagePreparing(false);
   }
-  useEffect(()=>{ imageEpoch.current++; },[imageScope]);
-  useEffect(() => () => { abortControllerRef.current?.abort(); }, []);
+  useEffect(() => {
+    imageEpoch.current++;
+  }, [imageScope]);
+  useEffect(() => () => {
+    abortControllerRef.current?.abort();
+  }, []);
+
+  const refreshStorageStats = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch('/api/ai/history', { signal });
+      const data = await response.json();
+      if (response.ok && data.ok && !signal?.aborted) {
+        setHistoryStorage({
+          storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
+          totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
+        });
+      }
+    } catch {
+      // Ignore transient errors while fetching storage metadata.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showSettings) return;
+    const controller = new AbortController();
+    fetch('/api/ai/history', { signal: controller.signal })
+      .then(async response => {
+        const data = await response.json();
+        if (response.ok && data.ok && !controller.signal.aborted) {
+          setHistoryStorage({
+            storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
+            totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore transient errors while fetching storage metadata.
+      });
+    return () => controller.abort();
+  }, [showSettings]);
+
+  const persistSession = useCallback(
+    async (
+      msgs: Message[],
+      options?: {
+        forceSave?: boolean;
+        id?: string;
+        title?: string;
+        autoTitled?: boolean;
+        pinned?: boolean;
+        provider?: AIConfig['provider'];
+        model?: string;
+      }
+    ) => {
+      if (!options?.forceSave && (!globalHistoryEnabledRef.current || temporaryModeRef.current)) {
+        return;
+      }
+      if (!msgs.some(m => m.id !== 'welcome')) {
+        return;
+      }
+
+      const targetId = options?.id || sessionIdRef.current;
+      const isAutoTitled = options?.autoTitled ?? autoTitledRef.current;
+      const fallbackTitle = options?.title ?? sessionTitleRef.current;
+      const computedTitle = isAutoTitled
+        ? deriveLocalAutoTitle(msgs, fallbackTitle)
+        : fallbackTitle;
+
+      try {
+        const response = await fetch('/api/ai/history', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save',
+            session: {
+              schema: 1,
+              id: targetId,
+              title: computedTitle,
+              autoTitled: isAutoTitled,
+              pinned: options?.pinned ?? sessionPinnedRef.current,
+              projectId: projectId || 'default',
+              projectName: projectName || 'Default Workspace',
+              provider: options?.provider ?? providerRef.current,
+              model: options?.model ?? modelNameRef.current,
+              messages: serializeMessagesForHistory(msgs),
+            },
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) return;
+
+        if (sessionIdRef.current === targetId && data.session) {
+          setSessionTitle(data.session.title);
+          sessionTitleRef.current = data.session.title;
+          setAutoTitled(data.session.autoTitled);
+          autoTitledRef.current = data.session.autoTitled;
+          setSessionPinned(data.session.pinned);
+          sessionPinnedRef.current = data.session.pinned;
+        }
+        setHistoryStorage({
+          storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
+          totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
+        });
+        onHistoryChanged?.();
+      } catch {
+        // Keep chat usable even if local history write fails transiently.
+      }
+    },
+    [projectId, projectName, onHistoryChanged]
+  );
+
+  const applyRestoredSession = useCallback(
+    (session: ChatHistorySession, options?: { fromUserResume?: boolean }) => {
+      restoredFromHistoryRef.current = true;
+      if (options?.fromUserResume) {
+        userStartedNewChatRef.current = false;
+        if (globalHistoryEnabledRef.current) {
+          setTemporaryMode(false);
+          temporaryModeRef.current = false;
+        }
+        setShowSettings(false);
+      }
+
+      sessionIdRef.current = session.id;
+      setSessionId(session.id);
+      sessionTitleRef.current = session.title;
+      setSessionTitle(session.title);
+      autoTitledRef.current = session.autoTitled;
+      setAutoTitled(session.autoTitled);
+      sessionPinnedRef.current = session.pinned;
+      setSessionPinned(session.pinned);
+
+      const nextProvider = session.provider;
+      const profile = profiles.current[nextProvider] || {};
+      const nextLocal = nextProvider === 'lmstudio' || nextProvider === 'ollama';
+      const nextBaseUrl = profile.baseUrl || '';
+      const nextScope = conversationScope(nextProvider, nextBaseUrl);
+
+      if (nextScope !== scopeRef.current) {
+        skipNextScopeResetRef.current = true;
+      }
+
+      const restoredMessages = deserializeMessagesFromHistory(session.messages);
+      conversations.current[nextScope] = restoredMessages;
+
+      requestEpoch.current++;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setLoading(false);
+      setStreaming(null);
+      setImage(null);
+      setImageError('');
+      setImagePreparing(false);
+      setSavedProposal(null);
+      setVerification('');
+      setSettingsMessage('');
+
+      const nextApiKey = nextLocal ? '' : profile.apiKey || '';
+      const nextEncKey = nextLocal ? '' : profile.encryptedKey || '';
+      const nextModel = session.model
+        ? session.model
+        : profile.modelName
+        ? profile.modelName
+        : defaultModel(nextProvider);
+
+      providerRef.current = nextProvider;
+      setProvider(nextProvider);
+      setBaseUrl(nextBaseUrl);
+      apiKeyRef.current = nextApiKey;
+      setApiKey(nextApiKey);
+      encryptedKeyRef.current = nextEncKey;
+      setEncryptedKey(nextEncKey);
+      setMasterPass('');
+      modelNameRef.current = nextModel;
+      setModelName(nextModel);
+
+      setMessages(restoredMessages);
+    },
+    []
+  );
+
+  const saveProposal = async () => {
+    if (!savedProposal) return;
+    try {
+      const minimal = minimalAIEdit(savedProposal.target, savedProposal.code);
+      const search = minimal.target.document.slice(minimal.target.from, minimal.target.to);
+      if (!search || search.length > 12000 || minimal.code.length > 12000) {
+        throw new Error(
+          'Save a smaller focused change. Insertion-only proposals stay in the inline editor.'
+        );
+      }
+      const url = '/api/projects/' + projectId + '/reviews';
+      const state = await (await fetch(url)).json();
+      const line = minimal.target.document.slice(0, minimal.target.from).split('\n').length;
+      const quote = minimal.target.document.split('\n')[line - 1].slice(0, 1000);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add',
+          revision: state.revision,
+          note: {
+            file: minimal.target.file,
+            line,
+            quote,
+            message:
+              'Source change proposed by Vezquill Assist. Recheck against current source before applying.',
+            origin: 'ai',
+            edit: { search, replace: minimal.code },
+          },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setVerification('Proposal saved in Paper review → Persistent notes.');
+      const targetMsgId = savedProposal.messageId;
+      setSavedProposal(null);
+      const updatedMsgs = messagesRef.current.map(m =>
+        m.id === targetMsgId ? { ...m, editOutcome: 'saved' as const } : m
+      );
+      setMessages(updatedMsgs);
+      void persistSession(updatedMsgs);
+    } catch (problem) {
+      setVerification((problem as Error).message);
+    }
+  };
+
+  const syncConfigFromStorage = useCallback((preserveProviderIfRestored = false) => {
+    try {
+      const prevProvider = providerRef.current;
+      const prevEncryptedKey = encryptedKeyRef.current;
+      const prevApiKey = apiKeyRef.current;
+
+      if (prevProvider) {
+        const prevLocal = prevProvider === 'lmstudio' || prevProvider === 'ollama';
+        profiles.current[prevProvider] = {
+          ...profiles.current[prevProvider],
+          apiKey: prevLocal ? '' : prevApiKey,
+          encryptedKey: prevLocal ? '' : prevEncryptedKey,
+        };
+      }
+
+      const prevProfileEncryptedKeys: Partial<Record<AIConfig['provider'], string>> = {};
+      for (const option of providerOptions) {
+        const provKey = option.value as AIConfig['provider'];
+        prevProfileEncryptedKeys[provKey] = profiles.current[provKey]?.encryptedKey || '';
+      }
+
+      const storedProfiles = JSON.parse(readPreference('vezquill_ai_profiles') || '{}') as Record<
+        string,
+        ProviderProfile
+      >;
+      const sanitizedProfiles = Object.fromEntries(
+        Object.entries(storedProfiles).map(([name, profile]) => [
+          name,
+          {
+            encryptedKey: profile.encryptedKey || '',
+            baseUrl: profile.baseUrl || '',
+            modelName: profile.modelName || '',
+            ...(profile.timeoutSeconds !== undefined
+              ? { timeoutSeconds: normalizeAITimeout(profile.timeoutSeconds) }
+              : {}),
+          },
+        ])
+      );
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizedProfiles));
+      for (const [key, value] of Object.entries(sanitizedProfiles)) {
+        const provKey = key as AIConfig['provider'];
+        const profLocal = provKey === 'lmstudio' || provKey === 'ollama';
+        const profKeyChanged = (value.encryptedKey || '') !== (prevProfileEncryptedKeys[provKey] || '');
+        profiles.current[provKey] = {
+          ...value,
+          apiKey: profLocal || profKeyChanged ? '' : profiles.current[provKey]?.apiKey,
+        };
+      }
+
+      const savedConfig = readPreference('vezquill_ai_config');
+      if (!savedConfig) return;
+      const parsed = JSON.parse(savedConfig);
+      const savedProvider: AIConfig['provider'] = providerOptions.some(
+        option => option.value === parsed.provider
+      )
+        ? parsed.provider
+        : 'gemini';
+      const local = savedProvider === 'lmstudio' || savedProvider === 'ollama';
+      const legacyKey = typeof parsed.apiKey === 'string' && !local ? parsed.apiKey : '';
+
+      if (parsed.apiKey && !local) {
+        delete parsed.apiKey;
+        localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
+        setSettingsMessage(
+          'Your previously stored key is now session-only. Set a master password to save it encrypted.'
+        );
+      }
+
+      if (parsed.timeoutSeconds !== undefined) {
+        const normalized = normalizeAITimeout(parsed.timeoutSeconds);
+        setTimeoutSeconds(normalized);
+        setTimeoutInput(String(normalized));
+      }
+
+      if (parsed.defaultSourceSharing === 'none' || parsed.defaultSourceSharing === 'selection' || parsed.defaultSourceSharing === 'document') {
+        setSourceSharing(parsed.defaultSourceSharing);
+      }
+
+      const savedModel =
+        parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini'
+          ? defaultModel('gemini')
+          : parsed.modelName || defaultModel(savedProvider);
+
+      const nextEncryptedKey = local ? '' : parsed.encryptedKey || '';
+      const prevSavedEncryptedKey =
+        savedProvider === prevProvider
+          ? prevEncryptedKey
+          : prevProfileEncryptedKeys[savedProvider] || '';
+      const keyChanged = nextEncryptedKey !== prevSavedEncryptedKey;
+
+      profiles.current[savedProvider] = {
+        ...profiles.current[savedProvider],
+        apiKey: legacyKey
+          ? legacyKey
+          : local || keyChanged
+          ? ''
+          : profiles.current[savedProvider]?.apiKey || '',
+        encryptedKey: nextEncryptedKey,
+        baseUrl: parsed.baseUrl || '',
+        modelName: savedModel,
+        ...(parsed.timeoutSeconds !== undefined
+          ? { timeoutSeconds: normalizeAITimeout(parsed.timeoutSeconds) }
+          : {}),
+      };
+
+      if (preserveProviderIfRestored && restoredFromHistoryRef.current) {
+        return;
+      }
+
+      if (legacyKey) {
+        apiKeyRef.current = legacyKey;
+        setApiKey(legacyKey);
+        if (savedProvider !== prevProvider) {
+          setMasterPass('');
+        }
+      } else if (savedProvider !== prevProvider) {
+        const nextApiKey = local || keyChanged ? '' : profiles.current[savedProvider]?.apiKey || '';
+        apiKeyRef.current = nextApiKey;
+        setApiKey(nextApiKey);
+        setMasterPass('');
+      } else if (local || keyChanged) {
+        apiKeyRef.current = '';
+        setApiKey('');
+        if (keyChanged) {
+          setMasterPass('');
+        }
+      }
+
+      providerRef.current = savedProvider;
+      setProvider(savedProvider);
+      encryptedKeyRef.current = nextEncryptedKey;
+      setEncryptedKey(nextEncryptedKey);
+      setBaseUrl(parsed.baseUrl || '');
+      modelNameRef.current = savedModel;
+      setModelName(savedModel);
+    } catch {
+      // Ignore malformed stored AI preferences.
+    }
+  }, []);
+
+  // Load config on mount
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      syncConfigFromStorage(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [syncConfigFromStorage]);
+
+  // Subscribe to global chat history toggle & global settings updates
+  useEffect(() => {
+    const unsubHistory = subscribeAiChatHistoryEnabled(enabled => {
+      setGlobalHistoryEnabled(enabled);
+      globalHistoryEnabledRef.current = enabled;
+    });
+
+    const onConfigUpdated = () => {
+      if (savingLocalConfigRef.current) return;
+      syncConfigFromStorage(false);
+    };
+
+    const onHistoryCleared = () => {
+      setHistoryStorage(prev => ({ ...prev, totalBytes: 0 }));
+      const nextId = createSessionUuid();
+      sessionIdRef.current = nextId;
+      setSessionId(nextId);
+      sessionTitleRef.current = 'New conversation';
+      setSessionTitle('New conversation');
+      autoTitledRef.current = true;
+      setAutoTitled(true);
+      sessionPinnedRef.current = false;
+      setSessionPinned(false);
+      void refreshStorageStats();
+    };
+
+    window.addEventListener('vezquill:ai-config-updated', onConfigUpdated);
+    window.addEventListener('vezquill:ai-history-cleared', onHistoryCleared);
+    return () => {
+      unsubHistory();
+      window.removeEventListener('vezquill:ai-config-updated', onConfigUpdated);
+      window.removeEventListener('vezquill:ai-history-cleared', onHistoryCleared);
+    };
+  }, [syncConfigFromStorage, refreshStorageStats]);
+
+  // Auto-restore latest saved thread for this paper on open/reload
+  useEffect(() => {
+    userStartedNewChatRef.current = false;
+    restoredFromHistoryRef.current = false;
+    if (!projectId || resumeSessionId) return;
+    if (!readAiChatHistoryEnabled() || temporaryModeRef.current) return;
+
+    const controller = new AbortController();
+    fetch(`/api/ai/history?projectId=${encodeURIComponent(projectId)}`, {
+      signal: controller.signal,
+    })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok || !data.ok) return null;
+        if (typeof data.storageDir === 'string' || typeof data.totalBytes === 'number') {
+          setHistoryStorage({
+            storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
+            totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
+          });
+        }
+        const list = Array.isArray(data.sessions) ? data.sessions : [];
+        if (!list.length) return null;
+        const sortedByRecent = [...list].sort(
+          (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+        );
+        const latest = sortedByRecent[0];
+        if (!latest?.id) return null;
+        const detailRes = await fetch(`/api/ai/history/${encodeURIComponent(latest.id)}`, {
+          signal: controller.signal,
+        });
+        const detail = await detailRes.json();
+        if (!detailRes.ok || !detail.ok || !detail.session) return null;
+        return detail.session as ChatHistorySession;
+      })
+      .then(session => {
+        if (!session || controller.signal.aborted) return;
+        if (userStartedNewChatRef.current || loadingRef.current) return;
+        if (!messagesRef.current.every(m => m.id === 'welcome')) return;
+        applyRestoredSession(session);
+      })
+      .catch(() => {
+        // Ignore aborted or transient fetch errors on auto-restore.
+      });
+
+    return () => controller.abort();
+  }, [projectId, resumeSessionId, applyRestoredSession]);
+
+  // Resume specific session when requested externally (e.g. WorkspaceNavigator AI Chats tab)
+  useEffect(() => {
+    if (!resumeSessionId) {
+      lastResumeSessionIdRef.current = null;
+      return;
+    }
+    if (resumeSessionId === lastResumeSessionIdRef.current) return;
+    lastResumeSessionIdRef.current = resumeSessionId;
+
+    const controller = new AbortController();
+    fetch(`/api/ai/history/${encodeURIComponent(resumeSessionId)}`, {
+      signal: controller.signal,
+    })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.session) return null;
+        return data.session as ChatHistorySession;
+      })
+      .then(session => {
+        if (!session || controller.signal.aborted) return;
+        applyRestoredSession(session, { fromUserResume: true });
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [resumeSessionId, applyRestoredSession]);
 
   const attachImage = async (file?: File) => {
     if (!file || !imageAllowed || loading) return;
     const epoch = ++imageEpoch.current;
-    setImagePreparing(true); setImageError('');
+    setImagePreparing(true);
+    setImageError('');
     try {
       const prepared = await prepareReferenceImage(file);
       if (epoch === imageEpoch.current) setImage(prepared);
-    } catch (error) { if (epoch === imageEpoch.current) setImageError((error as Error).message); }
-    finally { if (epoch === imageEpoch.current) setImagePreparing(false); }
+    } catch (error) {
+      if (epoch === imageEpoch.current) setImageError((error as Error).message);
+    } finally {
+      if (epoch === imageEpoch.current) setImagePreparing(false);
+    }
   };
 
   const pasteImage = (event: React.ClipboardEvent<HTMLElement>) => {
     if (showSettings) return;
-    const files = Array.from(event.clipboardData.items).filter(item => item.kind === 'file').map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
+    const files = Array.from(event.clipboardData.items)
+      .filter(item => item.kind === 'file')
+      .map(item => item.getAsFile())
+      .filter((file): file is File => Boolean(file));
     if (!files.length) return; // Leave ordinary text paste to the focused field.
     event.preventDefault();
-    if (files.length !== 1 || !files[0].type.startsWith('image/')) { setImageError('Paste one PNG, JPEG or WebP image. Other attachments are not supported.'); return; }
-    if (!imageAllowed) { setImageError(imageHint); return; }
-    if (loading || imagePreparing) { setImageError('Wait for the current request or image preparation to finish.'); return; }
+    if (files.length !== 1 || !files[0].type.startsWith('image/')) {
+      setImageError('Paste one PNG, JPEG or WebP image. Other attachments are not supported.');
+      return;
+    }
+    if (!imageAllowed) {
+      setImageError(imageHint);
+      return;
+    }
+    if (loading || imagePreparing) {
+      setImageError('Wait for the current request or image preparation to finish.');
+      return;
+    }
     void attachImage(files[0]);
   };
-
-  // Load config on mount
-  useEffect(() => {
-    const frame=requestAnimationFrame(()=>{
-    try {
-      profiles.current = JSON.parse(readPreference('vezquill_ai_profiles') || '{}');
-      // Remove any plaintext keys saved by an older build; keep them only in this tab.
-      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '', ...(profile.timeoutSeconds !== undefined ? { timeoutSeconds: normalizeAITimeout(profile.timeoutSeconds) } : {}) }]))));
-      const savedConfig = readPreference('vezquill_ai_config');
-      if (savedConfig) {
-        const parsed = JSON.parse(savedConfig);
-        const savedProvider: AIConfig['provider'] = providerOptions.some(option => option.value === parsed.provider) ? parsed.provider : 'gemini';
-        setProvider(savedProvider);
-        const local = savedProvider === 'lmstudio' || savedProvider === 'ollama';
-        if (!local && parsed.encryptedKey) setEncryptedKey(parsed.encryptedKey);
-        if (!local && parsed.apiKey) {
-          setApiKey(parsed.apiKey);
-          delete parsed.apiKey;
-          localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
-          setSettingsMessage('Your previously stored key is now session-only. Set a master password to save it encrypted.');
-        }
-        if (parsed.baseUrl) setBaseUrl(parsed.baseUrl);
-        if (parsed.timeoutSeconds !== undefined) {
-          const normalized = normalizeAITimeout(parsed.timeoutSeconds);
-          setTimeoutSeconds(normalized);
-          setTimeoutInput(String(normalized));
-        }
-        const savedModel = parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini' ? defaultModel('gemini') : parsed.modelName || defaultModel(savedProvider);
-        setModelName(savedModel);
-        profiles.current[savedProvider] = { ...parsed, modelName: savedModel };
-      }
-    } catch {}
-    });
-    return ()=>cancelAnimationFrame(frame);
-  }, []);
 
   const changeProvider = (value: string) => {
     const next = value as AIConfig['provider'];
     profiles.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
     const profile = profiles.current[next] || {};
     const local = next === 'lmstudio' || next === 'ollama';
-    setProvider(next); setMasterPass(''); setSettingsMessage('');
-    setApiKey(local ? '' : profile.apiKey || '');
-    setEncryptedKey(local ? '' : profile.encryptedKey || '');
-    setBaseUrl(profile.baseUrl || ''); setModelName(next === 'gemini' && profile.modelName === 'gemini-1.5-flash' ? defaultModel(next) : profile.modelName || defaultModel(next));
-    setModels([]); setModelsError('');
+    const nextApiKey = local ? '' : profile.apiKey || '';
+    const nextEncKey = local ? '' : profile.encryptedKey || '';
+    const nextModel =
+      next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
+        ? defaultModel(next)
+        : profile.modelName || defaultModel(next);
+    providerRef.current = next;
+    setProvider(next);
+    setMasterPass('');
+    setSettingsMessage('');
+    apiKeyRef.current = nextApiKey;
+    setApiKey(nextApiKey);
+    encryptedKeyRef.current = nextEncKey;
+    setEncryptedKey(nextEncKey);
+    setBaseUrl(profile.baseUrl || '');
+    modelNameRef.current = nextModel;
+    setModelName(nextModel);
+    setModels([]);
+    setModelsError('');
   };
 
   useEffect(() => {
     if (!isOpen || !isLocal) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setModelsLoading(true); setModelsError(''); setModels([]);
+      setModelsLoading(true);
+      setModelsError('');
+      setModels([]);
       try {
         const query = new URLSearchParams({ provider, ...(baseUrl ? { baseUrl } : {}) });
         const response = await fetch(`/api/ai/local?${query}`, { signal: controller.signal });
@@ -337,12 +1064,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if (controller.signal.aborted) return;
         setModels(data.models);
         setModelDetails(data.modelDetails || []);
-        setModelName(current => data.models.includes(current) ? current : data.models[0] || '');
-        if (!data.models.length) setModelsError('Server connected, but no chat models are available. Load a model and refresh.');
-      } catch (error) { if (!controller.signal.aborted) setModelsError((error as Error).message); }
-      finally { if (!controller.signal.aborted) setModelsLoading(false); }
+        setModelName(current => (data.models.includes(current) ? current : data.models[0] || ''));
+        if (!data.models.length) {
+          setModelsError('Server connected, but no chat models are available. Load a model and refresh.');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setModelsError((error as Error).message);
+      } finally {
+        if (!controller.signal.aborted) setModelsLoading(false);
+      }
     }, 300);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [isOpen, isLocal, provider, baseUrl, refreshModels]);
 
   const saveSettings = async () => {
@@ -354,216 +1089,463 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       let cipher = encryptedKey;
       if (isLocal) cipher = '';
       else if (apiKey) cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
-      else if (cipher && masterPass && !cipher.startsWith('v3:')) cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
-      localStorage.setItem('vezquill_ai_config', JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout }));
-      profiles.current[provider] = { apiKey: isLocal ? '' : apiKey, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout };
-      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(Object.fromEntries(Object.entries(profiles.current).map(([name, profile]) => [name, { encryptedKey: profile.encryptedKey || '', baseUrl: profile.baseUrl || '', modelName: profile.modelName || '', timeoutSeconds: normalizedTimeout }]))));
+      else if (cipher && masterPass && !cipher.startsWith('v3:')) {
+        cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
+      }
+      localStorage.setItem(
+        'vezquill_ai_config',
+        JSON.stringify({ provider, encryptedKey: cipher, baseUrl, modelName, timeoutSeconds: normalizedTimeout })
+      );
+      profiles.current[provider] = {
+        apiKey: isLocal ? '' : apiKey,
+        encryptedKey: cipher,
+        baseUrl,
+        modelName,
+        timeoutSeconds: normalizedTimeout,
+      };
+      localStorage.setItem(
+        'vezquill_ai_profiles',
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(profiles.current).map(([name, profile]) => [
+              name,
+              {
+                encryptedKey: profile.encryptedKey || '',
+                baseUrl: profile.baseUrl || '',
+                modelName: profile.modelName || '',
+                timeoutSeconds: normalizedTimeout,
+              },
+            ])
+          )
+        )
+      );
+      encryptedKeyRef.current = cipher;
       setEncryptedKey(cipher);
-      setSettingsMessage(apiKey && !masterPass ? 'Key kept only in this tab. Add a master password to save it encrypted.' : '');
+      setSettingsMessage(
+        apiKey && !masterPass
+          ? 'Key kept only in this tab. Add a master password to save it encrypted.'
+          : ''
+      );
       setSettingsToast({ id: Date.now(), text: 'Settings saved' });
+      savingLocalConfigRef.current = true;
+      try {
+        window.dispatchEvent(
+          new CustomEvent('vezquill:ai-config-updated', {
+            detail: { provider, baseUrl, modelName, timeoutSeconds: normalizedTimeout },
+          })
+        );
+      } finally {
+        savingLocalConfigRef.current = false;
+      }
       if (isLocal || !apiKey || masterPass) setShowSettings(false);
-    } catch (err) { setSettingsMessage((err as Error).message); }
-  };
-
-  const requestTarget = (finalizePending = false) => {
-    const current = sourceSharing === 'none' ? null : getEditTarget(finalizePending);
-    const previous = messages.findLast(message => message.sender === 'assistant' && !message.error && !message.stopped && message.editTarget)?.editTarget;
-    const target = sourceSharing === 'selection' && !selectedText && current && previous && validEditTarget(previous, current.project, current.file, current.document) ? previous : current;
-    return sourceSharing === 'document' && target ? { ...target, from: 0, to: target.document.length } : target;
-  };
-
-  const runPrompt = async (payload: RetryPayload, replaceMessageId?: string) => {
-    const epoch = ++requestEpoch.current;
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    stoppedByUserRef.current = false;
-
-    if (replaceMessageId) {
-      setMessages(prev => prev.filter(m => m.id !== replaceMessageId));
+    } catch (err) {
+      setSettingsMessage((err as Error).message);
     }
+  };
 
-    setLoading(true);
-    let partialReasoning = '';
-    let partialContent = '';
-    setStreaming({
-      stage: 'connecting',
-      startedAt: Date.now(),
-      elapsed: 0,
-      reasoning: '',
-      content: '',
-      editSource: payload.editSource,
-    });
+  const requestTarget = useCallback(
+    (finalizePending = false, overrideSharing?: SourceSharing) => {
+      const effectiveSharing = overrideSharing ?? sourceSharing;
+      const current = effectiveSharing === 'none' ? null : getEditTarget(finalizePending);
+      const previous = messagesRef.current.findLast(
+        message => message.sender === 'assistant' && !message.error && !message.stopped && message.editTarget
+      )?.editTarget;
+      const target =
+        effectiveSharing === 'selection' &&
+        !selectedText &&
+        current &&
+        previous &&
+        validEditTarget(previous, current.project, current.file, current.document)
+          ? previous
+          : current;
+      return effectiveSharing === 'document' && target
+        ? { ...target, from: 0, to: target.document.length }
+        : target;
+    },
+    [sourceSharing, getEditTarget, selectedText]
+  );
 
-    try {
-      const config = await resolveAIConfig(
-        provider,
-        { apiKey, encryptedKey, masterPass, baseUrl, modelName, timeoutSeconds },
-        decryptApiKey
-      );
+  const runPrompt = useCallback(
+    async (payload: RetryPayload, replaceMessageId?: string, baseMessagesSnapshot?: Message[]) => {
+      const epoch = ++requestEpoch.current;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      stoppedByUserRef.current = false;
 
-      const responseText = await streamAIPrompt(
-        config,
-        payload.prompt,
-        {
-          selectedText: payload.sourceSharing === 'selection' ? payload.requestSelection : undefined,
-          fullDocument: payload.sourceSharing === 'document' ? payload.requestSelection : undefined,
-          activeFile: payload.sourceSharing === 'none' ? undefined : payload.requestFile,
-          mode: payload.editSource ? 'edit' : 'ask',
-          compilerErrors: payload.editSource && payload.includeDiagnostics ? payload.diagnosticsSnapshot : undefined,
-        },
-        payload.history,
-        payload.requestImage ? [payload.requestImage] : [],
-        event => {
-          if (epoch !== requestEpoch.current) return;
-          if (event.type === 'status') {
-            setStreaming(current => current ? { ...current, stage: event.stage } : null);
-          } else if (event.type === 'reasoning') {
-            partialReasoning += event.text;
-            setStreaming(current => current ? { ...current, stage: 'reasoning', reasoning: current.reasoning + event.text } : null);
-          } else if (event.type === 'delta') {
-            partialContent += event.text;
-            setStreaming(current => current ? { ...current, stage: 'generating', content: current.content + event.text } : null);
+      if (replaceMessageId) {
+        const nextBase = (baseMessagesSnapshot ?? messagesRef.current).filter(
+          m => m.id !== replaceMessageId
+        );
+        messagesRef.current = nextBase;
+        setMessages(nextBase);
+      }
+
+      setLoading(true);
+      const startedAt = Date.now();
+      let partialReasoning = '';
+      let partialContent = '';
+      setStreaming({
+        stage: 'connecting',
+        startedAt,
+        elapsed: 0,
+        reasoning: '',
+        content: '',
+        editSource: payload.editSource,
+      });
+
+      const activeProvider = providerRef.current;
+      const activeModel = modelNameRef.current;
+
+      try {
+        const config = await resolveAIConfig(
+          activeProvider,
+          { apiKey, encryptedKey, masterPass, baseUrl, modelName: activeModel, timeoutSeconds },
+          decryptApiKey
+        );
+
+        const responseText = await streamAIPrompt(
+          config,
+          payload.prompt,
+          {
+            selectedText: payload.sourceSharing === 'selection' ? payload.requestSelection : undefined,
+            fullDocument: payload.sourceSharing === 'document' ? payload.requestSelection : undefined,
+            activeFile: payload.sourceSharing === 'none' ? undefined : payload.requestFile,
+            mode: payload.editSource ? 'edit' : 'ask',
+            compilerErrors:
+              payload.editSource && payload.includeDiagnostics ? payload.diagnosticsSnapshot : undefined,
+          },
+          payload.history,
+          payload.requestImage ? [payload.requestImage] : [],
+          event => {
+            if (epoch !== requestEpoch.current) return;
+            if (event.type === 'status') {
+              setStreaming(current => (current ? { ...current, stage: event.stage } : null));
+            } else if (event.type === 'reasoning') {
+              partialReasoning += event.text;
+              setStreaming(current =>
+                current ? { ...current, stage: 'reasoning', reasoning: current.reasoning + event.text } : null
+              );
+            } else if (event.type === 'delta') {
+              partialContent += event.text;
+              setStreaming(current =>
+                current ? { ...current, stage: 'generating', content: current.content + event.text } : null
+              );
+            }
+          },
+          controller.signal
+        );
+        if (epoch !== requestEpoch.current) return;
+
+        const elapsedSeconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+        const proposal =
+          payload.editSource && payload.target ? parseFocusedEdit(responseText, payload.target) : null;
+        const hasDiffChange = Boolean(
+          proposal &&
+            payload.target &&
+            proposal.code !== payload.target.document.slice(payload.target.from, payload.target.to)
+        );
+        const assistantMsg: Message = {
+          id: (Date.now() + 1).toString(),
+          sender: 'assistant',
+          content: proposal ? proposal.summary : responseText,
+          reasoning: partialReasoning || undefined,
+          isAcademic: payload.academic,
+          contextSnippet: payload.requestSelection || undefined,
+          editTarget: payload.editSource ? payload.target || undefined : undefined,
+          editOutcome: hasDiffChange ? 'proposed' : undefined,
+          elapsedSeconds,
+          provider: activeProvider,
+          model: activeModel || undefined,
+          timestamp: new Date().toLocaleTimeString(),
+        };
+
+        setStreaming(null);
+        const nextMessages = [...messagesRef.current, assistantMsg];
+        messagesRef.current = nextMessages;
+        setMessages(nextMessages);
+        void persistSession(nextMessages);
+
+        if (hasDiffChange && proposal && payload.target) {
+          setSavedProposal({ messageId: assistantMsg.id, target: payload.target, code: proposal.code });
+          onRequestDiff(payload.target, proposal.code);
+          if (payload.includeDiagnostics) {
+            setVerification('Testing the candidate with your selected engine…');
+            try {
+              const result = await verifyCandidate(payload.target, proposal.code);
+              if (epoch === requestEpoch.current) setVerification(result.message);
+            } catch (problem) {
+              if (epoch === requestEpoch.current) setVerification((problem as Error).message);
+            }
+            if (epoch === requestEpoch.current) setIncludeDiagnostics(false);
           }
-        },
-        controller.signal
-      );
-      if (epoch !== requestEpoch.current) return;
+          if (!docked) onClose();
+        }
+      } catch (err) {
+        if (epoch !== requestEpoch.current) return;
+        setStreaming(null);
+        const elapsedSeconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+        const classified = classifyAIError(
+          err,
+          timeoutSeconds,
+          isLocal,
+          stoppedByUserRef.current,
+          activeProvider === 'lmstudio' ? 'LM Studio' : activeProvider === 'ollama' ? 'Ollama' : activeProvider
+        );
+        if (classified.kind === 'stopped') {
+          const stoppedMsg: Message = {
+            stopped: true,
+            id: (Date.now() + 1).toString(),
+            sender: 'assistant',
+            content: partialContent
+              ? `${partialContent}\n\n---\n*Generation stopped.*`
+              : 'Generation stopped.',
+            reasoning: partialReasoning || undefined,
+            isAcademic: false,
+            elapsedSeconds,
+            provider: activeProvider,
+            model: activeModel || undefined,
+            timestamp: new Date().toLocaleTimeString(),
+            retryPayload: payload,
+          };
+          const nextMessages = [...messagesRef.current, stoppedMsg];
+          messagesRef.current = nextMessages;
+          setMessages(nextMessages);
+          void persistSession(nextMessages);
+        } else {
+          const errMsg: Message = {
+            error: true,
+            id: (Date.now() + 1).toString(),
+            sender: 'assistant',
+            content: `⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
+            reasoning: partialReasoning || undefined,
+            isAcademic: false,
+            elapsedSeconds,
+            provider: activeProvider,
+            model: activeModel || undefined,
+            timestamp: new Date().toLocaleTimeString(),
+            retryPayload: payload,
+          };
+          const nextMessages = [...messagesRef.current, errMsg];
+          messagesRef.current = nextMessages;
+          setMessages(nextMessages);
+          void persistSession(nextMessages);
+        }
+      } finally {
+        if (abortControllerRef.current === controller) abortControllerRef.current = null;
+        if (epoch === requestEpoch.current) {
+          setLoading(false);
+          setStreaming(null);
+        }
+      }
+    },
+    [
+      apiKey,
+      encryptedKey,
+      masterPass,
+      baseUrl,
+      timeoutSeconds,
+      isLocal,
+      persistSession,
+      onRequestDiff,
+      verifyCandidate,
+      docked,
+      onClose,
+    ]
+  );
 
-      const proposal = payload.editSource && payload.target ? parseFocusedEdit(responseText, payload.target) : null;
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'assistant',
-        content: proposal ? proposal.summary : responseText,
-        reasoning: partialReasoning || undefined,
-        isAcademic: payload.academic,
-        contextSnippet: payload.requestSelection || undefined,
-        editTarget: payload.editSource ? payload.target || undefined : undefined,
+  const handleSend = useCallback(
+    async (
+      overridePromptText?: string,
+      overrideOpts?: {
+        editSource?: boolean;
+        sourceSharing?: SourceSharing;
+        includeDiagnostics?: boolean;
+      }
+    ) => {
+      const trimmed = (overridePromptText ?? prompt).trim();
+      const effectiveEditSource = overrideOpts?.editSource ?? editSource;
+      const effectiveSourceSharing = overrideOpts?.sourceSharing ?? sourceSharing;
+      const effectiveIncludeDiagnostics = overrideOpts?.includeDiagnostics ?? includeDiagnostics;
+
+      if (!trimmed || loading || imagePreparing || (image && !imageAllowed)) return;
+      if (isLocal && (modelsLoading || !models.includes(modelName))) {
+        setSettingsMessage(modelsError || 'Select an available local model before sending.');
+        setShowSettings(true);
+        return;
+      }
+
+      if (effectiveEditSource && effectiveSourceSharing === 'none') {
+        setSettingsMessage(
+          'Choose Selection or Active document to request an inline edit. No source is shared in Ask mode.'
+        );
+        return;
+      }
+      const target = requestTarget(effectiveEditSource, effectiveSourceSharing);
+      const shared = sharedSource(effectiveSourceSharing, selectedText, target);
+      if (effectiveSourceSharing !== 'none' && !shared) {
+        setSettingsMessage(
+          effectiveSourceSharing === 'selection'
+            ? 'Select source text first, or choose No source / Active document.'
+            : 'The active document is empty or unavailable. Choose No source to generate new code.'
+        );
+        return;
+      }
+      if (effectiveEditSource && !target) {
+        setSettingsMessage('Source is unavailable. Select the source file before requesting an edit.');
+        return;
+      }
+      if (effectiveEditSource && effectiveIncludeDiagnostics && (diagnosticsStale || !diagnostics)) {
+        setSettingsMessage(
+          'Compile the current source first to obtain current errors, or turn off diagnostic sharing.'
+        );
+        return;
+      }
+      const requestSelection = shared;
+      const requestFile = target?.file || activeFile;
+      const requestImage = image;
+      const academic =
+        isAcademicPrompt(trimmed) ||
+        Boolean(requestSelection || requestImage) ||
+        messagesRef.current.some(message => message.id !== 'welcome' && message.isAcademic);
+      // Historical raw attachments are not reattached. Prior answers can still contain source text.
+      const history: AIChatTurn[] = includeHistory
+        ? messagesRef.current
+            .filter(message => message.id !== 'welcome' && !message.error && !message.stopped)
+            .map(message => ({ role: message.sender, content: message.content }))
+        : [];
+
+      const userMsg: Message = {
+        id: Date.now().toString(),
+        sender: 'user',
+        content: trimmed,
+        isAcademic: academic,
+        contextSnippet: requestSelection || undefined,
+        editTarget: target || undefined,
+        provider,
+        model: modelName || undefined,
         timestamp: new Date().toLocaleTimeString(),
+        image: requestImage || undefined,
       };
 
-      setStreaming(null);
-      setMessages(prev => [...prev, assistantMsg]);
-      if (proposal && payload.target && proposal.code !== payload.target.document.slice(payload.target.from, payload.target.to)) {
-        setSavedProposal({ target: payload.target, code: proposal.code });
-        onRequestDiff(payload.target, proposal.code);
-        if (payload.includeDiagnostics) {
-          setVerification('Testing the candidate with your selected engine…');
-          try { const result = await verifyCandidate(payload.target, proposal.code); if (epoch === requestEpoch.current) setVerification(result.message); }
-          catch (problem) { if (epoch === requestEpoch.current) setVerification((problem as Error).message); }
-          if (epoch === requestEpoch.current) setIncludeDiagnostics(false);
-        }
-        if (!docked) onClose();
-      }
-    } catch (err) {
-      if (epoch !== requestEpoch.current) return;
-      setStreaming(null);
-      const classified = classifyAIError(
-        err,
-        timeoutSeconds,
-        isLocal,
-        stoppedByUserRef.current,
-        provider === 'lmstudio' ? 'LM Studio' : provider === 'ollama' ? 'Ollama' : provider
-      );
-      if (classified.kind === 'stopped') {
-        const stoppedMsg: Message = {
-          stopped: true,
-          id: (Date.now() + 1).toString(),
-          sender: 'assistant',
-          content: partialContent
-            ? `${partialContent}\n\n---\n*Generation stopped.*`
-            : 'Generation stopped.',
-          reasoning: partialReasoning || undefined,
-          isAcademic: false,
-          timestamp: new Date().toLocaleTimeString(),
-          retryPayload: payload,
-        };
-        setMessages(prev => [...prev, stoppedMsg]);
-      } else {
-        const errMsg: Message = {
-          error: true,
-          id: (Date.now() + 1).toString(),
-          sender: 'assistant',
-          content: `⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
-          reasoning: partialReasoning || undefined,
-          isAcademic: false,
-          timestamp: new Date().toLocaleTimeString(),
-          retryPayload: payload,
-        };
-        setMessages(prev => [...prev, errMsg]);
-      }
-    } finally {
-      if (abortControllerRef.current === controller) abortControllerRef.current = null;
-      if (epoch === requestEpoch.current) {
-        setLoading(false);
-        setStreaming(null);
-      }
-    }
-  };
+      const payload: RetryPayload = {
+        prompt: trimmed,
+        editSource: effectiveEditSource,
+        sourceSharing: effectiveSourceSharing,
+        includeDiagnostics: effectiveIncludeDiagnostics,
+        requestSelection,
+        requestFile,
+        requestImage,
+        target,
+        academic,
+        history,
+        diagnosticsSnapshot: diagnostics,
+      };
 
-  const handleSend = async () => {
-    const trimmed = prompt.trim();
-    if (!trimmed || loading || imagePreparing || (image && !imageAllowed)) return;
-    if (isLocal && (modelsLoading || !models.includes(modelName))) {
-      setSettingsMessage(modelsError || 'Select an available local model before sending.');
-      setShowSettings(true);
-      return;
-    }
-
-    if (editSource && sourceSharing === 'none') {
-      setSettingsMessage('Choose Selection or Active document to request an inline edit. No source is shared in Ask mode.');
-      return;
-    }
-    const target = requestTarget(editSource);
-    const shared = sharedSource(sourceSharing, selectedText, target);
-    if (sourceSharing !== 'none' && !shared) {
-      setSettingsMessage(sourceSharing === 'selection' ? 'Select source text first, or choose No source / Active document.' : 'The active document is empty or unavailable. Choose No source to generate new code.');
-      return;
-    }
-    if (editSource && !target) {
-      setSettingsMessage('Source is unavailable. Select the source file before requesting an edit.');
-      return;
-    }
-    if (editSource && includeDiagnostics && (diagnosticsStale || !diagnostics)) { setSettingsMessage('Compile the current source first to obtain current errors, or turn off diagnostic sharing.'); return; }
-    const requestSelection = shared;
-    const requestFile = target?.file || activeFile;
-    const requestImage = image;
-    const academic = isAcademicPrompt(trimmed) || Boolean(requestSelection || requestImage) || messages.some(message => message.id !== "welcome" && message.isAcademic);
-    // Historical raw attachments are not reattached. Prior answers can still contain source text.
-    const history: AIChatTurn[] = includeHistory
-      ? messages.filter(message => message.id !== 'welcome' && !message.error && !message.stopped).map(message => ({ role: message.sender, content: message.content }))
-      : [];
-
-    const userMsg: Message = {
-      id: Date.now().toString(),
-      sender: 'user',
-      content: trimmed,
-      isAcademic: academic,
-      contextSnippet: requestSelection || undefined,
-      editTarget: target || undefined,
-      timestamp: new Date().toLocaleTimeString(),
-      image: requestImage || undefined,
-    };
-
-    const payload: RetryPayload = {
-      prompt: trimmed,
+      const nextMessages = [...messagesRef.current, userMsg];
+      messagesRef.current = nextMessages;
+      setMessages(nextMessages);
+      setPrompt('');
+      setImage(null);
+      setSettingsMessage('');
+      await runPrompt(payload);
+    },
+    [
+      prompt,
       editSource,
       sourceSharing,
       includeDiagnostics,
-      requestSelection,
-      requestFile,
-      requestImage,
-      target,
-      academic,
-      history,
-      diagnosticsSnapshot: diagnostics,
-    };
+      loading,
+      imagePreparing,
+      image,
+      imageAllowed,
+      isLocal,
+      modelsLoading,
+      models,
+      modelName,
+      modelsError,
+      requestTarget,
+      selectedText,
+      diagnosticsStale,
+      diagnostics,
+      activeFile,
+      includeHistory,
+      provider,
+      runPrompt,
+    ]
+  );
 
-    setMessages(prev => [...prev, userMsg]);
-    setPrompt('');
-    setImage(null);
-    await runPrompt(payload);
-  };
+  const handleSendRef = useRef(handleSend);
+  useEffect(() => {
+    handleSendRef.current = handleSend;
+  }, [handleSend]);
+  const editSourceRef = useRef(editSource);
+  useEffect(() => {
+    editSourceRef.current = editSource;
+  }, [editSource]);
+  const sourceSharingRef = useRef(sourceSharing);
+  useEffect(() => {
+    sourceSharingRef.current = sourceSharing;
+  }, [sourceSharing]);
+  const includeDiagnosticsRef = useRef(includeDiagnostics);
+  useEffect(() => {
+    includeDiagnosticsRef.current = includeDiagnostics;
+  }, [includeDiagnostics]);
+  const selectedTextRef = useRef(selectedText);
+  useEffect(() => {
+    selectedTextRef.current = selectedText;
+  }, [selectedText]);
+
+  // External prompt triggers (e.g. Quick-AI pill, ProblemsPanel Fix with Assist, Editor context menu)
+  const [appliedExternalPromptId, setAppliedExternalPromptId] = useState<number | null>(null);
+  if (externalPrompt && externalPrompt.id !== appliedExternalPromptId) {
+    setAppliedExternalPromptId(externalPrompt.id);
+    setShowSettings(false);
+    setSettingsMessage('');
+
+    const nextEditSource = externalPrompt.editSource ?? editSource;
+    const nextSourceSharing =
+      externalPrompt.sourceSharing ??
+      (nextEditSource && sourceSharing === 'none'
+        ? selectedText
+          ? 'selection'
+          : 'document'
+        : sourceSharing);
+    const nextIncludeDiagnostics = externalPrompt.includeDiagnostics ?? includeDiagnostics;
+
+    setEditSource(nextEditSource);
+    setSourceSharing(nextSourceSharing);
+    setIncludeDiagnostics(nextIncludeDiagnostics);
+    setPrompt(externalPrompt.prompt);
+  }
+
+  const handledExternalActionIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isOpen || !externalPrompt || externalPrompt.id === handledExternalActionIdRef.current) {
+      return;
+    }
+    handledExternalActionIdRef.current = externalPrompt.id;
+    if (externalPrompt.autoSend) {
+      const nextEditSource = externalPrompt.editSource ?? editSourceRef.current;
+      const currentSharing = sourceSharingRef.current;
+      const nextSourceSharing =
+        externalPrompt.sourceSharing ??
+        (nextEditSource && currentSharing === 'none'
+          ? selectedTextRef.current
+            ? 'selection'
+            : 'document'
+          : currentSharing);
+      const nextIncludeDiagnostics =
+        externalPrompt.includeDiagnostics ?? includeDiagnosticsRef.current;
+      void handleSendRef.current(externalPrompt.prompt, {
+        editSource: nextEditSource,
+        sourceSharing: nextSourceSharing,
+        includeDiagnostics: nextIncludeDiagnostics,
+      });
+    } else if (!showSettings) {
+      composerInput.current?.focus();
+    }
+  }, [isOpen, externalPrompt, showSettings]);
 
   const handleStop = () => {
     if (!loading) return;
@@ -571,62 +1553,372 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     abortControllerRef.current?.abort();
   };
 
-  const handleRetry = async (msg: Message) => {
-    if (loading || !msg.retryPayload) return;
-    await runPrompt(msg.retryPayload, msg.id);
+  const handleRetry = useCallback(
+    async (msg: Message) => {
+      if (loadingRef.current || !msg.retryPayload) return;
+      await runPrompt(msg.retryPayload, msg.id);
+    },
+    [runPrompt]
+  );
+
+  const handleCopy = useCallback(async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(current => (current === id ? null : current)), 2000);
+    } catch {
+      showContextMenuToast('Use Ctrl+C / Cmd+C or allow clipboard permission');
+    }
+  }, [showContextMenuToast]);
+
+  const handleNewChat = () => {
+    requestEpoch.current++;
+    imageEpoch.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setLoading(false);
+    setStreaming(null);
+
+    const shouldPersist =
+      globalHistoryEnabledRef.current &&
+      !temporaryModeRef.current &&
+      messagesRef.current.some(m => m.id !== 'welcome');
+    const snapshotMessages = shouldPersist ? [...messagesRef.current] : null;
+    const snapshotMeta = shouldPersist
+      ? {
+          id: sessionIdRef.current,
+          title: sessionTitleRef.current,
+          autoTitled: autoTitledRef.current,
+          pinned: sessionPinnedRef.current,
+          provider: providerRef.current,
+          model: modelNameRef.current,
+        }
+      : null;
+
+    userStartedNewChatRef.current = true;
+    const freshId = createSessionUuid();
+    sessionIdRef.current = freshId;
+    setSessionId(freshId);
+    sessionTitleRef.current = 'New conversation';
+    setSessionTitle('New conversation');
+    autoTitledRef.current = true;
+    setAutoTitled(true);
+    sessionPinnedRef.current = false;
+    setSessionPinned(false);
+
+    const welcome = [createWelcomeMessage()];
+    conversations.current[scopeRef.current] = welcome;
+    messagesRef.current = welcome;
+    setMessages(welcome);
+    setImage(null);
+    setImageError('');
+    setImagePreparing(false);
+    setPrompt('');
+    setVerification('');
+    setSavedProposal(null);
+    setSettingsMessage('');
+    if (!showSettings) {
+      requestAnimationFrame(() => composerInput.current?.focus());
+    }
+
+    if (snapshotMessages && snapshotMeta) {
+      void persistSession(snapshotMessages, snapshotMeta);
+    }
   };
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleToggleMode = () => {
+    if (!globalHistoryEnabled) {
+      if (onOpenGlobalSettings) {
+        onOpenGlobalSettings('ai');
+      } else {
+        setShowSettings(true);
+      }
+      return;
+    }
+    const nextTemp = !temporaryMode;
+    setTemporaryMode(nextTemp);
+    temporaryModeRef.current = nextTemp;
+    if (!nextTemp && messagesRef.current.some(m => m.id !== 'welcome')) {
+      void persistSession(messagesRef.current, { forceSave: true });
+    }
   };
+
+  const handleClearAllHistory = async () => {
+    if (historyBusy) return;
+    const confirmed = await ask({
+      title: 'Delete all chat history?',
+      message:
+        'Permanently delete every locally saved Vezquill Assist conversation across all papers? This cannot be undone.',
+      confirmLabel: 'Delete all history',
+    });
+    if (!confirmed) return;
+
+    setHistoryBusy(true);
+    setSettingsMessage('');
+    try {
+      const response = await fetch('/api/ai/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'clear-all', confirm: true }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || 'Could not clear chat history.');
+      }
+      setHistoryStorage({
+        storageDir: typeof data.storageDir === 'string' ? data.storageDir : historyStorage.storageDir,
+        totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
+      });
+      const freshId = createSessionUuid();
+      sessionIdRef.current = freshId;
+      setSessionId(freshId);
+      sessionTitleRef.current = 'New conversation';
+      setSessionTitle('New conversation');
+      autoTitledRef.current = true;
+      setAutoTitled(true);
+      sessionPinnedRef.current = false;
+      setSessionPinned(false);
+      setSettingsToast({ id: Date.now(), text: 'All chat history deleted' });
+      window.dispatchEvent(new Event('vezquill:ai-history-cleared'));
+      onHistoryChanged?.();
+    } catch (err) {
+      setSettingsMessage((err as Error).message);
+    } finally {
+      setHistoryBusy(false);
+    }
+  };
+
+  // Register right-click context menu zone for 'chat'
+  useContextMenuZone('chat', info => {
+    const bubble = info.target?.closest<HTMLElement>('[data-chat-msg-id]');
+    if (!bubble) return null;
+
+    const msgId = bubble.getAttribute('data-chat-msg-id') || '';
+    const msgContent = bubble.getAttribute('data-chat-msg-content') || '';
+    const retryable = bubble.getAttribute('data-chat-retryable') === 'true';
+    const msg = messagesRef.current.find(m => m.id === msgId);
+    if (!msg && !msgContent) return null;
+
+    const items = [
+      {
+        id: 'chat-copy-message',
+        label: 'Copy message',
+        disabled: !msgContent,
+        onSelect: () => handleCopy(msgId, msgContent),
+      },
+      {
+        id: 'chat-copy-selection',
+        label: 'Copy selected text',
+        disabled: !info.selectedText,
+        onSelect: async () => {
+          if (!info.selectedText) return;
+          try {
+            await navigator.clipboard.writeText(info.selectedText);
+          } catch {
+            showContextMenuToast('Use Ctrl+C / Cmd+C or allow clipboard permission');
+          }
+        },
+      },
+    ];
+
+    if (retryable && msg?.retryPayload && !loadingRef.current) {
+      items.push({
+        id: 'chat-retry-turn',
+        label: 'Retry turn',
+        disabled: false,
+        onSelect: () => handleRetry(msg),
+      });
+    }
+
+    items.push({
+      id: 'chat-insert-quote',
+      label: 'Insert quote into Assist',
+      disabled: !(info.selectedText || msgContent),
+      onSelect: async () => {
+        const source = (info.selectedText || msgContent).trim();
+        if (!source) return;
+        const quoted = source
+          .split('\n')
+          .map(line => `> ${line}`)
+          .join('\n');
+        setShowSettings(false);
+        setPrompt(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${quoted}\n\n` : `${quoted}\n\n`));
+        requestAnimationFrame(() => composerInput.current?.focus());
+      },
+    });
+
+    return items;
+  });
 
   if (!isOpen) return null;
 
-  const stageLabel = streaming?.stage === 'reasoning'
-    ? 'Reasoning…'
-    : streaming?.stage === 'generating'
-    ? 'Generating…'
-    : 'Connecting…';
+  const stageLabel =
+    streaming?.stage === 'reasoning'
+      ? 'Reasoning…'
+      : streaming?.stage === 'generating'
+      ? 'Generating…'
+      : 'Connecting…';
+
+  const effectiveSaved = globalHistoryEnabled && !temporaryMode;
 
   return (
-    <section id="vezquill-assist-panel" className="assist-panel" aria-label="Vezquill Assist" onPaste={pasteImage} onKeyDown={event => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if ((event.target as HTMLElement).closest('.custom-select')?.querySelector('[aria-expanded="true"]')) return;
-      if (showSettings) { event.preventDefault(); setShowSettings(false); return; }
-      event.preventDefault(); onClose();
-    }}>
-      {settingsToast && <div className="assist-settings-toast" role="status"><Check size={14} />{settingsToast.text}</div>}
+    <section
+      id="vezquill-assist-panel"
+      className="assist-panel"
+      aria-label="Vezquill Assist"
+      onPaste={pasteImage}
+      onKeyDown={event => {
+        if ((event.target as HTMLElement).closest('dialog, .chat-history-panel, .paper-review-panel')) {
+          event.stopPropagation();
+          return;
+        }
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if ((event.target as HTMLElement).closest('.custom-select')?.querySelector('[aria-expanded="true"]')) {
+          return;
+        }
+        if (showSettings) {
+          event.preventDefault();
+          setShowSettings(false);
+          return;
+        }
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {dialog}
+      {settingsToast && (
+        <div className="assist-settings-toast" role="status">
+          <Check size={14} />
+          {settingsToast.text}
+        </div>
+      )}
+
       {/* Header */}
       <div className="assistant-header flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-500 flex items-center justify-center shadow-lg">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-500 flex items-center justify-center shadow-lg shrink-0">
             <Mascot size={36} />
           </div>
-          <div className="assistant-brand-copy">
+          <div className="assistant-brand-copy min-w-0">
             <span className="text-sm font-bold text-white">Vezquill Assist</span>
-            <div className="assistant-provider-line"><span className="badge-emerald">{provider}</span><span>Writing & LaTeX</span></div>
+            <div className="assistant-provider-line">
+              <span className="badge-emerald">{provider}</span>
+              <span>Writing & LaTeX</span>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
-          {showSettings ? <button type="button" className="btn-secondary assistant-back-button" onClick={() => setShowSettings(false)}><ArrowLeft size={14}/>Back to chat</button> : <>
-          <button type="button" className="btn-icon" title="Paper review" aria-label="Open paper review" onClick={()=>{setReviewStarted(true);setReviewOpen(true);}}><BookOpen size={16}/></button>
-          <button type="button" className="btn-icon" title="Clear this provider's conversation" aria-label="Clear conversation" onClick={() => { requestEpoch.current++; imageEpoch.current++; abortControllerRef.current?.abort(); abortControllerRef.current = null; setMessages(messages.filter(message => message.id === 'welcome')); setImage(null); setPrompt(''); setLoading(false); setStreaming(null); setImagePreparing(false); }}><Trash2 size={15} /></button>
-          <button
-            onClick={() => setShowSettings(!showSettings)}
-            aria-label="Assistant settings"
-            aria-expanded={showSettings}
-            className="btn-icon"
-            title="Configure AI Providers & Keys"
-          >
-            <Settings size={16} />
-          </button>
-          <button onClick={onClose} className="btn-icon hover:text-rose-400" title="Close Drawer">
-            <X size={18} />
-          </button>
-          </>}
+        <div className="assist-header-controls">
+          {showSettings ? (
+            <button
+              type="button"
+              className="btn-secondary assistant-back-button"
+              onClick={() => setShowSettings(false)}
+            >
+              <ArrowLeft size={14} />
+              Back to chat
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="assist-mode-pill"
+                data-mode={!globalHistoryEnabled ? 'disabled' : effectiveSaved ? 'saved' : 'temporary'}
+                aria-pressed={globalHistoryEnabled ? effectiveSaved : false}
+                title={
+                  !globalHistoryEnabled
+                    ? 'History off in Settings — click to configure'
+                    : effectiveSaved
+                    ? 'Saved locally — click to switch to Temporary chat'
+                    : 'Temporary chat — not saved locally. Click to switch to Saved.'
+                }
+                onClick={handleToggleMode}
+              >
+                {!globalHistoryEnabled
+                  ? 'Temporary · History off in Settings'
+                  : effectiveSaved
+                  ? 'Saved'
+                  : 'Temporary'}
+              </button>
+              <button
+                type="button"
+                className="assist-new-chat-btn"
+                title="Start a new chat"
+                onClick={handleNewChat}
+              >
+                <span>+ New chat</span>
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                title="Chat history"
+                aria-label="Chat history"
+                onClick={() => setHistoryModalOpen(true)}
+              >
+                <History size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                title="Paper review"
+                aria-label="Open paper review"
+                onClick={() => {
+                  setReviewStarted(true);
+                  setReviewOpen(true);
+                }}
+              >
+                <BookOpen size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                title="Clear this provider's conversation"
+                aria-label="Clear conversation"
+                onClick={() => {
+                  requestEpoch.current++;
+                  imageEpoch.current++;
+                  abortControllerRef.current?.abort();
+                  abortControllerRef.current = null;
+                  userStartedNewChatRef.current = true;
+                  const freshId = createSessionUuid();
+                  sessionIdRef.current = freshId;
+                  setSessionId(freshId);
+                  sessionTitleRef.current = 'New conversation';
+                  setSessionTitle('New conversation');
+                  autoTitledRef.current = true;
+                  setAutoTitled(true);
+                  sessionPinnedRef.current = false;
+                  setSessionPinned(false);
+                  setMessages(messages.filter(message => message.id === 'welcome'));
+                  setImage(null);
+                  setPrompt('');
+                  setLoading(false);
+                  setStreaming(null);
+                  setImagePreparing(false);
+                }}
+              >
+                <Trash2 size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSettings(!showSettings)}
+                aria-label="Assistant settings"
+                aria-expanded={showSettings}
+                className="btn-icon"
+                title="Configure AI Providers & Keys"
+              >
+                <Settings size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="btn-icon hover:text-rose-400"
+                title="Close Drawer"
+              >
+                <X size={18} />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -635,17 +1927,92 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         <div className="assist-settings flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-xs">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <span className="font-bold text-sm text-white">Assistant settings</span>
-
           </div>
 
           <div id="assist-sharing-options" className="assist-context-controls">
-            <Dropdown label="Source context" value={sourceSharing} options={[{ value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' }, { value: 'selection', label: 'Selection', detail: 'Selected text or the last valid edit range' }, { value: 'document', label: 'Active document', detail: 'Share the active file; never other project files' }]} onChange={value => { setSourceSharing(value as SourceSharing); if (value === 'none') setEditSource(false); setShowSourcePreview(false); setSettingsMessage(''); }} />
-            <Checkbox checked={includeHistory} onChange={setIncludeHistory}>Include recent chat</Checkbox>
+            <Dropdown
+              label="Source context"
+              value={sourceSharing}
+              options={[
+                { value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' },
+                {
+                  value: 'selection',
+                  label: 'Selection',
+                  detail: 'Selected text or the last valid edit range',
+                },
+                {
+                  value: 'document',
+                  label: 'Active document',
+                  detail: 'Share the active file; never other project files',
+                },
+              ]}
+              onChange={value => {
+                setSourceSharing(value as SourceSharing);
+                if (value === 'none') setEditSource(false);
+                setShowSourcePreview(false);
+                setSettingsMessage('');
+              }}
+            />
+            <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
+              Include recent chat
+            </Checkbox>
             <small>Recent replies may contain previously shared source. Images are not resent.</small>
-            {sourceSharing !== 'none' && <button type="button" className="assist-source-preview-toggle" onClick={() => setShowSourcePreview(value => !value)} aria-expanded={showSourcePreview}>{showSourcePreview ? 'Hide' : 'Preview'} source to share</button>}
-            {showSourcePreview && <pre className="assist-source-preview">{sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'}</pre>}
+            {sourceSharing !== 'none' && (
+              <button
+                type="button"
+                className="assist-source-preview-toggle"
+                onClick={() => {
+                  setShowSourcePreview(value => {
+                    const next = !value;
+                    if (next) {
+                      setSourcePreviewText(
+                        sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'
+                      );
+                    }
+                    return next;
+                  });
+                }}
+                aria-expanded={showSourcePreview}
+              >
+                {showSourcePreview ? 'Hide' : 'Preview'} source to share
+              </button>
+            )}
+            {showSourcePreview && (
+              <pre className="assist-source-preview">
+                {sourcePreviewText || 'No source selected.'}
+              </pre>
+            )}
           </div>
-          {(diagnostics || includeDiagnostics) && <details className="repair-controls"><summary>Compiler repair pipeline</summary><p>Approve the displayed errors and source, then send an Edit request. The proposed candidate is test-compiled without replacing your PDF.</p><pre>{diagnostics || 'No current compiler errors.'}</pre><Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>Include these compiler errors</Checkbox><button className="btn-secondary" disabled={!diagnostics || diagnosticsStale || loading} onClick={() => { setEditSource(true); setSourceSharing('document');  setIncludeDiagnostics(true); setShowSettings(false); setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.'); }}>Prepare focused repair</button>{diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}</details>}
+
+          {(diagnostics || includeDiagnostics) && (
+            <details className="repair-controls">
+              <summary>Compiler repair pipeline</summary>
+              <p>
+                Approve the displayed errors and source, then send an Edit request. The proposed candidate is
+                test-compiled without replacing your PDF.
+              </p>
+              <pre>{diagnostics || 'No current compiler errors.'}</pre>
+              <Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>
+                Include these compiler errors
+              </Checkbox>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={!diagnostics || diagnosticsStale || loading}
+                onClick={() => {
+                  setEditSource(true);
+                  setSourceSharing('document');
+                  setIncludeDiagnostics(true);
+                  setShowSettings(false);
+                  setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.');
+                }}
+              >
+                Prepare focused repair
+              </button>
+              {diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}
+            </details>
+          )}
+
           <Dropdown label="Provider" value={provider} options={providerOptions} onChange={changeProvider} />
 
           {(provider === 'gemini' || provider === 'openai') && (
@@ -655,7 +2022,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 type="password"
                 placeholder="Enter API Key..."
                 value={apiKey}
-                onChange={e => setApiKey(e.target.value)}
+                onChange={e => {
+                  apiKeyRef.current = e.target.value;
+                  setApiKey(e.target.value);
+                }}
                 className="input-dark"
               />
             </label>
@@ -680,19 +2050,52 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </label>
           )}
 
-          {isLocal ? <div className="local-model-settings">
-            <Dropdown label="Local model" value={modelName} options={models.map(model => { const detail = modelDetails.find(item => item.id === model); return { value: model, label: detail?.label || model, capability: detail?.vision || 'unknown', detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}` }; })} onChange={setModelName} disabled={modelsLoading || !models.length} placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'} />
-            <div className="local-model-status"><span role="status">{modelsLoading ? 'Connecting to your local server…' : modelsError || `${models.length} chat ${models.length === 1 ? 'model' : 'models'} detected`}</span><button type="button" className="btn-secondary" onClick={() => setRefreshModels(value => value + 1)} disabled={modelsLoading}>Refresh</button></div>
-          </div> : <label className="flex flex-col gap-1">
-            <span className="text-slate-300 font-semibold">Model Name</span>
-            <input
-              type="text"
-              placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'model-id'}
-              value={modelName}
-              onChange={e => setModelName(e.target.value)}
-              className="input-dark font-mono text-[11px]"
-            />
-          </label>}
+          {isLocal ? (
+            <div className="local-model-settings">
+              <Dropdown
+                label="Local model"
+                value={modelName}
+                options={models.map(model => {
+                  const detail = modelDetails.find(item => item.id === model);
+                  return {
+                    value: model,
+                    label: detail?.label || model,
+                    capability: detail?.vision || 'unknown',
+                    detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
+                  };
+                })}
+                onChange={setModelName}
+                disabled={modelsLoading || !models.length}
+                placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'}
+              />
+              <div className="local-model-status">
+                <span role="status">
+                  {modelsLoading
+                    ? 'Connecting to your local server…'
+                    : modelsError || `${models.length} chat ${models.length === 1 ? 'model' : 'models'} detected`}
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setRefreshModels(value => value + 1)}
+                  disabled={modelsLoading}
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-slate-300 font-semibold">Model Name</span>
+              <input
+                type="text"
+                placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'model-id'}
+                value={modelName}
+                onChange={e => setModelName(e.target.value)}
+                className="input-dark font-mono text-[11px]"
+              />
+            </label>
+          )}
 
           <div className="assist-timeout-settings">
             <div className="flex items-center justify-between">
@@ -732,7 +2135,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   if (Number.isFinite(val) && val >= 0) setTimeoutSeconds(Math.min(3600, Math.round(val)));
                 }}
                 onBlur={() => {
-                  const normalized = normalizeAITimeout(timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput));
+                  const normalized = normalizeAITimeout(
+                    timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
+                  );
                   setTimeoutSeconds(normalized);
                   setTimeoutInput(String(normalized));
                 }}
@@ -742,22 +2147,82 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <small className="text-slate-400">Default 10 min (600 s). Shared across Vezquill Assist and Paper Review.</small>
           </div>
 
-          {!isLocal && <label className="flex flex-col gap-1"><span className="text-slate-300 font-semibold">Master password</span><input type="password" autoComplete="off" className="input-dark" value={masterPass} onChange={e => setMasterPass(e.target.value)} placeholder={encryptedKey ? 'Unlock your saved API key' : 'Optional: encrypt your saved API key'} /><span className="text-slate-400">Never stored. Without a password, new keys stay only in this tab.</span></label>}
+          {!isLocal && (
+            <label className="flex flex-col gap-1">
+              <span className="text-slate-300 font-semibold">Master password</span>
+              <input
+                type="password"
+                autoComplete="off"
+                className="input-dark"
+                value={masterPass}
+                onChange={e => setMasterPass(e.target.value)}
+                placeholder={encryptedKey ? 'Unlock your saved API key' : 'Optional: encrypt your saved API key'}
+              />
+              <span className="text-slate-400">
+                Never stored. Without a password, new keys stay only in this tab.
+              </span>
+            </label>
+          )}
+
+          <div className="assist-history-settings-box">
+            <Checkbox
+              checked={globalHistoryEnabled}
+              onChange={checked => {
+                const next = writeAiChatHistoryEnabled(checked);
+                setGlobalHistoryEnabled(next);
+                globalHistoryEnabledRef.current = next;
+              }}
+            >
+              Save chat history locally
+            </Checkbox>
+            <div className="assist-history-storage-meta">
+              {historyStorage.storageDir
+                ? `Path: ${historyStorage.storageDir} (${formatBytes(historyStorage.totalBytes)})`
+                : `Size: ${formatBytes(historyStorage.totalBytes)} · Stored outside project workspaces`}
+            </div>
+            <div className="assist-history-settings-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={historyBusy}
+                onClick={() => void handleClearAllHistory()}
+              >
+                Delete all chat history
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onOpenGlobalSettings?.('ai')}
+              >
+                All Settings…
+              </button>
+            </div>
+          </div>
+
           {settingsMessage && <p role="status">{settingsMessage}</p>}
-          <button onClick={saveSettings} disabled={isLocal && (modelsLoading || !models.includes(modelName))} className="btn-primary mt-3 justify-center">
+          <button
+            type="button"
+            onClick={saveSettings}
+            disabled={isLocal && (modelsLoading || !models.includes(modelName))}
+            className="btn-primary mt-3 justify-center"
+          >
             Save Provider Configuration
           </button>
         </div>
       ) : (
         <>
           {/* Messages list */}
-          <div role="log" aria-label="Assistant conversation" tabIndex={0} className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+          <div
+            role="log"
+            aria-label="Assistant conversation"
+            tabIndex={0}
+            data-context-zone="chat"
+            className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+          >
             {messages.map(msg => (
               <div
                 key={msg.id}
-                className={`flex flex-col gap-1.5 ${
-                  msg.sender === 'user' ? 'items-end' : 'items-start'
-                }`}
+                className={`flex flex-col gap-1.5 ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
               >
                 {/* Context badge if present */}
                 {msg.contextSnippet && msg.sender === 'user' && (
@@ -768,6 +2233,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 )}
 
                 <div
+                  data-context-zone="chat"
+                  data-chat-msg-id={msg.id}
+                  data-chat-msg-content={msg.content}
+                  data-chat-retryable={msg.retryPayload && !loading ? 'true' : 'false'}
                   className={`p-3 rounded-2xl text-xs leading-relaxed max-w-[92%] select-text ${
                     msg.sender === 'user'
                       ? 'bg-emerald-600 text-white rounded-br-sm shadow-md'
@@ -777,24 +2246,41 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     wordBreak: 'break-word',
                   }}
                 >
-                  {msg.image && <NextImage unoptimized width={msg.image.width} height={msg.image.height} className="assist-message-image" src={`data:image/png;base64,${msg.image.data}`} alt="Attached reference" />}
+                  {msg.image && (
+                    <NextImage
+                      unoptimized
+                      width={msg.image.width}
+                      height={msg.image.height}
+                      className="assist-message-image"
+                      src={`data:${msg.image.mimeType || 'image/png'};base64,${msg.image.data}`}
+                      alt="Attached reference"
+                    />
+                  )}
                   {msg.reasoning && (
                     <details className="assist-reasoning">
                       <summary>Reasoning ({msg.reasoning.length.toLocaleString()} chars)</summary>
                       <pre>{msg.reasoning}</pre>
                     </details>
                   )}
-                  {msg.sender === 'assistant' ? <ChatMarkdown content={msg.content} /> : <div className="whitespace-pre-wrap">{msg.content}</div>}
+                  {msg.sender === 'assistant' ? (
+                    <ChatMarkdown content={msg.content} />
+                  ) : (
+                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                  )}
 
                   {/* Actions for assistant messages */}
                   {msg.sender === 'assistant' && msg.id !== 'welcome' && (
                     <div className="flex flex-wrap items-center gap-2 mt-3 pt-2 border-t border-white/10">
                       <button
                         type="button"
-                        onClick={() => handleCopy(msg.id, msg.content)}
+                        onClick={() => void handleCopy(msg.id, msg.content)}
                         className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
                       >
-                        {copiedId === msg.id ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        {copiedId === msg.id ? (
+                          <Check size={12} className="text-emerald-400" />
+                        ) : (
+                          <Copy size={12} />
+                        )}
                         <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
                       </button>
                       {msg.retryPayload && !loading && (
@@ -827,11 +2313,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <pre>{streaming.reasoning}</pre>
                   </details>
                 )}
-                {streaming.content && (
-                  streaming.editSource
-                    ? <p className="text-slate-400">Receiving focused edit ({streaming.content.length.toLocaleString()} chars)…</p>
-                    : <ChatMarkdown content={streaming.content} />
-                )}
+                {streaming.content &&
+                  (streaming.editSource ? (
+                    <p className="text-slate-400">
+                      Receiving focused edit ({streaming.content.length.toLocaleString()} chars)…
+                    </p>
+                  ) : (
+                    <ChatMarkdown content={streaming.content} />
+                  ))}
               </div>
             )}
             <div ref={conversationEnd} />
@@ -856,22 +2345,121 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
           {/* Input Area */}
           <div className="assist-edit-mode" role="group" aria-label="Assistant mode">
-            <button type="button" aria-pressed={!editSource} onClick={() => setEditSource(false)}>Ask</button>
-            <button type="button" aria-pressed={editSource} title="Propose focused source changes inline" onClick={() => { setEditSource(true); if (sourceSharing === 'none') { setSourceSharing(selectedText ? 'selection' : 'document');  } }}>Edit source</button>
-            <button type="button" className="assist-more" aria-label="Configure sharing and compiler repair" title={`${sourceSharing === 'none' ? 'No source' : sourceSharing === 'selection' ? 'Selection' : 'Active document'} · Recent chat ${includeHistory ? 'on' : 'off'} · Timeout ${formatAITimeout(timeoutSeconds)} · ${isLocal ? 'Local model' : provider}`} onClick={() => setShowSettings(true)}>More<ChevronDown size={14} style={{transform: 'rotate(-90deg)'}} /></button>
+            <button type="button" aria-pressed={!editSource} onClick={() => setEditSource(false)}>
+              Ask
+            </button>
+            <button
+              type="button"
+              aria-pressed={editSource}
+              title="Propose focused source changes inline"
+              onClick={() => {
+                setEditSource(true);
+                if (sourceSharing === 'none') {
+                  setSourceSharing(selectedText ? 'selection' : 'document');
+                }
+              }}
+            >
+              Edit source
+            </button>
+            <button
+              type="button"
+              className="assist-more"
+              aria-label="Configure sharing and compiler repair"
+              title={`${
+                sourceSharing === 'none'
+                  ? 'No source'
+                  : sourceSharing === 'selection'
+                  ? 'Selection'
+                  : 'Active document'
+              } · Recent chat ${includeHistory ? 'on' : 'off'} · Timeout ${formatAITimeout(timeoutSeconds)} · ${
+                isLocal ? 'Local model' : provider
+              }`}
+              onClick={() => setShowSettings(true)}
+            >
+              More
+              <ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
           </div>
-          {verification && <p className="repair-verification" role="status">{verification}</p>}
-          {savedProposal && <button className="btn-secondary save-proposal" onClick={saveProposal}>Save proposed change for later review</button>}
-          {settingsMessage && <p className="px-3 text-xs text-amber-300" role="status">{settingsMessage}</p>}
-          {image && <div className="assist-image-preview"><NextImage unoptimized width={image.width} height={image.height} src={`data:image/png;base64,${image.data}`} alt="Reference ready to send" /><span>Reference image<small>{image.width} × {image.height} · metadata removed</small></span><button type="button" className="btn-icon" aria-label="Remove reference image" onClick={() => setImage(null)}><Trash2 size={15} /></button></div>}
-          {imageError && <p className="assist-image-error" role="alert">{imageError}</p>}
-          <div className="px-3 py-1 text-xs" role="status" style={{color:'var(--accent-text)',overflowWrap:'anywhere'}}>
-            {isLocal?'Local model':'Online request to '+provider} / Message{sourceSharing==='none'?' (no active source)':sourceSharing==='document'?' + active document and filename':' + selection and filename'}
-            {includeHistory&&messages.some(m=>m.id!=='welcome'&&!m.error&&!m.stopped)?' + recent chat':''}{editSource&&includeDiagnostics?' + compiler errors':''}{image?' + image':''}
+          {verification && (
+            <p className="repair-verification" role="status">
+              {verification}
+            </p>
+          )}
+          {savedProposal && (
+            <button type="button" className="btn-secondary save-proposal" onClick={saveProposal}>
+              Save proposed change for later review
+            </button>
+          )}
+          {settingsMessage && (
+            <p className="px-3 text-xs text-amber-300" role="status">
+              {settingsMessage}
+            </p>
+          )}
+          {image && (
+            <div className="assist-image-preview">
+              <NextImage
+                unoptimized
+                width={image.width}
+                height={image.height}
+                src={`data:${image.mimeType || 'image/png'};base64,${image.data}`}
+                alt="Reference ready to send"
+              />
+              <span>
+                Reference image
+                <small>
+                  {image.width} × {image.height} · metadata removed
+                </small>
+              </span>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Remove reference image"
+                onClick={() => setImage(null)}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          )}
+          {imageError && (
+            <p className="assist-image-error" role="alert">
+              {imageError}
+            </p>
+          )}
+          <div className="px-3 py-1 text-xs" role="status" style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}>
+            {isLocal ? 'Local model' : 'Online request to ' + provider} / Message
+            {sourceSharing === 'none'
+              ? ' (no active source)'
+              : sourceSharing === 'document'
+              ? ' + active document and filename'
+              : ' + selection and filename'}
+            {includeHistory && messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped)
+              ? ' + recent chat'
+              : ''}
+            {editSource && includeDiagnostics ? ' + compiler errors' : ''}
+            {image ? ' + image' : ''}
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
-            <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void attachImage(file); }} />
-            <button type="button" className="btn-icon assist-attach-image" aria-label="Attach reference image" title={imageHint} disabled={!imageAllowed || loading || imagePreparing} onClick={() => imageInput.current?.click()}><ImagePlus size={18} /></button>
+            <input
+              ref={imageInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                void attachImage(file);
+              }}
+            />
+            <button
+              type="button"
+              className="btn-icon assist-attach-image"
+              aria-label="Attach reference image"
+              title={imageHint}
+              disabled={!imageAllowed || loading || imagePreparing}
+              onClick={() => imageInput.current?.click()}
+            >
+              <ImagePlus size={18} />
+            </button>
             <textarea
               ref={composerInput}
               aria-label="Message Vezquill Assist"
@@ -918,7 +2506,63 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           </div>
         </>
       )}
-      {reviewStarted && <PaperReviewPanel open={reviewOpen} onClose={()=>setReviewOpen(false)} files={projectFiles} activeFile={activeFile} currentProvider={provider} currentModel={modelName} currentBaseUrl={baseUrl} timeoutSeconds={timeoutSeconds} getConfig={()=>resolveAIConfig(provider,{apiKey,encryptedKey,masterPass,baseUrl,modelName,timeoutSeconds},decryptApiKey)} onJump={onJumpToSource} projectId={projectId} cursorLine={cursorLine} applySavedEdit={applySavedEdit}/>}
+
+      {reviewStarted && (
+        <PaperReviewPanel
+          open={reviewOpen}
+          onClose={() => setReviewOpen(false)}
+          files={projectFiles}
+          activeFile={activeFile}
+          currentProvider={provider}
+          currentModel={modelName}
+          currentBaseUrl={baseUrl}
+          timeoutSeconds={timeoutSeconds}
+          getConfig={() =>
+            resolveAIConfig(
+              provider,
+              { apiKey, encryptedKey, masterPass, baseUrl, modelName, timeoutSeconds },
+              decryptApiKey
+            )
+          }
+          onJump={onJumpToSource}
+          projectId={projectId}
+          cursorLine={cursorLine}
+          applySavedEdit={applySavedEdit}
+        />
+      )}
+
+      <AIChatHistoryModal
+        open={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        currentProjectId={projectId || 'default'}
+        currentProjectName={projectName || 'Default Workspace'}
+        activeSessionId={sessionId}
+        onResumeSession={session => applyRestoredSession(session, { fromUserResume: true })}
+        onRenamedSession={session => {
+          if (session.id === sessionIdRef.current) {
+            sessionTitleRef.current = session.title;
+            setSessionTitle(session.title);
+            autoTitledRef.current = session.autoTitled;
+            setAutoTitled(session.autoTitled);
+          }
+          onHistoryChanged?.();
+        }}
+        onDeletedSession={deletedId => {
+          if (deletedId === sessionIdRef.current) {
+            const freshId = createSessionUuid();
+            sessionIdRef.current = freshId;
+            setSessionId(freshId);
+            sessionTitleRef.current = 'New conversation';
+            setSessionTitle('New conversation');
+            autoTitledRef.current = true;
+            setAutoTitled(true);
+            sessionPinnedRef.current = false;
+            setSessionPinned(false);
+          }
+          void refreshStorageStats();
+          onHistoryChanged?.();
+        }}
+      />
     </section>
   );
 };

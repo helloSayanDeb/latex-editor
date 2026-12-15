@@ -1,8 +1,17 @@
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),installSettings=require('./install-settings.cjs');
 const {choose,question,confirmChoice,renderHeader,spinTask,showNote,showOutro,logSuccess,logInfo,logWarn}=require('./setup-terminal.cjs');
 const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
 const compilerIds=['tiny','texlive','miktex','basictex','mactex'];
+function resolveChatHistoryDir(){
+ const explicit=process.env.VEZQUILL_CHAT_HISTORY_DIR?.trim();
+ if(explicit)return path.resolve(explicit);
+ const dataDir=process.env.VEZQUILL_DATA_DIR?.trim();
+ if(dataDir)return path.join(path.resolve(dataDir),'chat-history');
+ if(process.platform==='win32')return path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local'),'Vezquill','chat-history');
+ if(process.platform==='darwin')return path.join(os.homedir(),'Library','Application Support','Vezquill','chat-history');
+ return path.join(process.env.XDG_DATA_HOME||path.join(os.homedir(),'.local','share'),'Vezquill','chat-history');
+}
 function removeLocal(root,relative){if(![...generated,'projects','vezquill-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}
 function removeServerLog(data){
  try{
@@ -75,6 +84,7 @@ function cleanupPreview(root,data,settingsMode){
  if(fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
  lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
  lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
+ lines.push('Keep personal AI chat history in '+resolveChatHistoryDir());
  return lines.join('\n');
 }
 async function resolveSettingsMode(root,data,{interactive=true,defaultChangedMode='keep'}={}){

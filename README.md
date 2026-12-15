@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.5"><img alt="Release 2.0.5" src="https://img.shields.io/badge/release-v2.0.5-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.6"><img alt="Release 2.0.6" src="https://img.shields.io/badge/release-v2.0.6-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -24,29 +24,23 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/Vezquill-2.0.5-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
-Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. Keep the terminal open while Vezquill runs at `http://127.0.0.1:2303/`.
+Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.5/SHA256SUMS.txt) · [Upgrading from 2.0.4](docs/RELEASE_NOTES.md#upgrading-from-204)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/SHA256SUMS.txt) · [Upgrading from 2.0.5](docs/RELEASE_NOTES.md#upgrading-from-205)
 
-## What's new in 2.0.5
+## What's new in 2.0.6
 
-- **Documents and Finder-style folders.** The dashboard shows four recent papers. Open **Browse all documents** for list and grid views with folder items alongside papers, nested subfolders, folder colors, drag-and-drop and multi-select. Right-click or use the three-dot menu on any folder in the sidebar or Documents view to open, create a subfolder, rename, recolor, move or delete it.
-- **Paper and folder recovery.** Rename papers or folders, create numbered copies, or move selections and non-empty folders to the recycle bin (while preserving the protected default workspace). Restoring a paper or folder brings the hierarchy back intact; **Empty recycle bin** and permanent delete remove selected items after confirmation.
-- **Vezquill Assist streaming and timeout.** Responses stream live for LM Studio, Ollama, OpenAI and Gemini with elapsed timing, collapsible reasoning progress, **Stop** (cancelling server-side generation), **Retry**, and a configurable request timeout defaulting to 10 minutes (shared with **Paper Review**).
-- **Updater restart and ZIP toolchain management.** Dashboard updates detect both newer versions and refreshed builds of the same version, then automatically apply and restart the local server. Extracted platform ZIPs default to `%LOCALAPPDATA%\Vezquill\source` (Windows) with portable mode optional, reuse existing Node and Vezquill TeX runtimes across updates/downgrades, and let setup safely detect and remove orphaned toolchains.
-- **Editor.** LaTeX commands, the quill and the dashboard illustration follow the selected accent. The active tab uses text emphasis. The command palette remains available from the top bar and Ctrl/Cmd + Shift + P.
-- **Return to your library.** Select the Vezquill logo to save pending edits and open the dashboard in the same tab. If saving fails, the editor stays open.
-- **Workspace controls.** Dropdowns support keyboard navigation and show which option is selected. The dashboard remembers your accent, and project filters have a clear action.
-- **Diagnostics.** See compiler detection, workspace size and free disk space at a glance. A JSON export is available for technical support.
-- **Release notes.** Read headings, lists, links and download tables directly in the dashboard.
-- **Layout and accessibility.** Backup controls, paper actions and journal presets have more consistent spacing. Escape closes the template dialogs, and the PDF layout switch fits narrow screens.
-- **Package recovery progress.** Missing-package lookup, catalog refresh and installation display a progress card with an orbital status indicator, live elapsed timer, phased step states and reduced-motion accessibility.
+- **Personal uninstall-safe local AI chat history.** Save local and cloud Vezquill Assist threads as JSON inside your OS personal data folder (`%LOCALAPPDATA%\Vezquill\chat-history`, `~/Library/Application Support/Vezquill/chat-history`, or `${XDG_DATA_HOME:-~/.local/share}/Vezquill/chat-history`), decoupled from `source/` and `projects/` so uninstalls, upgrades, repairs, and paper deletions keep your history intact while scrubbing API keys and secrets. Switch between **Saved** and **Temporary** in chat, start `+ New chat`, auto-restore active paper threads, and browse past sessions (**This paper** / **All papers**, search, provider filter, pin, inline rename, per-message copy, **Resume in chat**, and confirmed delete) in the two-pane **AI Chat History** modal next to **Paper review**.
+- **Strict Desktop right-click context menus.** Suppresses Chrome's native context menu globally across local workstation and public website routes, rendering themed Vezquill menus with keyboard navigation (`Shift + F10`) and viewport clamping across seven configurable zones (**Documents & Folders**, **Code Editor** with LaTeX quick-wrap, **Open File Tabs**, **PDF Preview**, **File Tree**, **AI Assist Chat**, and **Text Inputs**).
+- **Unified Global Settings modal.** Consolidates Dashboard and Editor settings into one tabbed dialog (**TeX Engines & Appearance**, **AI Assistant & History** via **"Go to AI Settings"**, **Editor & Productivity**, **Right-Click Controls**, and **Backups & Storage**) with live custom-event preference syncing across tabs and panes.
+- **Editor QoL productivity suite.** Adds explicit **Auto**, **On-demand**, and **Off** controls for **Live Inline KaTeX Math Preview**, **Multi-File Editor Tabs** above CodeMirror, **Spreadsheet / CSV / HTML Table Paste** to LaTeX `tabular` / `booktabs`, **Zen writing mode** (`Alt + Shift + Z`) with optional per-paper `wordGoal` tracking in the status bar, **Floating Quick-AI Selection Pill**, one-click **"Fix with Assist"** on compile errors, and **Outline** & **AI Chats** tabs in **Workspace Navigator** (`Ctrl/Cmd + Shift + P` or `Ctrl + K`).
+- **Upgrades from 2.0.5.** Includes Dashboard **Install latest fix** detection for same-version bugfix commits pushed to `main` alongside refreshed release builds and a modernized Unicode `@clack/prompts` Windows/Unix CLI flow.
 
 ## Setup guide
 
@@ -89,15 +83,15 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using 2.0.5?** Dashboard **Check for updates** compares both version numbers and the published release build digest. When a newer release or refreshed build of the same version is published, save work in every tab and select **Update now** or **Install published build** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
+**Already using 2.0.6?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
 
 On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
 
 Save your work and stop the local server. Open setup and choose **Reinstall latest**. On older installations, rerun the website installation command once and answer **Y** when asked to download the latest Vezquill. Answer **N** to open the old setup menu instead.
 
-Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
+Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
-The website command and 2.0.5 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
+The website command and 2.0.6 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
 ### Choosing a TeX engine
 
@@ -206,7 +200,7 @@ Supports Google Gemini, OpenAI, LM Studio and Ollama. Configure the provider and
 - **Ollama:** run the local server with an available chat model, then choose it from the detected list. Default endpoint: `http://localhost:11434`.
 - **Gemini/OpenAI:** supply your API key and model. Keys remain in the tab unless encrypted with your optional master password. Local providers need no API key or master password.
 
-**Ask + No source is the default.** Expand the compact Sharing row to choose Selection or Active document and preview the source before sending. Other project files are never automatically attached. Include recent chat can be switched off; prior replies may contain source you previously shared. Conversations are kept in memory, separated by provider and endpoint, and can be cleared. They are not automatically transferred when you switch providers.
+**Ask + No source is the default.** Expand the compact Sharing row to choose Selection or Active document and preview the source before sending. Other project files are never automatically attached. Include recent chat can be switched off; prior replies may contain source you previously shared. Saved Assist chats persist locally as JSON inside your personal OS app-data `chat-history` folder (`%LOCALAPPDATA%\Vezquill\chat-history` on Windows, separated from `projects/` and preserved across uninstalls and paper deletion with secrets scrubbed), or switch the chat header toggle to **Temporary** when you want an ephemeral session.
 
 Attach one **PNG, JPEG or WebP reference image** to transcribe an equation, explain a diagram or help write LaTeX. Use the upload button or paste a copied screenshot into chat with Ctrl/Cmd + V. PDFs and other attachments are unsupported. Images must be at most 8 MB and 16 megapixels; they are resized to a maximum 2048-pixel side and re-encoded as PNG to remove metadata. The prepared payload must be at most 4 MB. Original filenames are not sent. Images remain in chat memory, are sent only with their current request, and are not automatically resent with follow-ups.
 
@@ -229,11 +223,13 @@ LM Studio text and image transcription have been tested live with a loaded `goog
 | Ctrl + Space | Command completion |
 | Ctrl/Cmd + click PDF | Jump to source |
 | Escape in editor | Reject pending AI edit |
+| Alt + Shift + Z | Toggle Zen / distraction-free writing mode |
+| Shift + F10 | Open custom Vezquill context menu |
 | Ctrl/Cmd + Z | Undo accepted edit or formatting |
 
 ## Architecture and privacy
 
-The current app uses **Next.js 16 App Router, React 19 and TypeScript**, with local route handlers for compilation, projects, snapshots, Git, spelling, exports and local AI. Documents live in `projects/`; that directory, build output and local verification images/PDFs are excluded from Git. `npm start` runs the Next.js app; the obsolete vanilla/Express implementation has been removed.
+The current app uses **Next.js 16 App Router, React 19 and TypeScript**, with local route handlers for compilation, projects, snapshots, Git, spelling, exports, local AI chat history and system diagnostics. Documents live in `projects/`, while saved Assist conversations live in your separate personal OS app-data `chat-history` folder (`%LOCALAPPDATA%\Vezquill\chat-history`); build output, local verification images/PDFs and user folders are excluded from Git. `npm start` runs the Next.js app; the obsolete vanilla/Express implementation has been removed.
 
 The public repository includes application source/assets, build configuration, the dependency lockfile, developer setup scripts, reusable regression tests, license and current documentation. These let contributors reproduce and maintain the app. Local coding-agent instructions (`AGENTS.md`), generated Next.js declarations (`next-env.d.ts`), workspace-specific maintenance scripts and historical repair notes are excluded. Next.js regenerates its declaration file during development/build.
 

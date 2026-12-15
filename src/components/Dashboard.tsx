@@ -14,7 +14,7 @@ import { ArrowUpRight, Copy, Plus, Power, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { useServerSession } from '@/components/BackupSession';
 import { useAppDialog } from '@/components/AppDialog';
-import { VezquillSetup } from '@/components/modals/VezquillSetup';
+import { GlobalSettingsModal } from '@/components/modals/GlobalSettingsModal';
 import type { ProjectMetadata } from '@/lib/project-store';
 import '@/app/dashboard.css';
 
@@ -320,9 +320,13 @@ export default function Dashboard() {
         </details>}
       </>}
     </div>
-    {settings && <VezquillSetup engine={system?.settings.defaultEngine || 'pdflatex'}
-      onChoose={defaultEngine => { void api('/api/system',{action:'configure',defaultEngine}).then(refresh).catch(report); }}
-      onClose={() => {setSettings(false); void refresh();}}/>}
+    <GlobalSettingsModal
+      open={settings}
+      initialTab="tex"
+      onClose={() => { setSettings(false); void refresh(); }}
+      onEnginesSaved={() => { void refresh(); }}
+      onStorageChanged={() => { void refresh(); }}
+    />
     {missing.length>0&&<MissingPackages dashboard files={missing} engine={packageEngine} onClose={()=>setMissing([])} onUpload={()=>{}} onInstalled={items=>{setMissing([]);setPackageStatus('Verified '+items.join(', '));}}/>}
     {dialog}
   </main>;

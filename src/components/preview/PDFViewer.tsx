@@ -18,6 +18,8 @@ import { loadPDFJS } from '@/lib/pdfjs-loader';
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { PDFPageRenderer } from '@/lib/pdf-page-renderer';
 import { capturePDFPosition } from '@/lib/pdf-position';
+import { syncTexPoint } from '@/lib/pdf-coordinates';
+import { useContextMenuZone, type ContextMenuItem } from '@/components/ContextMenuProvider';
 import { Mascot } from '../Mascot';
 
 interface PDFViewerProps {
@@ -174,9 +176,70 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  useContextMenuZone('pdf', info => {
+    const pageCard = info.target?.closest<HTMLElement>('[data-page-num]');
+    const parsedPage = pageCard ? Number(pageCard.dataset.pageNum) : currentPage;
+    const pageNum = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : currentPage;
+
+    const items: ContextMenuItem[] = [
+      {
+        id: 'pdf-synctex',
+        label: 'Jump to Source Line (SyncTeX)',
+        disabled: !pdfDoc || !syncCallback.current,
+        onSelect: async () => {
+          if (!pdfDoc || !syncCallback.current) return;
+          try {
+            const page = await pdfDoc.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1 });
+            if (pageCard && !info.viaKeyboard) {
+              const rect = pageCard.getBoundingClientRect();
+              const pt = syncTexPoint(info.clientX, info.clientY, rect, viewport);
+              syncCallback.current(pageNum, pt.x, pt.y);
+            } else {
+              syncCallback.current(pageNum, viewport.width / 2, viewport.height / 2);
+            }
+          } catch {
+            // Ignore transient PDF page lookup errors.
+          }
+        },
+      },
+      {
+        id: 'pdf-zoom-in',
+        label: 'Zoom In',
+        dividerBefore: true,
+        onSelect: handleZoomIn,
+      },
+      {
+        id: 'pdf-zoom-out',
+        label: 'Zoom Out',
+        onSelect: handleZoomOut,
+      },
+      {
+        id: 'pdf-fit-width',
+        label: 'Fit Width',
+        onSelect: handleFitWidth,
+      },
+      {
+        id: 'pdf-diff',
+        label: 'Toggle PDF Diff',
+        dividerBefore: true,
+        onSelect: () => showChanges(v => !v),
+      },
+      {
+        id: 'pdf-download',
+        label: 'Download PDF',
+        disabled: !pdfBlob,
+        onSelect: handleDownload,
+      },
+    ];
+    return items;
+  });
 
   return (
-    <div className={`relative flex flex-col h-full ${highlight?"pdf-diff":""} bg-[#07080c] overflow-hidden select-none ${className}`}>
+    <div
+      data-context-zone="pdf"
+      className={`relative flex flex-col h-full ${highlight?"pdf-diff":""} bg-[#07080c] overflow-hidden select-none ${className}`}
+    >
       {/* Top Toolbar */}
       <div
         className="pdf-toolbar glass-panel flex items-center justify-between px-3 py-1.5 z-20"

@@ -1,6 +1,9 @@
+export const PREFERENCES_CHANGE_EVENT = 'vezquill:preferences-change';
+
 // Migrate recognized preferences by schema suffix on this app's origin.
 // Keep existing values and leave the previous entry available as a rollback copy.
 export function readPreference(key: string): string | null {
+  if (typeof localStorage === 'undefined') return null;
   // Never migrate credentials from unrelated applications sharing this origin.
   if (key === 'vezquill_ai_config' || key === 'vezquill_ai_profiles') {
     const legacy = key.replace('vezquill', 'lemmata');
@@ -26,4 +29,14 @@ export function readPreference(key: string): string | null {
   const saved = localStorage.getItem(candidates[0]);
   if (saved !== null) localStorage.setItem(key, saved);
   return saved;
+}
+
+export function emitPreferenceChange(key: string, value: unknown): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  window.dispatchEvent(new Event(key));
+  window.dispatchEvent(
+    new CustomEvent(PREFERENCES_CHANGE_EVENT, {
+      detail: { key, value },
+    })
+  );
 }

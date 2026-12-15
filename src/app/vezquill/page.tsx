@@ -31,7 +31,8 @@ import { BuildSettings, type ProjectBuildSettings } from '@/components/modals/Bu
 import type { BuildRecipe } from '@/lib/build-settings';
 import { Navbar } from '@/components/Navbar';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
-import { WorkspaceNavigator, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
+import { WorkspaceNavigator, type NavigatorMode, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
+import { GlobalSettingsModal, type GlobalSettingsTab } from '@/components/modals/GlobalSettingsModal';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
@@ -56,8 +57,16 @@ import { SymbolPalette } from '@/components/modals/SymbolPalette';
 import { WordCountModal } from '@/components/modals/WordCountModal';
 import { NewFileModal } from '@/components/modals/NewFileModal';
 import { SnapshotDrawer } from '@/components/drawers/SnapshotDrawer';
-import { AIAssistantDrawer } from '@/components/ai/AIAssistantDrawer';
+import { AIAssistantDrawer, type ExternalAssistPrompt } from '@/components/ai/AIAssistantDrawer';
 import type { CodeEditorHandle } from '@/components/editor/CodeEditor';
+import { EditorTabs } from '@/components/editor/EditorTabs';
+import type { QuickAIPayload } from '@/components/editor/QuickAIPill';
+import {
+  DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES,
+  readEditorProductivityPreferences,
+  subscribeEditorProductivityPreferences,
+  type EditorProductivityPreferences,
+} from '@/lib/workspace-preferences';
 import { WELCOME_LATEX_CONTENT, WELCOME_BIB_CONTENT } from '@/lib/welcome-document';
 import type { ProjectMetadata } from '@/lib/project-store';
 
@@ -163,7 +172,21 @@ export default function WorkspacePage() {
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => { const update = () => setFullscreen(Boolean(document.fullscreenElement)); document.addEventListener('fullscreenchange', update); return () => document.removeEventListener('fullscreenchange', update); }, []);
   const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => setWorkspaceError('Fullscreen is unavailable in this browser. Try F11.')); };
-  const [navigatorMode, setNavigator] = useState<'commands' | 'files' | 'search' | null>(null);
+  const [navigatorMode, setNavigator] = useState<NavigatorMode | null>(null);
+  const [globalSettingsTab, setGlobalSettingsTab] = useState<GlobalSettingsTab | null>(null);
+  const [editorPrefs, setEditorPrefs] = useState<EditorProductivityPreferences>(
+    DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES
+  );
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setEditorPrefs(readEditorProductivityPreferences());
+    });
+    const unsub = subscribeEditorProductivityPreferences(setEditorPrefs);
+    return () => {
+      cancelAnimationFrame(frame);
+      unsub();
+    };
+  }, []);
   const [diagnosticSource,setDiagnosticSource] = useState<Record<string, string> | null>(null);
   const sourceProblems = useMemo(() => referenceDiagnostics(files), [files]);
   const problems = [...compilerProblems, ...sourceProblems];
@@ -178,6 +201,9 @@ export default function WorkspacePage() {
   const [newFileOpen, setNewFileOpen] = useState<boolean>(false);
   const [snapshotDrawerOpen, setSnapshotDrawerOpen] = useState<boolean>(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState<boolean>(false);
+  const externalPromptSeq = useRef(0);
+  const [externalAssistPrompt, setExternalAssistPrompt] = useState<ExternalAssistPrompt | null>(null);
+  const [resumeSessionId, setResumeSessionId] = useState<string | null>(null);
 
   // Inline AI Diff State
   const [diffState, setDiffState] = useState<{
@@ -466,6 +492,8 @@ export default function WorkspacePage() {
         setCursorLine(1);
         setCursorCol(1);
         setSelectedText('');
+        setResumeSessionId(null);
+        setExternalAssistPrompt(null);
         const eng = data.project.metadata.engine || 'pdflatex';
         setEngine(eng);
 
@@ -547,6 +575,7 @@ export default function WorkspacePage() {
               mainFile: currentProject.mainFile || 'main.tex',
               buildRecipe: currentProject.buildRecipe || 'standard',
               autoCompile: currentProject.autoCompile === true,
+              wordGoal: currentProject.wordGoal ?? null,
               files: updatedFiles,
           });
           setBaseline(updatedFiles);
@@ -579,6 +608,39 @@ export default function WorkspacePage() {
     setCursorLine(1);
     setCursorCol(1);
     setSelectedText('');
+  };
+
+  // Close an open editor tab without closing the last tab
+  const handleCloseTab = (fileName: string) => {
+    const openTabs = Array.from(new Set([...tabs, activeFile])).filter(file => Object.hasOwn(files, file));
+    if (openTabs.length <= 1) return;
+    const nextTabs = openTabs.filter(file => file !== fileName);
+    setTabs(nextTabs);
+    if (activeFile === fileName) {
+      const main = currentProject?.mainFile || 'main.tex';
+      const closedIndex = openTabs.indexOf(fileName);
+      const fallback = nextTabs.includes(main)
+        ? main
+        : nextTabs[Math.max(0, closedIndex - 1)] || nextTabs[0];
+      if (fallback) {
+        setActiveFile(fallback);
+        setCursorLine(1);
+        setCursorCol(1);
+        setSelectedText('');
+      }
+    }
+  };
+
+  // Close all other open editor tabs
+  const handleCloseOtherTabs = (fileName: string) => {
+    if (!Object.hasOwn(files, fileName)) return;
+    setTabs([fileName]);
+    if (activeFile !== fileName) {
+      setActiveFile(fileName);
+      setCursorLine(1);
+      setCursorCol(1);
+      setSelectedText('');
+    }
   };
 
   // Compilation function
@@ -798,10 +860,52 @@ export default function WorkspacePage() {
     setDiffState({ isOpen: false, originalText: '', suggestedText: '' });
   };
 
+  // Quick-AI Selection Pill & Editor Context Menu AI action
+  const handleQuickAIAction = (payload: QuickAIPayload) => {
+    if (payload.selectedText) {
+      setSelectedText(payload.selectedText);
+    }
+    setAiDrawerOpen(true);
+    setExternalAssistPrompt({
+      id: ++externalPromptSeq.current,
+      prompt: payload.prompt,
+      editSource: payload.editSource,
+      sourceSharing: payload.selectedText ? 'selection' : payload.editSource ? 'document' : 'none',
+      includeDiagnostics: false,
+      autoSend: false,
+    });
+  };
+
+  // ProblemsPanel one-click "Fix with Assist"
+  const handleFixWithAssist = (item: CompileDiagnostic) => {
+    const targetFile = item.file && Object.hasOwn(files, item.file) ? item.file : activeFile;
+    if (targetFile !== activeFile && Object.hasOwn(files, targetFile)) {
+      handleSelectFile(targetFile);
+      if (item.line) {
+        setSourceJump({
+          project: currentProject?.id || 'default',
+          file: targetFile,
+          line: item.line,
+          column: item.column || 1,
+        });
+      }
+    }
+    setAiDrawerOpen(true);
+    setExternalAssistPrompt({
+      id: ++externalPromptSeq.current,
+      prompt: `Fix this LaTeX compile error in ${item.file || activeFile}:${item.line || '?'} — ${item.message}`,
+      editSource: true,
+      sourceSharing: 'document',
+      includeDiagnostics: !problemsStale,
+      autoSend: false,
+    });
+  };
+
   // New file creation
   const handleCreateFile = (fileName: string, initialContent = '') => {
     const updated = { ...files, [fileName]: initialContent };
     setFiles(updated);
+    setTabs(prev => [...new Set([...prev, fileName])]);
     setActiveFile(fileName);
     scheduleSave(updated);
   };
@@ -812,9 +916,11 @@ export default function WorkspacePage() {
     const copy = { ...files };
     delete copy[fileName];
     setFiles(copy);
+    setTabs(prev => prev.filter(f => f !== fileName));
     if (activeFile === fileName) {
-      setActiveFile('main.tex');
-
+      const main = currentProject?.mainFile || 'main.tex';
+      const fallback = Object.hasOwn(copy, main) ? main : Object.keys(copy)[0] || 'main.tex';
+      setActiveFile(fallback);
     }
     scheduleSave(copy);
   };
@@ -840,7 +946,9 @@ export default function WorkspacePage() {
       });
       setFiles(restoredFiles);
       setCurrentProject(project=>project?{...project,mainFile:main}:project);
-      setActiveFile(restoredFiles[newActiveFile] !== undefined ? newActiveFile : main);
+      const restoredActive = restoredFiles[newActiveFile] !== undefined ? newActiveFile : main;
+      setTabs([restoredActive]);
+      setActiveFile(restoredActive);
       setEditorEpoch(epoch=>epoch+1);
       setIsModified(false); setWorkspaceError('');
       ++compileRevision.current; compiledSource.current=null; setPdfBlob(null); setCompileStatus('idle');
@@ -858,6 +966,7 @@ export default function WorkspacePage() {
         'references.bib': WELCOME_BIB_CONTENT,
       };
       setFiles(resetFiles);
+      setTabs(['main.tex']);
       setActiveFile('main.tex');
 
       scheduleSave(resetFiles);
@@ -889,17 +998,25 @@ export default function WorkspacePage() {
     }
   };
 
-  // Keyboard shortcut listener for Ctrl+B
+  // Keyboard shortcut listener for Ctrl+B, Ctrl+K, Ctrl+P, Ctrl+Shift+S, Ctrl+Shift+M, Alt+Shift+Z
   useEffect(() => {
     const handleGlobalKeys = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('[role="dialog"], [role="alertdialog"]')) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      if ((e.target as HTMLElement)?.closest?.('[role="dialog"], [role="alertdialog"]') || document.querySelector('dialog[open]')) return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setSidebarOpen(s => !s);
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setNavigator('commands');
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); setNavigator(e.shiftKey ? 'commands' : 'files'); }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); setNavigator('search'); }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setProblemsOpen(open => !open); }
+      if (!e.defaultPrevented && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) {
+        e.preventDefault();
+        setFocus(v => !v);
+      }
     };
     window.addEventListener('keydown', handleGlobalKeys);
     return () => window.removeEventListener('keydown', handleGlobalKeys);
@@ -921,7 +1038,7 @@ export default function WorkspacePage() {
   });
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
-      if(e.key==='Escape')setFocus(false);
+      if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]'))setFocus(false);
       if(e.key==='F12'&&(e.target as Element)?.closest?.('.cm-editor')){e.preventDefault();goDefinition();}
     };
     window.addEventListener('keydown',key);
@@ -957,7 +1074,8 @@ export default function WorkspacePage() {
       const scoped=source.replace('\\begin{document}','\\includeonly{'+chapter+'}\\begin{document}');
       void compileWithPayload({...files,[main]:scoped},main,engine,currentProject.id,'quick',false,true);
     }},
-    {id:'focus',label:'Toggle distraction-free writing',run:()=>{setFocus(v=>!v);}},
+    {id:'focus',label:'Toggle distraction-free writing',shortcut:'Alt+Shift+Z',run:()=>{setFocus(v=>!v);}},
+    {id:'global-settings',label:'Open Vezquill settings',run:()=>setGlobalSettingsTab('tex')},
     {id:'replace-all',label:'Replace across project',run:()=>showTools('replace')},
     {id:'keys',label:'Customize keyboard shortcuts',run:()=>showTools('keys')},
     {id:'rename-env',label:'Rename matching environment',run:()=>{
@@ -1037,10 +1155,31 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className={'workspace select-none'+(focus?' writing-only':'')} inert={gitBusy || undefined}>
+    <div
+      className={'workspace select-none'+(focus?' writing-only':'')}
+      data-zen-width={editorPrefs.zenReadingWidth}
+      inert={gitBusy || undefined}
+    >
       {dialog}
       <WorkbenchTools mode={tools} files={files} commands={commands} close={()=>showTools(null)} apply={next=>{setFiles(next);scheduleSave(next);}}/>
-      {navigatorMode && <WorkspaceNavigator key={navigatorMode} mode={navigatorMode} files={files} commands={commands} onJump={jumpToSource} onClose={() => setNavigator(null)} />}
+      {navigatorMode && (
+        <WorkspaceNavigator
+          key={navigatorMode}
+          mode={navigatorMode}
+          files={files}
+          projectFiles={files}
+          mainFile={currentProject?.mainFile || 'main.tex'}
+          commands={commands}
+          onJump={jumpToSource}
+          onClose={() => setNavigator(null)}
+          onResumeChat={id => {
+            setAiDrawerOpen(true);
+            setResumeSessionId(id);
+          }}
+          onOpenGlobalSettings={() => setGlobalSettingsTab('tex')}
+          onToggleZenMode={() => setFocus(v => !v)}
+        />
+      )}
       {/* Top Navbar */}
       <Navbar
         onDashboard={async()=>{
@@ -1132,6 +1271,9 @@ export default function WorkspacePage() {
         onResetDefault={handleResetToDefault}
         canStopServer={canStopServer}
         onStopServer={handleStopServer}
+        zenMode={focus}
+        onToggleZenMode={() => setFocus(v => !v)}
+        onOpenGlobalSettings={() => setGlobalSettingsTab('tex')}
       />
 
       <div className="workspace-toolbar">
@@ -1211,12 +1353,17 @@ export default function WorkspacePage() {
         >
           {/* Editor Tab Bar */}
           <div className="source-tabbar glass-panel flex items-center justify-between px-3 py-1.5 border-b border-white/5 z-10">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {Array.from(new Set([...tabs,activeFile])).filter(file=>Object.hasOwn(files,file)).map(file=><span className="file-chip" key={file}>
-                <button aria-pressed={activeFile===file} onClick={()=>handleSelectFile(file)}>{file}{isModified&&files[file]!==baseline[file]?' \u2022':''}</button>
-                {file!==activeFile&&<button aria-label={'Close '+file} onClick={()=>setTabs(prev=>prev.filter(f=>f!==file))}>&times;</button>}
-              </span>)}
-            </div>
+            <EditorTabs
+              tabs={tabs}
+              activeFile={activeFile}
+              files={files}
+              baseline={baseline}
+              isModified={isModified}
+              onSelectFile={handleSelectFile}
+              onCloseTab={handleCloseTab}
+              onCloseOtherTabs={handleCloseOtherTabs}
+              multiFileTabs={editorPrefs.multiFileTabs}
+            />
 
             <div className="flex items-center gap-1">
               {focus&&<button onClick={()=>setFocus(false)}>Exit focus</button>}
@@ -1257,6 +1404,7 @@ export default function WorkspacePage() {
               initialValue={files[activeFile] || ''}
               wordWrap={wordWrap}
               projectFiles={files}
+              activeFile={activeFile}
               onReady={() => setEditorEpoch(epoch => epoch + 1)}
               onChange={handleEditorChange}
               onCursorChange={(ln, col) => {
@@ -1267,6 +1415,8 @@ export default function WorkspacePage() {
               onCompileShortcut={handleCompile}
               onFindShortcut={() => setFindOpen(true)}
               onFormatShortcut={handleFormatCode}
+              onSyncTexForward={showPdfLocation}
+              onQuickAIAction={handleQuickAIAction}
             />
 
 
@@ -1292,7 +1442,7 @@ export default function WorkspacePage() {
             isCompiling={isCompiling}
             onSyncTexJump={handleSyncTexFromPDF}
           />
-          {problemsOpen && <div className="pdf-problems-popover"><ProblemsPanel filter={problemFilter} items={problems} stale={problemsStale} onJump={jumpToSource} onClose={() => setProblemsOpen(false)} onLog={() => setLogModalOpen(true)} /></div>}
+          {problemsOpen && <div className="pdf-problems-popover"><ProblemsPanel filter={problemFilter} items={problems} stale={problemsStale} onJump={jumpToSource} onClose={() => setProblemsOpen(false)} onLog={() => setLogModalOpen(true)} onFixWithAssist={handleFixWithAssist} /></div>}
         </section>
       </div>
 
@@ -1319,6 +1469,7 @@ export default function WorkspacePage() {
           onRequestDiff={handleRequestDiff}
           projectFiles={files}
           projectId={currentProject?.id || 'default'}
+          projectName={currentProject?.name}
           cursorLine={cursorLine}
           diagnostics={problems.filter(item => item.severity === 'error').slice(0,12).map(item => `${item.file || 'compiler'}:${item.line || '?'}: ${item.message}`).join('\n')}
           diagnosticsStale={problemsStale}
@@ -1333,6 +1484,9 @@ export default function WorkspacePage() {
             view.dispatch({ changes: { from, to: from + search.length, insert: replace }, annotations: isolateHistory.of('full'), userEvent: 'input.review' });
           }}
           onJumpToSource={jumpToSource}
+          onOpenGlobalSettings={tab => setGlobalSettingsTab(tab)}
+          externalPrompt={externalAssistPrompt}
+          resumeSessionId={resumeSessionId}
         />
       </aside>
       </div>
@@ -1355,6 +1509,27 @@ export default function WorkspacePage() {
         onOpenLog={() => setLogModalOpen(true)}
         problemCount={problems.length}
         onOpenProblems={() => setProblemsOpen(open => !open)}
+        activeSource={files[activeFile]?.startsWith('data:') ? '' : (files[activeFile] || '')}
+        wordGoal={currentProject?.wordGoal}
+        onOpenWordCount={() => setWordCountOpen(true)}
+        zenMode={focus}
+        onToggleZenMode={() => setFocus(v => !v)}
+      />
+
+      <GlobalSettingsModal
+        open={globalSettingsTab !== null}
+        initialTab={globalSettingsTab ?? 'tex'}
+        onClose={() => setGlobalSettingsTab(null)}
+        onEnginesSaved={() => {
+          fetch('/api/system')
+            .then(r => r.json())
+            .then(data => {
+              if (data?.settings?.defaultEngine && !currentProject) {
+                setEngine(data.settings.defaultEngine);
+              }
+            })
+            .catch(() => {});
+        }}
       />
 
       {/* Modals & Drawers */}

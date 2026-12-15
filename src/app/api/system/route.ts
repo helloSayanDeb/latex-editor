@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { POST as compileDocument } from '../compile/route';
 import { WELCOME_LATEX_CONTENT } from '@/lib/welcome-document';
+import { chatHistoryDir, getChatHistoryStorageBytes } from '@/lib/chat-history-store';
 const settingsPath = () => settingsFile(process.env.VEZQUILL_DATA_DIR || process.cwd());
 
 function settings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch { return {}; } }
@@ -98,6 +99,8 @@ export async function GET() {
     engineVersions,
     engineProblems: Object.fromEntries(['pdflatex', 'xelatex', 'lualatex'].map((engine, index) => [engine, health[index].problem])),
     enginePaths: Object.fromEntries(['pdflatex', 'xelatex', 'lualatex'].map(engine => [engine, resolveTool(engine)])),
+    chatHistoryDir: chatHistoryDir(),
+    chatHistoryBytes: getChatHistoryStorageBytes(),
     settings: settings(),
   });
 }
@@ -184,11 +187,15 @@ export async function POST(req: NextRequest) {
     if(body.action==='storage'){
       const base=process.env.VEZQUILL_DATA_DIR;
       if(!base)return NextResponse.json({error:'Start from setup.'},{status:400});
+      const historyDir=chatHistoryDir();
+      const resolvedHistoryDir=path.resolve(historyDir);
       const size=async(folder:string):Promise<number>=>{
         let total=0;
         const dir=await fs.promises.opendir(/*turbopackIgnore: true*/ folder);
         for await(const entry of dir){
+          if(entry.isSymbolicLink())continue;
           const file=path.join(folder,entry.name);
+          if(path.resolve(file)===resolvedHistoryDir)continue;
           if(entry.isDirectory()) total+=await size(file);
           else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file)).size;
         }
@@ -197,7 +204,7 @@ export async function POST(req: NextRequest) {
       const disk=await fs.promises.statfs(/*turbopackIgnore: true*/ base);
       let tools=0;
       for(const dir of JSON.parse(process.env.VEZQUILL_TOOLS||'[]')) tools+=await size(dir);
-      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize});
+      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize,chatHistoryDir:historyDir,chatHistoryBytes:getChatHistoryStorageBytes()});
     }
     if (body.action === 'open-uninstaller') {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||

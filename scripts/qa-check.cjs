@@ -9,12 +9,13 @@ checks.push(['scripts/wizard-regressions.cjs']);
 checks.push(['scripts/installer-regressions.cjs'],['scripts/update-source-tests.cjs'],['scripts/maintenance-tests.cjs'],['scripts/server-lifecycle-tests.cjs'],['scripts/project-save-regression.cjs']);
 checks.push(['scripts/package-regressions.cjs']);
 checks.push(['scripts/compiler-foundation-regressions.cjs']);
+checks.push(['scripts/chat-history-regressions.cjs'],['scripts/context-menu-policy-tests.cjs'],['scripts/editor-productivity-tests.cjs']);
 checks.push([path.join(path.dirname(require.resolve('typescript/package.json')),'bin','tsc'),'--noEmit']);
 checks.push([path.join(path.dirname(require.resolve('eslint/package.json')),'bin','eslint.js'),'.','--format','json','--output-file','tmp/qa-eslint.json']);
 const env = { ...process.env, VEZQUILL_TEST_URL: process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306' };
 env.VEZQUILL_PORT = new URL(env.VEZQUILL_TEST_URL).port;
 if(args.has('--api')) checks.push(...['workflow-regressions','edge-case-audit','engine-identity-audit','feature-audit','workspace-live-tests'].map(name=>['scripts/'+name+'.cjs']),['scripts/privacy-regressions.cjs','--live'],['scripts/format-regressions.cjs','--live']);
-if(args.has('--browser')) checks.push(...['interaction','workspace','studio','premium','quality','ai','build-history','dashboard-update','major','library','controls'].map(name=>['scripts/'+name+'-browser-tests.cjs']));
+if(args.has('--browser')) checks.push(...['interaction','workspace','studio','premium','quality','ai','build-history','dashboard-update','major','library','controls','ai-chat-history','context-menu','productivity'].map(name=>['scripts/'+name+'-browser-tests.cjs']));
 for(const command of checks) {
   const started=Date.now(); console.log('\nCHECK '+command.join(' '));
   const result=spawnSync(process.execPath,command,{cwd:root,env,stdio:'inherit',windowsHide:true,timeout:600000});

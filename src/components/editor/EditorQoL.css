@@ -1,0 +1,420 @@
+/* Editor QoL Suite & Workspace Sub-Panel Styles */
+
+/* 1. Multi-File Editor Tabs */
+.editor-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.editor-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+.workspace .editor-tabs-strip .file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.workspace .editor-tabs-strip .file-chip[data-active='true'] {
+  background: var(--accent-dim);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+}
+.workspace .editor-tabs-strip .file-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.workspace .editor-tabs-strip .file-chip[data-active='true']:hover {
+  background: var(--accent-dim);
+  color: var(--accent-text);
+}
+.editor-tab-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 3px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.editor-tab-select[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.editor-tab-dirty {
+  color: var(--accent, #ffb45e);
+  font-weight: 700;
+  line-height: 1;
+}
+.editor-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.editor-tab-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-main);
+}
+
+/* 2. Live KaTeX Math Preview Popover */
+.editor-math-popover {
+  position: absolute;
+  z-index: 45;
+  max-width: min(460px, calc(100% - 24px));
+  min-width: 140px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-accent, rgba(255, 180, 94, 0.35));
+  background: var(--bg-elevated, #202536);
+  color: var(--text-main, #f1f5f9);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  font-size: 13px;
+}
+.editor-math-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.editor-math-popover-close {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.editor-math-popover-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.editor-math-popover-body {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 2px 0;
+}
+.editor-math-popover-body .katex-display {
+  margin: 0.25em 0;
+}
+.editor-math-popover-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* 3. Floating Quick-AI Selection Pill */
+.editor-quick-ai-pill {
+  position: absolute;
+  z-index: 46;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: calc(100% - 20px);
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-accent, rgba(255, 180, 94, 0.35));
+  background: var(--bg-elevated, #202536);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  pointer-events: auto;
+}
+.editor-quick-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main, #f1f5f9);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.editor-quick-ai-btn:hover {
+  background: var(--accent-dim);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+}
+.editor-quick-ai-btn-primary {
+  background: var(--accent-dim);
+  color: var(--accent-text);
+  border-color: var(--border-accent);
+}
+
+/* 4. CSV / TSV / HTML Table Paste Banner */
+.editor-paste-banner {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 44;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-accent);
+  background: var(--bg-elevated, #202536);
+  color: var(--text-main);
+  font-size: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.editor-paste-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.editor-paste-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.editor-paste-booktabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* 5. StatusBar Word Count & Zen Controls */
+.status-word-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-medium);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button.status-word-count:hover {
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+  background: var(--accent-dim);
+}
+.status-word-goal-track {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.status-word-goal-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #ffb45e);
+  transition: width 0.2s ease;
+}
+.status-zen-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.status-zen-toggle[aria-pressed='true'],
+.status-zen-toggle:hover {
+  background: var(--accent-dim);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+}
+
+/* 6. ProblemsPanel No-Nested-Button Layout */
+.problems-list .problem-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border-top: 1px solid #ffffff05;
+}
+.problems-list .problem-row-jump {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  text-align: left;
+  gap: 9px;
+  align-items: baseline;
+  padding: 8px 14px 8px 18px;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+.problems-list .problem-row-jump svg {
+  flex-shrink: 0;
+  align-self: start;
+  margin-top: 2px;
+}
+.problems-list .problem-row-jump span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.problems-list .problem-row-jump small {
+  color: #a59d94;
+  max-width: 35%;
+  overflow-wrap: anywhere;
+}
+.problems-list .problem-row-jump:not(:disabled):hover {
+  background: #ffffff08;
+}
+.problems-list .problem-row-jump:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.problems-list .problem-fix-assist {
+  flex-shrink: 0;
+  margin-right: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-accent);
+  background: var(--accent-dim);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.problems-list .problem-fix-assist:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* 7. WorkspaceNavigator Outline & AI Chats Extensions */
+.navigator-outline-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.navigator-outline-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-medium);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+.navigator-chat-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 8. Zen Reading Width & 320px Toolbar Responsiveness */
+.workspace.writing-only[data-zen-width='comfortable'] .source-pane .cm-scroller {
+  width: 100%;
+}
+.workspace.writing-only[data-zen-width='comfortable'] .source-pane .cm-content {
+  max-width: 72ch;
+  width: 100%;
+  margin-inline: auto;
+}
+.workspace-zen-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  font-size: 11px;
+}
+.workspace-toolbar {
+  flex-wrap: wrap;
+}
+.workspace-view-controls {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .workspace .workspace-toolbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .workspace .workspace-view-controls {
+    gap: 4px;
+  }
+  .workspace .workspace-view-controls .workspace-zen-toggle span,
+  .workspace .workspace-topbar .workspace-zen-toggle span,
+  .workspace .workspace-view-controls .workspace-fullscreen span {
+    display: none;
+  }
+  .workspace .workspace-view-controls .workspace-zen-toggle,
+  .workspace .workspace-topbar .workspace-zen-toggle,
+  .workspace .workspace-view-controls .workspace-fullscreen {
+    padding: 0 8px !important;
+  }
+  .workspace .workspace-view-controls .layout-switch button {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-tabs-strip .file-chip,
+  .editor-quick-ai-btn,
+  .status-word-goal-fill {
+    transition: none !important;
+  }
+}

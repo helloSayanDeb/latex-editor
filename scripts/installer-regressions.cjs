@@ -33,7 +33,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.writeFileSync(path.join(target,'.vezquill-owner'),ledger.read(root).id);await removeComponent(root,ledger.read(root).components[0]);
   assert(!fs.existsSync(target));assert(fs.existsSync(path.join(outside,'keep')));assert.equal(ledger.read(root).components.length,0);
   fs.mkdirSync(path.join(root,'node_modules'));fs.writeFileSync(path.join(root,'node_modules','fixture'),'x');removeLocal(root,'node_modules');assert(!fs.existsSync(path.join(root,'node_modules')));
-  assert.throws(()=>removeLocal(root,'../other'),/Unapproved/);assert.throws(()=>removeLocal(root,'README.md'),/Unapproved/);
+  assert.throws(()=>removeLocal(root,'../other'),/Unapproved/);assert.throws(()=>removeLocal(root,'README.md'),/Unapproved/);assert.throws(()=>removeLocal(root,'chat-history'),/Unapproved/);
   const compiler=ledger.claim(root,'tiny'),runtime=ledger.claim(root,'node');
   const cache=ledger.claim(root,'npm-cache');
   assert.equal(ledger.claim(root,'npm-cache'),cache);
@@ -325,7 +325,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    await removeInstallation(fOverOrig.inst,fOverOrig.inst,{settingsMode:'overwrite'});
    assert.equal(fs.readFileSync(path.join(fOverOrig.inst,'vezquill-settings.json'),'utf8'),'{"pre":2}');
 
-   // Non-interactive --confirmed-full-cleanup preserves modified settings safely via 'keep'
+   // Non-interactive --confirmed-full-cleanup preserves modified settings safely via 'keep' and preserves chat-history
    const cliCopy=path.join(tcRoot,'cli-copy');fs.mkdirSync(path.join(cliCopy,'scripts'),{recursive:true});
    for(const f of ['uninstall-wizard.cjs','install-ledger.cjs','setup-core.cjs','install-settings.cjs','setup-terminal.cjs','setup-banner.cjs','brand-path.cjs','workspace-install.cjs']){
     fs.copyFileSync(path.join(__dirname,f),path.join(cliCopy,'scripts',f));
@@ -334,6 +334,28 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    const cliComp=ledger.claim(cliCopy,'miktex'),cliCache=ledger.claim(cliCopy,'npm-cache');
    workspace.prepare(cliCopy);
    fs.mkdirSync(path.join(cliCopy,'node_modules'));fs.mkdirSync(path.join(cliCopy,'.next'));
+   fs.mkdirSync(path.join(cliCopy,'projects','paper-1'),{recursive:true});
+   fs.writeFileSync(path.join(cliCopy,'projects','paper-1','main.tex'),'paper body');
+   const dataChatDir=path.join(cliCopy,'chat-history','sessions');
+   const appDataChatDir=path.join(tcRoot,'Vezquill','chat-history','sessions');
+   fs.mkdirSync(dataChatDir,{recursive:true});
+   fs.mkdirSync(appDataChatDir,{recursive:true});
+   const chatSample=JSON.stringify({schema:1,id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',messages:[{id:'m1',sender:'user',content:'Keep chat history'}]});
+   fs.writeFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),chatSample);
+   fs.writeFileSync(path.join(cliCopy,'chat-history','index.json'),JSON.stringify({schema:1,sessions:[]}));
+   fs.writeFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),chatSample);
+   fs.writeFileSync(path.join(tcRoot,'Vezquill','chat-history','index.json'),JSON.stringify({schema:1,sessions:[]}));
+   const prevDataDirEnv=process.env.VEZQUILL_DATA_DIR, prevChatDirEnv=process.env.VEZQUILL_CHAT_HISTORY_DIR;
+   try{
+    delete process.env.VEZQUILL_CHAT_HISTORY_DIR;
+    process.env.VEZQUILL_DATA_DIR=cliCopy;
+    assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(cliCopy,'chat-history')));
+    delete process.env.VEZQUILL_DATA_DIR;
+    assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(tcRoot,'Vezquill','chat-history')));
+   }finally{
+    if(prevDataDirEnv===undefined)delete process.env.VEZQUILL_DATA_DIR;else process.env.VEZQUILL_DATA_DIR=prevDataDirEnv;
+    if(prevChatDirEnv===undefined)delete process.env.VEZQUILL_CHAT_HISTORY_DIR;else process.env.VEZQUILL_CHAT_HISTORY_DIR=prevChatDirEnv;
+   }
    settings.write(cliCopy,cliCopy,{defaultEngine:'pdflatex'});
    fs.writeFileSync(path.join(cliCopy,'vezquill-settings.json'),'{"defaultEngine":"lualatex","backupMinutes":30}');
    const cliOut=require('node:child_process').spawnSync(process.execPath,[path.join(cliCopy,'scripts','uninstall-wizard.cjs'),'--confirmed-full-cleanup'],{
@@ -343,6 +365,17 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert.equal(cliOut.status,0,cliOut.stderr||cliOut.stdout);
    assert(!fs.existsSync(cliComp)&&!fs.existsSync(cliCache)&&!fs.existsSync(path.join(cliCopy,'node_modules')));
    assert.equal(JSON.parse(fs.readFileSync(path.join(cliCopy,'vezquill-settings.json'),'utf8')).backupMinutes,30);
+   assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
+   assert.equal(fs.readFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
+   // Simulate individual 'papers' deletion (DELETE PAPERS -> removeLocal(data, 'projects'))
+   removeLocal(cliCopy,'projects');
+   assert(!fs.existsSync(path.join(cliCopy,'projects')));
+   assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
+   assert.equal(fs.readFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
+   // Full removeInstallation also leaves chat-history untouched
+   await removeInstallation(cliCopy,cliCopy,{settingsMode:'keep'});
+   assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
+   assert.equal(fs.readFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
   }finally{
    if(prevLocalAppData===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=prevLocalAppData;
    if(prevHome===undefined)delete process.env.HOME;else process.env.HOME=prevHome;

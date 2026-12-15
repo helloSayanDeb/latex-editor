@@ -6,6 +6,7 @@ import {FileText,Folder,FolderPlus,LayoutGrid,List,Trash2,X,MoreHorizontal,Star,
 import type {ProjectMetadata} from '@/lib/project-store';
 import type {Organization,RecycledFolder} from '@/lib/project-library';
 import {Dropdown} from './Dropdown';
+import {isContextMenuZoneEnabled} from '@/lib/context-menu-policy';
 import './documents.css';
 
 type Paper=Pick<ProjectMetadata,'id'|'name'|'updatedAt'|'createdAt'>;
@@ -210,6 +211,10 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     setMenu(null);
   }
   function openFolderMenu(e:React.MouseEvent,path:string,recycled=false){
+    if(e.type==='contextmenu'){
+      if((e.target as HTMLElement|null)?.closest('input, textarea')){setMenu(null);return;}
+      if(!isContextMenuZoneEnabled('documents')){setMenu(null);return;}
+    }
     e.preventDefault();e.stopPropagation();
     const rect=e.currentTarget.getBoundingClientRect();
     setMenu({kind:'folder',path,recycled,x:e.clientX||rect.left,y:e.clientY||rect.bottom});
@@ -271,7 +276,7 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
     {!library&&error&&<p role="alert">{error}</p>}
     <button className="btn-secondary browse-docs" onClick={()=>{navigate('All papers');dialog.current?.showModal();}}><Files size={16}/> Browse all documents</button>
     <Backups/>
-    <dialog className="documents" ref={dialog} aria-label="Documents" onClick={()=>setMenu(null)}
+    <dialog className="documents" data-context-zone="documents" ref={dialog} aria-label="Documents" onClick={()=>setMenu(null)} onContextMenu={()=>setMenu(null)}
       onCancel={e=>{if(menu||editing){e.preventDefault();setMenu(null);edit('');}}}
       onKeyDown={e=>{
         if(menu){
@@ -414,6 +419,10 @@ export function ProjectLibrary({papers,setPapers,onCreate}:{papers:ProjectMetada
             {visible.map(p=>{
               const meta=(bin?library?.trashLabels?.[p.id]:library?.labels[p.id])||blank;
               const open=(e:React.MouseEvent)=>{
+                if(e.type==='contextmenu'){
+                  if((e.target as HTMLElement|null)?.closest('input, textarea')){setMenu(null);return;}
+                  if(!isContextMenuZoneEnabled('documents')){setMenu(null);return;}
+                }
                 e.preventDefault();e.stopPropagation();
                 const rect=e.currentTarget.getBoundingClientRect();
                 setMenu({kind:'paper',paper:p,x:e.clientX||rect.left,y:e.clientY||rect.bottom});

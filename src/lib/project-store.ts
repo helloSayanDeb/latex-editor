@@ -18,6 +18,7 @@ export interface ProjectMetadata {
   mainFile: string;
   buildRecipe?: BuildRecipe;
   autoCompile?: boolean;
+  wordGoal?: number;
 }
 
 export interface ProjectData {
@@ -178,7 +179,7 @@ export function getProject(projectId: string): ProjectData | null {
 
 export function saveProject(
   projectId: string,
-  data: { name?: string; engine?: 'pdflatex' | 'xelatex' | 'lualatex'; mainFile?: string; buildRecipe?: BuildRecipe; autoCompile?: boolean; files: Record<string, string> }
+  data: { name?: string; engine?: 'pdflatex' | 'xelatex' | 'lualatex'; mainFile?: string; buildRecipe?: BuildRecipe; autoCompile?: boolean; wordGoal?: number | null; files: Record<string, string> }
 ): ProjectMetadata {
   ensureProjectsDir();
   const cleanId = sanitizeProjectId(projectId);
@@ -190,6 +191,17 @@ export function saveProject(
   if (data.engine !== undefined && !['pdflatex','xelatex','lualatex'].includes(data.engine)) throw new Error('Unsupported compiler.');
   const recipe = data.buildRecipe === undefined ? undefined : buildRecipe(data.buildRecipe);
   if (data.autoCompile !== undefined && typeof data.autoCompile !== 'boolean') throw new Error('Invalid automatic compilation setting.');
+  if (data.wordGoal !== undefined && data.wordGoal !== null && data.wordGoal !== 0) {
+    if (
+      typeof data.wordGoal !== 'number' ||
+      !Number.isFinite(data.wordGoal) ||
+      !Number.isInteger(data.wordGoal) ||
+      data.wordGoal < 1 ||
+      data.wordGoal > 1_000_000
+    ) {
+      throw new Error('Word goal must be between 1 and 1,000,000.');
+    }
+  }
   const projDir = path.join(PROJECTS_DIR, cleanId);
   recoverProjectSave(projDir);
   const previous = fs.existsSync(path.join(projDir, 'project.json')) ? getProject(cleanId) : null;
@@ -228,6 +240,11 @@ export function saveProject(
   }
   if (recipe !== undefined) metadata.buildRecipe = recipe;
   if (data.autoCompile !== undefined) metadata.autoCompile = data.autoCompile;
+  if (data.wordGoal === null || data.wordGoal === 0) {
+    delete metadata.wordGoal;
+  } else if (data.wordGoal !== undefined) {
+    metadata.wordGoal = data.wordGoal;
+  }
   if (data.engine) metadata.engine = data.engine;
   if (data.mainFile) metadata.mainFile = data.mainFile;
   metadata.revision = (metadata.revision ?? 0) + 1;

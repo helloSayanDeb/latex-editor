@@ -13,6 +13,15 @@ try {
  fs.mkdirSync(temp);fs.mkdirSync(scripts,{recursive:true});
  fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),path.join(scripts,'uninstall-windows.ps1'));
  const id=crypto.randomUUID(),target=path.join(local,'Lemmata','toolchains',id,'node');
+ const chatHistoryRoot=path.join(local,'Vezquill','chat-history');
+ const chatSessions=path.join(chatHistoryRoot,'sessions');
+ const chatId=crypto.randomUUID();
+ const chatSessionFile=path.join(chatSessions,chatId+'.json');
+ const chatIndexFile=path.join(chatHistoryRoot,'index.json');
+ const chatPayload=JSON.stringify({schema:1,id:chatId,title:'Preserved Windows chat',messages:[{id:'m1',sender:'user',content:'Do not delete during Windows uninstall'}]});
+ fs.mkdirSync(chatSessions,{recursive:true});
+ fs.writeFileSync(chatSessionFile,chatPayload);
+ fs.writeFileSync(chatIndexFile,JSON.stringify({schema:1,sessions:[{id:chatId}]}));
  fs.mkdirSync(path.join(target,'runtime'),{recursive:true});
  fs.copyFileSync(process.execPath,path.join(target,'runtime','node.exe'));
  fs.writeFileSync(path.join(target,'.vezquill-owner'),id);
@@ -33,7 +42,9 @@ try {
  assert(!fs.existsSync(batch));assert.doesNotMatch(result.stderr,/batch file cannot be found/i);
  assert(!fs.existsSync(target));assert(!fs.existsSync(scripts));assert(!fs.existsSync(path.join(root,'.vezquill-install.json')));
  assert.deepEqual(fs.readdirSync(temp),[]);
- console.log('PASS private Node, bootstrap scripts, receipt and temporary helper removed synchronously');
+ assert.equal(fs.readFileSync(chatSessionFile,'utf8'),chatPayload);
+ assert(fs.existsSync(chatIndexFile));
+ console.log('PASS private Node, bootstrap scripts, receipt and temporary helper removed synchronously while preserving chat-history');
  fs.mkdirSync(scripts);
  const launcher=path.join(scripts,'uninstall-windows.ps1');
  fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),launcher);
@@ -52,7 +63,9 @@ try {
  assert.equal(partial.status,0,partial.stderr);
  assert(!fs.existsSync(target));assert(!fs.existsSync(launcher));assert(!fs.existsSync(path.join(root,'.vezquill-install.json')));
  assert.equal(fs.readFileSync(path.join(root,'paper.tex'),'utf8'),'user document');
- console.log('PASS interrupted bootstrap uninstall without Node');
+ assert.equal(fs.readFileSync(chatSessionFile,'utf8'),chatPayload);
+ assert(fs.existsSync(chatIndexFile));
+ console.log('PASS interrupted bootstrap uninstall without Node preserves paper and chat-history');
  fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),launcher);
  const wrapper=path.join(fixture,'legacy-test.ps1');
  fs.writeFileSync(wrapper,`function global:winget.exe {
