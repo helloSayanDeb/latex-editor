@@ -251,10 +251,10 @@ function ensureStorageLayout(): { baseDir: string; sessionsDir: string; indexPat
   assertNotSymlink(sessionsDir, 'chat history sessions directory');
   assertNotSymlink(indexPath, 'chat history index');
 
-  if (!fs.existsSync(baseDir)) {
+  if (!fs.existsSync(/*turbopackIgnore: true*/ baseDir)) {
     fs.mkdirSync(baseDir, { recursive: true, mode: 0o700 });
   }
-  if (!fs.existsSync(sessionsDir)) {
+  if (!fs.existsSync(/*turbopackIgnore: true*/ sessionsDir)) {
     fs.mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
   }
   assertNotSymlink(baseDir, 'chat history directory');
@@ -706,7 +706,7 @@ export function getChatHistoryStorageBytes(): number {
   const baseDir = chatHistoryDir();
   migrateLegacyChatHistoryIfNeeded(baseDir);
   assertNotSymlink(baseDir, 'chat history directory');
-  if (!fs.existsSync(baseDir)) return 0;
+  if (!fs.existsSync(/*turbopackIgnore: true*/ baseDir)) return 0;
 
   let total = 0;
   const stack = [baseDir];

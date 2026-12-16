@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { version } from '../../package.json';
 import Link from 'next/link';
-import { ArrowUpRight, Copy, Plus, Power, Settings } from 'lucide-react';
+import { ArrowUpRight, Copy, Loader2, Plus, Power, RefreshCw, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { useServerSession } from '@/components/BackupSession';
 import { useAppDialog } from '@/components/AppDialog';
@@ -28,6 +28,7 @@ type System = {
   canOpenUninstaller: boolean;
   platform: string;
   uninstallCommand: string | null;
+  lastUpdateError?: string | null;
 };
 
 async function api(url: string, body?: object) {
@@ -45,48 +46,125 @@ function subscribeNetwork(change:()=>void) {
   return ()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};
 }
 
-function UpdateCheck({system}:{system:System|null}) {
+type RebuildNotice = {
+  installation: string;
+  initialRunId: string;
+  startedAt: number;
+  label: string;
+};
+
+function formatElapsedSeconds(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:()=>void}) {
   const online=useSyncExternalStore(subscribeNetwork,()=>navigator.onLine,()=>false);
   const { ask: askUpdate, dialog: updateDialog } = useAppDialog();
   const [last,setLast]=useState('');
   useEffect(()=>{queueMicrotask(()=>{try {setLast(localStorage.getItem('vezquill-checked')||'');}catch{}});},[]);
-  const [notice,setNotice]=useState('');
+  const [notice,setNotice]=useState<RebuildNotice|null>(null);
+  const [elapsedSec,setElapsedSec]=useState(0);
+  const [manualStatus,setManualStatus]=useState('');
+  const [reloading,setReloading]=useState(false);
   const [busy,setBusy]=useState(false);
   const [result,setResult]=useState<{available:string;newer:boolean;differentBuild?:boolean;mainUpdate?:boolean;mainAheadBy?:number;mainRevision?:string;notes?:string} | null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
-    if(!notice||!system)return;
+    if(!notice)return;
+    const activeNotice=notice;
     const controller=new AbortController();
     let timer:ReturnType<typeof setTimeout>;
     const until=Date.now()+30*60_000;
+    const elapsedTimer=setInterval(()=>{
+      setElapsedSec(Math.floor((Date.now()-activeNotice.startedAt)/1000));
+    },1000);
+    async function probeOnce(fromUserClick=false){
+      if(controller.signal.aborted)return false;
+      try{
+        const page=await fetch('/',{
+          method:'HEAD',
+          cache:'no-store',
+          redirect:'error',
+          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(3500)]),
+        });
+        const inst=page.headers.get('x-vezquill-installation');
+        const nextRun=page.headers.get('x-vezquill-run');
+        if(page.ok && inst===activeNotice.installation && nextRun && nextRun!==activeNotice.initialRunId){
+          setReloading(true);
+          setManualStatus('Update complete — reloading Vezquill now…');
+          window.location.reload();
+          return true;
+        }
+        if(fromUserClick){
+          setManualStatus(
+            page.ok
+              ? 'Server is still shutting down for rebuild — waiting for the new build to start…'
+              : 'Server is still restarting — retrying automatically…'
+          );
+        }
+      }catch{
+        if(fromUserClick){
+          setManualStatus('Still rebuilding Vezquill in the background — the new server is not up yet.');
+        }
+      }
+      return false;
+    }
     async function reconnect(){
       if(controller.signal.aborted)return;
       if(Date.now()>until){
-        setNotice('');
-        setError('Reconnect timed out. Check the setup terminal before reopening Vezquill.');
+        setNotice(null);
+        setError('Reconnect timed out after 30 minutes. Check the server status or restart Vezquill from your Desktop shortcut.');
         setBusy(false);
         return;
       }
-      try{
-        const page=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])});
-        if(page.ok && page.headers.get('x-vezquill-installation')===notice &&
-           page.headers.get('x-vezquill-run') && page.headers.get('x-vezquill-run')!==system?.runId){
-          window.location.reload();
-          return;
-        }
-      }catch{/* Expected while rebuilding. */}
-      if(!controller.signal.aborted)timer=setTimeout(reconnect,2000);
+      const reloaded=await probeOnce(false);
+      if(reloaded)return;
+      if(!controller.signal.aborted)timer=setTimeout(reconnect,1500);
     }
-    timer=setTimeout(reconnect,2000);
-    return ()=>{controller.abort();clearTimeout(timer);};
-  },[notice,system]);
+    const onResumeVisible=()=>{
+      if(typeof document==='undefined'||document.visibilityState==='visible'){
+        void probeOnce(false);
+      }
+    };
+    window.addEventListener('focus',onResumeVisible);
+    document.addEventListener('visibilitychange',onResumeVisible);
+    timer=setTimeout(reconnect,1500);
+    return ()=>{
+      controller.abort();
+      clearTimeout(timer);
+      clearInterval(elapsedTimer);
+      window.removeEventListener('focus',onResumeVisible);
+      document.removeEventListener('visibilitychange',onResumeVisible);
+    };
+  },[notice]);
+  async function manualRefreshCheck(){
+    if(!notice||reloading)return;
+    setManualStatus('Checking whether the rebuilt server is ready…');
+    try{
+      const page=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3500)});
+      const inst=page.headers.get('x-vezquill-installation');
+      const nextRun=page.headers.get('x-vezquill-run');
+      if(page.ok && inst===notice.installation && nextRun && nextRun!==notice.initialRunId){
+        setReloading(true);
+        setManualStatus('Update complete — reloading Vezquill now…');
+        window.location.reload();
+        return;
+      }
+      setManualStatus('Still rebuilding or restarting — please keep this tab open.');
+    }catch{
+      setManualStatus(`Still rebuilding (${formatElapsedSeconds(elapsedSec)} elapsed) — usually takes 45–120 seconds.`);
+    }
+  }
   async function maintain(target:string|null,targetRevision?:string|null){
     const actionLabel=targetRevision
       ? 'install the latest v'+(target||version)+' fix update'
       : target ? 'install v'+target : 'rebuild this installation';
     const keepCopy=system?.idleShutdown
-      ? 'Keep this tab open. Vezquill will restart automatically.'
-      : 'Keep this tab and the terminal open. Vezquill will restart automatically.';
+      ? 'Keep this tab open — rebuilding typically takes 45–120 seconds, and Vezquill will restart and reload automatically.'
+      : 'Keep this tab and the terminal open — rebuilding typically takes 45–120 seconds, and Vezquill will restart automatically.';
     if(!system?.managed||busy)return;
     const confirmed=await askUpdate({
       title: targetRevision ? 'Install fix update?' : target ? `Install v${target}?` : 'Repair installation?',
@@ -100,9 +178,14 @@ function UpdateCheck({system}:{system:System|null}) {
     try{
       const response=await fetch('/',{method:'HEAD',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
       const installation=response.headers.get('x-vezquill-installation');
+      const currentRun=response.headers.get('x-vezquill-run') || system.runId;
       if(!response.ok||!installation)throw Error('Cannot identify this installation. Reload and try again.');
       await api('/api/system',{action:'maintenance',runId:system.runId,confirmStop:true,version:target,...(targetRevision?{targetRevision}:{})});
-      setNotice(installation);
+      stopHeartbeat();
+      setManualStatus('');
+      setElapsedSec(0);
+      setReloading(false);
+      setNotice({installation,initialRunId:currentRun,startedAt:Date.now(),label:actionLabel});
     }catch(e){setError((e as Error).message);setBusy(false);}
   }
   async function check(){
@@ -115,7 +198,35 @@ function UpdateCheck({system}:{system:System|null}) {
     catch(problem){ setError((problem as Error).message); }
     finally {setBusy(false);}
   }
-  if(notice)return <p role="status">{system?.idleShutdown?'Rebuilding Vezquill in the background. Keep this tab open — this page will reconnect automatically after restart.':'Rebuilding Vezquill. Keep this tab and the setup terminal open for progress. This page will reconnect automatically after restart.'}</p>;
+  if(notice){
+    const stageText=reloading
+      ? 'Restart detected — reloading Vezquill…'
+      : elapsedSec<12
+      ? 'Stopping server and downloading update archive…'
+      : elapsedSec<45
+      ? 'Installing dependencies and building production bundle…'
+      : 'Finalizing production build and restarting Vezquill…';
+    return <div className="dashboard-update-progress" role="status" aria-live="polite">
+      <div className="dashboard-update-progress-head">
+        <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+        <strong>{reloading ? 'Restarted — refreshing Vezquill…' : 'Rebuilding Vezquill in the background'}</strong>
+        <span className="dashboard-update-elapsed">Elapsed {formatElapsedSeconds(elapsedSec)} · ~45–120s typical</span>
+      </div>
+      <div className="dashboard-update-meter" aria-hidden="true"><div className="dashboard-update-meter-bar" /></div>
+      <p className="dashboard-update-stage">{stageText}</p>
+      <p className="dashboard-update-hint">
+        {system?.idleShutdown
+          ? 'Keep this tab open — do not close Vezquill or run Setup manually while rebuilding. This page checks every 1.5s and reloads automatically after restart.'
+          : 'Keep this tab and the setup terminal open. This page checks every 1.5s and reloads automatically after restart.'}
+      </p>
+      <div className="dashboard-update-actions">
+        <button type="button" className="btn-secondary" disabled={reloading} onClick={()=>void manualRefreshCheck()}>
+          <RefreshCw size={14} aria-hidden="true" /> Refresh now
+        </button>
+        {manualStatus && <small>{manualStatus}</small>}
+      </div>
+    </div>;
+  }
   return <div className="home-actions dashboard-updates" aria-live="polite">
     <span>Installed v{version}</span>
     <button className="btn-secondary" disabled={!online || busy} onClick={check}>
@@ -249,7 +360,8 @@ export default function Dashboard() {
       </section> : stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
         <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
       </section> : <>
-        <UpdateCheck system={system}/>
+        <UpdateCheck system={system} stopHeartbeat={stopHeartbeat}/>
+        {system?.lastUpdateError && <p role="alert">Last update attempt failed (previous build kept running): {system.lastUpdateError}</p>}
         <section className="home-heading">
           <div className="home-intro">
           <span className="plate-label">01 / Local workspace</span>

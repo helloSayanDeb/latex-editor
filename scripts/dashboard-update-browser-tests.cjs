@@ -75,10 +75,15 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     const dlg2=p2.locator('dialog.app-dialog[open]');
     await dlg2.waitFor();
     assert((await dlg2.innerText()).includes('Keep this tab and the terminal open'));
-    const reloaded=p2.waitForNavigation({waitUntil:'load'});
-    await dlg2.getByRole('button',{name:'Install & restart'}).click();
-    await p2.getByText(/Rebuilding Vezquill/).waitFor();
-    await reloaded;
+    const [reloaded]=await Promise.all([
+      p2.waitForNavigation({waitUntil:'load'}),
+      (async()=>{
+        await dlg2.getByRole('button',{name:'Install & restart'}).click();
+        await p2.getByText(/Rebuilding Vezquill/).waitFor();
+        await p2.getByRole('button',{name:'Refresh now'}).waitFor();
+      })(),
+    ]);
+    void reloaded;
     assert.equal(maintenancePayloads.length,1);
     assert.equal(maintenancePayloads[0].version,'2.0.5');
     assert.equal(maintenancePayloads[0].confirmStop,true);
@@ -130,12 +135,19 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await dlg3.getByRole('button',{name:'Cancel'}).click();
     assert.equal(await p3.locator('dialog.app-dialog[open]').count(),0);
     assert.equal(mainPayloads.length,0);
-    const reloaded3=p3.waitForNavigation({waitUntil:'load'});
-    await installFix.click();
-    await dlg3.waitFor();
-    await dlg3.getByRole('button',{name:'Install & restart'}).click();
-    await p3.getByText(/Rebuilding Vezquill.*Keep this tab open/).waitFor();
-    await reloaded3;
+    const [reloaded3]=await Promise.all([
+      p3.waitForNavigation({waitUntil:'load'}),
+      (async()=>{
+        await installFix.click();
+        await dlg3.waitFor();
+        await dlg3.getByRole('button',{name:'Install & restart'}).click();
+        const progressCard=p3.locator('.dashboard-update-progress');
+        await progressCard.getByText(/Rebuilding Vezquill in the background/).waitFor();
+        await progressCard.getByText(/Keep this tab open/).waitFor();
+        await progressCard.getByText(/45–120s typical/).waitFor();
+      })(),
+    ]);
+    void reloaded3;
     assert.equal(mainPayloads.length,1);
     assert.equal(mainPayloads[0].version,'2.0.5');
     assert.equal(mainPayloads[0].targetRevision,fixSha);

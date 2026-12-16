@@ -101,6 +101,7 @@ export async function GET() {
     enginePaths: Object.fromEntries(['pdflatex', 'xelatex', 'lualatex'].map(engine => [engine, resolveTool(engine)])),
     chatHistoryDir: chatHistoryDir(),
     chatHistoryBytes: getChatHistoryStorageBytes(),
+    lastUpdateError: process.env.VEZQUILL_UPDATE_ERROR || null,
     settings: settings(),
   });
 }

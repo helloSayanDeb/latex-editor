@@ -96,7 +96,7 @@ export function getToolVersion(cmd: string): string | null {
   try {
     const executable = resolveTool(cmd);
     if (!executable) return null;
-    const out = execFileSync(executable, ['--version'], { encoding: 'utf8', stdio: ['ignore','pipe','ignore'], env: process.env, timeout: 5000, windowsHide: true });
+    const out = execFileSync(/*turbopackIgnore: true*/ executable, ['--version'], { encoding: 'utf8', stdio: ['ignore','pipe','ignore'], env: process.env, timeout: 5000, windowsHide: true });
     return out.split(/\r?\n/).find(line => line.trim())?.trim() || null;
   } catch {
     return null;

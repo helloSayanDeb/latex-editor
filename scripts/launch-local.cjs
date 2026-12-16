@@ -175,32 +175,39 @@ async function launch() {
   child.once('exit', async code => {
     for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, stop);
     if (maintenance) {
+      let nextEnv = { ...process.env };
+      delete nextEnv.VEZQUILL_UPDATE_ERROR;
       try {
         await require('./maintenance.cjs').maintain(root, maintenance.version, maintenance.targetRevision);
         console.log('Maintenance complete. Restarting Vezquill on http://127.0.0.1:' + port + '/ ...');
-        if (isSupervisor) {
-          const next = spawn(process.execPath, [__filename, ...process.argv.slice(2)], {
-            cwd: root, detached: true, stdio: 'inherit', windowsHide: true, env: process.env,
-          });
-          next.once('error', error => { console.error('Restart failed:', error.message); process.exit(1); });
-          next.once('spawn', () => { next.unref(); process.exit(0); });
-          return;
-        }
+      } catch (error) {
+        const msg = (error && error.message ? error.message : String(error || 'Maintenance failed')).slice(0, 500);
+        console.error('Maintenance or restart failed:', msg);
+        nextEnv.VEZQUILL_UPDATE_ERROR = msg;
+        if (!isSupervisor) { process.exit(1); return; }
+      }
+      if (isSupervisor) {
         const next = spawn(process.execPath, [__filename, ...process.argv.slice(2)], {
-          cwd: root, stdio: 'inherit', windowsHide: true, env: process.env,
+          cwd: root, detached: true, stdio: 'inherit', windowsHide: true, env: nextEnv,
         });
-        const forward = () => next.kill();
-        for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, forward);
-        next.once('error', error => {
-          for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
-          console.error('Restart failed:', error.message);
-          process.exit(1);
-        });
-        next.once('exit', nextCode => {
-          for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
-          process.exit(nextCode ?? 0);
-        });
-      } catch (error) { console.error('Maintenance or restart failed:', error.message); process.exit(1); }
+        next.once('error', error => { console.error('Restart failed:', error.message); process.exit(1); });
+        next.once('spawn', () => { next.unref(); process.exit(0); });
+        return;
+      }
+      const next = spawn(process.execPath, [__filename, ...process.argv.slice(2)], {
+        cwd: root, stdio: 'inherit', windowsHide: true, env: nextEnv,
+      });
+      const forward = () => next.kill();
+      for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, forward);
+      next.once('error', error => {
+        for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
+        console.error('Restart failed:', error.message);
+        process.exit(1);
+      });
+      next.once('exit', nextCode => {
+        for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
+        process.exit(nextCode ?? 0);
+      });
       return;
     }
     if (uninstallRequested) {
