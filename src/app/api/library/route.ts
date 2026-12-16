@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {PROJECTS_DIR} from '@/lib/data-path';
+import {sanitizeProjectId, validateFilename} from '@/lib/security';
 import {getProject,listProjects,saveProject,deleteProject} from '@/lib/project-store';
 import {
   emptyRecycleBin,
@@ -19,12 +23,56 @@ import {readRequestJSON} from '@/lib/request-limits';
 import type {NextRequest} from 'next/server';
 import {randomUUID} from 'node:crypto';
 
+function measureProjectSummary(rootDir: string, id: string): { files: number; bytes: number } {
+  try {
+    const clean = sanitizeProjectId(id);
+    const projDir = path.join(rootDir, clean);
+    let files = 0;
+    let bytes = 0;
+    const walk = (dir: string, rel: string) => {
+      let entries: fs.Dirent[];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        if (!rel && entry.name === 'project.json') continue;
+        const full = path.join(dir, entry.name);
+        const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) walk(full, nextRel);
+        else if (entry.isFile() && validateFilename(nextRel)) {
+          files++;
+          try { bytes += fs.lstatSync(full).size; } catch { /* Ignore transient stat errors. */ }
+        }
+      }
+    };
+    walk(projDir, '');
+    return { files: Math.max(1, files), bytes };
+  } catch {
+    return { files: 1, bytes: 0 };
+  }
+}
+
 function library(extra:Record<string,unknown>={}){
   const projects=listProjects();
   const trash=recycled();
+  const fileCounts: Record<string, number> = {};
+  const projectSizes: Record<string, number> = {};
+  for (const p of projects) {
+    const stats = measureProjectSummary(PROJECTS_DIR, p.id);
+    fileCounts[p.id] = stats.files;
+    projectSizes[p.id] = stats.bytes;
+  }
+  const recycleRoot = path.join(PROJECTS_DIR, '.recycle');
+  for (const t of trash) {
+    const stats = measureProjectSummary(recycleRoot, t.id);
+    fileCounts[t.id] = stats.files;
+    projectSizes[t.id] = stats.bytes;
+  }
   return Response.json({
     ok:true,
     projects,
+    fileCounts,
+    projectSizes,
     labels:Object.fromEntries(projects.map(p=>[p.id,organization(p.id)])),
     trashLabels:Object.fromEntries(trash.map(p=>[p.id,organization(p.id)])),
     folders:[...folders()],

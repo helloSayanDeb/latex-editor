@@ -19,7 +19,7 @@ function standardInstallDir(){
   return !fs.existsSync(current)&&fs.existsSync(legacy)?legacy:current;
 }
 
-function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
+function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache','crawl4ai'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
 function save(root,data){
  const target=filename(root), temporary=target+'.'+crypto.randomUUID()+'.tmp';
  try{
@@ -52,7 +52,7 @@ function writeRootMarker(base, root){
  }finally{fs.rmSync(tmp,{force:true});}
 }
 function claim(root,id){
- if(!['tiny','texlive','miktex','node','npm-cache'].includes(id))throw new Error('Invalid managed component.');
+ if(!['tiny','texlive','miktex','node','npm-cache','crawl4ai'].includes(id))throw new Error('Invalid managed component.');
  const target=path.join(toolBase(root),id);
  const previous=read(root).components.find(item=>item.id===id);
  if(previous && fs.existsSync(target)){
@@ -172,7 +172,7 @@ function findOrphanToolchains(excludeRoots=[]){
     // Legacy toolchain without .vezquill-root: verify at least one recognized component with matching owner ID
     const subEntries=fs.readdirSync(full,{withFileTypes:true}).filter(d=>d.isDirectory());
     const validOwners=subEntries.filter(d=>{
-     if(!['node','miktex','tiny','texlive','npm-cache'].includes(d.name))return false;
+     if(!['node','miktex','tiny','texlive','npm-cache','crawl4ai'].includes(d.name))return false;
      const ownerFile=require('./brand-path.cjs')(path.join(full,d.name),'.vezquill-owner');
      const ost=fs.lstatSync(ownerFile,{throwIfNoEntry:false});
      return ost?.isFile()&&fs.readFileSync(ownerFile,'utf8').trim()===entry.name;

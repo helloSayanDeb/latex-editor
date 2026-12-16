@@ -1,0 +1,280 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import './FolderColorPicker.css';
+
+const PRESET_SWATCHES = [
+  '#efb96f',
+  '#80b5ed',
+  '#91bca4',
+  '#ca9def',
+  '#ee9ba6',
+  '#f59e0b',
+  '#38bdf8',
+  '#fb7185',
+];
+
+function clamp(n: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function normalizeHex(input: string, fallback = '#efb96f'): string {
+  const clean = input.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(clean)) return clean;
+  if (/^[0-9a-f]{6}$/.test(clean)) return `#${clean}`;
+  return fallback;
+}
+
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const safe = normalizeHex(hex).slice(1);
+  const r = parseInt(safe.slice(0, 2), 16) / 255;
+  const g = parseInt(safe.slice(2, 4), 16) / 255;
+  const b = parseInt(safe.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  return { h: Math.round(h * 360), s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvToHex(h: number, s: number, v: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = v - c;
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+  if (hue < 60) [rp, gp, bp] = [c, x, 0];
+  else if (hue < 120) [rp, gp, bp] = [x, c, 0];
+  else if (hue < 180) [rp, gp, bp] = [0, c, x];
+  else if (hue < 240) [rp, gp, bp] = [0, x, c];
+  else if (hue < 300) [rp, gp, bp] = [x, 0, c];
+  else [rp, gp, bp] = [c, 0, x];
+  const toHex = (val: number) => Math.round((val + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(rp)}${toHex(gp)}${toHex(bp)}`;
+}
+
+export interface FolderColorPickerProps {
+  value: string;
+  onChange: (hex: string) => void;
+  ariaLabel: string;
+  name?: string;
+  disabled?: boolean;
+  compact?: boolean;
+}
+
+export function FolderColorPicker({
+  value,
+  onChange,
+  ariaLabel,
+  name,
+  disabled = false,
+  compact = false,
+}: FolderColorPickerProps) {
+  const safeHex = normalizeHex(value);
+  const [open, setOpen] = useState(false);
+  const [portalHost, setPortalHost] = useState<Element | null>(null);
+  const [prevSafeHex, setPrevSafeHex] = useState(safeHex);
+  const [hexDraft, setHexDraft] = useState(safeHex);
+  const [hsv, setHsv] = useState(() => hexToHsv(safeHex));
+  const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const svRef = useRef<HTMLDivElement | null>(null);
+  const hueRef = useRef<HTMLDivElement | null>(null);
+
+  if (prevSafeHex !== safeHex) {
+    setPrevSafeHex(safeHex);
+    setHexDraft(safeHex);
+    setHsv(hexToHsv(safeHex));
+  }
+
+  const updatePosition = () => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 236;
+    const height = 272;
+    const left = clamp(rect.left, 8, Math.max(8, window.innerWidth - width - 8));
+    const below = rect.bottom + 8;
+    const top =
+      below + height > window.innerHeight - 8 && rect.top - height - 8 >= 8
+        ? rect.top - height - 8
+        : clamp(below, 8, Math.max(8, window.innerHeight - height - 8));
+    setCoords({ left: Math.round(left), top: Math.round(top) });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
+
+  const applyColor = (nextHex: string, syncHsv = true) => {
+    const clean = normalizeHex(nextHex, safeHex);
+    setHexDraft(clean);
+    if (syncHsv) setHsv(hexToHsv(clean));
+    onChange(clean);
+  };
+
+  const updateSvAt = (clientX: number, clientY: number) => {
+    const box = svRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return;
+    const s = clamp((clientX - box.left) / box.width, 0, 1);
+    const v = clamp(1 - (clientY - box.top) / box.height, 0, 1);
+    const nextHsv = { ...hsv, s, v };
+    setHsv(nextHsv);
+    const nextHex = hsvToHex(nextHsv.h, s, v);
+    setHexDraft(nextHex);
+    onChange(nextHex);
+  };
+
+  const updateHueAt = (clientX: number) => {
+    const box = hueRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    const h = Math.round(clamp((clientX - box.left) / box.width, 0, 1) * 359);
+    const nextHsv = { ...hsv, h };
+    setHsv(nextHsv);
+    const nextHex = hsvToHex(h, nextHsv.s, nextHsv.v);
+    setHexDraft(nextHex);
+    onChange(nextHex);
+  };
+
+  const hueColor = hsvToHex(hsv.h, 1, 1);
+
+  return (
+    <span className="vq-color-picker">
+      {name && <input type="hidden" name={name} value={safeHex} />}
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={`vq-color-trigger ${compact ? 'compact' : ''}`}
+        onClick={e => {
+          e.stopPropagation();
+          if (!open) {
+            updatePosition();
+            setPortalHost(triggerRef.current?.closest('dialog') || document.body);
+            setOpen(true);
+          } else {
+            setOpen(false);
+          }
+        }}
+      >
+        <span className="vq-color-trigger-swatch" style={{ background: safeHex }} />
+      </button>
+
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="vq-color-popover"
+            role="dialog"
+            aria-label={ariaLabel}
+            style={{ left: coords.left, top: coords.top }}
+            onClick={e => e.stopPropagation()}
+            onPointerDown={e => e.stopPropagation()}
+          >
+            <div
+              ref={svRef}
+              className="vq-color-sv"
+              style={{ backgroundColor: hueColor }}
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                updateSvAt(e.clientX, e.clientY);
+              }}
+              onPointerMove={e => {
+                if (e.buttons === 1) updateSvAt(e.clientX, e.clientY);
+              }}
+            >
+              <div className="vq-color-sv-white" />
+              <div className="vq-color-sv-black" />
+              <div
+                className="vq-color-thumb"
+                style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: safeHex }}
+              />
+            </div>
+
+            <div
+              ref={hueRef}
+              className="vq-color-hue"
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                updateHueAt(e.clientX);
+              }}
+              onPointerMove={e => {
+                if (e.buttons === 1) updateHueAt(e.clientX);
+              }}
+            >
+              <div
+                className="vq-color-hue-thumb"
+                style={{ left: `${(hsv.h / 360) * 100}%`, background: hueColor }}
+              />
+            </div>
+
+            <div className="vq-color-presets">
+              {PRESET_SWATCHES.map(swatch => (
+                <button
+                  key={swatch}
+                  type="button"
+                  className="vq-color-preset"
+                  aria-label={`Color ${swatch}`}
+                  aria-pressed={safeHex === swatch}
+                  style={{ background: swatch }}
+                  onClick={() => applyColor(swatch)}
+                />
+              ))}
+            </div>
+
+            <div className="vq-color-foot">
+              <input
+                type="text"
+                className="vq-color-hex"
+                aria-label="Hex color code"
+                maxLength={7}
+                value={hexDraft}
+                onChange={e => {
+                  const val = e.target.value;
+                  setHexDraft(val);
+                  if (/^#?[0-9a-f]{6}$/i.test(val.trim())) {
+                    applyColor(val, true);
+                  }
+                }}
+              />
+              <button type="button" className="vq-color-done" onClick={() => setOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>,
+          document.body.isConnected ? portalHost || document.body : document.body
+        )}
+    </span>
+  );
+}

@@ -79,12 +79,13 @@ svg { flex-shrink: 0; }
 .assist-mascot[data-state=compiling] .assist-body { animation:assist-float 1.8s ease-in-out infinite; }
 .assist-mascot[data-state=error] .assist-body { transform:rotate(-6deg); animation:none; }
 @keyframes assist-float { 50% { transform:translateY(-5px) rotate(2deg); } }
-input[type=checkbox] { appearance:none; width:15px; height:15px; flex-shrink:0; border:1px solid var(--border-accent, rgba(255, 180, 94, 0.35)); border-radius:4px; background:var(--bg-secondary, #1d1e20); display:inline-grid; place-content:center; cursor:pointer; vertical-align:middle; }
-input[type=checkbox]::before { content:''; width:7px; height:4px; border-left:2px solid #161719; border-bottom:2px solid #161719; transform:rotate(-45deg) scale(0); margin-top:-2px; }
+input[type=checkbox] { appearance:none; width:16px; height:16px; flex-shrink:0; border:1px solid var(--border-accent, rgba(255, 180, 94, 0.35)); border-radius:4px; background:var(--bg-secondary, #1d1e20); display:inline-grid; place-content:center; cursor:pointer; vertical-align:middle; margin:0; }
+input[type=checkbox]::before { content:''; width:8px; height:4.5px; border-left:2px solid #161719; border-bottom:2px solid #161719; transform:translateY(-1px) rotate(-45deg) scale(0); }
 input[type=checkbox]:hover:not(:disabled) { border-color:var(--accent-text); }
 input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
-input[type=checkbox]:checked::before { transform:rotate(-45deg) scale(1); }
+input[type=checkbox]:checked::before { transform:translateY(-1px) rotate(-45deg) scale(1); }
 input[type=checkbox]:focus-visible { outline:2px solid var(--accent-text); outline-offset:3px; }
+label:has(> input[type=checkbox]) { display:inline-flex; align-items:center; gap:8px; line-height:1.4; cursor:pointer; }
 @media(prefers-reduced-motion:reduce) { .assist-body,.assist-spark { animation:none !important; } }
 .app-dialog { margin:auto; width:min(440px,calc(100vw - 32px)); padding:24px; color:#ece9e5; background:#151c21; border:1px solid #504940; border-radius:16px; box-shadow:0 24px 80px #0009; }
 .app-dialog::backdrop { background:#0009; backdrop-filter:blur(5px); }
@@ -108,7 +109,7 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:
 .vq-stepper-btn:first-child { border-right:1px solid rgba(255,255,255,0.1); }
 .vq-stepper-btn:last-child { border-left:1px solid rgba(255,255,255,0.1); }
 .vq-stepper-btn:hover:not(:disabled) { background:var(--accent-dim, rgba(255,180,94,0.14)); color:var(--accent-text, #e9c397); }
-.vq-stepper .vq-stepper-input { flex:1 1 0; min-width:0; width:100%; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; text-align:center; font-family:var(--font-mono); font-variant-numeric:tabular-nums; padding:6px 8px; min-height:34px; color:var(--text-main, #e6e7ea); }
+.vq-stepper .vq-stepper-input { flex:1 1 0; min-width:0; width:100%; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; text-align:center; font-family:inherit; font-variant-numeric:tabular-nums; padding:6px 8px; min-height:34px; color:var(--text-main, #e6e7ea); }
 .vq-stepper .vq-stepper-input:focus { outline:none; box-shadow:none !important; }
 
 .pdf-page-input { width:46px; min-height:24px; padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.05); color:var(--text-main, #e6e7ea); text-align:center; font-family:var(--font-mono); font-size:11px; font-variant-numeric:tabular-nums; transition:border-color .15s, background .15s; }
@@ -374,6 +375,9 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:
 }
 .paper-review-panel textarea.input-dark, .review-notebook textarea.input-dark {
   display: block; resize: vertical;
+}
+.review-crawler textarea.input-dark {
+  min-height: 96px; line-height: 1.45; padding: 8px 10px;
 }
 .review-settings > details, .review-crawler > details { min-width: 0; width: 100%; max-width: 100%; }
 .review-settings details > textarea.input-dark { margin: 10px 0; }

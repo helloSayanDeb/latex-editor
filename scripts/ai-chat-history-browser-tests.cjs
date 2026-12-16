@@ -89,14 +89,15 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const drawer = page.locator('#vezquill-assist-panel');
     await drawer.waitFor();
 
-    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await drawer.getByRole('button', { name: 'Assistant menu' }).click();
+    await drawer.getByRole('menuitem', { name: 'Assistant settings' }).click();
     await drawer.getByRole('button', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name: /LM Studio/ }).click();
     await drawer.getByRole('button', { name: 'Local model', exact: true }).click();
     await page.getByRole('option', { name: /History Test Model/ }).click();
     await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
 
-    // Verify top-bar redundant Trash2 Clear conversation button is removed & Web research defaults OFF.
+    // Verify top-bar has single clean row: + New chat, Assistant menu, Close Drawer (no cluttered inline icons).
     assert.equal(await drawer.getByRole('button', { name: 'Clear conversation' }).count(), 0, 'Redundant top-bar Clear conversation Trash2 button must be removed');
     const webToggle = drawer.locator('.assist-web-toggle');
     await webToggle.waitFor();
@@ -109,18 +110,28 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
       return rects.every(r => Math.abs(r.top - top) < 8);
     });
     assert.equal(headerWrapCheck, true, 'Assist header buttons should align cleanly without wrapping');
+    const headerOrder = await drawer.locator('.assist-header-controls button').evaluateAll(btns =>
+      btns.map(b => b.getAttribute('aria-label') || b.textContent?.trim() || '')
+    );
+    assert.deepEqual(headerOrder, ['New chat', 'Assistant menu', 'Close Drawer'], `Expected clean 1-line header buttons, got: ${JSON.stringify(headerOrder)}`);
 
     const composer = drawer.getByRole('textbox', { name: 'Message Vezquill Assist' });
     await composer.waitFor();
 
-    // 1. Verify Saved / Temporary mode pill in header and Temporary non-persistence.
-    const modePill = drawer.locator('.assist-mode-pill');
-    assert.equal(await modePill.getAttribute('data-mode'), 'saved');
-    assert.equal((await modePill.innerText()).trim(), 'Saved');
+    // 1. Verify Save this chat menu item + header Temporary indicator and Temporary non-persistence.
+    const openAssistMenu = async () => {
+      await drawer.getByRole('button', { name: 'Assistant menu' }).click();
+      return drawer.getByRole('menu', { name: 'Assistant options' });
+    };
+    assert.equal(await drawer.locator('.assist-temp-indicator').count(), 0, 'Saved mode stays clean without a noisy header badge');
+    let menu = await openAssistMenu();
+    let saveItem = menu.getByRole('menuitemcheckbox', { name: /Save this chat/ });
+    assert.equal(await saveItem.getAttribute('aria-checked'), 'true');
 
-    await modePill.click();
-    assert.equal(await modePill.getAttribute('data-mode'), 'temporary');
-    assert.equal((await modePill.innerText()).trim(), 'Temporary');
+    await saveItem.click();
+    const tempBadge = drawer.locator('.assist-temp-indicator');
+    await tempBadge.waitFor();
+    assert.equal(((await tempBadge.textContent())||'').trim(), 'Temporary');
 
     await composer.fill('Temporary ephemeral prompt');
     await drawer.getByRole('button', { name: 'Send message' }).click();
@@ -131,12 +142,15 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(afterTemp.sessions.length, 0, 'Temporary mode must not persist threads to /api/ai/history');
 
     // Start a fresh chat before returning to Saved mode so the temporary message is not retroactively saved.
-    await drawer.getByRole('button', { name: '+ New chat' }).click();
-    await modePill.click();
-    assert.equal(await modePill.getAttribute('data-mode'), 'saved');
+    await drawer.getByRole('button', { name: 'New chat' }).click();
+    menu = await openAssistMenu();
+    saveItem = menu.getByRole('menuitemcheckbox', { name: /Save this chat/ });
+    await saveItem.click();
+    await tempBadge.waitFor({ state: 'hidden' });
 
     // 2. Verify GlobalSettingsModal "Save chat history locally" syncs live with AIAssistantDrawer.
-    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    menu = await openAssistMenu();
+    await menu.getByRole('menuitem', { name: 'Assistant settings' }).click();
     await drawer.getByRole('button', { name: 'All Settings…' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Vezquill Settings' });
     await settingsDialog.waitFor();
@@ -147,16 +161,17 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await settingsDialog.waitFor({ state: 'hidden' });
 
     await drawer.getByRole('button', { name: 'Back to chat' }).click();
-    assert.equal(await modePill.getAttribute('data-mode'), 'disabled');
-    assert.match(await modePill.innerText(), /History off in Settings/);
+    await tempBadge.waitFor();
+    assert.equal(((await tempBadge.textContent())||'').trim(), 'History off');
 
-    // Clicking disabled mode pill opens Global Settings directly on AI tab.
-    await modePill.click();
+    // Clicking "Save this chat" while history is disabled in Settings opens Global Settings directly on AI tab.
+    menu = await openAssistMenu();
+    await menu.getByRole('menuitemcheckbox', { name: /Save this chat/ }).click();
     await settingsDialog.waitFor();
     await settingsDialog.getByRole('checkbox', { name: 'Save chat history locally' }).check();
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
     await settingsDialog.waitFor({ state: 'hidden' });
-    assert.equal(await modePill.getAttribute('data-mode'), 'saved');
+    await tempBadge.waitFor({ state: 'hidden' });
 
     // 3. Send first saved prompt -> auto-title + persistence.
     const prompt1 = 'Derive the Euler-Lagrange equation cleanly';
@@ -173,7 +188,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const session1Id = save1Data.session.id;
 
     // 4. + New chat -> send second saved prompt.
-    await drawer.getByRole('button', { name: '+ New chat' }).click();
+    await drawer.getByRole('button', { name: 'New chat' }).click();
     assert.equal(await drawer.getByText(prompt1).count(), 0, '+ New chat clears active thread view');
 
     const prompt2 = 'Explain Stokes theorem for manifolds';
@@ -193,7 +208,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
 
     // 4b. Toggle Web research ON (and configure Crawl4AI token in session memory) -> verify sources render safely, persist in History, and NEVER leak crawlerToken to history JSON.
     const testCrawlToken = 'crawl_secret_token_never_save_in_history_12345';
-    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await (await openAssistMenu()).getByRole('menuitem', { name: 'Assistant settings' }).click();
     await drawer.getByLabel('Crawler access token').fill(testCrawlToken);
     await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
     await webToggle.click();
@@ -222,15 +237,12 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await drawer.waitFor();
     await drawer.getByText('Mock reply for: ' + prompt2.slice(0, 60)).waitFor();
 
-    // 6. Verify History button is directly beside Paper review button and opens AIChatHistoryModal.
-    const headerOrder = await drawer.locator('.assist-header-controls button').evaluateAll(btns =>
-      btns.map(b => b.getAttribute('aria-label') || b.textContent?.trim() || '')
-    );
-    const historyIdx = headerOrder.indexOf('Chat history');
-    const reviewIdx = headerOrder.indexOf('Open paper review');
-    assert(historyIdx >= 0 && reviewIdx === historyIdx + 1, `Expected Chat history immediately before Open paper review, got: ${JSON.stringify(headerOrder)}`);
+    // 6. Verify Chat history & Paper review live cleanly inside Assistant menu and open AIChatHistoryModal.
+    menu = await openAssistMenu();
+    const menuItems = await menu.locator('[role^="menuitem"]').evaluateAll(els => els.map(el => el.textContent?.trim() || ''));
+    assert(menuItems.some(t => t.includes('Chat history')) && menuItems.some(t => t.includes('Paper review')), `Expected Chat history & Paper review in Assistant menu, got: ${JSON.stringify(menuItems)}`);
 
-    await drawer.getByRole('button', { name: 'Chat history' }).click();
+    await menu.getByRole('menuitem', { name: 'Chat history' }).click();
     const historyDialog = page.getByRole('dialog', { name: 'AI Chat History' });
     await historyDialog.waitFor();
 
@@ -317,7 +329,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await page.locator('.cm-content').waitFor();
     await page.getByRole('button', { name: /Vezquill Assist/ }).first().click();
     await drawer.waitFor();
-    await drawer.getByRole('button', { name: 'Chat history' }).click();
+    await (await openAssistMenu()).getByRole('menuitem', { name: 'Chat history' }).click();
     await historyDialog.waitFor();
 
     assert.equal(await historyDialog.locator('.chat-history-row').filter({ hasText: renamedTitle }).count(), 0);
@@ -337,7 +349,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     // 9. Delete all confirmation via GlobalSettingsModal.
     await historyDialog.getByRole('button', { name: 'Close chat history' }).click();
     await historyDialog.waitFor({ state: 'hidden' });
-    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await (await openAssistMenu()).getByRole('menuitem', { name: 'Assistant settings' }).click();
     await drawer.getByRole('button', { name: 'All Settings…' }).click();
     await settingsDialog.waitFor();
     await settingsDialog.getByRole('button', { name: 'Delete all chat history' }).click();

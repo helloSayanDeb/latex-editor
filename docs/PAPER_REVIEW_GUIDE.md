@@ -97,7 +97,16 @@ The review panel's Claude adapter uses the Messages API with `web_search_2025030
 
 The language model can stay local while the crawler fetches public evidence. That is local inference with online retrieval, not fully offline research. You do not have to use Crawl4AI: another retriever that supplies reliable text, URLs and retrieval dates can fill the same role.
 
-### Windows
+### Graphical setup in the Web UI (Recommended)
+
+Open **Crawl4AI setup guide** from **Settings → AI Assistant & History**, **Vezquill Assist → Assistant settings**, or **Paper review**:
+
+1. **Private Local Runtime (AppData Isolated)** — Downloads Astral `uv` (SHA-256 verified), self-contained Python 3.12, `crawl4ai`, Chromium, and Vezquill's SSRF-pinned loopback bridge (`http://127.0.0.1:8769`) strictly inside Vezquill's private toolchain directory, showing multi-stage live download/progress telemetry and logs. Removed cleanly when uninstalling Vezquill.
+2. **Docker Container (`unclecode/crawl4ai:latest`)** — Detects Docker Engine/Desktop from the Web UI (starting Docker Desktop if installed and stopped, or guiding Windows WSL2 prerequisite installation and OS-level Docker Desktop setup with reboot-resume state) and launches the official REST container on `http://127.0.0.1:11235` (`/health` and `/md`, automatically paired with a generated bearer token).
+
+You can also click **Generate** next to **Crawler access token** in AI Settings or Assistant settings to create a 32-character secret token, or switch OS pills (**Windows** / **macOS** / **Linux**) in the setup dialog to copy manual commands.
+
+### Windows (manual venv)
 
 Install a Python version supported by your chosen Crawl4AI release, then use a separate environment:
 

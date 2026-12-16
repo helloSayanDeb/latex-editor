@@ -372,8 +372,14 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert(!fs.existsSync(path.join(cliCopy,'projects')));
    assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
    assert.equal(fs.readFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
-   // Full removeInstallation also leaves chat-history untouched
+   // Full removeInstallation also leaves chat-history untouched and cleans owned crawl4ai toolchain cleanly
+   const crawlOwned=ledger.claim(cliCopy,'crawl4ai');
+   fs.mkdirSync(path.join(crawlOwned,'bin'),{recursive:true});
+   fs.writeFileSync(path.join(crawlOwned,'bridge.pid'),'999999');
+   ledger.complete(cliCopy,'crawl4ai');
+   assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes(crawlOwned));
    await removeInstallation(cliCopy,cliCopy,{settingsMode:'keep'});
+   assert(!fs.existsSync(crawlOwned),'full removeInstallation must remove ledger-owned crawl4ai toolchain');
    assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
    assert.equal(fs.readFileSync(path.join(appDataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);
   }finally{

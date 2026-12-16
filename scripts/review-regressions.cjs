@@ -1,9 +1,9 @@
  
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),ts=require('typescript');
 const modules=new Map();
 function load(file){const filename=path.resolve(file);if(modules.has(filename))return modules.get(filename).exports;const mod=new Module(filename,module);modules.set(filename,mod);mod.filename=filename;mod.paths=module.paths;mod.require=name=>name.startsWith('.')?load(path.resolve(path.dirname(filename),name+'.ts')):name.startsWith('@/')?load(path.resolve('src',name.slice(2)+'.ts')):require(name);mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{
- const {parseReview,reviewURL}=load('src/lib/paper-review.ts'),{runReview,MAX_CRAWLER_URLS}=load('src/lib/review-service.ts');
+ const {parseReview,reviewURL}=load('src/lib/paper-review.ts'),{runReview,checkCrawler,MAX_CRAWLER_URLS}=load('src/lib/review-service.ts');
  const {POST:localAI}=load('src/app/api/ai/local/route.ts');
  const sources=[{file:'paper.tex',text:'Title\nA broad claim.\nEnd.'}],url='https://example.com/paper',key='test-private-api-key',token='test-private-crawler-token';
  const output=JSON.stringify({findings:[{file:'paper.tex',line:2,quote:'A broad claim.',category:'unsupported_claim',severity:'warning',explanation:'Qualify this claim.',suggestion:'Read the evidence.',source_urls:[url]}]});
@@ -135,6 +135,60 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({config:{provider:'lmstudio',model:'test-model'},prompt:'SSRF check',webResearch:{enabled:true,urls:['http://169.254.169.254/']}}),
   }))).status,400);
+
+  // Official Crawl4AI REST contract (/health {status: "ok"} + /md fallback when /evidence or /search returns 404)
+  global.fetch=async(endpoint,options)=>{
+    const address=String(endpoint);
+    if(address==='http://127.0.0.1:11235/health'){
+      assert.equal(options.headers.Authorization,'Bearer '+token);
+      return Response.json({status:'ok'});
+    }
+    if(address.endsWith('/evidence')||address.endsWith('/search')){
+      return Response.json({detail:'Not Found'},{status:404});
+    }
+    if(address.includes('html.duckduckgo.com')){
+      return new Response('<a class="result__a" href="https://example.org/official-paper">Paper</a>',{status:200});
+    }
+    if(address==='http://127.0.0.1:11235/md'){
+      const body=JSON.parse(options.body);
+      assert.equal(options.headers.Authorization,'Bearer '+token);
+      assert(body.url==='https://example.org/official-paper'||body.url==='https://example.com/paper');
+      return Response.json({markdown:{fit_markdown:'Official REST evidence body.'},metadata:{title:'Official Paper Title'}});
+    }
+    return Response.json({choices:[{message:{content:output}}]});
+  };
+  const officialHealth=await checkCrawler({endpoint:'http://127.0.0.1:11235',token},AbortSignal.timeout(5000));
+  assert.equal(officialHealth.mode,'official');
+  const officialExplicit=await runReview({provider:'lmstudio',model:'test-model'},sources,true,[url],{endpoint:'http://127.0.0.1:11235',token},AbortSignal.timeout(5000));
+  assert.equal(officialExplicit.evidence[0].title,'Official Paper Title');
+  const officialDiscovered=await runReview({provider:'lmstudio',model:'test-model'},sources,true,[],{endpoint:'http://127.0.0.1:11235',token},AbortSignal.timeout(5000),'official rest discovery');
+  assert.equal(officialDiscovered.evidence[0].url,'https://example.org/official-paper');
+
+  // /api/crawl4ai boundary + isolated GET/POST contract (never touches real %LOCALAPPDATA%\Vezquill)
+  const {GET:crawlGet,POST:crawlPost}=load('src/app/api/crawl4ai/route.ts');
+  const crawlTmp=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-crawl4ai-test-'));
+  const prevCrawlHome=process.env.VEZQUILL_CRAWL4AI_HOME, prevTok=process.env.VEZQUILL_SESSION_TOKEN;
+  try{
+    process.env.VEZQUILL_CRAWL4AI_HOME=crawlTmp;
+    process.env.VEZQUILL_SESSION_TOKEN='a'.repeat(64);
+    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai'))).status,401);
+    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),origin:'https://evil.example',host:'127.0.0.1'}}))).status,403);
+    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),'sec-fetch-site':'cross-site'}}))).status,403);
+    const statusRes=await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1'}}));
+    assert.equal(statusRes.status,200);
+    const statusJson=await statusRes.json();
+    assert.equal(statusJson.ok,true);
+    assert.equal(statusJson.privateInstall.installed,false);
+    assert.equal(statusJson.bridge.running,false);
+    const badAction=await crawlPost(new NextRequest('http://127.0.0.1/api/crawl4ai',{method:'POST',headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1','Content-Type':'application/json'},body:JSON.stringify({action:'unknown'})}));
+    assert.equal(badAction.status,400);
+    const uninstallEmpty=await crawlPost(new NextRequest('http://127.0.0.1/api/crawl4ai',{method:'POST',headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1','Content-Type':'application/json'},body:JSON.stringify({action:'uninstall-local'})}));
+    assert.equal(uninstallEmpty.status,200);
+  }finally{
+    if(prevCrawlHome===undefined)delete process.env.VEZQUILL_CRAWL4AI_HOME;else process.env.VEZQUILL_CRAWL4AI_HOME=prevCrawlHome;
+    if(prevTok===undefined)delete process.env.VEZQUILL_SESSION_TOKEN;else process.env.VEZQUILL_SESSION_TOKEN=prevTok;
+    fs.rmSync(crawlTmp,{recursive:true,force:true});
+  }
  }finally{global.fetch=original;}
- console.log('PASS all five review provider contracts, >5 URLs, query discovery, Assist web research, SSRF, and secret redaction');
+ console.log('PASS all five review provider contracts, >5 URLs, query discovery, Assist web research, official Crawl4AI REST /md, /api/crawl4ai boundary, SSRF, and secret redaction');
 })().catch(error=>{console.error(error);process.exitCode=1;});

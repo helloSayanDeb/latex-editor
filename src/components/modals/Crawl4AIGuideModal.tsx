@@ -1,38 +1,86 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Terminal, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Play,
+  RefreshCw,
+  Square,
+  Terminal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAppDialog } from '@/components/AppDialog';
+import type { Crawl4AIProgressEvent, Crawl4AIStatus } from '@/lib/crawl4ai-manager';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
+
+export type HostOS = 'win32' | 'darwin' | 'linux';
+
+export const DOCKER_CRAWL4AI_RESUME_KEY = 'vezquill-docker-crawl4ai-resume';
 
 export interface Crawl4AIGuideModalProps {
   open: boolean;
   onClose: () => void;
+  onConfigured?: (config: { endpoint: string; token: string; mode: 'local' | 'docker' }) => void;
 }
 
-const TOKEN_GEN_CMD = `python -c "import secrets; print(secrets.token_urlsafe(32))"`;
-const PYTHON_SETUP_CMD = `python -m venv .venv-crawl4ai
-# Windows PowerShell: .venv-crawl4ai\\Scripts\\Activate.ps1
-# macOS / Linux:      source .venv-crawl4ai/bin/activate
-pip install crawl4ai
-crawl4ai-setup
-crawl4ai-doctor`;
-const PYTHON_RUN_CMD = `# Set the same token generated above (minimum 24 characters):
-# Windows PowerShell:
-$env:VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>"
-python scripts/crawl4ai-bridge.py --port 8769
+function detectBrowserOS(): HostOS {
+  if (typeof navigator === 'undefined') return 'win32';
+  const raw = `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+  if (raw.includes('mac')) return 'darwin';
+  if (raw.includes('linux')) return 'linux';
+  return 'win32';
+}
 
-# macOS / Linux:
-export VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>"
-python scripts/crawl4ai-bridge.py --port 8769`;
-const DOCKER_CMD = `# Pull Crawl4AI runtime and start Vezquill's token-protected bridge on loopback:
-docker run --rm -it \\
-  -p 127.0.0.1:8769:8769 \\
-  -e VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>" \\
-  -v "$(pwd)/scripts/crawl4ai-bridge.py:/app/crawl4ai-bridge.py:ro" \\
-  unclecode/crawl4ai:latest \\
-  python /app/crawl4ai-bridge.py --bind 0.0.0.0 --port 8769`;
+function formatMB(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '0 MB';
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
-function CopySnippet({ id, label, code, copiedId, onCopy }: {
+function buildCommands(os: HostOS) {
+  const tokenCmd =
+    os === 'win32'
+      ? 'python -c "import secrets; print(secrets.token_urlsafe(24))"'
+      : `python3 -c 'import secrets; print(secrets.token_urlsafe(24))'`;
+
+  const pySetupCmd =
+    os === 'win32'
+      ? `python -m venv .venv-crawl4ai\n.\\.venv-crawl4ai\\Scripts\\Activate.ps1\npip install -U crawl4ai\ncrawl4ai-setup\ncrawl4ai-doctor`
+      : `python3 -m venv .venv-crawl4ai\nsource .venv-crawl4ai/bin/activate\npip install -U crawl4ai\ncrawl4ai-setup\ncrawl4ai-doctor`;
+
+  const pyRunCmd =
+    os === 'win32'
+      ? `$env:VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>"\npython scripts/crawl4ai-bridge.py --port 8769`
+      : `export VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>"\npython3 scripts/crawl4ai-bridge.py --port 8769`;
+
+  const dockerRunCmd =
+    os === 'win32'
+      ? `$env:CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN=$env:CRAWL4AI_API_TOKEN unclecode/crawl4ai:latest`
+      : `export CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN="$CRAWL4AI_API_TOKEN" unclecode/crawl4ai:latest`;
+
+  const dockerInstallCmd =
+    os === 'win32'
+      ? 'winget install -e --id Docker.DockerDesktop'
+      : os === 'darwin'
+      ? 'brew install --cask docker'
+      : 'curl -fsSL https://get.docker.com | sh';
+
+  const wslCmd = `wsl --install --no-distribution\nwsl --update`;
+
+  return { tokenCmd, pySetupCmd, pyRunCmd, dockerRunCmd, dockerInstallCmd, wslCmd };
+}
+
+function CopySnippet({
+  id,
+  label,
+  code,
+  copiedId,
+  onCopy,
+}: {
   id: string;
   label: string;
   code: string;
@@ -53,18 +101,109 @@ function CopySnippet({ id, label, code, copiedId, onCopy }: {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre><code>{code}</code></pre>
+      <pre>
+        <code>{code}</code>
+      </pre>
     </div>
   );
 }
 
-export function Crawl4AIGuideModal({ open, onClose }: Crawl4AIGuideModalProps) {
-  const panelRef = usePanelFocus<HTMLElement>(open, onClose);
-  const backdropDismiss = useBackdropDismiss(onClose);
-  const [tab, setTab] = useState<'python' | 'docker'>('python');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+const LOCAL_STAGES = ['Runtime', 'Crawl4AI', 'Chromium', 'Bridge'];
+const DOCKER_STAGES = ['Engine', 'Pull Image', 'Container', 'Health'];
 
+export function Crawl4AIGuideModal({ open, onClose, onConfigured }: Crawl4AIGuideModalProps) {
   if (!open || typeof document === 'undefined') return null;
+  return <Crawl4AIGuideContent onClose={onClose} onConfigured={onConfigured} />;
+}
+
+function readResumeFlag(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(DOCKER_CRAWL4AI_RESUME_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function Crawl4AIGuideContent({
+  onClose,
+  onConfigured,
+}: Omit<Crawl4AIGuideModalProps, 'open'>) {
+  const [tab, setTab] = useState<'python' | 'docker'>('python');
+  const [os, setOs] = useState<HostOS>(detectBrowserOS);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [status, setStatus] = useState<Crawl4AIStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [activeAction, setActiveAction] = useState<'install-local' | 'start-docker' | 'install-docker' | null>(null);
+  const [progress, setProgress] = useState<{
+    stepIndex: number;
+    percent: number;
+    downloadedBytes?: number;
+    totalBytes?: number;
+    message: string;
+  } | null>(null);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [logsExpanded, setLogsExpanded] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [showWslCard, setShowWslCard] = useState(false);
+  const [resumePending, setResumePending] = useState(readResumeFlag);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const { ask, choose, dialog, isOpen: dialogOpen } = useAppDialog();
+
+  const handleClose = useCallback(() => {
+    if (actionBusy) return;
+    onClose();
+  }, [actionBusy, onClose]);
+
+  const panelRef = usePanelFocus<HTMLElement>(true, handleClose, actionBusy || dialogOpen);
+  const backdropDismiss = useBackdropDismiss(handleClose, actionBusy || dialogOpen);
+
+  const fetchAndApplyStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/crawl4ai', { cache: 'no-store' });
+      const data = (await res.json()) as { ok?: boolean } & Partial<Crawl4AIStatus>;
+      if (res.ok && data.ok && data.privateInstall && data.docker && data.bridge && data.wsl) {
+        setStatus(data as Crawl4AIStatus);
+        if (data.platform === 'win32' || data.platform === 'darwin' || data.platform === 'linux') {
+          setOs(data.platform);
+        }
+      }
+    } catch {
+      // Optional status inspection unavailable in static showcase mode.
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
+  const refreshStatus = useCallback(async () => {
+    setStatusLoading(true);
+    await fetchAndApplyStatus();
+  }, [fetchAndApplyStatus]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/crawl4ai', { cache: 'no-store' });
+        const data = (await res.json()) as { ok?: boolean } & Partial<Crawl4AIStatus>;
+        if (!active) return;
+        if (res.ok && data.ok && data.privateInstall && data.docker && data.bridge && data.wsl) {
+          setStatus(data as Crawl4AIStatus);
+          if (data.platform === 'win32' || data.platform === 'darwin' || data.platform === 'linux') {
+            setOs(data.platform);
+          }
+        }
+      } catch {
+        // Optional status inspection unavailable in static showcase mode.
+      }
+    })();
+    return () => {
+      active = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const copyCode = async (id: string, text: string) => {
     try {
@@ -72,9 +211,190 @@ export function Crawl4AIGuideModal({ open, onClose }: Crawl4AIGuideModalProps) {
       setCopiedId(id);
       setTimeout(() => setCopiedId(prev => (prev === id ? null : prev)), 2000);
     } catch {
-      // Clipboard write unavailable in non-secure / blocked context.
+      // Clipboard unavailable.
     }
   };
+
+  const runStreamAction = async (action: 'install-local' | 'start-docker' | 'install-docker') => {
+    if (actionBusy) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setActionBusy(true);
+    setActiveAction(action);
+    setActionError('');
+    setActionSuccess('');
+    setLogs([]);
+    setProgress({
+      stepIndex: 0,
+      percent: 2,
+      message:
+        action === 'install-local'
+          ? 'Preparing private AppData installation…'
+          : action === 'install-docker'
+          ? 'Preparing Docker Desktop setup…'
+          : 'Starting Docker & pulling Crawl4AI image…',
+    });
+
+    try {
+      const res = await fetch('/api/crawl4ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errJson.error || `Setup request failed (${res.status}).`);
+      }
+      if (!res.body) throw new Error('Setup response did not return a progress stream.');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr) continue;
+          let ev: Crawl4AIProgressEvent;
+          try {
+            ev = JSON.parse(jsonStr) as Crawl4AIProgressEvent;
+          } catch {
+            continue;
+          }
+          if (ev.type === 'progress') {
+            setProgress({
+              stepIndex: ev.stepIndex,
+              percent: ev.percent,
+              downloadedBytes: ev.downloadedBytes,
+              totalBytes: ev.totalBytes,
+              message: ev.message,
+            });
+          } else if (ev.type === 'log') {
+            setLogs(prev => [...prev.slice(-119), ev.line]);
+          } else if (ev.type === 'done') {
+            setActionSuccess(ev.result.message);
+            setProgress({
+              stepIndex: 3,
+              percent: 100,
+              message: ev.result.message,
+            });
+            if (ev.result.mode === 'docker') {
+              try {
+                localStorage.removeItem(DOCKER_CRAWL4AI_RESUME_KEY);
+                setResumePending(false);
+              } catch { /* Ignore storage unavailability. */ }
+            }
+            if (ev.result.endpoint && ev.result.token) {
+              onConfigured?.({
+                endpoint: ev.result.endpoint,
+                token: ev.result.token,
+                mode: ev.result.mode,
+              });
+            }
+          } else if (ev.type === 'error') {
+            if (ev.code === 'REBOOT_REQUIRED') {
+              try {
+                localStorage.setItem(DOCKER_CRAWL4AI_RESUME_KEY, '1');
+                setResumePending(true);
+              } catch { /* Ignore storage unavailability. */ }
+              await ask({
+                title: 'Restart required before starting Docker',
+                message:
+                  'Docker Desktop finished installing OS virtualization features (WSL2 / Hyper-V) and requires a Windows restart before Docker Engine can start.\n\nIf you have not installed WSL2 yet, run "wsl --install" in an elevated PowerShell before rebooting. After restarting Windows, open Vezquill and click "Resume Container Setup".',
+                confirmLabel: 'Got it',
+                cancelLabel: 'Close',
+              });
+              setActionError(ev.message);
+            } else {
+              setActionError(ev.message);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        setActionError('Setup cancelled.');
+      } else {
+        setActionError((err as Error).message || 'Crawl4AI setup failed.');
+      }
+    } finally {
+      setActionBusy(false);
+      setActiveAction(null);
+      void refreshStatus();
+    }
+  };
+
+  const handleInstallDockerClick = async () => {
+    const choice = await choose({
+      title: 'Docker Desktop installs at the OS level',
+      message:
+        'Unlike private Node.js, MiKTeX, or Private Local Crawl4AI, Docker Desktop is a system-wide VM/WSL2 installation (~500 MB+, requires Admin UAC permission and may require a Windows reboot). It lives outside Vezquill AppData and will NOT be removed by Vezquill Uninstall.',
+      choices: [
+        { id: 'local', label: 'Switch to Private Local (AppData)', variant: 'primary' },
+        { id: 'docker', label: 'Install Docker & Set Up Container', variant: 'secondary' },
+        { id: 'cancel', label: 'Cancel', variant: 'secondary' },
+      ],
+    });
+    if (choice === 'local') {
+      setTab('python');
+      void runStreamAction('install-local');
+    } else if (choice === 'docker') {
+      if (os === 'win32' && (!status?.wsl.available || status?.wsl.needsInstall)) {
+        setShowWslCard(true);
+      }
+      void runStreamAction('install-docker');
+    }
+  };
+
+  const handleBridgeAction = async (bridgeAction: 'start-bridge' | 'stop-bridge' | 'uninstall-local') => {
+    if (bridgeAction === 'uninstall-local') {
+      const ok = await ask({
+        title: 'Remove Private Crawl4AI?',
+        message: 'Remove Vezquill’s private Python 3.12, venv, Crawl4AI, and Chromium runtime from AppData?',
+        confirmLabel: 'Remove',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
+    setActionBusy(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await fetch('/api/crawl4ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: bridgeAction }),
+      });
+      const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Action failed.');
+      if (bridgeAction === 'start-bridge' && data.endpoint && data.token) {
+        onConfigured?.({ endpoint: data.endpoint, token: data.token, mode: 'local' });
+        setActionSuccess('Private Crawl4AI bridge started and connected.');
+      } else if (bridgeAction === 'stop-bridge') {
+        setActionSuccess('Private Crawl4AI bridge stopped.');
+      } else {
+        setActionSuccess('Private Crawl4AI runtime removed cleanly.');
+      }
+    } catch (err) {
+      setActionError((err as Error).message || 'Could not update bridge state.');
+    } finally {
+      setActionBusy(false);
+      void refreshStatus();
+    }
+  };
+
+  const cmds = buildCommands(os);
+  const stages = activeAction === 'start-docker' || activeAction === 'install-docker' || tab === 'docker' ? DOCKER_STAGES : LOCAL_STAGES;
 
   return createPortal(
     <div className="global-settings-backdrop crawl-guide-backdrop" {...backdropDismiss}>
@@ -87,98 +407,422 @@ export function Crawl4AIGuideModal({ open, onClose }: Crawl4AIGuideModalProps) {
         onKeyDown={e => {
           if (e.key === 'Escape') {
             e.stopPropagation();
-            onClose();
+            if (!actionBusy) onClose();
           }
         }}
       >
+        {dialog}
         <header className="crawl-guide-header">
           <div className="crawl-guide-title-wrap">
             <Terminal size={17} aria-hidden="true" />
             <div>
               <h2 id="crawl4ai-guide-title">Crawl4AI Setup Guide</h2>
-              <p>Optional local web-search &amp; page extraction bridge for Ollama / LM Studio</p>
+              <p>Optional web-search &amp; page extraction runtime for Ollama / LM Studio</p>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={onClose}
-            aria-label="Close Crawl4AI setup guide"
-          >
-            <X size={16} />
-          </button>
+          <div className="crawl-guide-header-actions">
+            <div className="crawl-os-switch" role="group" aria-label="Target operating system">
+              {(
+                [
+                  { id: 'win32', label: 'Windows' },
+                  { id: 'darwin', label: 'macOS' },
+                  { id: 'linux', label: 'Linux' },
+                ] as const
+              ).map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={os === item.id}
+                  onClick={() => setOs(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn-icon"
+              disabled={actionBusy}
+              onClick={handleClose}
+              aria-label="Close Crawl4AI setup guide"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </header>
 
         <div className="crawl-guide-body">
-          <div className="crawl-guide-tabs" role="tablist" aria-label="Crawl4AI setup method">
+          <div className="crawl-guide-top-row">
+            <div className="crawl-guide-tabs" role="tablist" aria-label="Crawl4AI setup method">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'python'}
+                className={`crawl-guide-tab ${tab === 'python' ? 'active' : ''}`}
+                onClick={() => setTab('python')}
+              >
+                System Python (venv)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'docker'}
+                className={`crawl-guide-tab ${tab === 'docker' ? 'active' : ''}`}
+                onClick={() => setTab('docker')}
+              >
+                Docker Container
+              </button>
+            </div>
+
             <button
               type="button"
-              role="tab"
-              aria-selected={tab === 'python'}
-              className={`crawl-guide-tab ${tab === 'python' ? 'active' : ''}`}
-              onClick={() => setTab('python')}
+              className="btn-secondary crawl-guide-copy"
+              disabled={statusLoading || actionBusy}
+              onClick={() => void refreshStatus()}
             >
-              System Python (venv)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'docker'}
-              className={`crawl-guide-tab ${tab === 'docker' ? 'active' : ''}`}
-              onClick={() => setTab('docker')}
-            >
-              Docker Container
+              <RefreshCw size={12} className={statusLoading ? 'animate-spin' : ''} aria-hidden="true" />
+              Re-check
             </button>
           </div>
 
           <p className="crawl-guide-note">
-            Vezquill never sends your API keys or workspace files inside crawler requests. Once started on{' '}
-            <code>http://127.0.0.1:8769</code>, paste the exact same token into <strong>Settings → AI Assistant &amp; History</strong> or{' '}
-            <strong>Paper Review</strong> and click <strong>Test bridge</strong>.
+            Vezquill never sends API keys or workspace files inside crawler requests. Once started, Vezquill saves the
+            loopback endpoint &amp; bearer token automatically for your session (or encrypted under your master password).
           </p>
 
-          <CopySnippet
-            id="token"
-            label="1. Generate a strong random token (24+ characters)"
-            code={TOKEN_GEN_CMD}
-            copiedId={copiedId}
-            onCopy={(id, code) => void copyCode(id, code)}
-          />
+          {/* Interactive One-Click Setup Card */}
+          {tab === 'python' ? (
+            <div className="crawl-interactive-card">
+              <div className="crawl-interactive-head">
+                <div>
+                  <strong>Private Local Runtime (AppData Isolated)</strong>
+                  <p>
+                    Downloads self-contained Python 3.12, <code>crawl4ai</code>, Chromium, and loopback bridge (
+                    <code>127.0.0.1:8769</code>) strictly inside Vezquill&apos;s private toolchain directory — zero system
+                    Python or admin changes, removed cleanly on uninstall.
+                  </p>
+                </div>
+                <span
+                  className="crawl-status-pill"
+                  data-state={
+                    status?.bridge.healthy
+                      ? 'ready'
+                      : status?.privateInstall.installed
+                      ? 'installed'
+                      : 'missing'
+                  }
+                >
+                  {status?.bridge.healthy
+                    ? 'Running & Healthy'
+                    : status?.bridge.running
+                    ? 'Bridge Running'
+                    : status?.privateInstall.installed
+                    ? 'Installed (Stopped)'
+                    : 'Not Installed'}
+                </span>
+              </div>
 
+              <div className="crawl-interactive-actions">
+                {!status?.privateInstall.installed ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void runStreamAction('install-local')}
+                  >
+                    <Play size={13} aria-hidden="true" />
+                    Install &amp; Start Privately
+                  </button>
+                ) : (
+                  <>
+                    {!status.bridge.running ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={actionBusy}
+                        onClick={() => void handleBridgeAction('start-bridge')}
+                      >
+                        <Play size={13} aria-hidden="true" />
+                        Start Local Bridge
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={actionBusy}
+                        onClick={() => void handleBridgeAction('stop-bridge')}
+                      >
+                        <Square size={12} aria-hidden="true" />
+                        Stop Bridge
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={actionBusy}
+                      onClick={() => void runStreamAction('install-local')}
+                    >
+                      Repair / Reinstall
+                    </button>
+                    <button
+                      type="button"
+                      className="gs-danger-btn"
+                      disabled={actionBusy}
+                      onClick={() => void handleBridgeAction('uninstall-local')}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="crawl-interactive-card">
+              <div className="crawl-interactive-head">
+                <div>
+                  <strong>Official Crawl4AI Docker Container (:11235)</strong>
+                  <p>
+                    Connects directly to <code>unclecode/crawl4ai:latest</code> REST API on loopback port{' '}
+                    <code>11235</code>. Uses OS-level Docker Desktop / WSL2 (outside AppData).
+                  </p>
+                </div>
+                <div className="crawl-status-badges">
+                  {os === 'win32' && (
+                    <span className="crawl-status-pill" data-state={status?.wsl.available ? 'ready' : 'warn'}>
+                      {status?.wsl.available ? 'WSL2 Ready' : 'WSL2 Setup Needed'}
+                    </span>
+                  )}
+                  <span
+                    className="crawl-status-pill"
+                    data-state={
+                      status?.docker.healthy
+                        ? 'ready'
+                        : status?.docker.running
+                        ? 'installed'
+                        : status?.docker.installed
+                        ? 'warn'
+                        : 'missing'
+                    }
+                  >
+                    {status?.docker.healthy
+                      ? 'Container Healthy'
+                      : status?.docker.running
+                      ? 'Docker Running'
+                      : status?.docker.installed
+                      ? 'Docker Stopped'
+                      : 'Docker Not Found'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="crawl-interactive-actions">
+                {resumePending && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void runStreamAction('start-docker')}
+                  >
+                    <Play size={13} aria-hidden="true" />
+                    Resume Container Setup
+                  </button>
+                )}
+                {status?.docker.running ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void runStreamAction('start-docker')}
+                  >
+                    <Play size={13} aria-hidden="true" />
+                    {status.docker.containerRunning ? 'Re-create & Connect Container' : 'Pull & Start Crawl4AI Container'}
+                  </button>
+                ) : status?.docker.installed ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void runStreamAction('start-docker')}
+                  >
+                    <Play size={13} aria-hidden="true" />
+                    Start Docker &amp; Spin Up Crawl4AI
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void handleInstallDockerClick()}
+                  >
+                    <Play size={13} aria-hidden="true" />
+                    Download &amp; Set Up Docker
+                  </button>
+                )}
+
+                {os === 'win32' && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setShowWslCard(v => !v)}
+                  >
+                    {showWslCard ? 'Hide WSL2 instructions' : 'WSL2 setup instructions'}
+                  </button>
+                )}
+              </div>
+
+              {(showWslCard || (os === 'win32' && status?.wsl.needsInstall)) && (
+                <div className="crawl-wsl-card" role="note">
+                  <div className="crawl-wsl-head">
+                    <AlertTriangle size={14} aria-hidden="true" />
+                    <strong>Windows WSL2 Prerequisite (for Docker Desktop)</strong>
+                  </div>
+                  <p>
+                    Docker Desktop requires WSL2 and Virtual Machine Platform. Open an <strong>Administrator PowerShell</strong>{' '}
+                    and run these commands in parallel, then restart Windows if prompted:
+                  </p>
+                  <CopySnippet
+                    id="wsl-cmd"
+                    label="Administrator PowerShell — Enable WSL2"
+                    code={cmds.wslCmd}
+                    copiedId={copiedId}
+                    onCopy={(id, code) => void copyCode(id, code)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Graphical Download / Setup Pipeline & Progress Bar */}
+          {(actionBusy || progress) && (
+            <div className="crawl-progress-box" aria-live="polite">
+              <div className="crawl-steps-row">
+                {stages.map((label, idx) => {
+                  const done = progress ? (progress.percent >= 100 || idx < progress.stepIndex) : false;
+                  const active = actionBusy && progress?.stepIndex === idx && progress.percent < 100;
+                  return (
+                    <div
+                      key={label}
+                      className={`crawl-step-chip ${done ? 'done' : active ? 'active' : ''}`}
+                    >
+                      {done ? (
+                        <CheckCircle2 size={13} aria-hidden="true" />
+                      ) : active ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <span className="crawl-step-num">{idx + 1}</span>
+                      )}
+                      <span>{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="crawl-meter-head">
+                <span>{progress?.message}</span>
+                <strong>
+                  {progress?.downloadedBytes && progress?.totalBytes
+                    ? `${formatMB(progress.downloadedBytes)} / ${formatMB(progress.totalBytes)} (${progress.percent}%)`
+                    : `${progress?.percent ?? 0}%`}
+                </strong>
+              </div>
+              <div className="crawl-meter-track" role="progressbar" aria-valuenow={progress?.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+                <div
+                  className="crawl-meter-fill"
+                  style={{ width: `${Math.max(2, Math.min(100, progress?.percent ?? 0))}%` }}
+                />
+              </div>
+
+              <div className="crawl-progress-foot">
+                <button
+                  type="button"
+                  className="btn-secondary crawl-guide-copy"
+                  onClick={() => setLogsExpanded(v => !v)}
+                >
+                  {logsExpanded ? 'Hide live log' : `Show live log (${logs.length})`}
+                </button>
+                {actionBusy && (
+                  <button
+                    type="button"
+                    className="btn-secondary crawl-guide-copy"
+                    onClick={() => abortRef.current?.abort()}
+                  >
+                    Cancel setup
+                  </button>
+                )}
+              </div>
+
+              {logsExpanded && (
+                <pre className="crawl-live-log">
+                  <code>{logs.length ? logs.join('\n') : 'Waiting for command output…'}</code>
+                </pre>
+              )}
+            </div>
+          )}
+
+          {actionError && (
+            <div className="crawl-feedback-error" role="alert">
+              {actionError}
+            </div>
+          )}
+          {actionSuccess && (
+            <div className="crawl-feedback-success" role="status">
+              {actionSuccess}
+            </div>
+          )}
+
+          {/* OS-Specific Manual Commands */}
           {tab === 'python' ? (
             <>
               <CopySnippet
+                id="token"
+                label={`1. Generate a strong random token (${os === 'win32' ? 'Windows PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
+                code={cmds.tokenCmd}
+                copiedId={copiedId}
+                onCopy={(id, code) => void copyCode(id, code)}
+              />
+              <CopySnippet
                 id="py-install"
-                label="2. Create virtual environment & install Crawl4AI"
-                code={PYTHON_SETUP_CMD}
+                label="2. Create virtual environment & install Crawl4AI (official flow)"
+                code={cmds.pySetupCmd}
                 copiedId={copiedId}
                 onCopy={(id, code) => void copyCode(id, code)}
               />
               <CopySnippet
                 id="py-run"
-                label="3. Start the loopback bridge from the Vezquill directory"
-                code={PYTHON_RUN_CMD}
+                label="3. Start Vezquill’s SSRF-pinned bridge manually (optional)"
+                code={cmds.pyRunCmd}
                 copiedId={copiedId}
                 onCopy={(id, code) => void copyCode(id, code)}
               />
             </>
           ) : (
-            <CopySnippet
-              id="docker-run"
-              label="2. Run Crawl4AI container bound strictly to 127.0.0.1:8769"
-              code={DOCKER_CMD}
-              copiedId={copiedId}
-              onCopy={(id, code) => void copyCode(id, code)}
-            />
+            <>
+              <CopySnippet
+                id="docker-run"
+                label={`1. Run official Crawl4AI container (${os === 'win32' ? 'PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
+                code={cmds.dockerRunCmd}
+                copiedId={copiedId}
+                onCopy={(id, code) => void copyCode(id, code)}
+              />
+              <CopySnippet
+                id="docker-install"
+                label={`2. Install Docker (${os === 'win32' ? 'winget · Windows' : os === 'darwin' ? 'Homebrew · macOS' : 'Linux'})`}
+                code={cmds.dockerInstallCmd}
+                copiedId={copiedId}
+                onCopy={(id, code) => void copyCode(id, code)}
+              />
+            </>
           )}
 
           <p className="crawl-guide-note">
-            Security defaults: loopback-only binding, bearer token required, public HTTPS (port 443) origins only, pinned DNS IPv4 resolution, and no automatic execution of fetched text.
+            Security defaults: loopback-only binding, bearer token required, public HTTPS (port 443) origins only, SSRF IPv4
+            checks, and no automatic execution of fetched text.
           </p>
         </div>
 
         <footer className="crawl-guide-footer">
-          <button type="button" className="btn-primary" onClick={onClose}>
+          <button type="button" className="btn-primary" disabled={actionBusy} onClick={handleClose}>
             Done
           </button>
         </footer>

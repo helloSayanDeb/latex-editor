@@ -282,7 +282,8 @@ function pdfFixture() {
     assert.match(await assistComposer.inputValue(), /^> /);
 
     // Password input omits Copy.
-    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await drawer.getByRole('button', { name: 'Assistant menu' }).click();
+    await page.getByRole('menuitem', { name: 'Assistant settings' }).click();
     const passwordInput = drawer.locator('input[type="password"]').first();
     await passwordInput.waitFor();
     await passwordInput.click({ button: 'right' });

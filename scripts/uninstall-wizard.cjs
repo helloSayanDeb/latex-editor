@@ -24,6 +24,15 @@ async function removeComponent(root,item){
  if(item.kind==='directory'){
   if(!fs.existsSync(item.path)){ledger.forget(root,item.id);return;}
   const target=ledger.assertOwned(root,item);
+  if(item.id==='crawl4ai'){
+   const pidFile=path.join(target,'bridge.pid');
+   try{
+    if(fs.lstatSync(pidFile,{throwIfNoEntry:false})?.isFile()){
+     const pid=Number(fs.readFileSync(pidFile,'utf8').trim());
+     if(Number.isInteger(pid)&&pid>0){try{process.kill(pid);}catch{}}
+    }
+   }catch{}
+  }
   if(item.id==='node'&&process.execPath.startsWith(target+path.sep)&&process.platform==='win32'){
    const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vezquill-remove-node-')),request=path.join(temp,'request.json');
    fs.writeFileSync(request,JSON.stringify({pid:process.pid,target,id:ledger.read(root).id,root}));
@@ -114,7 +123,7 @@ async function removeInstallation(root,data,options={}){
  if(process.platform==='win32'&&fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json'))){
   await attempt('Windows shortcuts',()=>core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
  }
- for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache')){
+ for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache'||item.id==='crawl4ai')){
   await attempt(item.id,()=>removeComponent(root,item));
  }
  if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>spinTask('Restoring workspace build outputs...',async()=>require('./workspace-install.cjs').restore(root),{successMessage:'Removed workspace build outputs'}));
@@ -207,7 +216,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
    await logSuccess(choice==='papers'?'Deleted saved projects and papers.':'Reset application settings.');
   }
   else{
-   const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':['tiny','texlive','miktex','basictex','mactex'].includes(item.id));
+   const entries=ledger.read(root).components.filter(item=>choice==='node'?item.id==='node':[...compilerIds,'crawl4ai'].includes(item.id));
    if(!entries.length){await logInfo('No setup-owned components recorded. Nothing external was removed.');continue;}
    const id=await choose('Choose a recorded component',[...entries.map(item=>({value:item.id,label:item.id+' / '+item.status,detail:item.path||'Vendor installation recorded by this checkout.'})),{value:'back',label:'Back',detail:'No changes.'}]);
    if(id==='back')continue;

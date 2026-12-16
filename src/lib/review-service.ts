@@ -12,18 +12,33 @@ export function crawlerBase(input?: string) {
   if(url.hostname==='localhost') url.hostname='127.0.0.1';
   return url.origin;
 }
+class HttpStatusError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function jsonRequest(url: string, body: object | undefined, headers: Record<string,string>, signal: AbortSignal) {
   const response=await serverFetch(url,{method:body?'POST':'GET',redirect:'error',signal,headers:{'Content-Type':'application/json',...headers},...(body?{body:JSON.stringify(body)}:{})});
   const text=await readRequestText(response,2*1024*1024);
-  let data; try {data=JSON.parse(text);} catch {throw new Error(`Server returned ${response.status} without valid JSON.`);}
-  if(!response.ok) throw new Error(String(data.error?.message||data.error||`Server returned ${response.status}.`).slice(0,1600));
+  let data; try {data=JSON.parse(text);} catch {throw new HttpStatusError(`Server returned ${response.status} without valid JSON.`, response.status);}
+  if(!response.ok) throw new HttpStatusError(String(data.error?.message||data.error||data.detail||`Server returned ${response.status}.`).slice(0,1600), response.status);
   return data;
 }
+
 export async function checkCrawler(config: CrawlerConfig, signal: AbortSignal) {
-  if(!config.token?.trim()) throw new Error('A crawler access token is required. Start the bundled bridge and configure its token.');
+  if(!config.token?.trim()) throw new Error('A crawler access token is required. Start the bridge or Crawl4AI container and configure its token.');
   const result=await jsonRequest(crawlerBase(config.endpoint)+'/health',undefined,{Authorization:`Bearer ${config.token}`},signal);
-  if(!result.ok) throw new Error('Crawler health check failed. Run its setup/doctor commands.');
-  return {ok:true,ready:result.ready===true};
+  if(result && result.ok === true) {
+    return {ok:true,ready:result.ready===true,mode:'bridge' as const};
+  }
+  const status = typeof result?.status === 'string' ? result.status.toLowerCase() : '';
+  if(status === 'ok' || status === 'healthy' || status === 'ready') {
+    return {ok:true,ready:true,mode:'official' as const};
+  }
+  throw new Error('Crawler health check failed. Run setup verification or check the local Crawl4AI service.');
 }
 
 function stripTexForQuery(sourceText: string): string {
@@ -39,15 +54,142 @@ function stripTexForQuery(sourceText: string): string {
     .slice(0, 220);
 }
 
+function unwrapDDGHref(href: string): string {
+  const normalized = href.startsWith('//') ? `https:${href}` : href;
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.hostname.endsWith('duckduckgo.com') && parsed.pathname.startsWith('/l/')) {
+      const uddg = parsed.searchParams.get('uddg');
+      if (uddg) return uddg;
+    }
+  } catch { /* Ignore invalid hrefs. */ }
+  return normalized;
+}
+
+async function discoverPublicUrls(query: string, limit: number, signal: AbortSignal): Promise<string[]> {
+  const cleaned = query.replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!cleaned) return [];
+  const seen = new Set<string>();
+  const collected: string[] = [];
+  const pushCandidate = (raw: string) => {
+    const valid = reviewURL(raw);
+    if (valid && !seen.has(valid)) {
+      seen.add(valid);
+      collected.push(valid);
+    }
+  };
+
+  try {
+    const ddgRes = await serverFetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleaned)}`, {
+      method: 'GET',
+      redirect: 'error',
+      signal,
+      headers: { 'User-Agent': 'Vezquill-Research/1.0' },
+    });
+    if (ddgRes.ok) {
+      const html = await readRequestText(ddgRes, 512 * 1024);
+      const hrefRe = /class="[^"]*(?:result__a|result__url)[^"]*"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*class="[^"]*(?:result__a|result__url)[^"]*"/gi;
+      let match: RegExpExecArray | null;
+      while ((match = hrefRe.exec(html)) && collected.length < limit) {
+        const rawHref = (match[1] || match[2] || '').replaceAll('&amp;', '&');
+        if (rawHref) pushCandidate(unwrapDDGHref(rawHref));
+      }
+    }
+  } catch { /* Fallback to academic indexes. */ }
+
+  if (collected.length < limit) {
+    try {
+      const arxivRes = await serverFetch(`https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(cleaned)}&start=0&max_results=4`, {
+        method: 'GET',
+        redirect: 'error',
+        signal,
+        headers: { 'User-Agent': 'Vezquill-Research/1.0' },
+      });
+      if (arxivRes.ok) {
+        const xml = await readRequestText(arxivRes, 512 * 1024);
+        const linkRe = /<link[^>]+rel="alternate"[^>]+href="([^"]+)"/gi;
+        let match: RegExpExecArray | null;
+        while ((match = linkRe.exec(xml)) && collected.length < limit) {
+          pushCandidate(match[1].replace(/^http:\/\/arxiv\.org\//, 'https://arxiv.org/'));
+        }
+      }
+    } catch { /* Best-effort academic index lookup. */ }
+  }
+
+  if (collected.length < limit) {
+    try {
+      const crossrefRes = await serverFetch(`https://api.crossref.org/works?query=${encodeURIComponent(cleaned)}&rows=4&select=URL`, {
+        method: 'GET',
+        redirect: 'error',
+        signal,
+        headers: { Accept: 'application/json', 'User-Agent': 'Vezquill-Research/1.0' },
+      });
+      if (crossrefRes.ok) {
+        const data = JSON.parse(await readRequestText(crossrefRes, 512 * 1024)) as { message?: { items?: Array<{ URL?: unknown }> } };
+        for (const item of data.message?.items || []) {
+          if (typeof item?.URL === 'string') {
+            pushCandidate(item.URL.replace(/^http:\/\//, 'https://'));
+          }
+          if (collected.length >= limit) break;
+        }
+      }
+    } catch { /* Best-effort academic index lookup. */ }
+  }
+
+  return collected.slice(0, limit);
+}
+
+async function collectOfficialRestEvidence(
+  base: string,
+  urls: string[],
+  query: string,
+  token: string,
+  limit: number,
+  signal: AbortSignal
+): Promise<ReviewEvidence[]> {
+  const candidates = urls.length ? urls : await discoverPublicUrls(query, Math.min(limit, MAX_CRAWLER_URLS), signal);
+  const safeUrls = candidates.map(u => reviewURL(u)).filter((u): u is string => Boolean(u)).slice(0, MAX_CRAWLER_URLS);
+  const evidence: ReviewEvidence[] = [];
+
+  for (const targetUrl of safeUrls) {
+    try {
+      const mdRes = await jsonRequest(`${base}/md`, { url: targetUrl, f: 'fit' }, { Authorization: `Bearer ${token}` }, signal);
+      const rawText =
+        typeof mdRes?.markdown === 'string'
+          ? mdRes.markdown
+          : typeof mdRes?.fit_markdown === 'string'
+          ? mdRes.fit_markdown
+          : typeof mdRes?.markdown?.fit_markdown === 'string'
+          ? mdRes.markdown.fit_markdown
+          : typeof mdRes?.markdown?.raw_markdown === 'string'
+          ? mdRes.markdown.raw_markdown
+          : '';
+      const trimmed = rawText.trim();
+      if (!trimmed) continue;
+      evidence.push({
+        id: `S${evidence.length + 1}`,
+        url: targetUrl,
+        title: typeof mdRes?.metadata?.title === 'string' ? mdRes.metadata.title.slice(0, 200) : targetUrl,
+        text: trimmed.slice(0, 10000),
+        retrievedAt: new Date().toISOString(),
+      });
+    } catch {
+      if (urls.length > 0 && evidence.length === 0) throw new Error('Official Crawl4AI REST request failed for source URL.');
+    }
+  }
+  return evidence;
+}
+
 export async function collectCrawlerEvidence(
   options: { urls: string[]; query?: string; crawler: CrawlerConfig; limit?: number; useSearchEndpoint?: boolean },
   signal: AbortSignal
 ): Promise<ReviewEvidence[]> {
   const { urls, query, crawler, limit = 8, useSearchEndpoint = false } = options;
   const token = crawler.token?.trim() || '';
-  if (!token) throw new Error('Configure the local Crawl4AI bridge and its access token.');
+  if (!token) throw new Error('Configure the local Crawl4AI bridge or container and its access token.');
   if (urls.length > MAX_CRAWLER_URLS) throw new Error(`Use up to ${MAX_CRAWLER_URLS} public HTTPS source URLs.`);
 
+  const base = crawlerBase(crawler.endpoint);
   const trimmedQuery = typeof query === 'string' ? query.trim().slice(0, 400) : '';
   const hitSearch = useSearchEndpoint || urls.length === 0 || Boolean(trimmedQuery);
   const pathSuffix = hitSearch ? '/search' : '/evidence';
@@ -57,8 +199,15 @@ export async function collectCrawlerEvidence(
 
   let result: { sources?: unknown };
   try {
-    result = await jsonRequest(crawlerBase(crawler.endpoint) + pathSuffix, payload, { Authorization: `Bearer ${token}` }, signal);
+    result = await jsonRequest(base + pathSuffix, payload, { Authorization: `Bearer ${token}` }, signal);
   } catch (err) {
+    if (err instanceof HttpStatusError && [404, 405, 422].includes(err.status)) {
+      try {
+        return await collectOfficialRestEvidence(base, urls, trimmedQuery, token, limit, signal);
+      } catch (restErr) {
+        throw new Error(redactAIError((restErr as Error).message || 'Crawl4AI REST retrieval failed.', [token]));
+      }
+    }
     throw new Error(redactAIError((err as Error).message || 'Crawler request failed.', [token]));
   }
   if (!Array.isArray(result.sources) || result.sources.length > MAX_CRAWLER_URLS) throw new Error('Invalid crawler result.');

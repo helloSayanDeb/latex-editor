@@ -61,7 +61,7 @@ function pdfFixture() {
     await page.getByText('No matches.',{exact:true}).waitFor(); await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog',{name:'Workspace navigator'}).count(),0);
     await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
-    await page.getByRole('button',{name:'Open paper review'}).click();
+    await page.getByRole('button',{name:'Assistant menu'}).click();await page.getByRole('menuitem',{name:'Paper review'}).click();
     const review=page.getByRole('dialog',{name:'Paper review'});
     await review.waitFor();
     assert.equal(await review.getByRole('checkbox',{name:'Enable web research'}).isChecked(),false);
@@ -78,7 +78,7 @@ function pdfFixture() {
     await review.getByText('Explain the result.',{exact:true}).waitFor();assert.equal(reviewCalls,1);
     await review.getByRole('button',{name:/parts\/results.tex:2.*Show source/}).click();
     await page.waitForFunction(()=>document.querySelector('footer')?.textContent?.includes('Ln 2'));
-    await page.getByRole('button',{name:'Open paper review'}).click();await review.waitFor();
+    await page.getByRole('button',{name:'Assistant menu'}).click();await page.getByRole('menuitem',{name:'Paper review'}).click();await review.waitFor();
     assert.equal(await review.getByText('Explain the result.',{exact:true}).count(),1);
     await review.getByRole('button',{name:'S1: Example source'}).click();
     await page.getByRole('dialog',{name:'Open research source?'}).waitFor();
@@ -88,7 +88,7 @@ function pdfFixture() {
     if(process.env.VEZQUILL_TEST_SCREENSHOT)await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT.replace('.png','-review.png')});
     await review.getByRole('button',{name:'Close paper review'}).click();
     await page.locator('.cm-content').click();await page.keyboard.type(' edited after review');
-    await page.getByRole('button',{name:'Open paper review'}).click();
+    await page.getByRole('button',{name:'Assistant menu'}).click();await page.getByRole('menuitem',{name:'Paper review'}).click();
     assert.equal(await review.getByRole('button',{name:'Run paper review'}).isDisabled(),true);
     assert.equal(await review.getByRole('button',{name:'Source changed — rerun review'}).isDisabled(),true);
     await review.getByRole('button',{name:'Close paper review'}).click();
@@ -109,7 +109,7 @@ function pdfFixture() {
       await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('.cm-content')?.textContent?.includes('LongUnbrokenLatexContent'));
       await page.getByRole('button',{name:/Vezquill Assist/}).first().click();
-      await page.getByRole('button',{name:'Open paper review'}).click();
+      await page.getByRole('button',{name:'Assistant menu'}).click();await page.getByRole('menuitem',{name:'Paper review'}).click();
       await review.waitFor();
       await review.getByRole('button',{name:'Review provider'}).click();
       await page.getByRole('option',{name:/LM Studio/}).click();

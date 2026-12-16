@@ -1027,22 +1027,40 @@ export function GlobalSettingsModal({
 
                         <label className="gs-field">
                           <span className="gs-field-label">Crawler access token</span>
-                          <input
-                            type="password"
-                            autoComplete="off"
-                            className="input-dark"
-                            placeholder={
-                              encryptedCrawlerToken
-                                ? 'Encrypted token saved — enter new token to replace'
-                                : 'VEZQUILL_CRAWL_TOKEN (session-only unless encrypted below)'
-                            }
-                            value={crawlerToken}
-                            onChange={e => {
-                              setCrawlerToken(e.target.value);
-                              setSessionCrawlerConfig({ token: e.target.value.trim() });
-                              setAiDirty(true);
-                            }}
-                          />
+                          <div className="gs-inline-actions">
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              className="input-dark"
+                              style={{ flex: '1 1 200px', minWidth: 0 }}
+                              placeholder={
+                                encryptedCrawlerToken
+                                  ? 'Encrypted token saved — enter new token to replace'
+                                  : 'VEZQUILL_CRAWL_TOKEN or CRAWL4AI_API_TOKEN (24+ chars)'
+                              }
+                              value={crawlerToken}
+                              onChange={e => {
+                                setCrawlerToken(e.target.value);
+                                setSessionCrawlerConfig({ token: e.target.value.trim() });
+                                setAiDirty(true);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => {
+                                const bytes = new Uint8Array(24);
+                                crypto.getRandomValues(bytes);
+                                const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+                                setCrawlerToken(token);
+                                setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
+                                setAiDirty(true);
+                                setCrawlerCheckStatus('Generated 32-char token. Configure your container or bridge with the same token and click Test bridge.');
+                              }}
+                            >
+                              Generate token
+                            </button>
+                          </div>
                         </label>
 
                         <div className="gs-inline-actions">
@@ -1385,7 +1403,21 @@ export function GlobalSettingsModal({
         </div>
       </section>
       {dialog}
-      <Crawl4AIGuideModal open={crawlGuideOpen} onClose={() => setCrawlGuideOpen(false)} />
+      <Crawl4AIGuideModal
+        open={crawlGuideOpen}
+        onClose={() => setCrawlGuideOpen(false)}
+        onConfigured={({ endpoint, token, mode }) => {
+          setCrawlerEndpoint(endpoint);
+          setCrawlerToken(token);
+          setSessionCrawlerConfig({ endpoint, token });
+          setAiDirty(true);
+          setCrawlerCheckStatus(
+            mode === 'docker'
+              ? 'Official Crawl4AI Docker container is running and connected on 127.0.0.1:11235.'
+              : 'Private local Crawl4AI bridge is running and connected on 127.0.0.1:8769.'
+          );
+        }}
+      />
     </div>
   );
 }

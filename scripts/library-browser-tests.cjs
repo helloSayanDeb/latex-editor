@@ -141,10 +141,41 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.reload();
    await button('Browse all documents').click();
 
-   await button('Grid view').click();
+   // Verify zero item checkboxes & test custom FolderColorPicker + Finder view modes + Sort by + empty-canvas menu
+   assert.equal(await p.locator('.doc-list input[type="checkbox"]').count(),0,'Finder items must not render legacy checkboxes');
+   await button('New folder').click();
+   const newFolderForm=p.locator('.doc-inline-form');
+   await newFolderForm.getByRole('button',{name:'New folder color'}).click();
+   const colorPop=p.locator('.vq-color-popover');
+   await colorPop.waitFor();
+   await colorPop.getByLabel('Hex color code').fill('#91bca4');
+   await colorPop.getByRole('button',{name:'Done'}).click();
+   await colorPop.waitFor({state:'hidden'});
+   await button('Cancel',newFolderForm).click();
+
+   await button('Small grid').click();
+   await p.locator('.doc-list.tiles-small').waitFor();
+   await button('Large grid').click();
+   await p.locator('.doc-list.tiles-large').waitFor();
+   await button('Medium grid').click();
+   await p.locator('.doc-list.tiles-medium').waitFor();
    await p.reload();
    await button('Browse all documents').click();
-   await button('List view').waitFor();
+   await p.locator('.doc-list.tiles-medium').waitFor();
+   await button('Sort descending').click();
+   await button('Sort ascending').waitFor();
+   await button('Sort ascending').click();
+   await button('List view').click();
+   await p.locator('.doc-list:not(.tiles)').waitFor();
+   // Verify empty-canvas right-click opens Finder background menu (not Chrome default menu)
+   const docPaneBox=await p.locator('.doc-pane').boundingBox();
+   assert(docPaneBox&&docPaneBox.height>80);
+   await p.mouse.click(docPaneBox.x+docPaneBox.width-24,docPaneBox.y+docPaneBox.height-24,{button:'right'});
+   await p.locator('.doc-menu').getByText('View: Medium grid').waitFor();
+   await p.keyboard.press('Escape');
+   // Verify single click selects item & right-click menu works cleanly
+   await card.click();
+   assert.equal(await card.getAttribute('aria-selected'),'true','Single click selects paper in Finder');
    await card.click({button:'right'});
    await p.locator('.doc-menu').getByText('Rename').click();
    await p.getByLabel('Paper title').fill(name+' new');
@@ -158,20 +189,34 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    ids.push(extra);
    const denied=await p.request.post(base+'/api/library',{data:{action:'purge',id:extra,confirm:true}});
    assert.equal(denied.status(),400);
-   for(const suffix of [' (copy)',' (copy 2)'])await p.getByLabel('Select '+name+suffix,{exact:true}).check();
-   const checkboxCheck=await p.evaluate((label)=>{
-     const el=Array.from(document.querySelectorAll('input[type="checkbox"]')).find(i=>i.getAttribute('aria-label')===label);
-     if(!el)return null;
+   // Desktop Finder multi-select (single click + Ctrl/Cmd+click) without item checkboxes
+   const modKey=process.platform==='darwin'?'Meta':'Control';
+   const copy1Card=p.locator('.doc-list article').filter({hasText:name+' (copy)'}).first();
+   const copy2Card=p.locator('.doc-list article').filter({hasText:name+' (copy 2)'}).first();
+   await copy1Card.click();
+   await p.keyboard.down(modKey);
+   await copy2Card.click();
+   await p.keyboard.up(modKey);
+   assert.equal(await copy1Card.getAttribute('aria-selected'),'true');
+   assert.equal(await copy2Card.getAttribute('aria-selected'),'true');
+   // Verify Folders on top checkbox keeps var(--accent) background and crisp label alignment
+   const checkboxCheck=await p.evaluate(()=>{
+     const lbl=Array.from(document.querySelectorAll('.doc-topbar label.workspace-checkbox')).find(el=>el.textContent?.includes('Folders on top'));
+     const box=lbl?.querySelector('.workspace-checkbox-box');
+     if(!lbl||!box)return null;
      const probe=document.createElement('div');
-     probe.style.backgroundColor='var(--accent)';
+     probe.style.backgroundColor='var(--accent-text, var(--accent))';
      document.body.appendChild(probe);
      const expected=getComputedStyle(probe).backgroundColor;
      probe.remove();
-     const cs=getComputedStyle(el);
-     return {bg:cs.backgroundColor,border:cs.borderTopColor,expected};
-   },'Select '+name+' (copy)');
+     const cs=getComputedStyle(box);
+     const lr=lbl.getBoundingClientRect();
+     const br=box.getBoundingClientRect();
+     return {bg:cs.backgroundColor,expected,vDiff:Math.abs((br.top+br.height/2)-(lr.top+lr.height/2))};
+   });
    assert(checkboxCheck&&checkboxCheck.bg===checkboxCheck.expected,'Expected checked checkbox background to match var(--accent), got '+JSON.stringify(checkboxCheck));
    assert.notEqual(checkboxCheck.bg,'rgb(216, 173, 121)','Checkbox background must not use hardcoded #d8ad79');
+   assert(checkboxCheck.vDiff<3,'Checkbox label alignment must stay within 3px');
    await button('Move to recycle bin').click();
    const confirmRecycleSel=p.locator('dialog.app-dialog[open]');
    await confirmRecycleSel.waitFor();

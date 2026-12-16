@@ -54,9 +54,12 @@ import {
   ChevronDown,
   BookOpen,
   ArrowLeft,
+  Bookmark,
   History,
   Globe,
   ExternalLink,
+  MoreHorizontal,
+  Plus,
 } from 'lucide-react';
 import {
   AIConfig,
@@ -474,6 +477,28 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [crawlerStatus, setCrawlerStatus] = useState<string>('');
   const [crawlerTesting, setCrawlerTesting] = useState<boolean>(false);
   const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (headerMenuRef.current && ev.target instanceof Node && !headerMenuRef.current.contains(ev.target)) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setHeaderMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [headerMenuOpen]);
   const crawlerEndpointRef = useRef(crawlerEndpoint);
   useEffect(() => { crawlerEndpointRef.current = crawlerEndpoint; }, [crawlerEndpoint]);
   const crawlerTokenRef = useRef(crawlerToken);
@@ -1084,6 +1109,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const changeProvider = (value: string) => {
     const next = value as AIConfig['provider'];
+    if (next === provider) {
+      if (next === 'lmstudio' || next === 'ollama') setRefreshModels(v => v + 1);
+      return;
+    }
     profiles.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
     const profile = profiles.current[next] || {};
     const local = next === 'lmstudio' || next === 'ollama';
@@ -1974,7 +2003,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <span className="text-sm font-bold text-white">Vezquill Assist</span>
             <div className="assistant-provider-line">
               <span className="badge-emerald">{provider}</span>
-              <span>Writing & LaTeX</span>
+              <span>Writing &amp; LaTeX</span>
+              {(!globalHistoryEnabled || !effectiveSaved) && (
+                <span className="assist-temp-indicator" title={!globalHistoryEnabled ? 'History disabled in Settings' : 'Temporary thread — not saved'}>
+                  {!globalHistoryEnabled ? 'History off' : 'Temporary'}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -1993,71 +2027,95 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <>
               <button
                 type="button"
-                className="assist-mode-pill"
-                data-mode={!globalHistoryEnabled ? 'disabled' : effectiveSaved ? 'saved' : 'temporary'}
-                aria-pressed={globalHistoryEnabled ? effectiveSaved : false}
-                title={
-                  !globalHistoryEnabled
-                    ? 'History off in Settings — click to configure'
-                    : effectiveSaved
-                    ? 'Saved locally — click to switch to Temporary chat'
-                    : 'Temporary chat — not saved locally. Click to switch to Saved.'
-                }
-                onClick={handleToggleMode}
-              >
-                {!globalHistoryEnabled
-                  ? 'Temporary · History off in Settings'
-                  : effectiveSaved
-                  ? 'Saved'
-                  : 'Temporary'}
-              </button>
-              <button
-                type="button"
                 className="assist-new-chat-btn"
                 title="Start a new chat"
-                onClick={handleNewChat}
-              >
-                <span>+ New chat</span>
-              </button>
-              <button
-                type="button"
-                className="btn-icon"
-                title="Chat history"
-                aria-label="Chat history"
-                onClick={() => setHistoryModalOpen(true)}
-              >
-                <History size={16} />
-              </button>
-              <button
-                type="button"
-                className="btn-icon"
-                title="Paper review"
-                aria-label="Open paper review"
+                aria-label="New chat"
                 onClick={() => {
-                  setReviewStarted(true);
-                  setReviewOpen(true);
+                  setHeaderMenuOpen(false);
+                  handleNewChat();
                 }}
               >
-                <BookOpen size={16} />
+                <Plus size={13} aria-hidden="true" />
+                <span>New chat</span>
               </button>
+              <div className="assist-more-menu-wrap" ref={headerMenuRef}>
+                <button
+                  type="button"
+                  className="btn-icon"
+                  title="Chat options, history & settings"
+                  aria-label="Assistant menu"
+                  aria-haspopup="menu"
+                  aria-expanded={headerMenuOpen}
+                  onClick={() => setHeaderMenuOpen(v => !v)}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+                {headerMenuOpen && (
+                  <div className="assist-header-menu" role="menu" aria-label="Assistant options">
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={globalHistoryEnabled && effectiveSaved}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        handleToggleMode();
+                      }}
+                    >
+                      <Bookmark size={14} aria-hidden="true" />
+                      <span>Save this chat</span>
+                      <span className="assist-menu-tag">
+                        {!globalHistoryEnabled ? 'Off' : effectiveSaved ? 'Saved' : 'Temp'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setHistoryModalOpen(true);
+                      }}
+                    >
+                      <History size={14} aria-hidden="true" />
+                      <span>Chat history</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setReviewStarted(true);
+                        setReviewOpen(true);
+                      }}
+                    >
+                      <BookOpen size={14} aria-hidden="true" />
+                      <span>Paper review</span>
+                    </button>
+                    <hr />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setShowSettings(true);
+                      }}
+                    >
+                      <Settings size={14} aria-hidden="true" />
+                      <span>Assistant settings</span>
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setShowSettings(!showSettings)}
-                aria-label="Assistant settings"
-                aria-expanded={showSettings}
-                className="btn-icon"
-                title="Configure AI Providers & Keys"
-              >
-                <Settings size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
+                onClick={() => {
+                  setHeaderMenuOpen(false);
+                  onClose();
+                }}
                 className="btn-icon hover:text-rose-400"
                 aria-label="Close Drawer"
                 title="Close Drawer"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </>
           )}
@@ -2270,7 +2328,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 inputStep={1}
                 defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
                 value={timeoutInput}
-                inputClassName="input-dark font-mono text-[11px]"
+                inputClassName="input-dark"
                 onChange={raw => {
                   setTimeoutInput(raw);
                   if (raw.trim() === '') return;
@@ -2324,28 +2382,45 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Crawler access token</span>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    className="input-dark"
-                    placeholder={
-                      encryptedCrawlerToken
-                        ? 'Encrypted token saved — enter token or unlock below'
-                        : 'VEZQUILL_CRAWL_TOKEN (session-only unless encrypted)'
-                    }
-                    value={crawlerToken}
-                    onChange={e => {
-                      setCrawlerToken(e.target.value);
-                      crawlerTokenRef.current = e.target.value;
-                      setSessionCrawlerConfig({ token: e.target.value.trim() });
-                    }}
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      className="input-dark flex-1 min-w-0"
+                      placeholder={
+                        encryptedCrawlerToken
+                          ? 'Encrypted token saved — enter token or unlock below'
+                          : 'VEZQUILL_CRAWL_TOKEN or CRAWL4AI_API_TOKEN'
+                      }
+                      value={crawlerToken}
+                      onChange={e => {
+                        setCrawlerToken(e.target.value);
+                        crawlerTokenRef.current = e.target.value;
+                        setSessionCrawlerConfig({ token: e.target.value.trim() });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary shrink-0"
+                      onClick={() => {
+                        const bytes = new Uint8Array(24);
+                        crypto.getRandomValues(bytes);
+                        const generated = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+                        setCrawlerToken(generated);
+                        crawlerTokenRef.current = generated;
+                        setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
+                        setCrawlerStatus('Generated 32-char token. Configure container/bridge with the same token.');
+                      }}
+                    >
+                      Generate
+                    </button>
+                  </div>
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
                   <textarea
-                    rows={2}
-                    className="input-dark font-mono text-[11px]"
+                    rows={4}
+                    className="input-dark assist-urls-textarea"
                     placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
                     value={crawlerUrlsText}
                     onChange={e => setCrawlerUrlsText(e.target.value)}
@@ -2854,7 +2929,22 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         }}
       />
 
-      <Crawl4AIGuideModal open={crawlGuideOpen} onClose={() => setCrawlGuideOpen(false)} />
+      <Crawl4AIGuideModal
+        open={crawlGuideOpen}
+        onClose={() => setCrawlGuideOpen(false)}
+        onConfigured={({ endpoint, token, mode }) => {
+          setCrawlerEndpoint(endpoint);
+          crawlerEndpointRef.current = endpoint;
+          setCrawlerToken(token);
+          crawlerTokenRef.current = token;
+          setSessionCrawlerConfig({ endpoint, token });
+          setCrawlerStatus(
+            mode === 'docker'
+              ? 'Official Crawl4AI Docker container connected on 127.0.0.1:11235.'
+              : 'Private Crawl4AI bridge connected on 127.0.0.1:8769.'
+          );
+        }}
+      />
     </section>
   );
 };

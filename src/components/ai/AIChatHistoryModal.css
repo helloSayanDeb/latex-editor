@@ -517,24 +517,112 @@
 }
 
 .assistant-header {
-  flex-wrap: wrap;
-  gap: 8px 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.assist-temp-indicator {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  color: #fcd34d;
 }
 
 .assist-header-controls {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-wrap: nowrap;
   justify-content: flex-end;
   margin-left: auto;
-  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .assist-header-controls .btn-icon {
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
+}
+
+.assist-more-menu-wrap {
+  position: relative;
+}
+
+.assist-header-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 210px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #1c1f26;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.assist-header-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e4ded5;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.assist-header-menu button:hover {
+  background: var(--accent-dim, rgba(255, 180, 94, 0.14));
+  color: var(--accent-text, #e9c397);
+}
+
+.assist-header-menu svg {
+  color: var(--accent-text, #e9c397);
+  flex-shrink: 0;
+}
+
+.assist-header-menu hr {
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 4px 0;
+}
+
+.assist-menu-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  color: #c2bbb0;
+}
+
+.assist-header-menu button[aria-checked='true'] .assist-menu-tag {
+  background: var(--accent-dim, rgba(255, 180, 94, 0.18));
+  color: var(--accent-text, #e9c397);
+}
+
+.assist-settings textarea.assist-urls-textarea,
+.assist-urls-textarea {
+  min-height: 116px;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 9px 11px;
+  resize: vertical;
 }
 
 .assist-mode-pill {
