@@ -6,7 +6,14 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
  const context=await browser.newContext({viewport:{width:1651,height:1000}});
  const page=await context.newPage(),requests=[];
  let scenario='json';
+ let crawlInstalled=false;
  try{
+  await page.route('**/api/crawl4ai',async route=>route.fulfill({json:{
+   ok:true,
+   privateInstall:{installed:crawlInstalled},
+   bridge:{running:crawlInstalled,healthy:crawlInstalled,hasSavedToken:false},
+   docker:{installed:false,daemonRunning:false,containerExists:false,healthy:false},
+  }}));
   await page.route('**/api/ai/local**',async route=>{
    if(route.request().method()==='GET')return route.fulfill({json:{models:['vision-fixture','text-fixture'],modelDetails:[{id:'vision-fixture',label:'Vision fixture',vision:'vision',loaded:true},{id:'text-fixture',label:'Text fixture',vision:'text',loaded:true}]}});
    const body=route.request().postDataJSON();
@@ -109,21 +116,30 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
   const timeoutNumInput=page.locator('#vezquill-assist-panel input[type="number"]').first();
   const timeoutFont=await timeoutNumInput.evaluate(el=>getComputedStyle(el).fontFamily);
   assert(!timeoutFont.toLowerCase().includes('mono'),'Request timeout NumberStepper should use UI sans font, not mono: '+timeoutFont);
-  await page.getByRole('button',{name:'Generate',exact:true}).click();
-  assert((await page.getByLabel('Crawler access token').inputValue()).length>=24,'Generate token should create a 24+ char token');
-  const urlTextarea=page.getByPlaceholder(/Leave blank for automatic query discovery/);
-  const urlMetrics=await urlTextarea.evaluate(el=>({rows:el.getAttribute('rows'),scrollH:el.scrollHeight,clientH:el.clientHeight}));
-  assert(Number(urlMetrics.rows)>=4&&urlMetrics.scrollH<=urlMetrics.clientH+2,'Optional source URLs textarea must show full placeholder without scrolling');
+  const genBtn=page.getByRole('button',{name:'Generate',exact:true});
+  assert.equal(await genBtn.isDisabled(),true,'Generate must stay disabled until Crawl4AI is configured');
+  crawlInstalled=true;
   await page.getByRole('button',{name:'Crawl4AI setup guide'}).click();
   const guideDialog=page.getByRole('dialog',{name:'Crawl4AI Setup Guide'});
   await guideDialog.waitFor();
-  await guideDialog.getByRole('button',{name:'macOS'}).click();
   await guideDialog.getByRole('button',{name:'Windows'}).click();
   const preScroll=await guideDialog.locator('.crawl-guide-block pre').first().evaluate(el=>({overflowY:getComputedStyle(el).overflowY,flexShrink:getComputedStyle(el.closest('.crawl-guide-block')).flexShrink}));
   assert.equal(preScroll.overflowY,'auto','Crawl4AI code blocks must scroll cleanly');
   assert.equal(preScroll.flexShrink,'0','Crawl4AI step blocks must not collapse vertically');
   await guideDialog.getByRole('button',{name:'Done'}).click();
   await guideDialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>!Array.from(document.querySelectorAll('#vezquill-assist-panel button')).find(b=>b.textContent?.trim()==='Generate')?.disabled);
+  await genBtn.click();
+  const tokenInput=page.getByLabel('Crawler access token');
+  assert((await tokenInput.inputValue()).length>=24,'Generate token should create a 24+ char token');
+  assert.equal(await tokenInput.getAttribute('type'),'text','Generate should reveal token for copying');
+  await page.getByRole('button',{name:'Hide crawler token'}).click();
+  assert.equal(await tokenInput.getAttribute('type'),'password');
+  await page.getByRole('button',{name:'Show crawler token'}).click();
+  assert.equal(await tokenInput.getAttribute('type'),'text');
+  const urlTextarea=page.getByPlaceholder(/Leave blank for automatic query discovery/);
+  const urlMetrics=await urlTextarea.evaluate(el=>({rows:el.getAttribute('rows'),scrollH:el.scrollHeight,clientH:el.clientHeight}));
+  assert(Number(urlMetrics.rows)>=4&&urlMetrics.scrollH<=urlMetrics.clientH+2,'Optional source URLs textarea must show full placeholder without scrolling');
   await page.getByRole('button',{name:'Local model',exact:true}).click();
   await page.getByRole('option',{name:/Text fixture/}).click();
   await page.getByRole('button',{name:'Save Provider Configuration'}).click();

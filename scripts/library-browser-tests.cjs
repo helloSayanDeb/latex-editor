@@ -141,14 +141,35 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.reload();
    await button('Browse all documents').click();
 
-   // Verify zero item checkboxes & test custom FolderColorPicker + Finder view modes + Sort by + empty-canvas menu
+   // Verify List view defaults even if legacy vezquill-grid='yes' is present without vezquill-finder-view
+   await p.evaluate(()=>{localStorage.removeItem('vezquill-finder-view');localStorage.setItem('vezquill-grid','yes');});
+   await p.reload();
+   await button('Browse all documents').click();
+   await p.locator('.doc-list:not(.tiles)').waitFor();
+
+   // Verify zero item checkboxes & test square-outer/circle-inner FolderColorPicker (HEX/RGB/HSL) + Finder view modes + Sort by + empty-canvas menu
    assert.equal(await p.locator('.doc-list input[type="checkbox"]').count(),0,'Finder items must not render legacy checkboxes');
    await button('New folder').click();
    const newFolderForm=p.locator('.doc-inline-form');
-   await newFolderForm.getByRole('button',{name:'New folder color'}).click();
+   const colorTrigger=newFolderForm.getByRole('button',{name:'New folder color'});
+   const colorShape=await colorTrigger.evaluate(el=>{
+     const r=el.getBoundingClientRect();
+     const sw=el.querySelector('.vq-color-trigger-swatch')?.getBoundingClientRect();
+     const swBr=el.querySelector('.vq-color-trigger-swatch')?parseFloat(getComputedStyle(el.querySelector('.vq-color-trigger-swatch')).borderRadius):0;
+     return {w:r.width,h:r.height,swW:sw?.width||0,swH:sw?.height||0,swBr};
+   });
+   assert(Math.abs(colorShape.w-colorShape.h)<=1.5,'Color trigger outer border must stay square: '+JSON.stringify(colorShape));
+   assert(Math.abs(colorShape.swW-colorShape.swH)<=1.5&&colorShape.swBr>=99,'Color swatch inside square border must stay a full circle: '+JSON.stringify(colorShape));
+   await colorTrigger.click();
    const colorPop=p.locator('.vq-color-popover');
    await colorPop.waitFor();
    await colorPop.getByLabel('Hex color code').fill('#91bca4');
+   await colorPop.getByRole('tab',{name:'RGB',exact:true}).click();
+   assert.equal(await colorPop.getByLabel('RGB R').inputValue(),'145');
+   assert.equal(await colorPop.getByLabel('RGB G').inputValue(),'188');
+   assert.equal(await colorPop.getByLabel('RGB B').inputValue(),'164');
+   await colorPop.getByRole('tab',{name:'HSL',exact:true}).click();
+   await colorPop.getByLabel('HSL H').waitFor();
    await colorPop.getByRole('button',{name:'Done'}).click();
    await colorPop.waitFor({state:'hidden'});
    await button('Cancel',newFolderForm).click();
@@ -199,24 +220,28 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.keyboard.up(modKey);
    assert.equal(await copy1Card.getAttribute('aria-selected'),'true');
    assert.equal(await copy2Card.getAttribute('aria-selected'),'true');
-   // Verify Folders on top checkbox keeps var(--accent) background and crisp label alignment
-   const checkboxCheck=await p.evaluate(()=>{
-     const lbl=Array.from(document.querySelectorAll('.doc-topbar label.workspace-checkbox')).find(el=>el.textContent?.includes('Folders on top'));
-     const box=lbl?.querySelector('.workspace-checkbox-box');
-     if(!lbl||!box)return null;
-     const probe=document.createElement('div');
-     probe.style.backgroundColor='var(--accent-text, var(--accent))';
-     document.body.appendChild(probe);
-     const expected=getComputedStyle(probe).backgroundColor;
-     probe.remove();
-     const cs=getComputedStyle(box);
-     const lr=lbl.getBoundingClientRect();
-     const br=box.getBoundingClientRect();
-     return {bg:cs.backgroundColor,expected,vDiff:Math.abs((br.top+br.height/2)-(lr.top+lr.height/2))};
+   // Verify Folders on top button toggle highlight + Move to inline alignment
+   const foldersTopBtn=button('Folders on top');
+   assert.equal(await foldersTopBtn.getAttribute('aria-pressed'),'true','Folders on top button defaults highlighted');
+   const actionBarCheck=await p.evaluate(()=>{
+     const btn=Array.from(document.querySelectorAll('.doc-topbar button')).find(el=>el.textContent?.includes('Folders on top'));
+     const moveLabel=document.querySelector('.doc-actions .custom-select-label');
+     const moveTrig=document.querySelector('.doc-actions .custom-select-trigger');
+     if(!btn||!moveLabel||!moveTrig)return null;
+     const lr=moveLabel.getBoundingClientRect(), tr=moveTrig.getBoundingClientRect();
+     return {
+       btnBg:getComputedStyle(btn).backgroundColor,
+       btnBorder:getComputedStyle(btn).borderRadius,
+       moveRowDiff:Math.abs((lr.top+lr.height/2)-(tr.top+tr.height/2)),
+       sameRow:lr.left<tr.left,
+     };
    });
-   assert(checkboxCheck&&checkboxCheck.bg===checkboxCheck.expected,'Expected checked checkbox background to match var(--accent), got '+JSON.stringify(checkboxCheck));
-   assert.notEqual(checkboxCheck.bg,'rgb(216, 173, 121)','Checkbox background must not use hardcoded #d8ad79');
-   assert(checkboxCheck.vDiff<3,'Checkbox label alignment must stay within 3px');
+   assert(actionBarCheck&&actionBarCheck.sameRow&&actionBarCheck.moveRowDiff<4,'Move to label must align inline left of Choose folder trigger: '+JSON.stringify(actionBarCheck));
+   assert(parseFloat(actionBarCheck.btnBorder)>=6&&actionBarCheck.btnBg!=='rgba(0, 0, 0, 0)','Folders on top button needs rounded highlighted state');
+   await foldersTopBtn.click();
+   assert.equal(await foldersTopBtn.getAttribute('aria-pressed'),'false');
+   await foldersTopBtn.click();
+   assert.equal(await foldersTopBtn.getAttribute('aria-pressed'),'true');
    await button('Move to recycle bin').click();
    const confirmRecycleSel=p.locator('dialog.app-dialog[open]');
    await confirmRecycleSel.waitFor();

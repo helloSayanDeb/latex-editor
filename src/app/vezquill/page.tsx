@@ -101,7 +101,12 @@ export default function WorkspacePage() {
   const [engine, setEngine] = useState<'pdflatex' | 'xelatex' | 'lualatex'>('pdflatex');
   const [vezquillSetupOpen, setVezquillSetupOpen] = useState(false);
   const [visualTarget, setVisualTarget] = useState<VisualTarget | null>(null);
+  const [layout, setLayout] = useState<'split' | 'editor' | 'pdf'>('split');
+  const [editorWidth, setEditorWidth] = useState(50);
   const [serverRun, setServerRun] = useState('');
+  const serverRunRef = useRef('');
+  const editorWidthRef = useRef(50);
+  const splitCustomizedRef = useRef(false);
   const [canStopServer, setCanStopServer] = useState(false);
   const [serverStopped, setServerStopped] = useState(false);
   const { stopHeartbeat } = useServerSession();
@@ -113,9 +118,33 @@ export default function WorkspacePage() {
     const abort = new AbortController();
     fetch('/api/system', { signal: abort.signal }).then(response => response.json()).then(data => {
       if (abort.signal.aborted) return;
+      serverRunRef.current = data.runId || '';
       setServerRun(data.runId);
       setCanStopServer(Boolean(data.managed || data.canStopServer));
       setVezquillSetupOpen(!data.setupAcknowledged);
+      try {
+        if (data.runId) {
+          const runKey = 'vezquill-split-' + data.runId;
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('vezquill-split-') && key !== runKey) {
+              localStorage.removeItem(key);
+            }
+          }
+          if (splitCustomizedRef.current) {
+            localStorage.setItem(runKey, String(editorWidthRef.current));
+          } else {
+            const saved = Number(localStorage.getItem(runKey));
+            if (Number.isFinite(saved) && saved >= 25 && saved <= 75) {
+              editorWidthRef.current = saved;
+              setEditorWidth(saved);
+            } else {
+              editorWidthRef.current = 50;
+              setEditorWidth(50);
+            }
+          }
+        }
+      } catch { /* Optional run-scoped split preference. */ }
     }).catch(() => {}).finally(() => {
       if (!abort.signal.aborted) window.dispatchEvent(new Event('vezquill:system-ready'));
     });
@@ -136,18 +165,11 @@ export default function WorkspacePage() {
 
   // Layout & UI State
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
-  const [layout, setLayout] = useState<'split' | 'editor' | 'pdf'>('split');
-  const [editorWidth, setEditorWidth] = useState(50);
   const panesRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
-  const [assistantWidth, setAssistantWidth] = useState(()=>{
-    try { const saved=Number(readPreference('vezquill_assistant_width')); if(saved>=320 && saved<=480)return saved; } catch {}
-    return 360;
-  });
   const assistantDocked = workbenchWidth >= 1040;
-  const assistantMaxWidth = Math.min(480, Math.max(320, workbenchWidth - 680));
-  const effectiveAssistantWidth = Math.min(assistantWidth, assistantMaxWidth);
+  const effectiveAssistantWidth = Math.min(460, Math.max(360, Math.round((workbenchWidth || 1280) * 0.27)));
   const [workspaceError, setWorkspaceError] = useState('');
   const [conflictedProject, setConflictedProject] = useState<string | null>(null);
   const [copyingConflict, setCopyingConflict] = useState(false);
@@ -299,10 +321,15 @@ export default function WorkspacePage() {
     return () => observer.disconnect();
   }, []);
 
-  const resizeAssistant = (width: number) => {
-    const next = Math.round(Math.max(320, Math.min(assistantMaxWidth, width)));
-    setAssistantWidth(next);
-    try { localStorage.setItem('vezquill_assistant_width', String(next)); } catch { /* Optional preference. */ }
+  const updateEditorSplit = (next: number) => {
+    const clamped = Math.max(25, Math.min(75, Math.round(next * 10) / 10));
+    splitCustomizedRef.current = true;
+    editorWidthRef.current = clamped;
+    setEditorWidth(clamped);
+    try {
+      const run = serverRunRef.current;
+      if (run) localStorage.setItem('vezquill-split-' + run, String(clamped));
+    } catch { /* Optional run-scoped split preference. */ }
   };
 
   const closeAssistant = () => {
@@ -487,7 +514,6 @@ export default function WorkspacePage() {
           if(session&&valid(session.activeFile)){
             setActiveFile(session.activeFile);
             setTabs(session.tabs.filter(valid));
-            setEditorWidth(Math.max(20,Math.min(80,Number(session.editorWidth)||50)));
             setSourceJump({file:session.activeFile,project:id,line:session.cursorLine||1,column:session.cursorCol||1});
           }
         }catch{}
@@ -1026,9 +1052,9 @@ export default function WorkspacePage() {
 
   useEffect(()=>{
     if(currentProject&&!isLoadingProject){
-      try{localStorage.setItem('vezquill-session-'+currentProject.id,JSON.stringify({activeFile,tabs,editorWidth,cursorLine,cursorCol}));}catch{}
+      try{localStorage.setItem('vezquill-session-'+currentProject.id,JSON.stringify({activeFile,tabs,cursorLine,cursorCol}));}catch{}
     }
-  },[currentProject,isLoadingProject,activeFile,tabs,editorWidth,cursorLine,cursorCol]);
+  },[currentProject,isLoadingProject,activeFile,tabs,cursorLine,cursorCol]);
 
   const goDefinition=useEffectEvent(()=>{
     const view=editorRef.current?.getEditorView();
@@ -1080,12 +1106,19 @@ export default function WorkspacePage() {
     {id:'global-settings',label:'Open Vezquill settings',run:()=>setGlobalSettingsTab('tex')},
     {id:'replace-all',label:'Replace across project',run:()=>showTools('replace')},
     {id:'keys',label:'Customize keyboard shortcuts',run:()=>showTools('keys')},
-    {id:'rename-env',label:'Rename matching environment',run:()=>{
+    {id:'rename-env',label:'Rename matching environment',run:async()=>{
       const view=editorRef.current?.getEditorView();
       if(!view)return;
       const pair=environmentPair(view.state.doc.toString(),view.state.selection.main.head);
       if(!pair)return setWorkspaceError('Place your cursor inside a matching environment.');
-      const insert=window.prompt('Rename both environment tags',pair[0].name);
+      const insert=await ask({
+        title:'Rename both environment tags',
+        message:`Rename both \\begin{${pair[0].name}} and \\end{${pair[0].name}} tags in this document.`,
+        input:true,
+        inputLabel:'Environment name',
+        defaultValue:pair[0].name,
+        confirmLabel:'Rename',
+      });
       if(!insert)return;
       if(!/^[a-zA-Z][\w@*-]*$/.test(insert))return setWorkspaceError('Invalid environment name.');
       view.dispatch({changes:pair.map(t=>({from:t.start,to:t.end,insert}))});
@@ -1438,9 +1471,10 @@ export default function WorkspacePage() {
         </section>
 
         <div className="pane-divider" role="separator" aria-label="Resize editor and PDF" aria-orientation="vertical" aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(editorWidth)} tabIndex={0}
-          onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setEditorWidth(w => Math.max(25, Math.min(75, w + (e.key === 'ArrowRight' ? 5 : -5)))); } }}
+          onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); updateEditorSplit(editorWidthRef.current + (e.key === 'ArrowRight' ? 5 : -5)); } }}
+          onDoubleClick={() => updateEditorSplit(50)}
           onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
-          onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = panesRef.current?.getBoundingClientRect(); if (r) setEditorWidth(Math.max(25, Math.min(75, (e.clientX-r.left)/r.width*100))); }}
+          onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = panesRef.current?.getBoundingClientRect(); if (r) updateEditorSplit((e.clientX-r.left)/r.width*100); }}
           onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)}
         />
         {/* PDF Preview Pane (Right Half) */}
@@ -1458,16 +1492,6 @@ export default function WorkspacePage() {
         </section>
       </div>
 
-      {aiDrawerOpen && assistantDocked && <div className="pane-divider assistant-divider" role="separator" aria-label="Resize Vezquill Assist panel" aria-orientation="vertical" aria-valuemin={320} aria-valuemax={assistantMaxWidth} aria-valuenow={effectiveAssistantWidth} tabIndex={0}
-        onKeyDown={e => {
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); resizeAssistant(effectiveAssistantWidth + (e.key === 'ArrowLeft' ? 20 : -20)); }
-          if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); resizeAssistant(e.key === 'Home' ? 320 : assistantMaxWidth); }
-        }}
-        onDoubleClick={() => resizeAssistant(360)}
-        onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resizeAssistant(workbenchRef.current!.getBoundingClientRect().right - e.clientX); }}
-        onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)}
-      />}
       {aiDrawerOpen && !assistantDocked && <button className="assistant-backdrop" aria-label="Close Vezquill Assist overlay" onClick={closeAssistant} />}
       <aside className="assistant-shell" data-open={aiDrawerOpen} data-docked={assistantDocked} style={{ '--assistant-width': `${effectiveAssistantWidth}px` } as React.CSSProperties} aria-label="Assistant panel">
         <AIAssistantDrawer

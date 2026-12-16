@@ -8,7 +8,7 @@ import { buildProjectOutline } from '@/lib/project-outline';
 import type { ChatHistorySummary } from '@/lib/chat-history-store';
 import '../editor/EditorQoL.css';
 
-export type WorkspaceCommand = { id: string; label: string; shortcut?: string; run: () => void; disabled?: boolean };
+export type WorkspaceCommand = { id: string; label: string; shortcut?: string; run: () => void | Promise<void>; disabled?: boolean };
 export type NavigatorMode = 'commands' | 'files' | 'search' | 'outline' | 'chats';
 
 interface NavigatorResultItem {

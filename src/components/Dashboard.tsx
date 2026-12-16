@@ -206,6 +206,8 @@ function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:
       : elapsedSec<45
       ? 'Installing dependencies and building production bundle…'
       : 'Finalizing production build and restarting Vezquill…';
+    const refreshUnlocked = reloading || elapsedSec >= 90;
+    const refreshWaitRemaining = Math.max(0, 90 - elapsedSec);
     return <div className="dashboard-update-progress" role="status" aria-live="polite">
       <div className="dashboard-update-progress-head">
         <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -220,8 +222,19 @@ function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:
           : 'Keep this tab and the setup terminal open. This page checks every 1.5s and reloads automatically after restart.'}
       </p>
       <div className="dashboard-update-actions">
-        <button type="button" className="btn-secondary" disabled={reloading} onClick={()=>void manualRefreshCheck()}>
-          <RefreshCw size={14} aria-hidden="true" /> Refresh now
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={reloading || !refreshUnlocked}
+          title={refreshUnlocked ? 'Check now and reload Vezquill' : `Manual refresh unlocks after 90s (${formatElapsedSeconds(refreshWaitRemaining)} remaining)`}
+          onClick={()=>void manualRefreshCheck()}
+        >
+          <RefreshCw size={14} aria-hidden="true" />{' '}
+          {reloading
+            ? 'Reloading…'
+            : refreshUnlocked
+            ? 'Refresh now'
+            : `Refresh in ${formatElapsedSeconds(refreshWaitRemaining)}`}
         </button>
         {manualStatus && <small>{manualStatus}</small>}
       </div>
@@ -252,6 +265,7 @@ export default function Dashboard() {
   const [papers, setPapers] = useState<ProjectMetadata[]>([]);
   const [system, setSystem] = useState<System | null>(null);
   const [settings, setSettings] = useState(false);
+  const [engineCheckOpen, setEngineCheckOpen] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [stopped, setStopped] = useState(false);
@@ -382,7 +396,7 @@ export default function Dashboard() {
             {system ? Object.entries(system.engines).map(([name, ready]) =>
               <div className="engine-line" key={name}><code>{name}</code><span className={ready?'detected':''}>{ready?'Detected':'Unavailable'}</span></div>
             ) : <p>Checking compilers…</p>}
-            <button className="btn-secondary" onClick={() => setSettings(true)}>Check engines</button>
+            <button className="btn-secondary" onClick={() => setEngineCheckOpen(true)}>Check engines</button>
           </aside>
         </div>
         <details className="storage-note"><summary>Backups and packages</summary>
@@ -399,7 +413,7 @@ export default function Dashboard() {
           <p role="status">{packageStatus}</p>
           <label><input type="checkbox" checked={manual} onChange={e=>{setManual(e.target.checked);try{localStorage.setItem('vezquill-manual-packages',e.target.checked?'1':'0');}catch{}}}/> Ask before searching package catalogs in the editor</label>
           <p>Open engine setup to check welcome packages. Compiling a paper finds missing packages and asks before installation.</p>
-          <button className="btn-secondary" onClick={()=>setSettings(true)}>Engine and package checks</button>
+          <button className="btn-secondary" onClick={()=>setEngineCheckOpen(true)}>Engine and package checks</button>
         </details>
         <details className="storage-note"><summary>Diagnostics and storage</summary>
           <p>Refresh compiler detection and measure workspace files. To verify PDF compilation, choose Check engines.</p>
@@ -450,9 +464,10 @@ export default function Dashboard() {
       </>}
     </div>
     <GlobalSettingsModal
-      open={settings}
+      open={settings || engineCheckOpen}
       initialTab="tex"
-      onClose={() => { setSettings(false); void refresh(); }}
+      engineCheckOnly={!settings && engineCheckOpen}
+      onClose={() => { setSettings(false); setEngineCheckOpen(false); void refresh(); }}
       onEnginesSaved={() => { void refresh(); }}
       onStorageChanged={() => { void refresh(); }}
     />

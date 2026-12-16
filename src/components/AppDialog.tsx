@@ -12,6 +12,8 @@ type Request = {
   title: string;
   message: string;
   input?: boolean;
+  inputLabel?: string;
+  defaultValue?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'default' | 'danger';
@@ -92,8 +94,15 @@ function AppDialog({ request, onFinish }: { request: Request; onFinish: (value: 
         <p>{request.message}</p>
         {request.input && (
           <label>
-            Project name
-            <input className="input-dark" name="value" autoFocus required maxLength={100} />
+            {request.inputLabel || 'Project name'}
+            <input
+              className="input-dark"
+              name="value"
+              defaultValue={request.defaultValue ?? ''}
+              autoFocus
+              required
+              maxLength={100}
+            />
           </label>
         )}
         <div className="app-dialog-actions">

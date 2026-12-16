@@ -80,7 +80,9 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
       (async()=>{
         await dlg2.getByRole('button',{name:'Install & restart'}).click();
         await p2.getByText(/Rebuilding Vezquill/).waitFor();
-        await p2.getByRole('button',{name:'Refresh now'}).waitFor();
+        const waitBtn = p2.getByRole('button',{name:/^Refresh in \d+:\d{2}$/});
+        await waitBtn.waitFor();
+        assert.equal(await waitBtn.isDisabled(), true, 'Manual refresh must stay disabled during the first 90s guard');
       })(),
     ]);
     void reloaded;
@@ -154,6 +156,20 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(mainPayloads[0].confirmStop,true);
     await p3.close();
 
-    console.log('PASS offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, editor/showcase isolation and preset round trip');
+    // Separate Check engines vs full Settings modal
+    await page.goto(base);
+    await page.getByRole('button', { name: 'Check engines', exact: true }).click();
+    const engineDialog = page.getByRole('dialog', { name: 'TeX Engine Check' });
+    await engineDialog.waitFor();
+    assert.equal(await engineDialog.getByRole('tab').count(), 0, 'TeX Engine Check modal must omit settings tabs');
+    await engineDialog.getByRole('button', { name: 'Close engine check' }).click();
+    await engineDialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settingsDialog = page.getByRole('dialog', { name: 'Vezquill Settings' });
+    await settingsDialog.waitFor();
+    assert.equal(await settingsDialog.getByRole('tab').count(), 5, 'Settings modal keeps all 5 tabs including TeX Engines');
+    await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
+
+    console.log('PASS offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, 90s refresh guard, separate Engine Check modal, editor/showcase isolation and preset round trip');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

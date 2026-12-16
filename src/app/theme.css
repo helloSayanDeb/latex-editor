@@ -213,7 +213,7 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .assistant-back-button svg { transition: transform .14s; }
 .assistant-header { gap: 8px; }
 .assistant-brand-copy > span { white-space: nowrap; }
-.assistant-provider-line { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+.assistant-provider-line { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 10px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .assistant-provider-line .badge-emerald { font-size: 9px; font-weight: 500; padding: 0 4px; line-height: 15px; text-transform: uppercase; }
 @keyframes assistant-settings-enter { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }
 @media(max-width:1280px) { .topbar-command { display: none; } }

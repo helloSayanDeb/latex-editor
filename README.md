@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.6"><img alt="Release 2.0.6" src="https://img.shields.io/badge/release-v2.0.6-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.7"><img alt="Release 2.0.7" src="https://img.shields.io/badge/release-v2.0.7-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -24,17 +24,24 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/Vezquill-2.0.6-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.6/SHA256SUMS.txt) · [Upgrading from 2.0.5](docs/RELEASE_NOTES.md#upgrading-from-205)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/SHA256SUMS.txt) · [Upgrading from 2.0.6](docs/RELEASE_NOTES.md#upgrading-from-206)
 
-## What's new in 2.0.6
+## What's new in 2.0.7
+
+- **Assist Web research & graphical Crawl4AI setup.** Hardens system prompts against internal architecture or credential disclosure and adds opt-in web research for local and cloud models using either Vezquill's private loopback bridge (`127.0.0.1:8769`) or the official Crawl4AI REST container (`/health` + `/md` on `127.0.0.1:11235`). Includes an OS-aware **Crawl4AI Setup Guide** with graphical live setup (isolated AppData `uv` + Python 3.12 + `crawl4ai` + Chromium, or Docker Desktop with WSL2 readiness checks and reboot recovery), plus readiness-gated crawler token generation with show/hide and copy buttons.
+- **Assist layout, status pill & prompt decluttering.** Locks docked Vezquill Assist to a clean fixed 27% panel (`360–460px`) so `Close Drawer` never clips, removes the redundant composer settings button, and moves the **Saved** / **Temporary** / **History off** status pill into the bottom mode bar so toggling chat history never shifts the header.
+- **Workspace split & custom UI dialogs.** Guarantees 100% single-pane width (`Editor only` / `PDF only`) and 50/50 Code/PDF split with Assist open or closed, persisting custom Code/PDF proportions per active server run while resetting back to 50/50 on every fresh server restart. Replaces the remaining browser `window.prompt` dialogs with a custom PDF Zoom `%` popover (arbitrary `20–300%` + quick presets) and a themed environment-rename `AppDialog`.
+- **Finder Documents, FolderColorPicker & Dashboard polish.** Defaults Documents to **List** view, keeps `"Move to"` aligned inline with the folder picker, replaces the legacy `"Folders on top"` checkbox with a rounded toggle button, updates **FolderColorPicker** with a crisp rounded-square/full-circle swatch and **HEX / RGB / HSL** tabs, separates Dashboard **Check engines** into a dedicated **TeX Engine Check** modal, and guards self-update **Refresh now** with a 90-second rebuild countdown alongside live progress telemetry.
+
+## Highlights carried from 2.0.6
 
 - **Personal uninstall-safe local AI chat history.** Save local and cloud Vezquill Assist threads as JSON inside your OS personal data folder (`%LOCALAPPDATA%\Vezquill\chat-history`, `~/Library/Application Support/Vezquill/chat-history`, or `${XDG_DATA_HOME:-~/.local/share}/Vezquill/chat-history`), decoupled from `source/` and `projects/` (with automatic one-time migration from legacy `source/chat-history`) so uninstalls, upgrades, repairs, and paper deletions keep your history intact while scrubbing API keys and secrets. Switch between **Saved** and **Temporary** in chat, start `+ New chat`, auto-restore active paper threads, and browse past sessions (**This paper** / **All papers**, search, provider filter, pin, inline rename, per-message copy, **Resume in chat**, and confirmed delete) in the two-pane **AI Chat History** modal next to **Paper review**.
 - **Desktop Finder Documents experience & custom color picker.** Replaces card checkboxes with desktop file-manager selection (single-click select, Ctrl/Cmd-click toggle, Shift-click range, double-click/Enter open, F2 rename, Delete/Backspace recycle, Ctrl/Cmd+A select all, blank-canvas right-click menu), adds **List**, **Small grid**, **Medium grid**, and **Large grid** views alongside **Name**, **Kind**, **Files**, **Size**, **Created**, and **Modified** sorting with **Folders on top**, and renders a custom rounded **FolderColorPicker** popover with preset swatches and hex input across Documents modals.
@@ -86,7 +93,7 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using 2.0.6?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
+**Already using 2.0.6 or 2.0.7?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
 
 On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
 
@@ -94,7 +101,7 @@ Save your work and stop the local server. Open setup and choose **Reinstall late
 
 Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
-The website command and 2.0.6 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
+The website command and 2.0.7 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
 ### Choosing a TeX engine
 

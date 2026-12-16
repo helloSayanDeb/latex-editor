@@ -46,6 +46,9 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [scale, setScale] = useState<number>(1.25);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomDraft, setZoomDraft] = useState('125');
+  const zoomWrapRef = useRef<HTMLDivElement | null>(null);
   const [darkPaper, setDarkPaper] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [fitMode, setFitMode] = useState<'width' | 'page' | null>('width');
@@ -57,6 +60,27 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const rendererRef = useRef<PDFPageRenderer | null>(null);
   const scaleRef = useRef(scale);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (zoomWrapRef.current && ev.target instanceof Node && !zoomWrapRef.current.contains(ev.target)) {
+        setZoomOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setZoomOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [zoomOpen]);
 
   if(!pdfBlob && pdfDoc){setPdfDoc(null);setNumPages(0);setRenderError('');}
 
@@ -277,14 +301,73 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           <button onClick={handleZoomOut} className="btn-icon" title="Zoom Out">
             <ZoomOut size={15} />
           </button>
-          <span className="text-xs font-mono text-slate-300 w-12 text-center">
-            <button title="Set zoom percentage" onClick={()=>{
-              const raw=window.prompt('Zoom percentage (20 to 300)',String(Math.round(scale*100)));
-              if(raw===null)return;
-              const percent=Number(raw);
-              if(Number.isFinite(percent)&&percent>=20&&percent<=300){setFitMode(null);setScale(percent/100);}
-            }}>{Math.round(scale * 100)}%</button>
-          </span>
+          <div ref={zoomWrapRef} className="pdf-zoom-wrap">
+            <button
+              type="button"
+              className="pdf-zoom-trigger text-xs font-mono text-slate-300"
+              aria-haspopup="dialog"
+              aria-expanded={zoomOpen}
+              title="Set zoom percentage"
+              onClick={() => {
+                setZoomDraft(String(Math.round(scale * 100)));
+                setZoomOpen(v => !v);
+              }}
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            {zoomOpen && (
+              <div className="pdf-zoom-popover" role="dialog" aria-label="PDF zoom percentage">
+                <form
+                  className="pdf-zoom-form"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    const percent = Number(zoomDraft);
+                    if (Number.isFinite(percent) && percent >= 20 && percent <= 300) {
+                      setFitMode(null);
+                      setScale(percent / 100);
+                      setZoomOpen(false);
+                    }
+                  }}
+                >
+                  <div className="pdf-zoom-label">
+                    <label htmlFor="pdf-zoom-percent-input">Zoom percentage (20–300%)</label>
+                    <div className="pdf-zoom-input-row">
+                      <input
+                        id="pdf-zoom-percent-input"
+                        type="number"
+                        min={20}
+                        max={300}
+                        step={1}
+                        autoFocus
+                        className="input-dark pdf-zoom-input"
+                        value={zoomDraft}
+                        onChange={e => setZoomDraft(e.target.value)}
+                      />
+                      <button type="submit" className="btn-primary pdf-zoom-apply">
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                </form>
+                <div className="pdf-zoom-presets" role="group" aria-label="Preset zoom levels">
+                  {[50, 75, 100, 125, 150, 200].map(pct => (
+                    <button
+                      key={pct}
+                      type="button"
+                      aria-pressed={Math.round(scale * 100) === pct}
+                      onClick={() => {
+                        setFitMode(null);
+                        setScale(pct / 100);
+                        setZoomOpen(false);
+                      }}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <button onClick={handleZoomIn} className="btn-icon" title="Zoom In">
             <ZoomIn size={15} />
           </button>

@@ -625,6 +625,11 @@
   resize: vertical;
 }
 
+.assist-edit-mode .assist-mode-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .assist-mode-pill {
   display: inline-flex;
   align-items: center;

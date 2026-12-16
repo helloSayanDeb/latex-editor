@@ -3,7 +3,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
+  Copy,
   Cpu,
+  Eye,
+  EyeOff,
   HardDrive,
   History,
   MousePointerClick,
@@ -31,7 +35,12 @@ import {
   formatAITimeout,
   normalizeAITimeout,
 } from '@/lib/ai-providers';
-import { getSessionCrawlerConfig, setSessionCrawlerConfig } from '@/lib/crawler-session';
+import {
+  generateCrawlerToken,
+  getSessionCrawlerConfig,
+  probeCrawl4AIReady,
+  setSessionCrawlerConfig,
+} from '@/lib/crawler-session';
 import {
   CONTEXT_MENU_ZONES,
   type ContextMenuPolicy,
@@ -62,6 +71,7 @@ export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' 
 export interface GlobalSettingsModalProps {
   open: boolean;
   initialTab?: GlobalSettingsTab;
+  engineCheckOnly?: boolean;
   onClose: () => void;
   onEnginesSaved?: () => void;
   onStorageChanged?: () => void;
@@ -163,6 +173,7 @@ function isSourceSharing(value: unknown): value is SourceSharing {
 export function GlobalSettingsModal({
   open,
   initialTab = 'tex',
+  engineCheckOnly = false,
   onClose,
   onEnginesSaved,
   onStorageChanged,
@@ -212,7 +223,19 @@ export function GlobalSettingsModal({
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState('');
   const [crawlerCheckStatus, setCrawlerCheckStatus] = useState('');
   const [crawlerChecking, setCrawlerChecking] = useState(false);
+  const [crawlerReady, setCrawlerReady] = useState(false);
+  const [showCrawlerToken, setShowCrawlerToken] = useState(false);
+  const [copiedCrawlerToken, setCopiedCrawlerToken] = useState(false);
   const [aiMessage, setAiMessage] = useState('');
+
+  useEffect(() => {
+    if (!open || activeTab !== 'ai') return;
+    const controller = new AbortController();
+    void probeCrawl4AIReady(controller.signal).then(ready => {
+      if (!controller.signal.aborted) setCrawlerReady(ready);
+    });
+    return () => controller.abort();
+  }, [open, activeTab, crawlGuideOpen]);
   const [aiSaving, setAiSaving] = useState(false);
   const profilesRef = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
 
@@ -610,6 +633,7 @@ export function GlobalSettingsModal({
       if (!response.ok || !data.ok) {
         throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
       }
+      if (data.ready) setCrawlerReady(true);
       setCrawlerCheckStatus(
         data.ready
           ? 'Crawl4AI bridge connected and ready.'
@@ -754,41 +778,70 @@ export function GlobalSettingsModal({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Vezquill Settings"
-        className="global-settings-modal"
+        aria-label={engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}
+        className={`global-settings-modal${engineCheckOnly ? ' global-settings-modal--engine-only' : ''}`}
       >
         <header className="global-settings-header">
           <div>
-            <h2>Vezquill Settings</h2>
-            <p>Configure TeX engines, appearance, AI providers, editor productivity, context menus, and storage.</p>
+            <h2>{engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}</h2>
+            <p>
+              {engineCheckOnly
+                ? 'Detect installed compilers, inspect tool paths, or verify welcome package compilation.'
+                : 'Configure TeX engines, appearance, AI providers, editor productivity, context menus, and storage.'}
+            </p>
           </div>
-          <button type="button" className="btn-icon" aria-label="Close settings" onClick={() => void attemptClose()}>
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label={engineCheckOnly ? 'Close engine check' : 'Close settings'}
+            onClick={() => void attemptClose()}
+          >
             <X size={20} />
           </button>
         </header>
 
-        <div className="global-settings-body">
-          <nav className="global-settings-tabs" role="tablist" aria-label="Settings sections">
-            {TABS.map(tab => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  id={`gs-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  aria-controls={`gs-panel-${tab.id}`}
-                  className="gs-tab"
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  <Icon size={16} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+        <div className={`global-settings-body${engineCheckOnly ? ' global-settings-body--single' : ''}`}>
+          {!engineCheckOnly && (
+            <nav className="global-settings-tabs" role="tablist" aria-label="Settings sections">
+              {TABS.map(tab => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    id={`gs-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    aria-controls={`gs-panel-${tab.id}`}
+                    className="gs-tab"
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    <Icon size={16} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
+          {engineCheckOnly ? (
+            <div className="global-settings-panel">
+              <div className="gs-section">
+                <div className="gs-section-head">
+                  <div>
+                    <h3>TeX Engines &amp; Verification</h3>
+                    <p>Choose your default compiler, inspect tool paths, or verify welcome package compilation.</p>
+                  </div>
+                </div>
+                <VezquillSetup
+                  embedded
+                  engine={defaultEngine}
+                  onChoose={handleEngineChoose}
+                  onClose={onClose}
+                />
+              </div>
+            </div>
+          ) : (
           <div
             role="tabpanel"
             id={`gs-panel-${activeTab}`}
@@ -1025,14 +1078,15 @@ export function GlobalSettingsModal({
                           />
                         </label>
 
-                        <label className="gs-field">
-                          <span className="gs-field-label">Crawler access token</span>
+                        <div className="gs-field">
+                          <label htmlFor="gs-crawler-token" className="gs-field-label">Crawler access token</label>
                           <div className="gs-inline-actions">
                             <input
-                              type="password"
+                              id="gs-crawler-token"
+                              type={showCrawlerToken ? 'text' : 'password'}
                               autoComplete="off"
                               className="input-dark"
-                              style={{ flex: '1 1 200px', minWidth: 0 }}
+                              style={{ flex: '1 1 200px', minWidth: 0, fontFamily: 'var(--font-mono, monospace)' }}
                               placeholder={
                                 encryptedCrawlerToken
                                   ? 'Encrypted token saved — enter new token to replace'
@@ -1047,12 +1101,42 @@ export function GlobalSettingsModal({
                             />
                             <button
                               type="button"
-                              className="btn-secondary"
+                              className="btn-icon shrink-0"
+                              aria-label={showCrawlerToken ? 'Hide crawler token' : 'Show crawler token'}
+                              title={showCrawlerToken ? 'Hide token' : 'Show token'}
+                              onClick={() => setShowCrawlerToken(v => !v)}
+                            >
+                              {showCrawlerToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-icon shrink-0"
+                              aria-label="Copy crawler token"
+                              title="Copy crawler token"
+                              disabled={!crawlerToken.trim()}
                               onClick={() => {
-                                const bytes = new Uint8Array(24);
-                                crypto.getRandomValues(bytes);
-                                const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+                                if (!crawlerToken.trim()) return;
+                                void navigator.clipboard?.writeText(crawlerToken.trim());
+                                setCopiedCrawlerToken(true);
+                                setTimeout(() => setCopiedCrawlerToken(false), 1800);
+                              }}
+                            >
+                              {copiedCrawlerToken ? <Check size={15} /> : <Copy size={15} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={!crawlerReady}
+                              title={
+                                crawlerReady
+                                  ? 'Generate a random 32-character bridge token'
+                                  : 'Set up Crawl4AI via the setup guide above before generating a token'
+                              }
+                              onClick={() => {
+                                if (!crawlerReady) return;
+                                const token = generateCrawlerToken();
                                 setCrawlerToken(token);
+                                setShowCrawlerToken(true);
                                 setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
                                 setAiDirty(true);
                                 setCrawlerCheckStatus('Generated 32-char token. Configure your container or bridge with the same token and click Test bridge.');
@@ -1061,7 +1145,12 @@ export function GlobalSettingsModal({
                               Generate token
                             </button>
                           </div>
-                        </label>
+                          {!crawlerReady && (
+                            <span className="gs-help">
+                              Set up Crawl4AI via the setup guide above before generating a token.
+                            </span>
+                          )}
+                        </div>
 
                         <div className="gs-inline-actions">
                           <button
@@ -1400,6 +1489,7 @@ export function GlobalSettingsModal({
               </>
             )}
           </div>
+          )}
         </div>
       </section>
       {dialog}
@@ -1407,6 +1497,7 @@ export function GlobalSettingsModal({
         open={crawlGuideOpen}
         onClose={() => setCrawlGuideOpen(false)}
         onConfigured={({ endpoint, token, mode }) => {
+          setCrawlerReady(true);
           setCrawlerEndpoint(endpoint);
           setCrawlerToken(token);
           setSessionCrawlerConfig({ endpoint, token });

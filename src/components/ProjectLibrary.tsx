@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import type { ProjectMetadata } from '@/lib/project-store';
 import type { Organization, RecycledFolder } from '@/lib/project-library';
-import { Checkbox } from './Checkbox';
 import { Dropdown } from './Dropdown';
 import { FolderColorPicker } from './FolderColorPicker';
 import { useAppDialog } from './AppDialog';
@@ -158,8 +157,8 @@ export function ProjectLibrary({
           const savedView = localStorage.getItem('vezquill-finder-view');
           if (savedView === 'list' || savedView === 'small' || savedView === 'medium' || savedView === 'large') {
             setViewMode(savedView);
-          } else if (localStorage.getItem('vezquill-grid') === 'yes') {
-            setViewMode('medium');
+          } else {
+            setViewMode('list');
           }
           const savedFoldersTop = localStorage.getItem('vezquill-folders-top');
           if (savedFoldersTop === 'no') setFoldersFirst(false);
@@ -1016,17 +1015,21 @@ export function ProjectLibrary({
                     <span>{sortAsc ? 'Asc' : 'Desc'}</span>
                   </button>
                   {view === 'All papers' && (
-                    <Checkbox
-                      checked={foldersFirst}
-                      onChange={checked => {
-                        setFoldersFirst(checked);
+                    <button
+                      type="button"
+                      className="doc-btn doc-folders-top-btn"
+                      aria-pressed={foldersFirst}
+                      onClick={() => {
+                        const next = !foldersFirst;
+                        setFoldersFirst(next);
                         try {
-                          localStorage.setItem('vezquill-folders-top', checked ? 'yes' : 'no');
+                          localStorage.setItem('vezquill-folders-top', next ? 'yes' : 'no');
                         } catch { /* Ignore storage error. */ }
                       }}
                     >
-                      Folders on top
-                    </Checkbox>
+                      <Folder size={13} aria-hidden="true" />
+                      <span>Folders on top</span>
+                    </button>
                   )}
                 </div>
               )}
@@ -1531,11 +1534,19 @@ export function ProjectLibrary({
             className="doc-menu"
             onClick={e => e.stopPropagation()}
             ref={node => {
-              if (node && !node.contains(document.activeElement)) node.querySelector('button')?.focus();
+              if (!node) return;
+              const rect = node.getBoundingClientRect();
+              if (rect.right > window.innerWidth - 8) {
+                node.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+              }
+              if (rect.bottom > window.innerHeight - 8) {
+                node.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
+              }
+              if (!node.contains(document.activeElement)) node.querySelector('button')?.focus();
             }}
             style={{
-              left: Math.max(5, Math.min(menu.x, innerWidth - 235)),
-              top: Math.max(5, Math.min(menu.y, innerHeight - 390)),
+              left: Math.max(8, Math.min(menu.x, innerWidth - 235)),
+              top: Math.max(8, menu.y),
             }}
           >
             {menu.kind === 'canvas' ? (

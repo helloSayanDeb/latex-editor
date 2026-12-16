@@ -118,20 +118,30 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const composer = drawer.getByRole('textbox', { name: 'Message Vezquill Assist' });
     await composer.waitFor();
 
-    // 1. Verify Save this chat menu item + header Temporary indicator and Temporary non-persistence.
+    assert.equal(await drawer.locator('.assist-more').count(), 0, 'Duplicate More > settings button must be removed');
+    assert.equal(await drawer.locator('.assistant-header .assist-temp-indicator').count(), 0, 'Header must remain static with zero shifting mode badge');
+
+    // 1. Verify Save this chat menu item + bottom-bar status pill (.assist-mode-pill) and Temporary non-persistence.
     const openAssistMenu = async () => {
       await drawer.getByRole('button', { name: 'Assistant menu' }).click();
       return drawer.getByRole('menu', { name: 'Assistant options' });
     };
-    assert.equal(await drawer.locator('.assist-temp-indicator').count(), 0, 'Saved mode stays clean without a noisy header badge');
+    const modePill = drawer.locator('.assist-edit-mode .assist-mode-pill');
+    await modePill.waitFor();
+    assert.equal(((await modePill.textContent()) || '').trim(), 'Saved');
     let menu = await openAssistMenu();
     let saveItem = menu.getByRole('menuitemcheckbox', { name: /Save this chat/ });
     assert.equal(await saveItem.getAttribute('aria-checked'), 'true');
 
     await saveItem.click();
-    const tempBadge = drawer.locator('.assist-temp-indicator');
-    await tempBadge.waitFor();
-    assert.equal(((await tempBadge.textContent())||'').trim(), 'Temporary');
+    assert.equal(((await modePill.textContent()) || '').trim(), 'Temporary');
+    assert.equal(await drawer.locator('.assistant-header .assist-temp-indicator').count(), 0, 'Header stays static in Temporary mode');
+    const closeBounds = await drawer.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const close = el.querySelector('button[aria-label="Close Drawer"]')?.getBoundingClientRect();
+      return close ? { rightOk: close.right <= box.right + 1, leftOk: close.left >= box.left } : null;
+    });
+    assert(closeBounds?.rightOk && closeBounds?.leftOk, 'Close Drawer button must stay unclipped inside header');
 
     await composer.fill('Temporary ephemeral prompt');
     await drawer.getByRole('button', { name: 'Send message' }).click();
@@ -146,7 +156,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     menu = await openAssistMenu();
     saveItem = menu.getByRole('menuitemcheckbox', { name: /Save this chat/ });
     await saveItem.click();
-    await tempBadge.waitFor({ state: 'hidden' });
+    assert.equal(((await modePill.textContent()) || '').trim(), 'Saved');
 
     // 2. Verify GlobalSettingsModal "Save chat history locally" syncs live with AIAssistantDrawer.
     menu = await openAssistMenu();
@@ -161,17 +171,16 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await settingsDialog.waitFor({ state: 'hidden' });
 
     await drawer.getByRole('button', { name: 'Back to chat' }).click();
-    await tempBadge.waitFor();
-    assert.equal(((await tempBadge.textContent())||'').trim(), 'History off');
+    assert.equal(((await modePill.textContent()) || '').trim(), 'History off');
+    assert.equal(await drawer.locator('.assistant-header .assist-temp-indicator').count(), 0, 'Header stays static when History off');
 
-    // Clicking "Save this chat" while history is disabled in Settings opens Global Settings directly on AI tab.
-    menu = await openAssistMenu();
-    await menu.getByRole('menuitemcheckbox', { name: /Save this chat/ }).click();
+    // Clicking "History off" pill or "Save this chat" opens Global Settings directly on AI tab.
+    await modePill.click();
     await settingsDialog.waitFor();
     await settingsDialog.getByRole('checkbox', { name: 'Save chat history locally' }).check();
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
     await settingsDialog.waitFor({ state: 'hidden' });
-    await tempBadge.waitFor({ state: 'hidden' });
+    assert.equal(((await modePill.textContent()) || '').trim(), 'Saved');
 
     // 3. Send first saved prompt -> auto-title + persistence.
     const prompt1 = 'Derive the Euler-Lagrange equation cleanly';

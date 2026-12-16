@@ -15,6 +15,8 @@ const PRESET_SWATCHES = [
   '#fb7185',
 ];
 
+type ColorFormat = 'hex' | 'rgb' | 'hsl';
+
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
 }
@@ -24,6 +26,74 @@ function normalizeHex(input: string, fallback = '#efb96f'): string {
   if (/^#[0-9a-f]{6}$/.test(clean)) return clean;
   if (/^[0-9a-f]{6}$/.test(clean)) return `#${clean}`;
   return fallback;
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const safe = normalizeHex(hex).slice(1);
+  return {
+    r: parseInt(safe.slice(0, 2), 16),
+    g: parseInt(safe.slice(2, 4), 16),
+    b: parseInt(safe.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (val: number) => clamp(Math.round(val), 0, 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
+  const rn = clamp(r, 0, 255) / 255;
+  const gn = clamp(g, 0, 255) / 255;
+  const bn = clamp(b, 0, 255) / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return { h: 0, s: 0, l: Math.round(l * 100) };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+  else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+  else h = ((rn - gn) / d + 4) / 6;
+  return {
+    h: Math.round(h * 360) % 360,
+    s: Math.round(s * 100),
+    l: Math.round(l * 100),
+  };
+}
+
+function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
+  const hn = ((h % 360) + 360) % 360;
+  const sn = clamp(s, 0, 100) / 100;
+  const ln = clamp(l, 0, 100) / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = ln - c / 2;
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+  if (hn < 60) [rp, gp, bp] = [c, x, 0];
+  else if (hn < 120) [rp, gp, bp] = [x, c, 0];
+  else if (hn < 180) [rp, gp, bp] = [0, c, x];
+  else if (hn < 240) [rp, gp, bp] = [0, x, c];
+  else if (hn < 300) [rp, gp, bp] = [x, 0, c];
+  else [rp, gp, bp] = [c, 0, x];
+  return {
+    r: Math.round((rp + m) * 255),
+    g: Math.round((gp + m) * 255),
+    b: Math.round((bp + m) * 255),
+  };
+}
+
+function formatColorDrafts(hex: string) {
+  const { r, g, b } = hexToRgb(hex);
+  const { h, s, l } = rgbToHsl(r, g, b);
+  return {
+    hex,
+    rgb: { r: String(r), g: String(g), b: String(b) },
+    hsl: { h: String(h), s: String(s), l: String(l) },
+  };
 }
 
 function hexToHsv(hex: string): { h: number; s: number; v: number } {
@@ -80,9 +150,13 @@ export function FolderColorPicker({
 }: FolderColorPickerProps) {
   const safeHex = normalizeHex(value);
   const [open, setOpen] = useState(false);
+  const [format, setFormat] = useState<ColorFormat>('hex');
   const [portalHost, setPortalHost] = useState<Element | null>(null);
   const [prevSafeHex, setPrevSafeHex] = useState(safeHex);
-  const [hexDraft, setHexDraft] = useState(safeHex);
+  const initialDrafts = formatColorDrafts(safeHex);
+  const [hexDraft, setHexDraft] = useState(initialDrafts.hex);
+  const [rgbDraft, setRgbDraft] = useState(initialDrafts.rgb);
+  const [hslDraft, setHslDraft] = useState(initialDrafts.hsl);
   const [hsv, setHsv] = useState(() => hexToHsv(safeHex));
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -91,16 +165,19 @@ export function FolderColorPicker({
   const hueRef = useRef<HTMLDivElement | null>(null);
 
   if (prevSafeHex !== safeHex) {
+    const synced = formatColorDrafts(safeHex);
     setPrevSafeHex(safeHex);
-    setHexDraft(safeHex);
+    setHexDraft(synced.hex);
+    setRgbDraft(synced.rgb);
+    setHslDraft(synced.hsl);
     setHsv(hexToHsv(safeHex));
   }
 
   const updatePosition = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = 236;
-    const height = 272;
+    const width = 252;
+    const height = 316;
     const left = clamp(rect.left, 8, Math.max(8, window.innerWidth - width - 8));
     const below = rect.bottom + 8;
     const top =
@@ -133,11 +210,19 @@ export function FolderColorPicker({
     };
   }, [open]);
 
-  const applyColor = (nextHex: string, syncHsv = true) => {
+  const syncAllDraftsFromHex = (nextHex: string, syncHsv = true) => {
     const clean = normalizeHex(nextHex, safeHex);
-    setHexDraft(clean);
+    const synced = formatColorDrafts(clean);
+    setPrevSafeHex(clean);
+    setHexDraft(synced.hex);
+    setRgbDraft(synced.rgb);
+    setHslDraft(synced.hsl);
     if (syncHsv) setHsv(hexToHsv(clean));
     onChange(clean);
+  };
+
+  const applyColor = (nextHex: string, syncHsv = true) => {
+    syncAllDraftsFromHex(nextHex, syncHsv);
   };
 
   const updateSvAt = (clientX: number, clientY: number) => {
@@ -148,7 +233,11 @@ export function FolderColorPicker({
     const nextHsv = { ...hsv, s, v };
     setHsv(nextHsv);
     const nextHex = hsvToHex(nextHsv.h, s, v);
-    setHexDraft(nextHex);
+    const synced = formatColorDrafts(nextHex);
+    setPrevSafeHex(nextHex);
+    setHexDraft(synced.hex);
+    setRgbDraft(synced.rgb);
+    setHslDraft(synced.hsl);
     onChange(nextHex);
   };
 
@@ -159,7 +248,48 @@ export function FolderColorPicker({
     const nextHsv = { ...hsv, h };
     setHsv(nextHsv);
     const nextHex = hsvToHex(h, nextHsv.s, nextHsv.v);
+    const synced = formatColorDrafts(nextHex);
+    setPrevSafeHex(nextHex);
+    setHexDraft(synced.hex);
+    setRgbDraft(synced.rgb);
+    setHslDraft(synced.hsl);
+    onChange(nextHex);
+  };
+
+  const handleRgbChange = (channel: 'r' | 'g' | 'b', raw: string) => {
+    const nextDraft = { ...rgbDraft, [channel]: raw };
+    setRgbDraft(nextDraft);
+    const num = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(num)) return;
+    const clamped = clamp(Math.round(num), 0, 255);
+    const nextRgb = {
+      r: channel === 'r' ? clamped : clamp(Math.round(Number(nextDraft.r) || 0), 0, 255),
+      g: channel === 'g' ? clamped : clamp(Math.round(Number(nextDraft.g) || 0), 0, 255),
+      b: channel === 'b' ? clamped : clamp(Math.round(Number(nextDraft.b) || 0), 0, 255),
+    };
+    const nextHex = rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b);
+    const { h, s, l } = rgbToHsl(nextRgb.r, nextRgb.g, nextRgb.b);
+    setPrevSafeHex(nextHex);
     setHexDraft(nextHex);
+    setHslDraft({ h: String(h), s: String(s), l: String(l) });
+    setHsv(hexToHsv(nextHex));
+    onChange(nextHex);
+  };
+
+  const handleHslChange = (channel: 'h' | 's' | 'l', raw: string) => {
+    const nextDraft = { ...hslDraft, [channel]: raw };
+    setHslDraft(nextDraft);
+    const num = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(num)) return;
+    const hVal = channel === 'h' ? clamp(Math.round(num), 0, 360) : clamp(Math.round(Number(nextDraft.h) || 0), 0, 360);
+    const sVal = channel === 's' ? clamp(Math.round(num), 0, 100) : clamp(Math.round(Number(nextDraft.s) || 0), 0, 100);
+    const lVal = channel === 'l' ? clamp(Math.round(num), 0, 100) : clamp(Math.round(Number(nextDraft.l) || 0), 0, 100);
+    const nextRgb = hslToRgb(hVal, sVal, lVal);
+    const nextHex = rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b);
+    setPrevSafeHex(nextHex);
+    setHexDraft(nextHex);
+    setRgbDraft({ r: String(nextRgb.r), g: String(nextRgb.g), b: String(nextRgb.b) });
+    setHsv(hexToHsv(nextHex));
     onChange(nextHex);
   };
 
@@ -253,21 +383,84 @@ export function FolderColorPicker({
               ))}
             </div>
 
+            <div className="vq-color-formats" role="tablist" aria-label="Color code format">
+              {(['hex', 'rgb', 'hsl'] as const).map(fmt => (
+                <button
+                  key={fmt}
+                  type="button"
+                  role="tab"
+                  aria-selected={format === fmt}
+                  className="vq-color-format-tab"
+                  onClick={() => setFormat(fmt)}
+                >
+                  {fmt.toUpperCase()}
+                </button>
+              ))}
+            </div>
+
             <div className="vq-color-foot">
-              <input
-                type="text"
-                className="vq-color-hex"
-                aria-label="Hex color code"
-                maxLength={7}
-                value={hexDraft}
-                onChange={e => {
-                  const val = e.target.value;
-                  setHexDraft(val);
-                  if (/^#?[0-9a-f]{6}$/i.test(val.trim())) {
-                    applyColor(val, true);
-                  }
-                }}
-              />
+              {format === 'hex' && (
+                <input
+                  type="text"
+                  className="vq-color-hex"
+                  aria-label="Hex color code"
+                  maxLength={7}
+                  value={hexDraft}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setHexDraft(val);
+                    if (/^#?[0-9a-f]{6}$/i.test(val.trim())) {
+                      applyColor(val, true);
+                    }
+                  }}
+                />
+              )}
+              {format === 'rgb' && (
+                <div className="vq-color-channels" role="group" aria-label="RGB color values">
+                  {(
+                    [
+                      { key: 'r', label: 'R', max: 255 },
+                      { key: 'g', label: 'G', max: 255 },
+                      { key: 'b', label: 'B', max: 255 },
+                    ] as const
+                  ).map(ch => (
+                    <label key={ch.key} className="vq-color-channel">
+                      <span>{ch.label}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={ch.max}
+                        aria-label={`RGB ${ch.label}`}
+                        value={rgbDraft[ch.key]}
+                        onChange={e => handleRgbChange(ch.key, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {format === 'hsl' && (
+                <div className="vq-color-channels" role="group" aria-label="HSL color values">
+                  {(
+                    [
+                      { key: 'h', label: 'H', max: 360 },
+                      { key: 's', label: 'S', max: 100 },
+                      { key: 'l', label: 'L', max: 100 },
+                    ] as const
+                  ).map(ch => (
+                    <label key={ch.key} className="vq-color-channel">
+                      <span>{ch.label}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={ch.max}
+                        aria-label={`HSL ${ch.label}`}
+                        value={hslDraft[ch.key]}
+                        onChange={e => handleHslChange(ch.key, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
               <button type="button" className="vq-color-done" onClick={() => setOpen(false)}>
                 Done
               </button>

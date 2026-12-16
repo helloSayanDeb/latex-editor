@@ -7,12 +7,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
 import os from 'os';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { PROJECTS_DIR } from '@/lib/data-path';
 import fs from 'fs';
 import path from 'path';
 import { POST as compileDocument } from '../compile/route';
 import { WELCOME_LATEX_CONTENT } from '@/lib/welcome-document';
 import { chatHistoryDir, getChatHistoryStorageBytes } from '@/lib/chat-history-store';
+const PROCESS_RUN_ID = process.env.VEZQUILL_RUN_ID || randomUUID();
 const settingsPath = () => settingsFile(process.env.VEZQUILL_DATA_DIR || process.cwd());
 
 function settings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch { return {}; } }
@@ -69,7 +71,7 @@ export async function GET() {
 
   return NextResponse.json({
     ok: true,
-    runId: process.env.VEZQUILL_RUN_ID || 'direct-server',
+    runId: PROCESS_RUN_ID,
     setupAcknowledged: process.env.VEZQUILL_SETUP_ACKNOWLEDGED === '1',
     platform: process.platform,
     managed: process.env.VEZQUILL_MANAGED==='1' && process.connected,

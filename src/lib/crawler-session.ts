@@ -32,3 +32,32 @@ export function subscribeSessionCrawlerConfig(listener: (config: SessionCrawlerC
     listeners.delete(listener);
   };
 }
+
+export function generateCrawlerToken(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+export async function probeCrawl4AIReady(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch('/api/crawl4ai', { cache: 'no-store', signal });
+    if (!response.ok) return false;
+    const data = (await response.json()) as {
+      ok?: boolean;
+      privateInstall?: { installed?: boolean };
+      bridge?: { running?: boolean; healthy?: boolean };
+      docker?: { containerExists?: boolean; healthy?: boolean };
+    };
+    if (!data?.ok) return false;
+    return Boolean(
+      data.privateInstall?.installed ||
+        data.bridge?.running ||
+        data.bridge?.healthy ||
+        data.docker?.containerExists ||
+        data.docker?.healthy
+    );
+  } catch {
+    return false;
+  }
+}

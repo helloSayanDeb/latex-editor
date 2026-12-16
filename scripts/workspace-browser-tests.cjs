@@ -93,6 +93,50 @@ function pdfFixture() {
     assert.equal(await review.getByRole('button',{name:'Source changed — rerun review'}).isDisabled(),true);
     await review.getByRole('button',{name:'Close paper review'}).click();
     if(process.env.VEZQUILL_TEST_SCREENSHOT){ fs.mkdirSync(path.dirname(process.env.VEZQUILL_TEST_SCREENSHOT),{recursive:true}); await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT}); }
+    // Verify layout proportions (100% single view, 50/50 split with fixed ~27% Assist and zero assistant-divider) & runId-scoped split persistence
+    await page.setViewportSize({width:1440,height:920});
+    assert.equal(await page.locator('.assistant-divider').count(),0,'Assist panel must be fixed width without manual drag handle');
+    const measureLayout=()=>page.evaluate(()=>{
+      const wb=document.querySelector('.workspace-main')?.getBoundingClientRect();
+      const src=document.querySelector('.source-pane')?.getBoundingClientRect();
+      const pdf=document.querySelector('.preview-pane')?.getBoundingClientRect();
+      const assist=document.querySelector('.assistant-shell')?.getBoundingClientRect();
+      return {wbW:wb?.width||0,srcW:src?.width||0,pdfW:pdf?.width||0,assistW:assist?.width||0};
+    });
+    const assistOpenCheck=await measureLayout();
+    assert(assistOpenCheck.assistW>=360&&assistOpenCheck.assistW<=460,'Docked Assist width must stay in fixed 360..460px range: '+JSON.stringify(assistOpenCheck));
+    assert(Math.abs(assistOpenCheck.srcW-assistOpenCheck.pdfW)<=4,'Split view must stay 50/50 even when Assist is open: '+JSON.stringify(assistOpenCheck));
+    await page.getByRole('button',{name:'Editor only',exact:true}).click();
+    const editorOnlyBox=await measureLayout();
+    assert(editorOnlyBox.srcW>=editorOnlyBox.wbW-assistOpenCheck.assistW-4&&editorOnlyBox.pdfW===0,'Editor only must occupy 100% of remaining space');
+    await page.getByRole('button',{name:'Split view',exact:true}).click();
+    const divider=page.getByRole('separator',{name:'Resize editor and PDF'});
+    await divider.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    const afterResize=await measureLayout();
+    assert(afterResize.srcW>afterResize.pdfW+40,'Keyboard resize must adjust Code/PDF proportion');
+    const [sameRunSys]=await Promise.all([
+      page.waitForResponse(r=>r.url().includes('/api/system')&&r.request().method()==='GET'),
+      page.reload(),
+    ]);
+    assert.equal(sameRunSys.status(),200);
+    await page.locator('.cm-content').waitFor();
+    await page.waitForTimeout(80);
+    const afterReloadSameRun=await measureLayout();
+    assert(afterReloadSameRun.srcW>afterReloadSameRun.pdfW+40,'Custom Code/PDF proportion must persist across page reload during the same server run: '+JSON.stringify(afterReloadSameRun));
+    const restartedRun='mock-restarted-run-id-2';
+    await page.route('**/api/system',route=>route.request().method()==='GET'?route.fulfill({json:{ok:true,runId:restartedRun,setupAcknowledged:true,engines:{pdflatex:true,xelatex:true,lualatex:true},settings:{}}}):route.continue());
+    await Promise.all([
+      page.waitForResponse(r=>r.url().includes('/api/system')&&r.request().method()==='GET'),
+      page.reload(),
+    ]);
+    await page.locator('.cm-content').waitFor();
+    await page.waitForTimeout(80);
+    const afterServerRestart=await measureLayout();
+    assert(Math.abs(afterServerRestart.srcW-afterServerRestart.pdfW)<=4,'Fresh server runId must reset Code/PDF split back to default 50/50: '+JSON.stringify(afterServerRestart));
+    await page.unroute('**/api/system');
+    await page.setViewportSize({width:1500,height:1000});
     // Verify Paper review & Persistent notes inputs/textareas never overflow horizontally across viewports or palettes.
     const longFile='sections/very_long_nested_directory_path_without_breaks_for_testing_overflow.tex';
     const overflowProject=await (await context.request.post(base+'/api/projects',{data:{name:'Review overflow test '+Date.now(),files:{

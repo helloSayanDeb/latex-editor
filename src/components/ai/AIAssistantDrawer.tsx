@@ -11,7 +11,9 @@ import { useAppDialog } from '@/components/AppDialog';
 import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMenuProvider';
 import { resolveAIConfig } from '@/lib/ai-config';
 import {
+  generateCrawlerToken,
   getSessionCrawlerConfig,
+  probeCrawl4AIReady,
   setSessionCrawlerConfig,
   subscribeSessionCrawlerConfig,
 } from '@/lib/crawler-session';
@@ -48,10 +50,11 @@ import {
   Settings,
   Copy,
   Check,
-  FileText,
+    FileText,
   ImagePlus,
   Trash2,
-  ChevronDown,
+  Eye,
+  EyeOff,
   BookOpen,
   ArrowLeft,
   Bookmark,
@@ -476,6 +479,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [crawlerUrlsText, setCrawlerUrlsText] = useState<string>('');
   const [crawlerStatus, setCrawlerStatus] = useState<string>('');
   const [crawlerTesting, setCrawlerTesting] = useState<boolean>(false);
+  const [crawlerReady, setCrawlerReady] = useState<boolean>(false);
+  const [showCrawlerToken, setShowCrawlerToken] = useState<boolean>(false);
+  const [copiedCrawlerToken, setCopiedCrawlerToken] = useState<boolean>(false);
   const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
   const headerMenuRef = useRef<HTMLDivElement | null>(null);
@@ -517,6 +523,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, []);
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
   const isLocal = provider === 'lmstudio' || provider === 'ollama';
+  useEffect(() => {
+    if (!showSettings || !isLocal) return;
+    const controller = new AbortController();
+    void probeCrawl4AIReady(controller.signal).then(ready => {
+      if (!controller.signal.aborted) setCrawlerReady(ready);
+    });
+    return () => controller.abort();
+  }, [showSettings, isLocal, crawlGuideOpen]);
   const [models, setModels] = useState<string[]>([]);
   const [modelDetails, setModelDetails] = useState<AIModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -1291,6 +1305,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
       }
+      if (data.ready) setCrawlerReady(true);
       setCrawlerStatus(
         data.ready
           ? 'Crawl4AI bridge connected and ready.'
@@ -2004,11 +2019,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <div className="assistant-provider-line">
               <span className="badge-emerald">{provider}</span>
               <span>Writing &amp; LaTeX</span>
-              {(!globalHistoryEnabled || !effectiveSaved) && (
-                <span className="assist-temp-indicator" title={!globalHistoryEnabled ? 'History disabled in Settings' : 'Temporary thread — not saved'}>
-                  {!globalHistoryEnabled ? 'History off' : 'Temporary'}
-                </span>
-              )}
             </div>
           </div>
         </div>
@@ -2380,13 +2390,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     }}
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-slate-300 font-semibold">Crawler access token</span>
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="assist-crawler-token" className="text-slate-300 font-semibold">Crawler access token</label>
+                  <div className="flex items-center gap-1.5">
                     <input
-                      type="password"
+                      id="assist-crawler-token"
+                      type={showCrawlerToken ? 'text' : 'password'}
                       autoComplete="off"
-                      className="input-dark flex-1 min-w-0"
+                      className="input-dark flex-1 min-w-0 font-mono text-[11px]"
                       placeholder={
                         encryptedCrawlerToken
                           ? 'Encrypted token saved — enter token or unlock below'
@@ -2401,13 +2412,39 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     />
                     <button
                       type="button"
-                      className="btn-secondary shrink-0"
+                      className="btn-icon shrink-0"
+                      aria-label={showCrawlerToken ? 'Hide crawler token' : 'Show crawler token'}
+                      title={showCrawlerToken ? 'Hide token' : 'Show token'}
+                      onClick={() => setShowCrawlerToken(v => !v)}
+                    >
+                      {showCrawlerToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-icon shrink-0"
+                      aria-label="Copy crawler token"
+                      title="Copy crawler token"
+                      disabled={!crawlerToken.trim()}
                       onClick={() => {
-                        const bytes = new Uint8Array(24);
-                        crypto.getRandomValues(bytes);
-                        const generated = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+                        if (!crawlerToken.trim()) return;
+                        void navigator.clipboard?.writeText(crawlerToken.trim());
+                        setCopiedCrawlerToken(true);
+                        setTimeout(() => setCopiedCrawlerToken(false), 1800);
+                      }}
+                    >
+                      {copiedCrawlerToken ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary shrink-0"
+                      disabled={!crawlerReady}
+                      title={crawlerReady ? 'Generate a random 32-character bridge token' : 'Set up Crawl4AI via the setup guide above before generating a token'}
+                      onClick={() => {
+                        if (!crawlerReady) return;
+                        const generated = generateCrawlerToken();
                         setCrawlerToken(generated);
                         crawlerTokenRef.current = generated;
+                        setShowCrawlerToken(true);
                         setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
                         setCrawlerStatus('Generated 32-char token. Configure container/bridge with the same token.');
                       }}
@@ -2415,7 +2452,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       Generate
                     </button>
                   </div>
-                </label>
+                  {!crawlerReady && (
+                    <span className="text-[11px] text-slate-400">
+                      Set up Crawl4AI via the setup guide above before generating a token.
+                    </span>
+                  )}
+                </div>
                 <label className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
                   <textarea
@@ -2710,21 +2752,26 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </button>
             <button
               type="button"
-              className="assist-more"
-              aria-label="Configure sharing and compiler repair"
-              title={`${
-                sourceSharing === 'none'
-                  ? 'No source'
-                  : sourceSharing === 'selection'
-                  ? 'Selection'
-                  : 'Active document'
-              } · Recent chat ${includeHistory ? 'on' : 'off'} · Timeout ${formatAITimeout(timeoutSeconds)} · ${
-                isLocal ? 'Local model' : provider
-              }`}
-              onClick={() => setShowSettings(true)}
+              className="assist-mode-pill"
+              data-mode={!globalHistoryEnabled ? 'disabled' : effectiveSaved ? 'saved' : 'temporary'}
+              aria-label={
+                !globalHistoryEnabled
+                  ? 'Chat history disabled in settings'
+                  : effectiveSaved
+                  ? 'Saved chat mode — click to switch to temporary'
+                  : 'Temporary chat mode — click to save chat'
+              }
+              title={
+                !globalHistoryEnabled
+                  ? 'Local chat history is disabled in Settings — click to configure'
+                  : effectiveSaved
+                  ? 'Saved to local chat history — click to make this thread temporary'
+                  : 'Temporary thread (not saved) — click to save locally'
+              }
+              onClick={handleToggleMode}
             >
-              More
-              <ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} />
+              <Bookmark size={11} aria-hidden="true" />
+              <span>{!globalHistoryEnabled ? 'History off' : effectiveSaved ? 'Saved' : 'Temporary'}</span>
             </button>
           </div>
           {verification && (
@@ -2933,6 +2980,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         open={crawlGuideOpen}
         onClose={() => setCrawlGuideOpen(false)}
         onConfigured={({ endpoint, token, mode }) => {
+          setCrawlerReady(true);
           setCrawlerEndpoint(endpoint);
           crawlerEndpointRef.current = endpoint;
           setCrawlerToken(token);

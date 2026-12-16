@@ -51,8 +51,12 @@ const source=String.raw`\documentclass{article}
    await p.locator('.pdf-page-card canvas').first().waitFor();
    assert.equal(operations.filter(op=>op==='install').length,1);
    console.log('PASS preflight, manual lookup, single approved group and rendered PDF',operations);
-   p.once('dialog',d=>d.accept('121'));
    await p.getByTitle('Set zoom percentage').click();
+   const zoomDialog=p.getByRole('dialog',{name:'PDF zoom percentage'});
+   await zoomDialog.waitFor();
+   await zoomDialog.getByRole('spinbutton').fill('121');
+   await zoomDialog.getByRole('button',{name:'Apply'}).click();
+   await zoomDialog.waitFor({state:'hidden'});
    await p.getByText('121%',{exact:true}).waitFor();
    await p.locator('.pdf-page-card[data-rendered-scale="1.21"]').first().waitFor();
    await p.getByLabel('Highlight PDF changes').click();
