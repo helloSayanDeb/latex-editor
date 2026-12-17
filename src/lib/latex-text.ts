@@ -11,7 +11,7 @@ export function countLatex(source: string) {
   if (body) text = body[1];
   const figures = (text.match(/\\begin\{figure\*?\}/g) || []).length;
   const tables = (text.match(/\\begin\{table\*?\}/g) || []).length;
-  const math = /\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$])*?(?<!\\)\$|(?<!\\)\\\[[\s\S]*?\\\]|(?<!\\)\\\([\s\S]*?\\\)|\\begin\{(equation\*?|align\*?|gather\*?|displaymath)\}[\s\S]*?\\end\{\1\}/g;
+  const math = /\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$|(?<!\\)\\\[[\s\S]*?\\\]|(?<!\\)\\\([\s\S]*?\\\)|\\begin\{(equation\*?|align\*?|gather\*?|displaymath)\}[\s\S]*?\\end\{\1\}/g;
   const mathFormulas = (text.match(math) || []).length;
   text = text.replace(math, ' ')
     .replace(/\\(?:begin|end)\{[^}]+\}(?:\[[^\]]*\])?/g, ' ')

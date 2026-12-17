@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
-import { sanitizePath } from '@/lib/security';
+import { sanitizePath, publicErrorMessage } from '@/lib/security';
 import { runReview, checkCrawler, MAX_CRAWLER_URLS, type ReviewConfig } from '@/lib/review-service';
 import { reviewURL } from '@/lib/paper-review';
-import { aiTimeoutSignal, normalizeAITimeout } from '@/lib/ai-providers';
+import { aiTimeoutSignal, normalizeAITimeout, redactAIError } from '@/lib/ai-providers';
 export async function POST(request: NextRequest) {
   const release=acquireJob('paper-review',1);
   if(!release)return NextResponse.json({error:'A paper review is already running. Wait or cancel it before starting another.'},{status:429});
   let secrets: string[]=[];
   try {
     const body=await readRequestJSON(request,512*1024);
-    secrets=[body.config?.apiKey,body.crawler?.token].filter((value):value is string=>typeof value==='string'&&Boolean(value));
+    secrets=[...new Set([body.config?.apiKey,body.crawler?.token].filter((value):value is string=>typeof value==='string'&&Boolean(value.trim())).flatMap(value=>[value,value.trim()]))];
     const rawTimeout=body.config?.timeoutSeconds;
     if(rawTimeout!==undefined&&(typeof rawTimeout!=='number'||!Number.isFinite(rawTimeout)||rawTimeout<0||rawTimeout>3600))throw new Error('Invalid AI timeout setting.');
     const timeoutSeconds=normalizeAITimeout(rawTimeout);
@@ -37,9 +37,7 @@ export async function POST(request: NextRequest) {
     const config:ReviewConfig={provider,model:body.config.model.trim(),apiKey:local?undefined:body.config.apiKey.trim(),baseUrl:typeof body.config.baseUrl==='string'?body.config.baseUrl.slice(0,300):undefined};
     return NextResponse.json(await runReview(config,sources,body.web===true,urls,crawler,signal,searchQuery));
   } catch(error){
-    let message=(error as Error).message||'Paper review failed.';
-    for(const secret of secrets)message=message.split(secret).join('[redacted]');
-    message=message.replace(/Bearer\s+\S+/gi,'Bearer [redacted]');
+    const message=redactAIError(publicErrorMessage(error, 'Paper review failed.'), secrets);
     return NextResponse.json({error:message.slice(0,1800)},{status:400});
   } finally {release();}
 }

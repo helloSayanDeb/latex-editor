@@ -5,19 +5,18 @@ import { promisify } from 'node:util';
 import { PROJECTS_DIR } from './data-path';
 import { sanitizePath, sanitizeProjectId, validateFilename } from './security';
 import { createSnapshot, getProject } from './project-store';
-import { resolveTool } from './vezquill-environment';
-const execute = promisify(execFile), hidden = ['.lemmata','.vezquill','.snapshots','.synctex_cache'];
+import { resolveTool, sanitizedChildEnv } from './vezquill-environment';
+const execute = promisify(execFile), hidden = ['.vezquill','.snapshots','.synctex_cache'];
 const paths = ['--','.',...hidden.map(name=>':(exclude)'+name),':(exclude)project.json'];
 export function validateRemote(raw: unknown): string {
-  if (typeof raw !== 'string' || raw.length > 2048 || /[\x00-\x20]/.test(raw)) throw new Error('Use HTTPS, SSH or an absolute local bare-repository address without embedded credentials.');
+  if (typeof raw !== 'string' || raw.length > 2048 || /[\x00-\x20]/.test(raw)) throw new Error('Use an HTTPS or SSH Git remote URL without embedded credentials.');
   if (/^(https|ssh):\/\//i.test(raw)) {
     const url = new URL(raw);
-    if (!url.hostname || url.password || (url.protocol === 'https:' && url.username) || url.search || url.hash) throw new Error('Remove embedded credentials. Use your OS Git credential manager.');
+    if (!url.hostname || url.password || (url.protocol === 'https:' && url.username) || url.search || url.hash || /(?:^|\/)\.\.(?:\/|$)/.test(url.pathname)) throw new Error('Remove embedded credentials or invalid path segments. Use your OS Git credential manager.');
     return raw;
   }
-  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9_./~-]+$/.test(raw)) return raw;
-  if (path.isAbsolute(raw) && !raw.startsWith('\\\\') && !raw.startsWith('//') && fs.existsSync(path.join(raw,'HEAD')) && fs.existsSync(path.join(raw,'objects'))) return raw;
-  throw new Error('Use HTTPS/SSH, or an existing absolute local bare-repository path.');
+  if (!raw.includes('..') && /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9_./~-]+$/.test(raw)) return raw;
+  throw new Error('Use an HTTPS or SSH Git remote URL.');
 }
 export function redactGitError(value: string): string { return value.replace(/(https?:\/\/)[^\s/@]+(?::[^\s/@]*)?@/g,'$1[credentials-redacted]@').replace(/([?&](?:token|key|password|access_token)=)[^&\s]+/gi,'$1[redacted]').slice(0,4000); }
 export async function projectGit(projectId: string, input: Record<string,unknown>) {
@@ -26,7 +25,7 @@ export async function projectGit(projectId: string, input: Record<string,unknown
   if (!fs.existsSync(path.join(root,'project.json'))) throw new Error('Project not found.');
   const gitDir = path.join(root,'.git');
   const run = async (args: string[]) => {
-    try { return (await execute(git,['-c','core.hooksPath='+path.join(gitDir,'vezquill-no-hooks'),'-c','protocol.ext.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
+    try { return (await execute(git,['-c','core.hooksPath='+path.join(gitDir,'vezquill-no-hooks'),'-c','core.fsmonitor=false','-c','core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes','-c','protocol.ext.allow=never','-c','protocol.file.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...sanitizedChildEnv(),GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
     catch(problem) { const error=problem as Error&{stderr?:string;stdout?:string}; throw new Error(redactGitError(error.stderr || error.stdout || error.message)); }
   };
   if (input.action === 'init') await run(['init']);
@@ -49,7 +48,7 @@ export async function projectGit(projectId: string, input: Record<string,unknown
     let origin='';try{origin=redactGitError((await run(['remote','get-url','origin'])).trim());}catch{}
     return {ok:true,isRepo:true,branch:branch||'HEAD',files,origin,merging:merging(),conflicts:await conflicts()};
   }
-  if(action==='set-remote'){const url=validateRemote(input.url);let exists=false;try{await run(['remote','get-url','origin']);exists=true;}catch{}await run(['remote',exists?'set-url':'add','origin',url]);return {ok:true,message:'Origin saved. Authentication uses your OS Git configuration.'};}
+  if(action==='set-remote'){const url=validateRemote(input.url);let exists=false;try{await run(['remote','get-url','origin']);exists=true;}catch{}await run(['remote',exists?'set-url':'add','--','origin',url]);return {ok:true,message:'Origin saved. Authentication uses your OS Git configuration.'};}
   if(action==='commit'||action==='continue-merge') {
     const message=typeof input.message==='string'?input.message.trim():'';if(!message||message.length>1000)throw new Error('Supply a commit message up to 1,000 characters.');
     if((await conflicts()).length)throw new Error('Resolve all conflicting files first.');

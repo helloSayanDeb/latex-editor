@@ -17,19 +17,13 @@ export function readPreference(key: string): string | null {
   if (!storage) return null;
   // Never migrate credentials from unrelated applications sharing this origin.
   if (key === 'vezquill_ai_config' || key === 'vezquill_ai_profiles') {
-    const legacy = key.replace('vezquill', 'lemmata');
     const current = storage.getItem(key);
-    const old = storage.getItem(legacy);
-    for (const [name, value] of [[key,current],[legacy,old]] as const) {
-      if (!value) continue;
-      try {
-        const safe = JSON.stringify(JSON.parse(value), (field, data) => field === 'apiKey' ? undefined : data);
-        if (safe !== value) storage.setItem(name, safe);
-        if (name === legacy && current === null) storage.setItem(key, safe);
-      } catch { /* Preserve malformed entries for recovery. */ }
-    }
-    // The caller may use an old key for this session only.
-    return current ?? old;
+    if (!current) return null;
+    try {
+      const safe = JSON.stringify(JSON.parse(current), (field, data) => field === 'apiKey' ? undefined : data);
+      if (safe !== current) storage.setItem(key, safe);
+    } catch { /* Preserve malformed entries for recovery. */ }
+    return current;
   }
   const current = storage.getItem(key);
   if (current !== null) return current;

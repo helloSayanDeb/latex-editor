@@ -21,16 +21,20 @@ if(-not $runtime){throw 'Node.js is unavailable'}
 $env:Path=(Split-Path -Parent $runtime)+';'+$env:Path
 $env:VEZQUILL_WINDOWS_LAUNCHER='1'
 & $runtime (Join-Path $PSScriptRoot 'setup-wizard.cjs') @args
-if($LASTEXITCODE -eq 42){
+$code=$LASTEXITCODE
+if($code -eq 42){
  $env:VEZQUILL_BANNER_SHOWN='1'
  & (Join-Path $PSScriptRoot 'uninstall-windows.ps1')
-}elseif($LASTEXITCODE -eq 45){
+ $code=$LASTEXITCODE
+}elseif($code -eq 45){
  $env:VEZQUILL_BANNER_SHOWN='1'
  $std=Join-Path $env:LOCALAPPDATA 'Vezquill\source\scripts\uninstall-windows.ps1'
- if(!(Test-Path -LiteralPath $std)){$std=Join-Path $env:LOCALAPPDATA 'Lemmata\source\scripts\uninstall-windows.ps1'}
- if(Test-Path -LiteralPath $std){& $std}
+ if(Test-Path -LiteralPath $std){
+  & $std
+  $code=$LASTEXITCODE
+ }
 }
-exit $LASTEXITCODE
+exit $code
 }finally{
  if($vqHadBanner){$env:VEZQUILL_BANNER_SHOWN=$vqPrevBanner}else{Remove-Item Env:VEZQUILL_BANNER_SHOWN -ErrorAction SilentlyContinue}
 }

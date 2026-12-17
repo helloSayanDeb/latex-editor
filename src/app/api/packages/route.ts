@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { missingStyles, lookupPackages, installPackages } from '@/lib/package-manager';
 import { logAuditEvent } from '@/lib/audit-logger';
+import { publicErrorMessage } from '@/lib/security';
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
   // Serialize package changes with compilation as both touch the distribution.
@@ -17,6 +18,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(result);
     }
     throw new Error('Choose package lookup or explicitly approve installation.');
-  } catch(error) { return NextResponse.json({error:(error as Error).message},{status:400}); }
+  } catch(error) { return NextResponse.json({error:publicErrorMessage(error, 'Package operation failed.')},{status:400}); }
   finally { release(); }
 }

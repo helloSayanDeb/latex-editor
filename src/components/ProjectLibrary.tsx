@@ -670,7 +670,7 @@ export function ProjectLibrary({
           </button>
         )}
         {!multi && (
-          <Link href={'/vezquill?tool=health&project=' + p.id} onClick={() => setMenu(null)}>
+          <Link href={'/vezquill?tool=health&project=' + encodeURIComponent(p.id)} onClick={() => setMenu(null)}>
             Check paper
           </Link>
         )}
@@ -731,7 +731,7 @@ export function ProjectLibrary({
   return (
     <>
       {active.slice(0, 4).map(p => (
-        <Link key={p.id} className="paper-row" href={'/vezquill?project=' + p.id}>
+        <Link key={p.id} className="paper-row" href={'/vezquill?project=' + encodeURIComponent(p.id)}>
           <FileText size={20} />
           <span>
             <strong>{p.name}</strong>

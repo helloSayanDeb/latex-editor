@@ -4,7 +4,8 @@ import { SESSION_COOKIE, validSession } from '@/lib/local-access';
 import { getLifecycleManager } from '@/lib/server-lifecycle';
 import { settingsFile } from '@/lib/settings-file';
 import { NextRequest, NextResponse } from 'next/server';
-import { inspectTool, configureCompilerEnvironment, resolveTool } from '@/lib/vezquill-environment';
+import { inspectTool, configureCompilerEnvironment, resolveTool, sanitizedChildEnv } from '@/lib/vezquill-environment';
+import { publicErrorMessage } from '@/lib/security';
 import os from 'os';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +39,10 @@ function canStopServer() {
 
 function checkMutationBoundary(req: NextRequest): { status: number; error: string } | null {
   const token = process.env.VEZQUILL_SESSION_TOKEN;
-  if (token && !validSession(req.headers.get('x-vezquill-token') || req.cookies.get(SESSION_COOKIE)?.value, token)) {
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+    return { status: 503, error: 'Start Vezquill using npm run dev or npm start.' };
+  }
+  if (!validSession(req.headers.get('x-vezquill-token') || req.cookies.get(SESSION_COOKIE)?.value, token)) {
     return { status: 401, error: 'Local session expired. Reload the workstation page.' };
   }
   const host = req.headers.get('host');
@@ -51,6 +55,46 @@ function checkMutationBoundary(req: NextRequest): { status: number; error: strin
     return { status: 403, error: 'Cross-site requests are not allowed.' };
   }
   return null;
+}
+
+function isSameOrSubpath(candidate: string, root: string): boolean {
+  const normCandidate = process.platform === 'win32' ? candidate.toLowerCase() : candidate;
+  const normRoot = process.platform === 'win32' ? root.toLowerCase() : root;
+  return normCandidate === normRoot || normCandidate.startsWith(normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep);
+}
+
+function validateTexBinDirectory(rawDir: string): string {
+  if (rawDir.startsWith('\\\\') || rawDir.startsWith('//') || !path.isAbsolute(rawDir)) {
+    throw new Error('Enter an existing absolute TeX bin directory.');
+  }
+  const stat = fs.lstatSync(/*turbopackIgnore: true*/ rawDir, { throwIfNoEntry: false });
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error('Enter an existing non-symlink TeX bin directory.');
+  }
+  const realDir = fs.realpathSync(/*turbopackIgnore: true*/ rawDir);
+  const realTmp = fs.realpathSync(/*turbopackIgnore: true*/ os.tmpdir());
+  const realProjects = fs.existsSync(/*turbopackIgnore: true*/ PROJECTS_DIR)
+    ? fs.realpathSync(/*turbopackIgnore: true*/ PROJECTS_DIR)
+    : path.resolve(PROJECTS_DIR);
+  if (isSameOrSubpath(realDir, realTmp) || isSameOrSubpath(realDir, realProjects)) {
+    throw new Error('TeX bin directory cannot point inside temporary or project storage.');
+  }
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const hasEngine = ['pdflatex', 'xelatex', 'lualatex'].some(engine => {
+    const candidate = path.join(realDir, engine + ext);
+    try {
+      const st = fs.lstatSync(/*turbopackIgnore: true*/ candidate, { throwIfNoEntry: false });
+      if (!st || st.isSymbolicLink() || !st.isFile()) return false;
+      fs.accessSync(candidate, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!hasEngine) {
+    throw new Error('Selected directory does not contain pdflatex, xelatex, or lualatex.');
+  }
+  return realDir;
 }
 
 export async function GET() {
@@ -103,7 +147,7 @@ export async function GET() {
     enginePaths: Object.fromEntries(['pdflatex', 'xelatex', 'lualatex'].map(engine => [engine, resolveTool(engine)])),
     chatHistoryDir: chatHistoryDir(),
     chatHistoryBytes: getChatHistoryStorageBytes(),
-    lastUpdateError: process.env.VEZQUILL_UPDATE_ERROR || null,
+    lastUpdateError: process.env.VEZQUILL_UPDATE_ERROR ? publicErrorMessage(process.env.VEZQUILL_UPDATE_ERROR, 'Previous update failed.') : null,
     settings: settings(),
   });
 }
@@ -124,7 +168,7 @@ function driveProtection() {
       elseif ($status.ProtectionStatus -eq 'Off') { 'off' }
     `;
     execFile(shell, ['-NoProfile', '-NonInteractive', '-Command', script], {
-      env: { ...process.env, VEZQUILL_PROJECT_PATH: fs.realpathSync(PROJECTS_DIR) },
+      env: sanitizedChildEnv({ VEZQUILL_PROJECT_PATH: fs.realpathSync(PROJECTS_DIR) }),
       windowsHide: true, timeout: 8000, maxBuffer: 8192,
     }, (error, stdout) => {
       const value = stdout?.trim();
@@ -134,11 +178,11 @@ function driveProtection() {
 }
 
 export async function POST(req: NextRequest) {
+  const boundaryError = checkMutationBoundary(req);
+  if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
   try {
     const body = await readRequestJSON(req);
     if (body.action === 'heartbeat' || body.action === 'bye') {
-      const boundaryError = checkMutationBoundary(req);
-      if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
       const lifecycle = getLifecycleManager();
       const result = body.action === 'heartbeat'
         ? lifecycle.heartbeat(body.clientId)
@@ -146,15 +190,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, ...result });
     }
     if (body.action === 'shutdown') {
-      const boundaryError = checkMutationBoundary(req);
-      if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
       if (!canStopServer()) {
         return NextResponse.json({ ok: false, error: 'Start Vezquill from the Desktop launcher or npm start to stop the server.' }, { status: 403 });
       }
       if (body.confirm !== true) {
         return NextResponse.json({ ok: false, error: 'Confirmation is required to stop the server.' }, { status: 400 });
       }
-      if (body.runId !== undefined && process.env.VEZQUILL_RUN_ID && body.runId !== process.env.VEZQUILL_RUN_ID) {
+      if (process.env.VEZQUILL_RUN_ID && body.runId !== process.env.VEZQUILL_RUN_ID) {
         return NextResponse.json({ ok: false, error: 'Server run mismatch. Reload and retry.' }, { status: 403 });
       }
       getLifecycleManager().markShuttingDown();
@@ -190,25 +232,34 @@ export async function POST(req: NextRequest) {
     if(body.action==='storage'){
       const base=process.env.VEZQUILL_DATA_DIR;
       if(!base)return NextResponse.json({error:'Start from setup.'},{status:400});
-      const historyDir=chatHistoryDir();
-      const chatHistoryBytes=getChatHistoryStorageBytes();
-      const resolvedHistoryDir=path.resolve(historyDir);
-      const size=async(folder:string):Promise<number>=>{
-        let total=0;
-        const dir=await fs.promises.opendir(/*turbopackIgnore: true*/ folder);
-        for await(const entry of dir){
-          if(entry.isSymbolicLink())continue;
-          const file=path.join(folder,entry.name);
-          if(path.resolve(file)===resolvedHistoryDir)continue;
-          if(entry.isDirectory()) total+=await size(file);
-          else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file)).size;
-        }
-        return total;
-      };
-      const disk=await fs.promises.statfs(/*turbopackIgnore: true*/ base);
-      let tools=0;
-      for(const dir of JSON.parse(process.env.VEZQUILL_TOOLS||'[]')) tools+=await size(dir);
-      return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize,chatHistoryDir:historyDir,chatHistoryBytes});
+      const release=acquireJob('storage-scan',1);
+      if(!release)return NextResponse.json({error:'A storage scan is already running.'},{status:429});
+      try {
+        const historyDir=chatHistoryDir();
+        const chatHistoryBytes=getChatHistoryStorageBytes();
+        const resolvedHistoryDir=path.resolve(historyDir);
+        const size=async(folder:string, depth = 0):Promise<number>=>{
+          if (depth > 32) return 0;
+          const folderStat = await fs.promises.lstat(/*turbopackIgnore: true*/ folder).catch(() => null);
+          if (!folderStat || folderStat.isSymbolicLink() || !folderStat.isDirectory()) return 0;
+          let total=0;
+          const dir=await fs.promises.opendir(/*turbopackIgnore: true*/ folder);
+          for await(const entry of dir){
+            if(entry.isSymbolicLink())continue;
+            const file=path.join(folder,entry.name);
+            if(path.resolve(file)===resolvedHistoryDir)continue;
+            if(entry.isDirectory()) total+=await size(file, depth + 1);
+            else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file)).size;
+          }
+          return total;
+        };
+        const disk=await fs.promises.statfs(/*turbopackIgnore: true*/ base);
+        let tools=0;
+        for(const dir of JSON.parse(process.env.VEZQUILL_TOOLS||'[]')) tools+=await size(dir);
+        return NextResponse.json({ok:true,tools,workspace:await size(base),free:disk.bavail*disk.bsize,chatHistoryDir:historyDir,chatHistoryBytes});
+      } finally {
+        release();
+      }
     }
     if (body.action === 'open-uninstaller') {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||
@@ -236,15 +287,29 @@ export async function POST(req: NextRequest) {
         next.backupMinutes=body.backupMinutes;
       }
       if (body.binDirectory !== undefined) {
-        if (typeof body.binDirectory !== 'string' || (body.binDirectory && (!path.isAbsolute(body.binDirectory) || !fs.statSync(body.binDirectory).isDirectory()))) throw new Error('Enter an existing absolute TeX bin directory.');
-        next.binDirectory = body.binDirectory;
+        if (typeof body.binDirectory !== 'string') throw new Error('Enter an existing absolute TeX bin directory.');
+        next.binDirectory = body.binDirectory ? validateTexBinDirectory(body.binDirectory) : '';
       }
       if (body.defaultEngine !== undefined) {
         if (!['pdflatex', 'xelatex', 'lualatex'].includes(body.defaultEngine)) throw new Error('Unsupported engine.');
         next.defaultEngine = body.defaultEngine;
       }
-      fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-      fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2));
+      const target = settingsPath();
+      const parent = path.dirname(target);
+      if (fs.lstatSync(/*turbopackIgnore: true*/ parent, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new Error('Refusing symlinked settings directory.');
+      }
+      fs.mkdirSync(parent, { recursive: true });
+      if (fs.lstatSync(/*turbopackIgnore: true*/ parent).isSymbolicLink() || fs.lstatSync(/*turbopackIgnore: true*/ target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new Error('Refusing symlinked settings path.');
+      }
+      const temp = `${target}.${randomUUID()}.tmp`;
+      try {
+        fs.writeFileSync(temp, JSON.stringify(next, null, 2), { flag: 'wx', mode: 0o600 });
+        fs.renameSync(temp, target);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
       return NextResponse.json({ ok: true });
     }
     if (body.action !== 'verify' || !['pdflatex', 'xelatex', 'lualatex'].includes(body.engine)) throw new Error('Choose a supported engine to verify.');
@@ -253,5 +318,5 @@ export async function POST(req: NextRequest) {
     if (!response.ok) return NextResponse.json({ ok: false, ...(await response.json()) }, { status: response.status });
     await response.body?.cancel();
     return NextResponse.json({ ok: true, engine: body.engine, compiler: response.headers.get('X-Compile-Compiler'), probe: body.probe === 'welcome' ? 'welcome' : 'minimal' });
-  } catch (error) { return NextResponse.json({ ok: false, error: (error as Error).message }, { status: 400 }); }
+  } catch (error) { return NextResponse.json({ ok: false, error: publicErrorMessage(error, 'System operation failed.') }, { status: 400 }); }
 }

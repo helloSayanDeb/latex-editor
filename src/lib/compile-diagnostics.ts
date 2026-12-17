@@ -5,13 +5,13 @@ export function explainCompileFailure(log: string): string {
   // TeX wraps long error lines and repeats "(package)" on continuations.
   const flat=log.replace(/\r?\n\s*\([A-Za-z][\w.-]*\)\s*/g,' ').replace(/\s+/g,' ');
   let guidance='';
-  if (/can't find the format file|could not (?:find|load).*format|failed to (?:create|load).*format/i.test(flat)) return 'The engine started, but its format files are missing or could not be initialized. Repair or regenerate formats in the selected distribution manager, then verify the engine in Vezquill setup.\n\n' + log;
+  if (/can't find the format file|could not (?:find|load)[^.\n]{0,160}format|failed to (?:create|load)[^.\n]{0,160}format/i.test(flat)) return 'The engine started, but its format files are missing or could not be initialized. Repair or regenerate formats in the selected distribution manager, then verify the engine in Vezquill setup.\n\n' + log;
   if(/fontspec.{0,160}requires.{0,100}(?:XeTeX|LuaTeX)/i.test(flat)) guidance='This source uses fontspec and requires XeLaTeX or LuaLaTeX. Select a compatible engine in the toolbar and compile again.';
   else if(/fontspec.{0,300}cannot be found|font-not-found/i.test(flat)) guidance='A requested font could not be resolved. Check the family name and your TeX/system font installation or font cache. An installed TeX font can also be selected by its exact .otf filename. This is a font-availability problem, not evidence that the selected engine is missing.';
   else if(/TeX capacity exceeded|input stack size|recursion depth/i.test(flat)) guidance='Check for a recursive command or a file that includes itself. Try a quick preview after removing the cycle.';
   else if(/Command .*already defined/i.test(flat)) guidance='Two definitions conflict. Check your package order and custom commands. When using esint, load it after amsmath.';
   else if(missingPackageFiles(log).length) guidance='A required TeX package or library is missing. Use Find packages in the recovery dialog to locate them, then approve installation and retry.';
-  else if(/File [^\r\n]+\.(?:sty|cls)[^\r\n]* not found|could not be found|not installed/i.test(log)) guidance='A required TeX package or class is missing. Open your distribution package manager (MiKTeX Console or TeX Live Utility/tlmgr), install the named package, then use Tools → Vezquill setup → Check again.';
+  else if(/File [^\r\n]{1,260}\.(?:sty|cls)[^\r\n]{0,260} not found|could not be found|not installed/i.test(log)) guidance='A required TeX package or class is missing. Open your distribution package manager (MiKTeX Console or TeX Live Utility/tlmgr), install the named package, then use Tools → Vezquill setup → Check again.';
   return guidance?guidance+'\n\n'+log:log;
 }
 
@@ -68,7 +68,7 @@ export function parseCompileLog(log: string, files: string[], mainFile = 'main.t
     }
     const number = text.match(/^l\.(\d+)\s*(.*)/);
     if (number && pending) { pending.line = Number(number[1]); add(pending); pending = null; continue; }
-    if (/(?:LaTeX|Package .+|Class .+) Warning:|^(?:Over|Under)full \\[hv]box/.test(text)) {
+    if (/(?:LaTeX|Package [^\r\n:]{1,80}|Class [^\r\n:]{1,80}) Warning:|^(?:Over|Under)full \\[hv]box/.test(text)) {
       let message = text.trim();
       if (!/\.$/.test(message) && lines[index + 1] && !/^\s*$|^[!([]/.test(lines[index + 1])) message += ' ' + lines[++index].trim();
       const number = message.match(/(?:input line|at lines?)\s+(\d+)/);

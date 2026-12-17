@@ -9,13 +9,25 @@ import {
   uninstallPrivateCrawl4AI,
   type Crawl4AIProgressEvent,
 } from '@/lib/crawl4ai-manager';
-import { SESSION_COOKIE, validSession } from '@/lib/local-access';
+import { checkLocalBoundary, SESSION_COOKIE, validSession } from '@/lib/local-access';
 import { acquireJob, readRequestJSON } from '@/lib/request-limits';
+import { redactAIError } from '@/lib/ai-providers';
+import { publicErrorMessage } from '@/lib/security';
 
 function checkBoundary(request: NextRequest): NextResponse | null {
   const sessionToken = process.env.VEZQUILL_SESSION_TOKEN;
+  if (!sessionToken || !/^[a-f0-9]{64}$/.test(sessionToken)) {
+    return NextResponse.json({ ok: false, error: 'Start Vezquill using npm run dev or npm start.' }, { status: 503 });
+  }
+  const port = process.env.VEZQUILL_PORT || process.env.PORT || '2303';
+  const boundaryError = checkLocalBoundary(request.headers, port, {
+    method: request.method,
+    pathname: request.nextUrl.pathname,
+  });
+  if (boundaryError) {
+    return NextResponse.json({ ok: false, error: boundaryError }, { status: 403 });
+  }
   if (
-    sessionToken &&
     !validSession(
       request.headers.get('x-vezquill-token') || request.cookies.get(SESSION_COOKIE)?.value,
       sessionToken
@@ -23,14 +35,11 @@ function checkBoundary(request: NextRequest): NextResponse | null {
   ) {
     return NextResponse.json({ ok: false, error: 'Local session expired. Reload the workstation page.' }, { status: 401 });
   }
-  const host = request.headers.get('host');
-  const origin = request.headers.get('origin');
-  const site = request.headers.get('sec-fetch-site');
-  if (origin && (!host || origin !== `http://${host}`)) {
-    return NextResponse.json({ ok: false, error: 'Cross-origin requests are not allowed.' }, { status: 403 });
-  }
-  if (site && !['same-origin', 'none'].includes(site)) {
-    return NextResponse.json({ ok: false, error: 'Cross-site requests are not allowed.' }, { status: 403 });
+  if (request.method === 'POST') {
+    const host = request.headers.get('host');
+    if (!host || request.headers.get('origin') !== `http://${host}` || request.headers.get('sec-fetch-site') !== 'same-origin') {
+      return NextResponse.json({ ok: false, error: 'Cross-origin requests are not allowed.' }, { status: 403 });
+    }
   }
   return null;
 }
@@ -42,7 +51,7 @@ export async function GET(request: NextRequest) {
     const status = await getCrawl4AIStatus();
     return NextResponse.json({ ok: true, ...status });
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message || 'Could not inspect Crawl4AI environment.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: redactAIError(publicErrorMessage(err, 'Could not inspect Crawl4AI environment.')) }, { status: 500 });
   }
 }
 
@@ -50,40 +59,41 @@ export async function POST(request: NextRequest) {
   const denied = checkBoundary(request);
   if (denied) return denied;
 
-  let body: { action?: unknown; token?: unknown };
+  let body: { action?: unknown; token?: unknown; confirm?: unknown };
   try {
     body = await readRequestJSON(request, 16384);
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message || 'Invalid JSON body.' }, { status: 400 });
+    return NextResponse.json({ ok: false, error: publicErrorMessage(err, 'Invalid JSON body.') }, { status: 400 });
   }
 
   const action = typeof body?.action === 'string' ? body.action : '';
   const explicitToken = typeof body?.token === 'string' ? body.token.slice(0, 1000) : undefined;
+  const safeError = (err: unknown, fallback = 'Crawl4AI operation failed.') =>
+    redactAIError(publicErrorMessage(err, fallback), [explicitToken || '', explicitToken?.trim() || '']);
 
-  if (action === 'start-bridge') {
-    try {
-      const started = await startPrivateBridge(explicitToken);
-      return NextResponse.json({ ok: true, ...started });
-    } catch (err) {
-      return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+  if (action === 'start-bridge' || action === 'stop-bridge' || action === 'uninstall-local') {
+    if (action === 'uninstall-local' && body.confirm !== true) {
+      return NextResponse.json({ ok: false, error: 'Confirmation is required to uninstall private Crawl4AI.' }, { status: 400 });
     }
-  }
-
-  if (action === 'stop-bridge') {
-    try {
-      await stopPrivateBridge();
-      return NextResponse.json({ ok: true });
-    } catch (err) {
-      return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    const release = acquireJob('crawl4ai-setup', 1);
+    if (!release) {
+      return NextResponse.json({ ok: false, error: 'Another Crawl4AI installation or container task is already running.' }, { status: 429 });
     }
-  }
-
-  if (action === 'uninstall-local') {
     try {
+      if (action === 'start-bridge') {
+        const started = await startPrivateBridge(explicitToken);
+        return NextResponse.json({ ok: true, ...started });
+      }
+      if (action === 'stop-bridge') {
+        await stopPrivateBridge();
+        return NextResponse.json({ ok: true });
+      }
       await uninstallPrivateCrawl4AI();
       return NextResponse.json({ ok: true });
     } catch (err) {
-      return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+      return NextResponse.json({ ok: false, error: safeError(err) }, { status: 500 });
+    } finally {
+      release();
     }
   }
 
@@ -123,7 +133,7 @@ export async function POST(request: NextRequest) {
           emit({
             type: 'error',
             code: 'FAILED',
-            message: (err as Error).message || 'Crawl4AI setup failed.',
+            message: safeError(err, 'Crawl4AI setup failed.'),
           });
         }
       } finally {

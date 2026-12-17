@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
-const filename=root=>require('./brand-path.cjs')(root,'.vezquill-install.json');
+const filename=root=>path.join(root,'.vezquill-install.json');
 
 function localDataRoot(){
   return process.platform==='win32'
@@ -14,9 +14,7 @@ function standardInstallDir(){
     : process.platform==='darwin'
     ? path.join(os.homedir(),'Applications')
     : localDataRoot();
-  const current=process.platform==='win32'?path.join(parent,'source'):path.join(parent,'Vezquill');
-  const legacy=process.platform==='win32'?path.join(localDataRoot(),'Lemmata','source'):path.join(parent,'Lemmata');
-  return !fs.existsSync(current)&&fs.existsSync(legacy)?legacy:current;
+  return process.platform==='win32'?path.join(parent,'source'):path.join(parent,'Vezquill');
 }
 
 function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache','crawl4ai'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
@@ -31,9 +29,7 @@ function record(root,component){const data=read(root);const previous=data.compon
 function toolBase(root) {
  const data = read(root);
  save(root, data);
- const local = localDataRoot();
- const legacy = path.join(local, 'Lemmata', 'toolchains', data.id);
- const base = fs.existsSync(legacy) ? legacy : path.join(local, 'Vezquill', 'toolchains', data.id);
+ const base = path.join(localDataRoot(), 'Vezquill', 'toolchains', data.id);
  writeRootMarker(base, root);
  return base;
 }
@@ -63,10 +59,10 @@ function claim(root,id){
  record(root,{id,kind:'directory',path:target,status:'installing'});
  fs.mkdirSync(target,{recursive:true});
  writeRootMarker(path.dirname(target),root);
- fs.writeFileSync(require('./brand-path.cjs')(target,'.vezquill-owner'),read(root).id,{flag:'wx'});
+ fs.writeFileSync(path.join(target,'.vezquill-owner'),read(root).id,{flag:'wx'});
  return target;
 }
-function assertOwned(root,component){const data=read(root),base=toolBase(root),expected=path.join(base,component.id);if(fs.realpathSync(base)!==path.resolve(base))throw new Error('Linked toolchain parent; refusing removal.');if(component.kind!=='directory'||path.resolve(component.path)!==path.resolve(expected)||fs.lstatSync(component.path).isSymbolicLink()||fs.readFileSync(require('./brand-path.cjs')(component.path,'.vezquill-owner'),'utf8')!==data.id)throw new Error('Ownership check failed; refusing removal.');return expected;}
+function assertOwned(root,component){const data=read(root),base=toolBase(root),expected=path.join(base,component.id);if(fs.realpathSync(base)!==path.resolve(base))throw new Error('Linked toolchain parent; refusing removal.');if(component.kind!=='directory'||path.resolve(component.path)!==path.resolve(expected)||fs.lstatSync(component.path).isSymbolicLink()||fs.readFileSync(path.join(component.path,'.vezquill-owner'),'utf8')!==data.id)throw new Error('Ownership check failed; refusing removal.');return expected;}
 function complete(root,id,extra={}){record(root,{id,status:'installed',...extra});}
 function compilerAttempt(root,id){
  if(!['miktex','tiny','texlive'].includes(id))throw new Error('Invalid private compiler.');
@@ -108,7 +104,7 @@ function readValidReceipt(rootDir){
  try{
   const st=fs.lstatSync(rootDir,{throwIfNoEntry:false});
   if(!st||st.isSymbolicLink()||!st.isDirectory())return null;
-  const recordFile=require('./brand-path.cjs')(rootDir,'.vezquill-install.json');
+  const recordFile=path.join(rootDir,'.vezquill-install.json');
   const fst=fs.lstatSync(recordFile,{throwIfNoEntry:false});
   if(!fst||fst.isSymbolicLink()||!fst.isFile())return null;
   const data=JSON.parse(fs.readFileSync(recordFile,'utf8').replace(/^\uFEFF/,''));
@@ -140,12 +136,11 @@ function findOrphanToolchains(excludeRoots=[]){
   if(rec)activeIds.set(rec.id,path.resolve(r));
  }
  const orphans=[];
- for(const brand of ['Vezquill','Lemmata']){
-  const parent=path.join(local,brand,'toolchains');
-  const pst=fs.lstatSync(parent,{throwIfNoEntry:false});
-  if(!pst||pst.isSymbolicLink()||!pst.isDirectory())continue;
-  let entries;
-  try{entries=fs.readdirSync(parent,{withFileTypes:true});}catch{continue;}
+ const parent=path.join(local,'Vezquill','toolchains');
+ const pst=fs.lstatSync(parent,{throwIfNoEntry:false});
+ if(pst&&!pst.isSymbolicLink()&&pst.isDirectory()){
+  let entries=[];
+  try{entries=fs.readdirSync(parent,{withFileTypes:true});}catch{}
   for(const entry of entries){
    if(entry.isSymbolicLink()||!entry.isDirectory())continue;
    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(entry.name))continue;
@@ -153,7 +148,8 @@ function findOrphanToolchains(excludeRoots=[]){
    try{if(fs.realpathSync(full)!==path.resolve(full))continue;}catch{continue;}
    if(hasAnySymlink(full))continue;
 
-   const marker=['.vezquill-root','.lemmata-root'].map(name=>path.join(full,name)).find(p=>fs.lstatSync(p,{throwIfNoEntry:false})?.isFile());
+   const markerPath=path.join(full,'.vezquill-root');
+   const marker=fs.lstatSync(markerPath,{throwIfNoEntry:false})?.isFile()?markerPath:null;
    let recordedRoot=null;
    if(marker){
     recordedRoot=fs.readFileSync(marker,'utf8').trim();
@@ -173,7 +169,7 @@ function findOrphanToolchains(excludeRoots=[]){
     const subEntries=fs.readdirSync(full,{withFileTypes:true}).filter(d=>d.isDirectory());
     const validOwners=subEntries.filter(d=>{
      if(!['node','miktex','tiny','texlive','npm-cache','crawl4ai'].includes(d.name))return false;
-     const ownerFile=require('./brand-path.cjs')(path.join(full,d.name),'.vezquill-owner');
+     const ownerFile=path.join(full,d.name,'.vezquill-owner');
      const ost=fs.lstatSync(ownerFile,{throwIfNoEntry:false});
      return ost?.isFile()&&fs.readFileSync(ownerFile,'utf8').trim()===entry.name;
     });

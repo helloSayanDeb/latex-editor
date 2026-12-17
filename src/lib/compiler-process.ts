@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { sanitizedChildEnv } from './vezquill-environment';
 
 export function runCompiler(executable: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal: AbortSignal }): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -19,7 +20,7 @@ export function runCompiler(executable: string, args: string[], options: { cwd: 
       stopped = true;
       if (!child.pid) return;
       if (process.platform === 'win32') {
-        const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { env: sanitizedChildEnv(), windowsHide: true, stdio: 'ignore' });
         killer.on('error', () => child.kill());
         killer.on('exit', code => { if (code) child.kill(); });
       } else {

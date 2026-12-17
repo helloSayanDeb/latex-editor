@@ -10,8 +10,11 @@ export type ReviewState = { revision: number; notes: SavedReviewNote[]; reports?
 function location(project: string) {
   const root = path.join(PROJECTS_DIR, sanitizeProjectId(project));
   if (!fs.existsSync(path.join(root, 'project.json'))) throw new Error('Project not found.');
-  const dir = fs.existsSync(path.join(root, '.lemmata')) && !fs.existsSync(path.join(root, '.vezquill')) ? '.lemmata' : '.vezquill';
-  return path.join(root, dir, 'reviews.json');
+  const dirPath = path.join(root, '.vezquill');
+  if (fs.lstatSync(dirPath, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Refusing symlinked review directory.');
+  const filePath = path.join(dirPath, 'reviews.json');
+  if (fs.lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Refusing symlinked review file.');
+  return filePath;
 }
 export function readReviews(project: string): ReviewState {
   const file = location(project);
@@ -60,7 +63,18 @@ export function mutateReviews(project: string, input: { revision?: unknown; acti
     else if (input.action === 'reply' && typeof input.text === 'string' && input.text.trim() && input.text.length <= 4000 && state.notes[index].replies.length < 50) { state.notes[index].replies.push({ id: randomUUID(), text: input.text.trim(), createdAt: now }); state.notes[index].updatedAt = now; }
     else throw new Error('Invalid review operation.');
   }
-  state.revision++; fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = file + '.next'; fs.writeFileSync(temporary, JSON.stringify(state, null, 2)); fs.renameSync(temporary, file);
+  state.revision++;
+  const dirPath = path.dirname(file);
+  fs.mkdirSync(dirPath, { recursive: true });
+  if (fs.lstatSync(dirPath).isSymbolicLink() || fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error('Refusing symlinked review storage path.');
+  }
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(state, null, 2), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(temporary, file);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
   return state;
 }

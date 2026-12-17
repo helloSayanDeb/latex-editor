@@ -5,6 +5,11 @@ export function localAIBase(provider: LocalProvider, input?: string): string {
   if (!['http:', 'https:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.search || url.hash) {
     throw new Error('Use a local server address such as http://127.0.0.1:1234.');
   }
+  const selfPort = process.env.VEZQUILL_PORT || process.env.PORT || '2303';
+  const effectivePort = url.port || (url.protocol === 'https:' ? '443' : '80');
+  if (effectivePort === selfPort) {
+    throw new Error('Local AI server address cannot target Vezquill itself.');
+  }
   // Many local servers bind IPv4 only; localhost can resolve to IPv6 in Node.
   if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
   let pathname = url.pathname.replace(/\/+$/, '');

@@ -15,6 +15,7 @@ import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { collectCrawlerEvidence, MAX_CRAWLER_URLS } from '@/lib/review-service';
 import { reviewURL } from '@/lib/paper-review';
+import { publicErrorMessage } from '@/lib/security';
 
 export async function GET(request: NextRequest) {
   const provider = request.nextUrl.searchParams.get('provider');
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
     const modelDetails = await localModelDetails(provider, request.nextUrl.searchParams.get('baseUrl') || undefined);
     return NextResponse.json({ models: modelDetails.map(model => model.id), modelDetails });
   } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 502 });
+    return NextResponse.json({ error: publicErrorMessage(error, 'Could not query local models.') }, { status: 502 });
   } finally { release(); }
 }
 
@@ -110,7 +111,7 @@ export async function POST(request: NextRequest) {
           }));
         }
       } catch (err) {
-        const safeMsg = redactAIError((err as Error).message || 'Web research retrieval failed.', [crawlerSecret]);
+        const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim()]);
         if (body.stream === true) {
           const encoder = new TextEncoder();
           return new Response(
@@ -173,7 +174,7 @@ export async function POST(request: NextRequest) {
           } catch (error) {
             if (!upstreamController.signal.aborted) {
               const classified = classifyAIError(error, timeoutSeconds, true, false, provider === 'lmstudio' ? 'LM Studio' : 'Ollama');
-              const fullMsg = redactAIError(classified.hint ? `${classified.message} ${classified.hint}` : classified.message, [crawlerSecret]);
+              const fullMsg = redactAIError(publicErrorMessage(classified.hint ? `${classified.message} ${classified.hint}` : classified.message, 'Local AI request failed.'), [crawlerSecret, crawlerSecret.trim()]);
               try {
                 sendFrame(controller, { type: 'error', message: fullMsg });
                 controller.close();
@@ -202,7 +203,7 @@ export async function POST(request: NextRequest) {
     const text = await sendAIPrompt(config, body.prompt, effectiveContext, body.history, images, request.signal);
     return NextResponse.json({ text, ...(retrievedSources.length ? { sources: retrievedSources } : {}) });
   } catch (error) {
-    return NextResponse.json({ error: redactAIError((error as Error).message || 'Local AI request failed.', [crawlerSecret]) }, { status: 502 });
+    return NextResponse.json({ error: redactAIError(publicErrorMessage(error, 'Local AI request failed.'), [crawlerSecret, crawlerSecret.trim()]) }, { status: 502 });
   } finally {
     if (!streamingStarted) release();
   }

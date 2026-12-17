@@ -6,13 +6,6 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-ownership-check-')),old=process.env.LOCALAPPDATA;
  try {
   process.env.LOCALAPPDATA=path.join(root,'local');
-  const legacyRoot=path.join(root,'legacy');
-  fs.mkdirSync(legacyRoot);
-  const previous=ledger.read(legacyRoot);
-  fs.writeFileSync(path.join(legacyRoot,'.lemmata-install.json'),JSON.stringify(previous));
-  assert.equal(ledger.read(legacyRoot).id,previous.id);
-  ledger.save(legacyRoot,previous);
-  assert(!fs.existsSync(path.join(legacyRoot,'.vezquill-install.json')));
   ledger.save(root,ledger.read(root));
   assert(fs.existsSync(path.join(root,'.vezquill-install.json')));
   const failedAttempt=ledger.compilerAttempt(root,'miktex');
@@ -126,8 +119,8 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    [path.relative(sharedDir,nested)]:{type:'file',sha256:digest('modified')}
   });
   assert.deepEqual(await reconcileShared(receipt,(cmd,args)=>{
-   assert.equal(cmd,'sudo');
-   assert.deepEqual(args,['/bin/rm','-f','--',vendorFile]);
+   assert.equal(cmd,'/usr/bin/sudo');
+   assert.deepEqual(args,['--','/bin/rm','-f','--',vendorFile]);
    fs.unlinkSync(vendorFile);
   },[sharedDir]),[sharedDir]);
   assert(!fs.existsSync(vendorFile));
@@ -157,30 +150,30 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   const {reconcileReceipts}=require('./mac-package-state.cjs');
   assert.deepEqual(await reconcileReceipts(treeReceipt,noCommand,()=>({'org.tug.mactex.basictex':'updated'})),['org.tug.mactex.basictex']);
   assert.deepEqual(await reconcileReceipts(treeReceipt,(cmd,args)=>{
-   assert.equal(cmd,'sudo');
-   assert.deepEqual(args,['/usr/sbin/pkgutil','--forget','org.tug.mactex.basictex']);
+   assert.equal(cmd,'/usr/bin/sudo');
+   assert.deepEqual(args,['--','/usr/sbin/pkgutil','--forget','org.tug.mactex.basictex']);
   },()=>vendor),[]);
   const extra=path.join(createdTree,'notes');
   fs.writeFileSync(extra,'mine');
   await assert.rejects(reconcileShared(treeReceipt,(_cmd,args)=>{
-   if(args[0]==='/bin/rmdir')throw new Error('cleanup interrupted');
-   assert.deepEqual(args,['/bin/rm','-f','--',path.join(createdTree,'bin','tool')]);
+   if(args[1]==='/bin/rmdir')throw new Error('cleanup interrupted');
+   assert.deepEqual(args,['--','/bin/rm','-f','--',path.join(createdTree,'bin','tool')]);
    fs.unlinkSync(args.at(-1));
   },[createdTree]),/cleanup interrupted/);
   assert(!fs.existsSync(path.join(createdTree,'bin','tool')));
   const removeTreeEntry=(cmd,args)=>{
-   assert.equal(cmd,'sudo');
+   assert.equal(cmd,'/usr/bin/sudo');
    const target=args.at(-1);
    assert(target===createdTree||target.startsWith(createdTree+path.sep));
-   if(args[0]==='/bin/rmdir')fs.rmdirSync(target);
-   else{assert.deepEqual(args.slice(0,-1),['/bin/rm','-f','--']);fs.unlinkSync(target);}
+   if(args[1]==='/bin/rmdir')fs.rmdirSync(target);
+   else{assert.deepEqual(args.slice(0,-1),['--','/bin/rm','-f','--']);fs.unlinkSync(target);}
   };
   assert.deepEqual(await reconcileShared(treeReceipt,removeTreeEntry,[createdTree]),[createdTree]);
   assert.equal(fs.readFileSync(extra,'utf8'),'mine');
   assert(!fs.existsSync(path.join(createdTree,'bin')));
   fs.unlinkSync(extra);
   assert.deepEqual(await reconcileShared(treeReceipt,removeTreeEntry,[createdTree]),[]);
-  const legacyDir=path.join(root,'legacy-shared');
+  const legacyDir=path.join(fs.realpathSync(root),'legacy-shared');
   fs.mkdirSync(legacyDir);
   const legacyReceipt={
    changes:[legacyDir],before:{shared:{[legacyDir]:null}},
@@ -191,8 +184,8 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert.deepEqual(await reconcileShared(legacyReceipt,noCommand,[legacyDir]),[legacyDir]);
   fs.unlinkSync(retained);
   assert.deepEqual(await reconcileShared(legacyReceipt,(cmd,args)=>{
-   assert.equal(cmd,'sudo');
-   assert.deepEqual(args,['/bin/rmdir',legacyDir]);
+   assert.equal(cmd,'/usr/bin/sudo');
+   assert.deepEqual(args,['--','/bin/rmdir',legacyDir]);
    fs.rmdirSync(legacyDir);
   },[legacyDir]),[]);
   // Verify .vezquill-root markers, orphaned toolchain detection/cleanup, bundle install/upgrade/downgrade & TeX reuse
@@ -327,7 +320,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
 
    // Non-interactive --confirmed-full-cleanup preserves modified settings safely via 'keep' and preserves chat-history
    const cliCopy=path.join(tcRoot,'cli-copy');fs.mkdirSync(path.join(cliCopy,'scripts'),{recursive:true});
-   for(const f of ['uninstall-wizard.cjs','install-ledger.cjs','setup-core.cjs','install-settings.cjs','setup-terminal.cjs','setup-banner.cjs','brand-path.cjs','workspace-install.cjs']){
+   for(const f of ['uninstall-wizard.cjs','install-ledger.cjs','setup-core.cjs','install-settings.cjs','setup-terminal.cjs','setup-banner.cjs','workspace-install.cjs']){
     fs.copyFileSync(path.join(__dirname,f),path.join(cliCopy,'scripts',f));
    }
    fs.writeFileSync(path.join(cliCopy,'scripts','select-engine.cjs'),'module.exports={};');

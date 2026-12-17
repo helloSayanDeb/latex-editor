@@ -9,7 +9,7 @@ function removeSource(root){
  if(!receipt.sourceManifestHash)return false;
  if(receipt.components.some(item=>item.id!=='workspace'))throw new Error('Source cleanup is waiting for recorded tools to finish removal.');
  if(fs.realpathSync(root)!==path.resolve(root))throw new Error('Linked installation root.');
- const manifest=require('./brand-path.cjs')(root,'.vezquill-source.sha256');
+ const manifest=path.join(root,'.vezquill-source.sha256');
  if(!fs.lstatSync(manifest).isFile())throw new Error('Source manifest must be a regular file.');
  const bytes=fs.readFileSync(manifest);
  if(hash(bytes)!==receipt.sourceManifestHash)throw new Error('Source manifest changed. Preserve the installation for review.');
@@ -32,7 +32,7 @@ function removeSource(root){
   if(fs.existsSync(dir)&&!fs.readdirSync(dir).length)fs.rmdirSync(dir);
  }
  fs.unlinkSync(manifest);
- fs.unlinkSync(require('./brand-path.cjs')(root,'.vezquill-install.json'));
+ fs.unlinkSync(path.join(root,'.vezquill-install.json'));
  return true;
 }
 module.exports={removeSource};

@@ -8,6 +8,25 @@ import { compilerFailure } from './compiler-failure';
 const execute = promisify(execFile);
 let managedPaths = new Set<string>();
 
+const SAFE_CHILD_ENV_KEY = /^(?:PATH|PATHEXT|SystemRoot|WINDIR|ComSpec|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|LANG|LC_[A-Z0-9_]+|FONTCONFIG_PATH|FONTCONFIG_FILE|TMP|TEMP|TMPDIR|ProgramFiles|ProgramFiles\(x86\)|ProgramData|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|XDG_[A-Z0-9_]+|DISPLAY|WAYLAND_DISPLAY|DOCKER_HOST|DOCKER_CONFIG)$/i;
+const SENSITIVE_CHILD_ENV_KEY = /^(?:VEZQUILL_SESSION_TOKEN|VEZQUILL_RUN_ID|VEZQUILL_INSTALL_ID)$|_(?:KEY|TOKEN|SECRET|PASSWORD)$/i;
+
+export function sanitizedChildEnv(extra?: Record<string, string | undefined>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { NODE_ENV: process.env.NODE_ENV || 'production' };
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (!SAFE_CHILD_ENV_KEY.test(key) || SENSITIVE_CHILD_ENV_KEY.test(key)) continue;
+    env[key] = value;
+  }
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
+  }
+  return env;
+}
+
 
 export function configureCompilerEnvironment(): void {
   let savedBin: string | undefined;
@@ -19,7 +38,6 @@ export function configureCompilerEnvironment(): void {
   const commonTexPaths = [
     savedBin,
     path.join(localAppData, 'Vezquill', 'TeXLive', 'bin', 'windows'),
-    path.join(localAppData, 'Lemmata', 'TeXLive', 'bin', 'windows'),
     path.join(process.env.APPDATA || '', 'TinyTeX', 'bin', 'windows'),
     process.env.HOME && path.join(process.env.HOME, 'Library', 'TinyTeX', 'bin', 'universal-darwin'),
     process.env.HOME && path.join(process.env.HOME, '.TinyTeX', 'bin', process.arch === 'arm64' ? 'aarch64-linux' : 'x86_64-linux'),
@@ -85,7 +103,7 @@ export async function inspectTool(cmd: string): Promise<{ executable: string | n
   const executable = resolveTool(cmd);
   if (!executable) return { executable, version: null, problem: 'No executable found. Install a distribution or select its bin directory.' };
   try {
-    const { stdout } = await execute(executable, ['--version'], { encoding: 'utf8', env: process.env, timeout: 5000, maxBuffer: 256 * 1024, windowsHide: true });
+    const { stdout } = await execute(executable, ['--version'], { encoding: 'utf8', env: sanitizedChildEnv(), timeout: 5000, maxBuffer: 256 * 1024, windowsHide: true });
     const version = stdout.split(/\r?\n/).find(line => line.trim())?.trim() || null;
     return { executable, version, problem: version ? null : 'Executable returned no version information. Verify or repair this installation.' };
   } catch (error) { return { executable, version: null, problem: compilerFailure(error, cmd + ' startup check', executable) }; }
@@ -96,7 +114,7 @@ export function getToolVersion(cmd: string): string | null {
   try {
     const executable = resolveTool(cmd);
     if (!executable) return null;
-    const out = execFileSync(/*turbopackIgnore: true*/ executable, ['--version'], { encoding: 'utf8', stdio: ['ignore','pipe','ignore'], env: process.env, timeout: 5000, windowsHide: true });
+    const out = execFileSync(/*turbopackIgnore: true*/ executable, ['--version'], { encoding: 'utf8', stdio: ['ignore','pipe','ignore'], env: sanitizedChildEnv(), timeout: 5000, windowsHide: true });
     return out.split(/\r?\n/).find(line => line.trim())?.trim() || null;
   } catch {
     return null;

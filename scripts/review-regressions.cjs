@@ -171,19 +171,26 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
   try{
     process.env.VEZQUILL_CRAWL4AI_HOME=crawlTmp;
     process.env.VEZQUILL_SESSION_TOKEN='a'.repeat(64);
-    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai'))).status,401);
-    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),origin:'https://evil.example',host:'127.0.0.1'}}))).status,403);
-    assert.equal((await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),'sec-fetch-site':'cross-site'}}))).status,403);
-    const statusRes=await crawlGet(new NextRequest('http://127.0.0.1/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1'}}));
+    const port=process.env.VEZQUILL_PORT||process.env.PORT||'2303';
+    const crawlHost='127.0.0.1:'+port;
+    const crawlOrigin='http://'+crawlHost;
+    assert.equal((await crawlGet(new NextRequest(crawlOrigin+'/api/crawl4ai',{headers:{host:crawlHost}}))).status,401);
+    assert.equal((await crawlGet(new NextRequest(crawlOrigin+'/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),origin:'https://evil.example',host:crawlHost}}))).status,403);
+    assert.equal((await crawlGet(new NextRequest(crawlOrigin+'/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),host:crawlHost,'sec-fetch-site':'cross-site'}}))).status,403);
+    const statusRes=await crawlGet(new NextRequest(crawlOrigin+'/api/crawl4ai',{headers:{'x-vezquill-token':'a'.repeat(64),host:crawlHost}}));
     assert.equal(statusRes.status,200);
     const statusJson=await statusRes.json();
     assert.equal(statusJson.ok,true);
     assert.equal(statusJson.privateInstall.installed,false);
     assert.equal(statusJson.bridge.running,false);
-    const badAction=await crawlPost(new NextRequest('http://127.0.0.1/api/crawl4ai',{method:'POST',headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1','Content-Type':'application/json'},body:JSON.stringify({action:'unknown'})}));
+    const postHeaders={'x-vezquill-token':'a'.repeat(64),host:crawlHost,origin:crawlOrigin,'sec-fetch-site':'same-origin','Content-Type':'application/json'};
+    assert.equal((await crawlPost(new NextRequest(crawlOrigin+'/api/crawl4ai',{method:'POST',headers:{'x-vezquill-token':'a'.repeat(64),host:crawlHost,'Content-Type':'application/json'},body:JSON.stringify({action:'unknown'})}))).status,403);
+    const badAction=await crawlPost(new NextRequest(crawlOrigin+'/api/crawl4ai',{method:'POST',headers:postHeaders,body:JSON.stringify({action:'unknown'})}));
     assert.equal(badAction.status,400);
-    const uninstallEmpty=await crawlPost(new NextRequest('http://127.0.0.1/api/crawl4ai',{method:'POST',headers:{'x-vezquill-token':'a'.repeat(64),host:'127.0.0.1','Content-Type':'application/json'},body:JSON.stringify({action:'uninstall-local'})}));
-    assert.equal(uninstallEmpty.status,200);
+    const uninstallNeedsConfirm=await crawlPost(new NextRequest(crawlOrigin+'/api/crawl4ai',{method:'POST',headers:postHeaders,body:JSON.stringify({action:'uninstall-local'})}));
+    assert.equal(uninstallNeedsConfirm.status,400);
+    const uninstallConfirmed=await crawlPost(new NextRequest(crawlOrigin+'/api/crawl4ai',{method:'POST',headers:postHeaders,body:JSON.stringify({action:'uninstall-local',confirm:true})}));
+    assert.equal(uninstallConfirmed.status,200);
   }finally{
     if(prevCrawlHome===undefined)delete process.env.VEZQUILL_CRAWL4AI_HOME;else process.env.VEZQUILL_CRAWL4AI_HOME=prevCrawlHome;
     if(prevTok===undefined)delete process.env.VEZQUILL_SESSION_TOKEN;else process.env.VEZQUILL_SESSION_TOKEN=prevTok;

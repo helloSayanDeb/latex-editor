@@ -88,7 +88,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   useEffect(() => {
     if (!pdfBlob) {
       if (pagesContainerRef.current) {
-        pagesContainerRef.current.innerHTML = '';
+        pagesContainerRef.current.replaceChildren();
       }
       return;
     }

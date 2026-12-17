@@ -1,5 +1,5 @@
 import type {NextRequest} from 'next/server';
-import {readRequestJSON} from '@/lib/request-limits';
+import {readRequestJSON, readRequestText} from '@/lib/request-limits';
 
 function clean(value:unknown){
   return typeof value==='string'?value.slice(0,1000).replace(/<[^>]*>/g,'').replace(/[{}\\~^]/g,' ').replace(/[%&#_$]/g,'\\$&').replace(/\s+/g,' ').trim():'';
@@ -10,7 +10,7 @@ export async function POST(request:NextRequest){
   try{
     const response=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi),{signal:AbortSignal.timeout(12000),redirect:'error',cache:'no-store'});
     if(!response.ok)throw Error();
-    const work=(await response.json()).message;
+    const work=JSON.parse(await readRequestText(response, 512 * 1024)).message;
     const year=String(work.issued?.['date-parts']?.[0]?.[0]||'').match(/^\d{4}$/)?.[0]||'';
     const authors=(work.author||[]).slice(0,100).map((a:{family:string;given:string;name:string})=>[clean(a.family||a.name),clean(a.given)].filter(Boolean).join(', ')).filter(Boolean).join(' and ');
     const key=((authors.split(',')[0]||'work').replace(/[^a-zA-Z]/g,'').slice(0,22)||'work')+year;

@@ -2,6 +2,11 @@ param([string]$InstallDirectory=(Join-Path $env:LOCALAPPDATA 'Vezquill/source'),
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 try {
+ [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+} catch {
+ [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
+try {
  if(-not [Console]::IsOutputRedirected){ [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false) }
  if(-not [Console]::IsInputRedirected){ [Console]::InputEncoding=[Text.UTF8Encoding]::new($false) }
 } catch {}
@@ -38,15 +43,60 @@ function Write-VqBanner([string]$Title) {
  }
  Write-VqStep ([string][char]0x25C6) $Title
 }
-if (!$PSBoundParameters.ContainsKey('InstallDirectory')) {
- $old=Join-Path $env:LOCALAPPDATA 'Lemmata/source'
- if(Test-Path -LiteralPath $old){
-  if(Test-Path -LiteralPath $InstallDirectory){throw 'Two installation folders exist. Specify -InstallDirectory to select one.'}
-  $InstallDirectory=$old
- }
-}
 $destination=[IO.Path]::GetFullPath($InstallDirectory)
 if($destination -eq [IO.Path]::GetPathRoot($destination) -or $destination -eq $env:USERPROFILE){throw 'Choose a dedicated installation folder.'}
+function Invoke-HttpsRequest {
+ param([string]$Uri,[string]$OutFile,[hashtable]$Headers,[int]$TimeoutMs=120000,[int]$MaxRedirects=5)
+ $current=$Uri
+ for($i=0; $i -le $MaxRedirects; $i++){
+  $u=[uri]$current
+  if($u.Scheme -ne 'https'){throw "Refusing non-HTTPS URL: $current"}
+  $req=[System.Net.HttpWebRequest]::Create($u)
+  $req.AllowAutoRedirect=$false
+  $req.Timeout=$TimeoutMs
+  $req.ReadWriteTimeout=$TimeoutMs
+  $req.UserAgent='Vezquill-bootstrap'
+  if($Headers){
+   foreach($k in $Headers.Keys){
+    if($k -ieq 'User-Agent'){$req.UserAgent=[string]$Headers[$k]}
+    elseif($k -ieq 'Accept'){$req.Accept=[string]$Headers[$k]}
+    else{$req.Headers.Add($k,[string]$Headers[$k])}
+   }
+  }
+  $resp=$null
+  try{
+   try{$resp=[System.Net.HttpWebResponse]$req.GetResponse()}
+   catch [System.Net.WebException]{
+    if($_.Exception.Response -is [System.Net.HttpWebResponse]){
+     $r=[System.Net.HttpWebResponse]$_.Exception.Response
+     $code=[int]$r.StatusCode
+     if($code -in 301,302,303,307,308){$resp=$r}else{$r.Dispose();throw}
+    }else{throw}
+   }
+   $status=[int]$resp.StatusCode
+   if($status -in 301,302,303,307,308){
+    $loc=$resp.Headers['Location']
+    if(-not $loc){throw 'Redirect without Location header'}
+    $next=[uri]::new($u,$loc)
+    if($next.Scheme -ne 'https'){throw "Refusing non-HTTPS redirect: $($next.AbsoluteUri)"}
+    $current=$next.AbsoluteUri
+    continue
+   }
+   $stream=$resp.GetResponseStream()
+   if($OutFile){
+    $fs=[IO.File]::Create($OutFile)
+    try{$stream.CopyTo($fs)}finally{$fs.Dispose();$stream.Dispose()}
+    return
+   }else{
+    $sr=New-Object IO.StreamReader($stream,[Text.UTF8Encoding]::new($false))
+    try{return $sr.ReadToEnd()}finally{$sr.Dispose();$stream.Dispose()}
+   }
+  }finally{
+   if($resp){$resp.Dispose()}
+  }
+ }
+ throw 'Too many HTTP redirects'
+}
 function Get-SourceHash([string]$File) {
  $stream=[IO.File]::OpenRead($File)
  $algorithm=[Security.Cryptography.SHA256]::Create()
@@ -55,13 +105,8 @@ function Get-SourceHash([string]$File) {
 }
 function Start-VezquillSetup {
  $launcher=Join-Path $destination 'Vezquill Setup.cmd'
- if(!(Test-Path -LiteralPath $launcher)){ $launcher=Join-Path $destination 'Lemmata Setup.cmd' }
  if($Uninstall -and -not (Test-Path -LiteralPath (Join-Path $destination 'scripts/uninstall-windows.ps1') -PathType Leaf)){
-  $legacy=Join-Path $destination 'Lemmata Uninstall.cmd'
-  if(-not (Test-Path -LiteralPath $legacy -PathType Leaf)){throw "Uninstall launcher missing from $destination."}
-  & $legacy
-  if($LASTEXITCODE -ne 0){throw "Legacy uninstall exited with code $LASTEXITCODE."}
-  return
+  throw "Uninstall launcher missing from $destination."
  }
  if(-not (Test-Path -LiteralPath $launcher -PathType Leaf)){throw "Setup launcher missing from $destination."}
  if($Uninstall){& $launcher --uninstall}else{& $launcher}
@@ -111,40 +156,103 @@ if($Update -and !(Test-Path -LiteralPath (Join-Path $destination '.vezquill-inst
 if($Uninstall){Write-Host "No Vezquill installation at $destination";return}
 Write-VqBanner 'Download & setup'
 Write-VqStep ([string][char]0x2502) "Destination: $destination" '2'
-Write-VqStep ([string][char]0x25CB) 'Checking latest main revision...' '2'
-$commit=Invoke-RestMethod -Headers @{'User-Agent'='Vezquill-bootstrap'} 'https://api.github.com/repos/helloSayanDeb/latex-editor/commits/main'
-if($commit.sha -notmatch '^[a-f0-9]{40}$'){throw 'Invalid repository revision'}
-Write-VqStep ([string][char]0x25C7) ("Revision $($commit.sha.Substring(0,10))") '38;2;166;216;181'
+Write-VqStep ([string][char]0x25CB) 'Checking latest release...' '2'
+$ghHeaders=@{'User-Agent'='Vezquill-bootstrap';'Accept'='application/vnd.github+json'}
+$release=(Invoke-HttpsRequest -Uri 'https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest' -Headers $ghHeaders) | ConvertFrom-Json
+if($release.tag_name -notmatch '^v?(\d{1,8}\.\d{1,8}\.\d{1,8})$'){throw 'Invalid release tag'}
+$version=$Matches[1]
+$assetName="Vezquill-$version-Windows.zip"
+$asset=$release.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
+$expectedUrl="https://github.com/helloSayanDeb/latex-editor/releases/download/$($release.tag_name)/$assetName"
+if(-not $asset -or $asset.browser_download_url -ne $expectedUrl){throw 'Missing verifiable Windows release asset'}
+if($asset.digest -notmatch '^sha256:([a-f0-9]{64})$'){throw 'Release asset is missing a SHA-256 digest'}
+$expectedDigest=$asset.digest
+$expectedHex=$Matches[1]
+$revision=$null
+if($release.target_commitish -match '^[a-f0-9]{40}$'){$revision=$release.target_commitish}
+try{
+ $refData=(Invoke-HttpsRequest -Uri ('https://api.github.com/repos/helloSayanDeb/latex-editor/git/ref/tags/' + [Uri]::EscapeDataString($release.tag_name)) -Headers $ghHeaders) | ConvertFrom-Json
+ $obj=$refData.object
+ for($depth=0; $depth -lt 3 -and $obj -and $obj.sha -match '^[a-f0-9]{40}$'; $depth++){
+  if($obj.type -eq 'commit'){$revision=$obj.sha;break}
+  if($obj.type -eq 'tag'){
+   $peeled=(Invoke-HttpsRequest -Uri ('https://api.github.com/repos/helloSayanDeb/latex-editor/git/tags/' + $obj.sha) -Headers $ghHeaders) | ConvertFrom-Json
+   $obj=$peeled.object
+   continue
+  }
+  break
+ }
+}catch{}
+Write-VqStep ([string][char]0x25C7) ("Release v$version") '38;2;166;216;181'
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 $work=Join-Path $parent ('vezquill-source-'+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 try{
  $archive=Join-Path $work 'source.zip'
- Write-VqStep ([string][char]0x25CB) 'Downloading source archive...' '2'
- Invoke-WebRequest -UseBasicParsing ('https://codeload.github.com/helloSayanDeb/latex-editor/zip/'+$commit.sha) -OutFile $archive
+ Write-VqStep ([string][char]0x25CB) "Downloading $assetName..." '2'
+ Invoke-HttpsRequest -Uri $asset.browser_download_url -OutFile $archive -Headers @{'User-Agent'='Vezquill-bootstrap'} -TimeoutMs 300000
  $sizeMB=[Math]::Round((Get-Item -LiteralPath $archive).Length/1MB,2)
- Write-VqStep ([string][char]0x25C7) ("Downloaded source archive ($sizeMB MB)") '38;2;166;216;181'
+ if((Get-SourceHash $archive) -ne $expectedHex){
+  Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+  throw 'Release archive SHA-256 checksum mismatch'
+ }
+ Write-VqStep ([string][char]0x25C7) ("Downloaded & verified $assetName ($sizeMB MB)") '38;2;166;216;181'
  $extract=Join-Path $work 'extract'
- Write-VqStep ([string][char]0x25CB) 'Extracting & verifying SHA-256 manifest...' '2'
+ New-Item -ItemType Directory -Path $extract -Force | Out-Null
+ $extractFull=[IO.Path]::GetFullPath($extract).TrimEnd('\')
+ Write-VqStep ([string][char]0x25CB) 'Extracting & recording local SHA-256 manifest...' '2'
  Add-Type -AssemblyName System.IO.Compression.FileSystem
- [IO.Compression.ZipFile]::ExtractToDirectory($archive,$extract)
- $source=Join-Path $extract ('latex-editor-'+$commit.sha)
+ $zip=[IO.Compression.ZipFile]::OpenRead($archive)
+ try{
+  foreach($entry in $zip.Entries){
+   if((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Refusing archive symlink: $($entry.FullName)"}
+   if($entry.FullName -match '^[\\/]|^[A-Za-z]:'){throw "Unsafe archive entry: $($entry.FullName)"}
+   $rel=$entry.FullName.Replace('/','\')
+   $dest=[IO.Path]::GetFullPath((Join-Path $extractFull $rel))
+   if($dest -eq $extractFull -and ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq '')){continue}
+   if(-not $dest.StartsWith($extractFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw "Archive entry escaped extraction folder: $($entry.FullName)"}
+   if($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''){
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    continue
+   }
+   New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+   [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$true)
+  }
+ }finally{
+  $zip.Dispose()
+ }
+ if(Test-Path -LiteralPath (Join-Path $extract 'scripts/setup-wizard.cjs') -PathType Leaf){
+  $source=$extract
+ }else{
+  $top=@(Get-ChildItem -LiteralPath $extract -Force)
+  if($top.Count -ne 1 -or -not $top[0].PSIsContainer -or ($top[0].Attributes -band [IO.FileAttributes]::ReparsePoint)){
+   throw 'Unexpected release archive layout'
+  }
+  $source=$top[0].FullName
+ }
  $resolved=(Resolve-Path -LiteralPath $source).Path
  if(-not $resolved.StartsWith((Resolve-Path -LiteralPath $work).Path+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Source extraction escaped temporary folder'}
  if(-not(Test-Path -LiteralPath (Join-Path $resolved 'scripts/setup-wizard.cjs'))){throw 'The published repository does not include this setup wizard yet. Publish the current source first.'}
- $receipt=[pscustomobject]@{schema=1;id=[guid]::NewGuid().ToString();root=$destination;revision=$commit.sha;components=@()}
+ $startHere=Join-Path $resolved 'START-HERE.txt'
+ if(Test-Path -LiteralPath $startHere -PathType Leaf){
+  $startText=Get-Content -LiteralPath $startHere -Raw
+  if($startText -match '(?m)^Source revision ([a-f0-9]{40})$'){$revision=$Matches[1]}
+ }
+ if(-not $revision -or $revision -notmatch '^[a-f0-9]{40}$'){$revision=$expectedHex.Substring(0,40)}
+ $receipt=[pscustomobject]@{schema=1;id=[guid]::NewGuid().ToString();root=$destination;revision=$revision;releaseDigest=$expectedDigest;components=@()}
  $manifest=Join-Path $resolved '.vezquill-source.sha256'
  $entries=foreach($file in Get-ChildItem -LiteralPath $resolved -File -Force -Recurse){
   $relative=$file.FullName.Substring($resolved.Length+1).Replace('\','/')
+  if($relative -eq '.vezquill-source.sha256'){continue}
   (Get-SourceHash $file.FullName)+'  ./'+$relative
  }
  [IO.File]::WriteAllLines($manifest,[string[]]$entries,(New-Object Text.UTF8Encoding($false)))
- Write-VqStep ([string][char]0x25C7) ("Verified SHA-256 manifest ($($entries.Count) files)") '38;2;166;216;181'
+ Write-VqStep ([string][char]0x25C7) ("Recorded local SHA-256 manifest ($($entries.Count) files)") '38;2;166;216;181'
  if($Update){
   $runtime=& (Join-Path $resolved 'scripts/setup-node.ps1') -Root $destination
   $env:Path=(Split-Path -Parent $runtime)+';'+$env:Path
-  & $runtime (Join-Path $resolved 'scripts/update-source.cjs') $destination $commit.sha
+  & $runtime (Join-Path $resolved 'scripts/update-source.cjs') $destination $revision
   if($LASTEXITCODE -ne 0){throw 'Update failed. Resolve the reported issue and retry.'}
   return
  }

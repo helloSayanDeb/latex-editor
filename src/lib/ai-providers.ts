@@ -4,6 +4,30 @@ import { boundedHistory, contextualPrompt, type AIChatTurn, type AIContext } fro
  */
 import { localAIBase, localModels } from './local-ai';
 import { validateAIImages, type AIImage } from './ai-images';
+import { isBlockedPrivateHost, safeExternalUrl } from './security';
+
+export function validateCloudBaseUrl(input: string | undefined, fallback: string): string {
+  const candidate = input?.trim();
+  if (!candidate) return fallback;
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new Error('Invalid cloud provider base URL.');
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    isBlockedPrivateHost(host)
+  ) {
+    throw new Error('Cloud provider base URL must be a public HTTPS URL without credentials, query, or hash.');
+  }
+  return url.toString().replace(/\/+$/, '');
+}
 
 export const DEFAULT_AI_TIMEOUT_SECONDS = 600;
 export const MIN_AI_TIMEOUT_SECONDS = 30;
@@ -44,12 +68,8 @@ export function normalizeWebSources(raw: unknown): AIWebSource[] {
     const item = raw[i];
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
-    const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
+    const rawUrl = safeExternalUrl(obj.url);
     if (!rawUrl || seen.has(rawUrl)) continue;
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
-    } catch { continue; }
     seen.add(rawUrl);
     const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 220) : rawUrl;
     const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 32) : `S${sources.length + 1}`;
@@ -636,7 +656,7 @@ function extractOpenAIResponseOutput(data: unknown): { text: string; sources: AI
 async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is required');
-  const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
+  const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
   const model = config.model || 'gpt-4o-mini';
 
   if (config.webResearch?.enabled) {
@@ -699,7 +719,7 @@ async function streamOpenAI(
 ): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is required');
-  const baseUrl = config.baseUrl?.replace(/\/$/, '') || 'https://api.openai.com/v1';
+  const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
   const model = config.model || 'gpt-4o-mini';
 
   if (config.webResearch?.enabled) {
@@ -1044,15 +1064,14 @@ export async function decryptApiKey(cipherText: string, masterPass: string): Pro
   if (typeof window === 'undefined' || !window.crypto?.subtle) throw new Error('Secure key storage requires HTTPS or localhost.');
   if (!masterPass) throw new Error('Unlock your saved API key in Vezquill Assist settings first.');
   try {
-    const modern = cipherText.startsWith('v3:');
-    const combined = Uint8Array.from(atob(modern ? cipherText.slice(3) : cipherText), c => c.charCodeAt(0));
-    if (combined.length < (modern ? 44 : 28)) throw new Error('Invalid saved key.');
-    const offset = modern ? 16 : 0;
-    const iv = combined.slice(offset, offset + 12);
-    const data = combined.slice(offset + 12);
+    if (!cipherText.startsWith('v3:')) throw new Error('Invalid saved key.');
+    const combined = Uint8Array.from(atob(cipherText.slice(3)), c => c.charCodeAt(0));
+    if (combined.length < 44) throw new Error('Invalid saved key.');
+    const salt = combined.slice(0, 16);
+    const iv = combined.slice(16, 28);
+    const data = combined.slice(28);
 
     const enc = new TextEncoder();
-    const salt = modern ? combined.slice(0, 16) : Uint8Array.from([116,101,120,115,116,117,100,105,111,45,108,111,99,97,108,45,115,97,108,116,45,118,50]);
 
     const keyMaterial = await window.crypto.subtle.importKey(
       'raw',
@@ -1063,7 +1082,7 @@ export async function decryptApiKey(cipherText: string, masterPass: string): Pro
     );
 
     const key = await window.crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: modern ? 600000 : 100000, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
       keyMaterial,
       { name: 'AES-GCM', length: 256 },
       false,

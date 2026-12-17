@@ -24,6 +24,8 @@ export const MathPreviewPopover: React.FC<MathPreviewPopoverProps> = ({
         throwOnError: true,
         strict: false,
         trust: false,
+        maxExpand: 500,
+        maxSize: 10,
       });
       return { ok: true as const, html };
     } catch (err) {

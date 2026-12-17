@@ -4,9 +4,13 @@ const path = require('node:path');
 const os = require('node:os');
 const net = require('node:net');
 const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const ledger = require('./install-ledger.cjs');
 const { outputs } = require('./workspace-install.cjs');
 const { run } = require('./setup-core.cjs');
+const PS_BIN = process.platform === 'win32'
+  ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  : 'powershell.exe';
 const manifest = '.vezquill-source.sha256';
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const stat = file => fs.lstatSync(file, {throwIfNoEntry:false});
@@ -76,13 +80,49 @@ function registerBundle(root) {
 
 async function build(stage, cache) {
   const options = {cwd:stage,env:{...process.env,CI:'1',NEXT_TELEMETRY_DISABLED:'1',npm_config_cache:cache}};
-  if (process.platform === 'win32') {
-    await run('powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options);
-  } else {
+  const npmCli = path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node_modules/npm/bin/npm-cli.js' : '../lib/node_modules/npm/bin/npm-cli.js');
+  if (fs.existsSync(npmCli)) {
+    await run(process.execPath,[npmCli,'ci','--omit=dev','--no-audit','--no-fund'],options);
+  } else if (process.platform !== 'win32') {
     await run('npm',['ci','--omit=dev','--no-audit','--no-fund'],options);
+  } else {
+    throw Error('npm CLI was not found alongside Node.js.');
   }
   await run(process.execPath,['scripts/sync-pdf-assets.cjs'],options);
   await run(process.execPath,['node_modules/next/dist/bin/next','build'],options);
+}
+
+function isLiveUpdateProcess(pid, startedAt) {
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return false;
+  try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return false; }
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync(PS_BIN, [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `$p=Get-CimInstance Win32_Process -Filter "ProcessId=${pid}";if($p){[pscustomobject]@{cmd=$p.CommandLine;start=$p.CreationDate.ToUniversalTime().ToString('o')}|ConvertTo-Json -Compress}`,
+      ], { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim();
+      if (!out) return false;
+      const info = JSON.parse(out);
+      if (typeof info.cmd !== 'string' || !/\bnode(?:\.exe)?\b/i.test(info.cmd)) return false;
+      if (startedAt && info.start) {
+        const expectedMs = Date.parse(startedAt), actualMs = Date.parse(info.start);
+        if (Number.isFinite(expectedMs) && Number.isFinite(actualMs) && Math.abs(actualMs - expectedMs) > 120000) return false;
+      }
+      return true;
+    }
+    const out = execFileSync('/bin/ps', ['-p', String(pid), '-o', 'lstart=,command='], { encoding: 'utf8', timeout: 5000 }).trim();
+    if (!out || !/\bnode\b/i.test(out)) return false;
+    if (startedAt) {
+      const parts = out.match(/^([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d+:\d+:\d+\s+\d{4})\s+(.*)$/);
+      if (parts) {
+        const expectedMs = Date.parse(startedAt), actualMs = Date.parse(parts[1]);
+        if (Number.isFinite(expectedMs) && Number.isFinite(actualMs) && Math.abs(actualMs - expectedMs) > 120000) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function recoverUpdate(root) {
@@ -94,8 +134,7 @@ function recoverUpdate(root) {
   const raw=fs.readFileSync(checkedPath(backup,'plan.json'));
   if(hash(raw)!==pending.digest) throw Error('Update journal changed. Keep '+backup+' for recovery.');
   const plan=JSON.parse(raw);
-  try { process.kill(plan.pid,0); throw Error('An update is still running.'); }
-  catch(error){ if(error.code!=='ESRCH' && plan.pid!==process.pid)throw error; }
+  if(isLiveUpdateProcess(Number(plan.pid), plan.startedAt)) throw Error('An update is still running.');
   for(const [i,item] of [...plan.items.entries()].reverse()){
     const target=checkedPath(root,item.name);
     const old=checkedPath(backup,'old-'+i);
@@ -162,7 +201,8 @@ async function update(root, stage, revision, prepare = build, extra = null) {
     }
     changed.push(manifest);
     const backup = fs.mkdtempSync(path.join(path.dirname(root),'.vezquill-rollback-'));
-    const plan=JSON.stringify({pid:process.pid,items:changed.map(name=>({
+    const startedAt = new Date(Date.now() - Math.floor(process.uptime() * 1000)).toISOString();
+    const plan=JSON.stringify({pid:process.pid,startedAt,items:changed.map(name=>({
       name,existed:!!stat(checkedPath(root,name)),incoming:!!stat(checkedPath(stage,name)),
       digest:fresh.files.get(name) || (name===manifest?fresh.digest:null)
     }))});
@@ -247,7 +287,7 @@ async function installBundle(bundleDir, destination, prepare = build) {
     }
   }
 
-  const destReceiptFile = require('./brand-path.cjs')(dest, '.vezquill-install.json');
+  const destReceiptFile = path.join(dest, '.vezquill-install.json');
   const destHadReceipt = Boolean(stat(destReceiptFile));
   fs.mkdirSync(dest, { recursive: true });
   const realDest = fs.realpathSync(dest);
@@ -289,7 +329,7 @@ async function installBundle(bundleDir, destination, prepare = build) {
   ledger.save(realDest, nextReceipt);
   if (!destHadReceipt && nextReceipt.components.some(item => item.id === 'node')) {
     ledger.toolBase(realDest);
-    const bundleReceiptFile = require('./brand-path.cjs')(bundleDir, '.vezquill-install.json');
+    const bundleReceiptFile = path.join(bundleDir, '.vezquill-install.json');
     if (path.resolve(bundleDir) !== path.resolve(realDest) && stat(bundleReceiptFile)?.isFile()) {
       fs.rmSync(bundleReceiptFile, { force: true });
     }

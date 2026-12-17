@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { maskLatex, referenceDiagnostics } from './project-index';
 import { sanitizePath, validateFilename } from './security';
-import { resolveTool } from './vezquill-environment';
+import { resolveTool, sanitizedChildEnv } from './vezquill-environment';
 export type PreflightItem = { kind: 'class'|'package'|'file'|'font'|'submission'|'reference'; name: string; state: 'available'|'missing'|'manual'; file?: string; line?: number; detail: string };
 export async function submissionPreflight(files: Record<string,string>, mainFile: string, required: string[]): Promise<PreflightItem[]> {
   if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length > 200 || !files[mainFile] || !mainFile.endsWith('.tex')) throw new Error('Choose a valid main .tex file.');
@@ -17,12 +17,12 @@ export async function submissionPreflight(files: Record<string,string>, mainFile
     for (const match of source.matchAll(/\\(documentclass|usepackage|RequirePackage)(?![A-Za-z@])\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g)) {
       for (const value of match[2].split(',')) {
         const name = value.trim(), kind = match[1] === 'documentclass' ? 'class' : 'package', dependency = name + (kind === 'class' ? '.cls' : '.sty');
-        if (!/^[A-Za-z0-9_.-]{1,100}$/.test(name) || dependencies.has(dependency)) continue;
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(name) || dependencies.has(dependency)) continue;
         if (dependencies.size >= 80) throw new Error('Inspect at most 80 packages/classes in one preflight.');
         dependencies.add(dependency);
         const local = [dependency, path.posix.join(path.posix.dirname(file), dependency)].some(name => files[name] !== undefined);
         let found = local; const canQuery = Boolean(query && Date.now()-started < 15000);
-        if (!found && canQuery) try { found = Boolean((await execute(query!,[dependency],{ timeout: 5000, maxBuffer: 4096, windowsHide: true })).stdout.trim()); } catch { /* Missing or unqueryable. */ }
+        if (!found && canQuery) try { found = Boolean((await execute(query!,['--',dependency],{ env: sanitizedChildEnv(), timeout: 5000, maxBuffer: 4096, windowsHide: true })).stdout.trim()); } catch { /* Missing or unqueryable. */ }
         items.push({ kind, name: dependency, state: found ? 'available' : canQuery ? 'missing' : 'manual', file, line: text.slice(0,match.index).split('\n').length, detail: local ? 'Provided by this project.' : found ? 'Found by kpsewhich.' : canQuery ? 'Not found in the current TeX search path.' : 'TeX lookup unavailable or time budget reached. Verify by compiling.' });
       }
     }

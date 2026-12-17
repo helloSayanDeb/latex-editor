@@ -1,23 +1,33 @@
 import { readRequestJSON } from '@/lib/request-limits';
 import { NextRequest, NextResponse } from 'next/server';
 import { zip, strToU8, type Zippable } from 'fflate';
-import { sanitizePath, validateFilename } from '@/lib/security';
+import { sanitizePath, validateFilename, publicErrorMessage } from '@/lib/security';
 import { logAuditEvent } from '@/lib/audit-logger';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await readRequestJSON(req);
     const files: Record<string, string> = body.files || {};
-    const projectName = (body.projectName || 'latex-project').replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (!files || typeof files !== 'object' || Array.isArray(files)) {
+      throw new Error('Project files are required.');
+    }
+    if (Object.keys(files).length > 200) {
+      throw new Error('Archive export supports up to 200 files.');
+    }
+    const rawName = typeof body.projectName === 'string' ? body.projectName.trim() : '';
+    const projectName = (rawName.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'vezquill-project').slice(0, 100);
 
-    for (const name of Object.keys(files)) { if (!validateFilename(name)) throw new Error('Invalid archive file path.'); sanitizePath(name); }
+    for (const [name, content] of Object.entries(files)) {
+      if (!validateFilename(name) || typeof content !== 'string') throw new Error('Invalid archive file path.');
+      sanitizePath(name);
+    }
     const entries: Zippable = Object.create(null);
 
     for (const [relPath, content] of Object.entries(files)) {
-      if (typeof content === 'string' && content.startsWith('data:') && content.includes(';base64,')) {
+      if (content.startsWith('data:') && content.includes(';base64,')) {
         const base64Data = content.split(';base64,')[1];
         entries[relPath] = Buffer.from(base64Data, 'base64');
-      } else if (typeof content === 'string') {
+      } else {
         entries[relPath] = strToU8(content);
       }
     }
@@ -35,6 +45,6 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: publicErrorMessage(err, 'Failed to export ZIP archive.') }, { status: 500 });
   }
 }

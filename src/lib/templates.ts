@@ -1,7 +1,18 @@
 import { escapeLatexText } from './latex-text';
+const LATEX_IDENT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$/;
+const FONT_SIZE_RE = /^\d{1,2}pt$/;
+const MARGIN_RE = /^\d+(?:\.\d+)?(?:in|cm|mm|pt)$/;
+
 export function generateTemplate({ docClass, templateId, title, author, fontSize, margin, selectedPackages, sections }: {
   docClass: string; templateId: string; title: string; author: string; fontSize: string; margin: string; selectedPackages: string[]; sections: string;
 }): string {
+    if (!LATEX_IDENT_RE.test(docClass)) throw new Error('Invalid LaTeX document class.');
+    if (!FONT_SIZE_RE.test(fontSize)) throw new Error('Invalid LaTeX font size.');
+    if (!MARGIN_RE.test(margin)) throw new Error('Invalid LaTeX margin.');
+    for (const pkg of selectedPackages) {
+      if (!LATEX_IDENT_RE.test(pkg)) throw new Error('Invalid LaTeX package name.');
+    }
+
     const isBeamer = docClass === 'beamer';
     const isExam = docClass === 'exam';
 

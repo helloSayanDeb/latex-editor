@@ -55,7 +55,7 @@ export function VisualEditor({ target, onClose, onApply }: { target: VisualTarge
     } catch (problem) { return { code: '', error: (problem as Error).message }; }
   }, [cells, columns, booktabs, target.kind, figure, matrix, environment, equation, initial.region]);
   const math = matrix ? matrixLatex(cells, environment) : equation;
-  let preview = ''; try { preview = katex.renderToString(math, { displayMode: true, throwOnError: false, trust: false, maxExpand: 500 }); } catch { /* LaTeX source remains visible. */ }
+  let preview = ''; try { preview = katex.renderToString(math, { displayMode: true, throwOnError: false, trust: false, maxExpand: 500, maxSize: 10 }); } catch { /* LaTeX source remains visible. */ }
   const changeSize = (rows: number, cols: number) => { if (rows < 1 || rows > (target.kind === 'table' ? 30 : 12) || cols < 1 || cols > 12) return; if (cols !== cells[0].length) setColumns(columns.replace(/[| ]/g, '').slice(0,cols).padEnd(cols,'c')); setCells(Array.from({ length: rows }, (_,r) => Array.from({ length: cols }, (_,c) => cells[r]?.[c] || ''))); };
   const canApply = !Boolean(initial.error || generated.error) && Boolean(generated.code);
   const attemptClose = async () => {

@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.7"><img alt="Release 2.0.7" src="https://img.shields.io/badge/release-v2.0.7-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.8"><img alt="Release 2.0.8" src="https://img.shields.io/badge/release-v2.0.8-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -24,17 +24,22 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/Vezquill-2.0.7-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.7/SHA256SUMS.txt) · [Upgrading from 2.0.6](docs/RELEASE_NOTES.md#upgrading-from-206)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/SHA256SUMS.txt) · [Upgrading from 2.0.7](docs/RELEASE_NOTES.md#upgrading-from-207)
 
-## What's new in 2.0.7
+## What's new in 2.0.8
+
+- **Comprehensive security hardening (`SEC-01` – `SEC-32`).** Pins `/usr/bin/sudo --` and explicit system binaries across setup, bootstrap, updater, and uninstaller flows; inspects release and bootstrap archives before extraction with Zip Slip, symlink, SHA-256 asset-digest, and TeX Live SHA-512 verification; fail-closes `/api/system` and `/api/crawl4ai` mutation boundaries; centralizes allowlisted `sanitizedChildEnv()` so session/run tokens never reach external subprocesses; prevents OpenAI base-URL SSRF, Crawl4AI CLI token exposure, floating Docker image tags, local bare-repo Git remotes, flag injection, and ReDoS; enforces per-request CSP nonces (`'strict-dynamic'`) with dynamic App Router rendering; and removes the legacy `v2` static-salt PBKDF2 fallback.
+- **100% clean Vezquill rebranding.** Deletes `scripts/brand-path.cjs` and removes every remaining legacy branding reference and fallback across scripts, bootstrappers, `.gitignore`, CI workflows, preferences, and stores.
+
+## Highlights carried from 2.0.7
 
 - **Assist Web research & graphical Crawl4AI setup.** Hardens system prompts against internal architecture or credential disclosure and adds opt-in web research for local and cloud models using either Vezquill's private loopback bridge (`127.0.0.1:8769`) or the official Crawl4AI REST container (`/health` + `/md` on `127.0.0.1:11235`). Includes an OS-aware **Crawl4AI Setup Guide** with graphical live setup (isolated AppData `uv` + Python 3.12 + `crawl4ai` + Chromium, or Docker Desktop with WSL2 readiness checks and reboot recovery), plus readiness-gated crawler token generation with show/hide and copy buttons.
 - **Assist layout, status pill & prompt decluttering.** Locks docked Vezquill Assist to a compact fixed width (`20.5%`, clamped `320–360px` — `350px` at 1707px) so `Close Drawer` never clips and Code/PDF retain maximum breathing room, removes the redundant composer settings button, and moves the **Saved** / **Temporary** / **History off** status pill into the bottom mode bar so toggling chat history never shifts the header.

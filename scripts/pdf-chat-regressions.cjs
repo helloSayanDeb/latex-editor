@@ -30,10 +30,16 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
   const output = path.resolve('scripts/.chat-markdown-test.mjs');
   const dialogOutput = path.resolve('scripts/.chat-dialog-test.mjs');
   const focusOutput = path.resolve('scripts/.chat-focus-test.mjs');
+  const securityOutput = path.resolve('scripts/.chat-security-test.mjs');
+  fs.writeFileSync(securityOutput, ts.transpileModule(fs.readFileSync('src/lib/security.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(focusOutput, ts.transpileModule(fs.readFileSync('src/components/modals/usePanelFocus.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(dialogOutput, ts.transpileModule(fs.readFileSync('src/components/AppDialog.tsx', 'utf8').replace('./modals/usePanelFocus', './.chat-focus-test.mjs'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
-  fs.writeFileSync(output, ts.transpileModule(fs.readFileSync('src/components/ai/ChatMarkdown.tsx', 'utf8').replace('@/components/AppDialog', './.chat-dialog-test.mjs'),
-    { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
+  fs.writeFileSync(output, ts.transpileModule(
+    fs.readFileSync('src/components/ai/ChatMarkdown.tsx', 'utf8')
+      .replace('@/components/AppDialog', './.chat-dialog-test.mjs')
+      .replace('@/lib/security', './.chat-security-test.mjs'),
+    { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }
+  ).outputText);
   try {
     const { ChatMarkdown, normalizeChatMath } = await import(pathToFileURL(output));
     const sample = '**Bold** *italic* <u>underlined</u>\n\n- first\n- second\n\n1. step one\n2. step two\n\n```latex\nx^2\n```\n\n$$A = \\pi r^2$$\n\n\\(a+b\\)\n\n\\[c+d\\]';
@@ -48,7 +54,7 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
     assert.doesNotMatch(reference, /<a\b|href=/);
     console.log('PASS real Markdown formatting, math, code preservation and unsafe HTML/URL stripping');
   } finally {
-    for (const tempFile of [output, dialogOutput, focusOutput]) {
+    for (const tempFile of [output, dialogOutput, focusOutput, securityOutput]) {
       if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
     }
   }

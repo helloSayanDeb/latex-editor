@@ -45,7 +45,7 @@ function makeRawTarGz(entries){
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-release-'));
 const file=path.join(dir,'update.zip');
 const realFetch=global.fetch;
-const oldLocal=process.env.LOCALAPPDATA,oldHome=process.env.HOME,oldPort=process.env.VEZQUILL_PORT,oldMan=process.env.VEZQUILL_MANAGED,oldRev=process.env.VEZQUILL_REVISION,oldDigest=process.env.VEZQUILL_ASSET_DIGEST,oldSess=process.env.VEZQUILL_SESSION_TOKEN;
+const oldLocal=process.env.LOCALAPPDATA,oldHome=process.env.HOME,oldPort=process.env.VEZQUILL_PORT,oldMan=process.env.VEZQUILL_MANAGED,oldRev=process.env.VEZQUILL_REVISION,oldDigest=process.env.VEZQUILL_ASSET_DIGEST,oldSess=process.env.VEZQUILL_SESSION_TOKEN,oldAllowUnverified=process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE;
 
 async function test(){
   const data=Buffer.from('sample archive');
@@ -65,7 +65,7 @@ async function test(){
   assert(!fs.existsSync(file));
 
   // Verify same-version refresh rejection / acceptance & updates route differentBuild
-  process.env.VEZQUILL_SESSION_TOKEN='test-token';
+  process.env.VEZQUILL_SESSION_TOKEN='a'.repeat(64);
   process.env.VEZQUILL_MANAGED='1';
   process.env.VEZQUILL_REVISION='a'.repeat(40);
   delete process.env.VEZQUILL_ASSET_DIGEST;
@@ -214,11 +214,19 @@ async function test(){
   await assert.rejects(maintain(instRoot,(major-1)+'.0.0'),/Choose the current release or a newer version/);
   await assert.rejects(maintain(instRoot,pkgVersion),/already installed/);
 
-  // Verify maintain() with targetRevision: symlink rejection, traversal rejection, multi-root rejection, downgrade rejection, and successful codeload tarball update + release archive preference
+  // Verify maintain() with targetRevision rejects unverified commit tarballs by default, then with VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE=1 tests symlink/hardlink/multi-root/downgrade/success
   const fakeBuild=async stage=>{
     fs.mkdirSync(path.join(stage,'.next','standalone'),{recursive:true});
     fs.writeFileSync(path.join(stage,'.next','standalone','server.js'),'built');
   };
+  delete process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE;
+  global.fetch=async url=>{
+    if(url.endsWith('/commits/'+mainFixSha))return Response.json({sha:mainFixSha});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,assets:[]});
+    return new Response(null,{status:404});
+  };
+  await assert.rejects(maintain(instRoot,pkgVersion,mainFixSha,fakeBuild),/VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE|verified release asset/i);
+  process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE='1';
   const symlinkTar=makeRawTarGz([
     {name:'latex-editor-'+mainFixSha+'/package.json',data:JSON.stringify({version:pkgVersion})},
     {name:'latex-editor-'+mainFixSha+'/evil-link',type:'2',linkname:'/etc/passwd'},
@@ -335,7 +343,6 @@ async function test(){
     'scripts/setup-terminal.cjs':fs.readFileSync(path.join(__dirname,'setup-terminal.cjs'),'utf8'),
     'scripts/setup-banner.cjs':fs.readFileSync(path.join(__dirname,'setup-banner.cjs'),'utf8'),
     'scripts/install-ledger.cjs':fs.readFileSync(path.join(__dirname,'install-ledger.cjs'),'utf8'),
-    'scripts/brand-path.cjs':fs.readFileSync(path.join(__dirname,'brand-path.cjs'),'utf8'),
     'scripts/workspace-install.cjs':fs.readFileSync(path.join(__dirname,'workspace-install.cjs'),'utf8'),
     'START-HERE.txt':'Vezquill '+pkgVersion+'\nSource revision '+cliSha+'\n',
   };
@@ -371,11 +378,13 @@ async function test(){
   const sent=[];
   try{
     process.env.VEZQUILL_RUN_ID='run-maint-test';
+    const maintToken='a'.repeat(64);
+    process.env.VEZQUILL_SESSION_TOKEN=maintToken;
     Object.defineProperty(process,'connected',{value:true,configurable:true});
     process.send=msg=>{sent.push(msg);return true;};
     const makeSysReq=body=>new NextRequest('http://127.0.0.1:2306/api/system',{
       method:'POST',
-      headers:{'content-type':'application/json',host:'127.0.0.1:2306',origin:'http://127.0.0.1:2306','sec-fetch-site':'same-origin'},
+      headers:{'content-type':'application/json',host:'127.0.0.1:2306',origin:'http://127.0.0.1:2306','sec-fetch-site':'same-origin','x-vezquill-token':maintToken},
       body:JSON.stringify({action:'maintenance',runId:'run-maint-test',confirmStop:true,version:pkgVersion,...body}),
     });
     assert.equal((await systemPost(makeSysReq({targetRevision:'not-a-sha'}))).status,400);
@@ -399,5 +408,6 @@ test().finally(()=>{
   if(oldRev===undefined)delete process.env.VEZQUILL_REVISION;else process.env.VEZQUILL_REVISION=oldRev;
   if(oldDigest===undefined)delete process.env.VEZQUILL_ASSET_DIGEST;else process.env.VEZQUILL_ASSET_DIGEST=oldDigest;
   if(oldSess===undefined)delete process.env.VEZQUILL_SESSION_TOKEN;else process.env.VEZQUILL_SESSION_TOKEN=oldSess;
+  if(oldAllowUnverified===undefined)delete process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE;else process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE=oldAllowUnverified;
   fs.rmSync(dir,{recursive:true,force:true});
 }).catch(e=>{console.error(e);process.exitCode=1;});

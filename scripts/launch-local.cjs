@@ -181,9 +181,16 @@ async function launch() {
         await require('./maintenance.cjs').maintain(root, maintenance.version, maintenance.targetRevision);
         console.log('Maintenance complete. Restarting Vezquill on http://127.0.0.1:' + port + '/ ...');
       } catch (error) {
-        const msg = (error && error.message ? error.message : String(error || 'Maintenance failed')).slice(0, 500);
-        console.error('Maintenance or restart failed:', msg);
-        nextEnv.VEZQUILL_UPDATE_ERROR = msg;
+        const rawMsg = (error && error.message ? error.message : String(error || 'Maintenance failed'));
+        const cleanMsg = rawMsg
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/[A-Za-z]:\\[^\s'"]+/g, '[path]')
+          .replace(/\/(?:Users|home|private|var|tmp|etc|usr|opt)\/[^\s'"]+/g, '[path]')
+          .replace(/(https?:\/\/)([^/\s@]+@)?([^\s?#]+)(\?[^\s]*)?/gi, '$1$3')
+          .trim()
+          .slice(0, 300) || 'Update failed. Check the local server log for details.';
+        console.error('Maintenance or restart failed:', cleanMsg);
+        nextEnv.VEZQUILL_UPDATE_ERROR = cleanMsg;
         if (!isSupervisor) { process.exit(1); return; }
       }
       if (isSupervisor) {
@@ -213,11 +220,12 @@ async function launch() {
     if (uninstallRequested) {
       if (isSupervisor && process.platform === 'win32') {
         const uninstallScript = path.join(root, 'scripts', 'uninstall-windows.ps1');
+        const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
         try {
-          const launcher = spawn('powershell.exe', [
+          const launcher = spawn(psExe, [
             '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
-            "$quoted = '\"' + $env:VQ_UNINSTALL.Replace('\"','') + '\"'; Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$quoted)"
-          ], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VQ_UNINSTALL: uninstallScript } });
+            "$quoted = '\"' + $env:VQ_UNINSTALL.Replace('\"','') + '\"'; Start-Process -FilePath $env:VQ_PS -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$quoted)"
+          ], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VQ_UNINSTALL: uninstallScript, VQ_PS: psExe } });
           launcher.unref();
         } catch (error) { console.error('Could not open uninstaller window:', error.message); }
         process.exitCode = 0;

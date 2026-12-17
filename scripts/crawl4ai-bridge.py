@@ -371,8 +371,10 @@ def serve(port, token, bind='127.0.0.1'):
                     return
                 sources = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True), timeout=150))
                 self.reply(200, {'sources': sources[:limit if not explicit_urls else MAX_URLS], 'queries': queries})
-            except Exception as error:
+            except ValueError as error:
                 self.reply(400, {'error': str(error)[:500]})
+            except Exception:
+                self.reply(500, {'error': 'Internal bridge error'})
             finally:
                 gate.release()
     server = ThreadingHTTPServer((bind, port), Handler)
@@ -383,7 +385,7 @@ def serve(port, token, bind='127.0.0.1'):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8769)
-    parser.add_argument('--bind', default='127.0.0.1', choices=['127.0.0.1', '0.0.0.0'])
+    parser.add_argument('--bind', default='127.0.0.1', choices=['127.0.0.1'])
     args = parser.parse_args()
     secret = os.environ.pop('VEZQUILL_CRAWL_TOKEN', '')
     if len(secret) < 24: parser.error('Set VEZQUILL_CRAWL_TOKEN to a random token of at least 24 characters')

@@ -1,11 +1,12 @@
-# Vezquill 2.0.7 verification
+# Vezquill 2.0.8 verification
 
 | Area | Result |
 | --- | --- |
-| Windows x64 | 40 of 40 core &amp; browser QA groups passed (`qa-check.cjs --browser`), plus 10 standalone live/browser/runtime suites (`workspace-live-tests.cjs`, `workflow-regressions.cjs`, `edge-case-audit.cjs`, `engine-identity-audit.cjs`, `privacy-regressions.cjs --live`, `format-regressions.cjs --live`, `package-browser-tests.cjs`, `landing-demo-browser-tests.cjs`, `landing-privacy-tests.cjs`, `windows-runtime-regression.cjs`) and direct PDF Zoom % popover Playwright check (`121%` + `150%` preset) |
-| Production build &amp; static | `tsc --noEmit` (`0` errors), `eslint . --max-warnings=0` (`0` errors, `0` warnings), `next build` (`24` route/page entries built cleanly, PDF.js `4.10.38`, `441` browser TeX resources), `npm ci --dry-run --omit=dev` (`exit 0`) |
+| Windows x64 | 40 of 40 core &amp; browser QA groups passed (`qa-check.cjs --browser`), plus 11 standalone live/browser/runtime suites (`workspace-live-tests.cjs`, `workflow-regressions.cjs`, `edge-case-audit.cjs`, `engine-identity-audit.cjs`, `privacy-regressions.cjs --live`, `format-regressions.cjs --live`, `chat-history-regressions.cjs --live`, `package-browser-tests.cjs`, `landing-demo-browser-tests.cjs`, `landing-privacy-tests.cjs`, `windows-runtime-regression.cjs`) |
+| Security &amp; branding sweeps | `SEC-01` – `SEC-32` implemented and regression-tested across Next.js routes/proxy/libs, bootstrappers, installers, and CI workflows; `npm audit --omit=dev` (`0` vulnerabilities); `git grep` scan for `lemmata` / `texstudio` / `brand-path` / byte-encoded salt returned `0` matches; PowerShell `.ps1` parser (`6/6`) and Bash `bash -n` (`3/3`) checks passed |
+| Production build &amp; static | `tsc --noEmit` (`0` errors), `eslint . --max-warnings=0` (`0` errors, `0` warnings), `next build` (`24` dynamic route/page entries built cleanly with `0` warnings, PDF.js `4.10.38`, `441` browser TeX resources), `npm ci --dry-run --omit=dev` (`exit 0`) |
 | Native PDF builds | `pdfLaTeX`, `XeLaTeX` and `LuaLaTeX` passed with portable MiKTeX (`engine-identity-audit.cjs`, `workspace-live-tests.cjs`, `package-browser-tests.cjs`, `studio-browser-tests.cjs`) |
-| Browser (Playwright Chromium) | 14/14 QA suites + 3 standalone browser suites (`package`, `landing-demo`, `landing-privacy`) passed, including Crawl4AI setup guide &amp; readiness-gated token generate/show/copy, static Assist header &amp; composer mode pill, fixed 20.5% (`320–360px`) docked Assist panel, server-run-scoped 50/50 split persistence, custom PDF zoom percentage &amp; environment-rename dialogs, Desktop Finder list-default / inline Move-to / rounded Folders-on-top toggle / square-circle `FolderColorPicker` (HEX/RGB/HSL), dedicated Dashboard TeX Engine Check modal, and 90-second self-update refresh countdown |
+| Browser (Playwright Chromium) | 14/14 QA suites + 3 standalone browser suites (`package`, `landing-demo`, `landing-privacy`) passed under dynamic per-request CSP nonces (`'strict-dynamic'`) |
 | macOS and Linux | Native installation and runtime tests were not run |
 
 ## AI chat history, Global Settings and Strict Desktop right-click controls

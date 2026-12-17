@@ -4,10 +4,10 @@ const ledger = require('./install-ledger.cjs');
 
 const outputs = ['node_modules','.next','tsconfig.tsbuildinfo','next-env.d.ts','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
 function paths(root, receipt, name) {
- const index=outputs.indexOf(name==='public/lemmata.ico'?'public/vezquill.ico':name);
+ const index=outputs.indexOf(name);
  if (index<0) throw new Error('Unexpected installation output.');
  const target = path.join(root,name);
- const backup = path.join(require('./brand-path.cjs')(root,'.vezquill-backup-'+receipt.id),String(index));
+ const backup = path.join(root,'.vezquill-backup-'+receipt.id,String(index));
  for (const file of [target,backup]) {
   let current=file;
   while(current!==root){
@@ -21,7 +21,7 @@ function paths(root, receipt, name) {
 function prepare(root){
  const receipt=ledger.read(root);
  if(!receipt.outputs){
-  if(fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-backup-'+receipt.id)))throw new Error('Installation backup directory already exists.');
+  if(fs.existsSync(path.join(root,'.vezquill-backup-'+receipt.id)))throw new Error('Installation backup directory already exists.');
   receipt.outputs=outputs.map(name=>({name,original:fs.existsSync(paths(root,receipt,name).target)}));
   ledger.save(root,receipt);
  }
@@ -53,7 +53,7 @@ function restore(root){
   item.restored=true;
   ledger.save(root,receipt);
  }
- const folder=require('./brand-path.cjs')(root,'.vezquill-backup-'+receipt.id);
+ const folder=path.join(root,'.vezquill-backup-'+receipt.id);
  if(receipt.outputs && fs.existsSync(folder))fs.rmdirSync(folder);
  delete receipt.outputs;
  ledger.save(root,receipt);

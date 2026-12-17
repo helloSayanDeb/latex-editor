@@ -620,8 +620,8 @@ function restoreEnv(key, val) {
   assert.equal(store.listSessions().sessions.length, 0);
   console.log('PASS /api/ai/history and /api/ai/history/[id] route handlers (GET, POST save/clear-all, PATCH, DELETE)');
 
-  // Optional isolated live server check (only when VEZQUILL_TEST_URL is explicitly provided and not port 2303)
-  if (process.env.VEZQUILL_TEST_URL) {
+  // Optional isolated live server check (only when --live and VEZQUILL_TEST_URL are explicitly provided)
+  if (process.argv.includes('--live') && process.env.VEZQUILL_TEST_URL) {
     const targetUrl = new URL(process.env.VEZQUILL_TEST_URL);
     if (targetUrl.port === '2303') {
       throw new Error('Refusing to run chat-history-regressions against live port 2303');

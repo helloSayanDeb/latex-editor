@@ -6,6 +6,11 @@ import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { unzipSync } from 'fflate';
 import { redactAIError } from './ai-providers';
+import { sanitizedChildEnv } from './vezquill-environment';
+
+const CRAWL4AI_DOCKER_IMAGE = 'unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68';
+const UV_RELEASE_PREFIX = 'https://github.com/astral-sh/uv/releases/download/';
+const MAX_UV_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 
 const execFileAsync = promisify(execFile);
 
@@ -163,25 +168,81 @@ function venvPaths(dir: string) {
 
 function sanitizedSubprocessEnv(dir: string): NodeJS.ProcessEnv {
   const paths = venvPaths(dir);
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (/(KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)/i.test(key)) {
-      delete env[key];
-    }
-  }
-  env.UV_PYTHON_INSTALL_DIR = paths.pythonDir;
-  env.UV_CACHE_DIR = paths.uvCacheDir;
-  env.UV_NO_CONFIG = '1';
-  env.PLAYWRIGHT_BROWSERS_PATH = paths.browsersDir;
-  env.PYTHONUTF8 = '1';
-  return env;
+  return sanitizedChildEnv({
+    UV_PYTHON_INSTALL_DIR: paths.pythonDir,
+    UV_CACHE_DIR: paths.uvCacheDir,
+    UV_NO_CONFIG: '1',
+    PLAYWRIGHT_BROWSERS_PATH: paths.browsersDir,
+    PYTHONUTF8: '1',
+  });
 }
 
 function isPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return false;
   try {
     process.kill(pid, 0);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+function readBridgePid(pidFile: string): number | null {
+  try {
+    const st = fs.lstatSync(/*turbopackIgnore: true*/ pidFile, { throwIfNoEntry: false });
+    if (!st?.isFile() || st.isSymbolicLink()) return null;
+    const raw = fs.readFileSync(/*turbopackIgnore: true*/ pidFile, 'utf8').trim();
+    if (!raw) return null;
+    let pid: number;
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw) as { pid?: unknown };
+      pid = typeof parsed.pid === 'number' ? parsed.pid : Number.NaN;
+    } else {
+      pid = Number(raw);
+    }
+    return Number.isInteger(pid) && pid > 1 && pid !== process.pid ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBridgePid(pidFile: string, pid: number): void {
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return;
+  const st = fs.lstatSync(/*turbopackIgnore: true*/ pidFile, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) throw new Error('Refusing symlinked bridge PID file.');
+  const tmp = `${pidFile}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify({ pid, startedAt: new Date().toISOString() }), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(/*turbopackIgnore: true*/ tmp, pidFile);
+  } finally {
+    fs.rmSync(/*turbopackIgnore: true*/ tmp, { force: true });
+  }
+}
+
+async function isBridgeProcess(pid: number): Promise<boolean> {
+  if (!isPidAlive(pid)) return false;
+  try {
+    if (process.platform === 'win32') {
+      const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const { stdout } = await execFileAsync(
+        shell,
+        ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process -Filter ('ProcessId=' + $env:VQ_PID)).CommandLine"],
+        { timeout: 3000, windowsHide: true, env: sanitizedChildEnv({ VQ_PID: String(pid) }) }
+      );
+      return stdout.includes('crawl4ai-bridge.py');
+    }
+    if (process.platform === 'linux') {
+      const procPath = `/proc/${pid}/cmdline`;
+      if (fs.existsSync(procPath)) {
+        return fs.readFileSync(procPath, 'utf8').replaceAll('\0', ' ').includes('crawl4ai-bridge.py');
+      }
+    }
+    const { stdout } = await execFileAsync('ps', ['-p', String(pid), '-o', 'command='], {
+      timeout: 3000,
+      windowsHide: true,
+      env: sanitizedChildEnv(),
+    });
+    return stdout.includes('crawl4ai-bridge.py');
   } catch {
     return false;
   }
@@ -229,7 +290,7 @@ async function inspectWsl(): Promise<Crawl4AIStatus['wsl']> {
     const { stdout, stderr } = await execFileAsync(wslExe, ['--status'], {
       timeout: 4500,
       windowsHide: true,
-      env: { ...process.env, WSL_UTF8: '1' },
+      env: sanitizedChildEnv({ WSL_UTF8: '1' }),
     });
     const combined = `${stdout}\n${stderr}`.replaceAll('\0', '').trim();
     const matchVer = /Default Version:\s*(\d+)/i.exec(combined);
@@ -299,7 +360,7 @@ async function inspectDocker(): Promise<Crawl4AIStatus['docker']> {
   let version: string | null = null;
   let installed = Boolean(desktopPath);
   try {
-    const v = await execFileAsync(bin, ['--version'], { timeout: 3500, windowsHide: true });
+    const v = await execFileAsync(bin, ['--version'], { timeout: 3500, windowsHide: true, env: sanitizedChildEnv() });
     version = v.stdout.trim().slice(0, 120);
     installed = true;
   } catch {
@@ -320,7 +381,7 @@ async function inspectDocker(): Promise<Crawl4AIStatus['docker']> {
   let running = false;
   let error: string | null = null;
   try {
-    await execFileAsync(bin, ['info', '--format', '{{.ServerVersion}}'], { timeout: 4500, windowsHide: true });
+    await execFileAsync(bin, ['info', '--format', '{{.ServerVersion}}'], { timeout: 4500, windowsHide: true, env: sanitizedChildEnv() });
     running = true;
   } catch (err) {
     error = ((err as { stderr?: string; message?: string }).stderr || (err as Error).message || 'Docker daemon is not running').split(/\r?\n/)[0].slice(0, 220);
@@ -333,6 +394,7 @@ async function inspectDocker(): Promise<Crawl4AIStatus['docker']> {
       const ps = await execFileAsync(bin, ['ps', '-a', '--filter', 'name=^vezquill-crawl4ai$', '--format', '{{.State}}'], {
         timeout: 3500,
         windowsHide: true,
+        env: sanitizedChildEnv(),
       });
       const state = ps.stdout.trim().toLowerCase();
       containerExists = Boolean(state);
@@ -372,12 +434,10 @@ export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
     crawl4aiReady = venvReady && fs.existsSync(/*turbopackIgnore: true*/ p.markerFile);
     const savedToken = readTokenFile(p.tokenFile);
     hasSavedToken = savedToken.length >= 24;
-    if (fs.existsSync(/*turbopackIgnore: true*/ p.pidFile)) {
-      const parsedPid = Number(fs.readFileSync(/*turbopackIgnore: true*/ p.pidFile, 'utf8').trim());
-      if (isPidAlive(parsedPid)) {
-        pid = parsedPid;
-        running = true;
-      }
+    const parsedPid = readBridgePid(p.pidFile);
+    if (parsedPid && await isBridgeProcess(parsedPid)) {
+      pid = parsedPid;
+      running = true;
     }
     if (running && savedToken) {
       healthy = await probeLoopbackHealth(`${bridgeEndpoint}/health`, savedToken);
@@ -470,6 +530,7 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
   });
 
   const relRes = await fetch('https://api.github.com/repos/astral-sh/uv/releases/latest', {
+    redirect: 'error',
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Vezquill-Crawl4AI-Setup' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
   });
@@ -478,6 +539,14 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
   const archiveAsset = relData.assets?.find(a => a.name === assetName);
   const shaAsset = relData.assets?.find(a => a.name === `${assetName}.sha256`);
   if (!archiveAsset || !shaAsset) throw new Error(`Release missing expected asset ${assetName}.`);
+  if (
+    typeof archiveAsset.browser_download_url !== 'string' ||
+    typeof shaAsset.browser_download_url !== 'string' ||
+    !archiveAsset.browser_download_url.startsWith(UV_RELEASE_PREFIX) ||
+    !shaAsset.browser_download_url.startsWith(UV_RELEASE_PREFIX)
+  ) {
+    throw new Error('Unexpected uv release asset download URL.');
+  }
 
   const shaRes = await fetch(shaAsset.browser_download_url, {
     headers: { 'User-Agent': 'Vezquill-Crawl4AI-Setup' },
@@ -494,6 +563,9 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
   if (!binRes.ok || !binRes.body) throw new Error(`Download failed for ${assetName} (${binRes.status}).`);
 
   const totalBytes = Number(binRes.headers.get('content-length') || '0') || undefined;
+  if (totalBytes && totalBytes > MAX_UV_DOWNLOAD_BYTES) {
+    throw new Error('uv archive exceeds the 100 MB download limit.');
+  }
   const archivePath = path.join(dir, assetName);
   const hash = createHash('sha256');
   const chunks: Buffer[] = [];
@@ -505,9 +577,13 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
     const { value, done } = await reader.read();
     if (done) break;
     const buf = Buffer.from(value);
+    downloadedBytes += buf.length;
+    if (downloadedBytes > MAX_UV_DOWNLOAD_BYTES) {
+      await reader.cancel();
+      throw new Error('uv archive exceeds the 100 MB download limit.');
+    }
     chunks.push(buf);
     hash.update(buf);
-    downloadedBytes += buf.length;
     const now = Date.now();
     if (now - lastEmit >= 120) {
       lastEmit = now;
@@ -534,13 +610,25 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
   fs.mkdirSync(/*turbopackIgnore: true*/ extractTmp, { recursive: true });
   try {
     if (assetName.endsWith('.zip')) {
-      const unzipped = unzipSync(new Uint8Array(archiveBuf));
       const targetName = process.platform === 'win32' ? 'uv.exe' : 'uv';
+      let entryCount = 0;
+      let totalExpanded = 0;
+      const unzipped = unzipSync(new Uint8Array(archiveBuf), {
+        filter(entry) {
+          if (++entryCount > 64) throw new Error('uv archive contains too many entries.');
+          totalExpanded += entry.originalSize;
+          if (entry.originalSize > MAX_UV_DOWNLOAD_BYTES || totalExpanded > 150 * 1024 * 1024) {
+            throw new Error('uv archive exceeds expanded size limit.');
+          }
+          return path.posix.basename(entry.name) === targetName;
+        },
+      });
       const entryKey = Object.keys(unzipped).find(k => path.posix.basename(k) === targetName);
       if (!entryKey) throw new Error(`Archive missing ${targetName}.`);
+      if (unzipped[entryKey].byteLength > MAX_UV_DOWNLOAD_BYTES) throw new Error('uv binary exceeds size limit.');
       fs.writeFileSync(/*turbopackIgnore: true*/ paths.uvBin, Buffer.from(unzipped[entryKey]));
     } else {
-      await execFileAsync('tar', ['-xzf', archivePath, '-C', extractTmp], { timeout: 20000, windowsHide: true });
+      await execFileAsync('tar', ['--no-same-owner', '--no-same-permissions', '-xzf', archivePath, '-C', extractTmp], { timeout: 20000, windowsHide: true, env: sanitizedChildEnv() });
       const stack = [extractTmp];
       let found: string | null = null;
       while (stack.length && !found) {
@@ -578,17 +666,13 @@ export async function startPrivateBridge(explicitToken?: string): Promise<{ endp
 
   const endpoint = 'http://127.0.0.1:8769';
   if (await probeLoopbackHealth(`${endpoint}/health`, token)) {
-    const pid = fs.existsSync(/*turbopackIgnore: true*/ paths.pidFile)
-      ? Number(fs.readFileSync(/*turbopackIgnore: true*/ paths.pidFile, 'utf8').trim()) || 0
-      : 0;
+    const pid = readBridgePid(paths.pidFile) || 0;
     return { endpoint, token, pid };
   }
 
-  if (fs.existsSync(/*turbopackIgnore: true*/ paths.pidFile)) {
-    const oldPid = Number(fs.readFileSync(/*turbopackIgnore: true*/ paths.pidFile, 'utf8').trim());
-    if (isPidAlive(oldPid)) {
-      try { process.kill(oldPid); } catch { /* Ignore dead handle. */ }
-    }
+  const oldPid = readBridgePid(paths.pidFile);
+  if (oldPid && await isBridgeProcess(oldPid)) {
+    try { process.kill(oldPid); } catch { /* Ignore dead handle. */ }
   }
 
   const bridgeScript = path.join(resolveAppRoot(), 'scripts', 'crawl4ai-bridge.py');
@@ -611,7 +695,7 @@ export async function startPrivateBridge(explicitToken?: string): Promise<{ endp
     child.once('error', err => reject(err));
   });
   if (child.pid) {
-    fs.writeFileSync(/*turbopackIgnore: true*/ paths.pidFile, String(child.pid), 'utf8');
+    writeBridgePid(paths.pidFile, child.pid);
   }
   child.unref();
 
@@ -628,11 +712,11 @@ export async function stopPrivateBridge(): Promise<void> {
   const dir = getManagedCrawlDir(false);
   if (!dir) return;
   const { pidFile } = venvPaths(dir);
-  if (fs.existsSync(/*turbopackIgnore: true*/ pidFile)) {
-    const pid = Number(fs.readFileSync(/*turbopackIgnore: true*/ pidFile, 'utf8').trim());
-    if (isPidAlive(pid)) {
-      try { process.kill(pid); } catch { /* Already closed. */ }
-    }
+  const pid = readBridgePid(pidFile);
+  if (pid && await isBridgeProcess(pid)) {
+    try { process.kill(pid); } catch { /* Already closed. */ }
+  }
+  if (fs.lstatSync(/*turbopackIgnore: true*/ pidFile, { throwIfNoEntry: false })) {
     fs.rmSync(/*turbopackIgnore: true*/ pidFile, { force: true });
   }
 }
@@ -758,7 +842,7 @@ async function launchDockerDesktopIfStopped(
   emit: (ev: Crawl4AIProgressEvent) => void
 ): Promise<void> {
   try {
-    await execFileAsync(cli, ['info'], { timeout: 3000, windowsHide: true });
+    await execFileAsync(cli, ['info'], { timeout: 3000, windowsHide: true, env: sanitizedChildEnv() });
     return;
   } catch { /* Engine not ready yet. */ }
 
@@ -773,22 +857,22 @@ async function launchDockerDesktopIfStopped(
 
   if (process.platform === 'win32') {
     if (desktopPath && fs.existsSync(/*turbopackIgnore: true*/ desktopPath)) {
-      const proc = spawn(desktopPath, [], { detached: true, stdio: 'ignore', windowsHide: true });
+      const proc = spawn(desktopPath, [], { detached: true, stdio: 'ignore', windowsHide: true, env: sanitizedChildEnv() });
       proc.unref();
     } else {
-      await runLoggedCommand(cli, ['desktop', 'start'], { signal }, line => emit({ type: 'log', line })).catch(() => {});
+      await runLoggedCommand(cli, ['desktop', 'start'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
     }
   } else if (process.platform === 'darwin') {
-    const proc = spawn('open', ['-a', 'Docker'], { detached: true, stdio: 'ignore' });
+    const proc = spawn('open', ['-a', 'Docker'], { detached: true, stdio: 'ignore', env: sanitizedChildEnv() });
     proc.unref();
   } else {
-    await runLoggedCommand('systemctl', ['--user', 'start', 'docker-desktop'], { signal }, line => emit({ type: 'log', line })).catch(() => {});
+    await runLoggedCommand('systemctl', ['--user', 'start', 'docker-desktop'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
   }
 
   for (let i = 0; i < 45; i++) {
     if (signal.aborted) throw new Error('Cancelled while waiting for Docker Engine.');
     try {
-      await execFileAsync(cli, ['info', '--format', '{{.ServerVersion}}'], { timeout: 3500, windowsHide: true });
+      await execFileAsync(cli, ['info', '--format', '{{.ServerVersion}}'], { timeout: 3500, windowsHide: true, env: sanitizedChildEnv() });
       return;
     } catch {
       const pct = Math.min(24, 10 + Math.round((i / 45) * 14));
@@ -828,14 +912,14 @@ export async function startDockerCrawl4AI(
     stepIndex: 1,
     totalSteps: 4,
     percent: 28,
-    message: 'Pulling unclecode/crawl4ai:latest container image…',
+    message: `Pulling ${CRAWL4AI_DOCKER_IMAGE} container image…`,
   });
 
   const layerStates = new Map<string, string>();
   const pullRes = await runLoggedCommand(
     dockerBin,
-    ['pull', 'unclecode/crawl4ai:latest'],
-    { signal },
+    ['pull', CRAWL4AI_DOCKER_IMAGE],
+    { signal, env: sanitizedChildEnv() },
     line => {
       emit({ type: 'log', line });
       const m = /^([a-f0-9]{6,16}):\s*(Downloading|Extracting|Pull complete|Already exists)/i.exec(line);
@@ -855,7 +939,7 @@ export async function startDockerCrawl4AI(
       }
     }
   );
-  if (pullRes.exitCode !== 0) throw new Error('docker pull unclecode/crawl4ai:latest failed.');
+  if (pullRes.exitCode !== 0) throw new Error(`docker pull ${CRAWL4AI_DOCKER_IMAGE} failed.`);
 
   emit({
     type: 'progress',
@@ -867,7 +951,7 @@ export async function startDockerCrawl4AI(
   });
 
   const token = explicitToken?.trim() && explicitToken.trim().length >= 24 ? explicitToken.trim() : randomBytes(24).toString('base64url');
-  await runLoggedCommand(dockerBin, ['rm', '-f', 'vezquill-crawl4ai'], { signal }, () => {}, [token]).catch(() => {});
+  await runLoggedCommand(dockerBin, ['rm', '-f', 'vezquill-crawl4ai'], { signal, env: sanitizedChildEnv() }, () => {}, [token]).catch(() => {});
 
   const runRes = await runLoggedCommand(
     dockerBin,
@@ -880,10 +964,10 @@ export async function startDockerCrawl4AI(
       'vezquill-crawl4ai',
       '--shm-size=1g',
       '-e',
-      `CRAWL4AI_API_TOKEN=${token}`,
-      'unclecode/crawl4ai:latest',
+      'CRAWL4AI_API_TOKEN',
+      CRAWL4AI_DOCKER_IMAGE,
     ],
-    { signal },
+    { signal, env: sanitizedChildEnv({ CRAWL4AI_API_TOKEN: token }) },
     line => emit({ type: 'log', line }),
     [token]
   );
@@ -942,7 +1026,7 @@ export async function installDockerDesktopAndStart(
     const res = await runLoggedCommand(
       'winget',
       ['install', '-e', '--id', 'Docker.DockerDesktop', '--accept-package-agreements', '--accept-source-agreements'],
-      { signal },
+      { signal, env: sanitizedChildEnv() },
       line => {
         emit({ type: 'log', line });
         const pctMatch = /(\d{1,3})\s*%/.exec(line);
@@ -984,7 +1068,7 @@ export async function installDockerDesktopAndStart(
       percent: 8,
       message: 'Installing Docker Desktop via Homebrew cask…',
     });
-    const res = await runLoggedCommand('brew', ['install', '--cask', 'docker'], { signal }, line => emit({ type: 'log', line }));
+    const res = await runLoggedCommand('brew', ['install', '--cask', 'docker'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line }));
     if (res.exitCode !== 0 && !/already installed/i.test(res.output)) {
       throw new Error('Homebrew Docker install failed. Download Docker Desktop for Mac from docker.com, move it to Applications, and retry.');
     }

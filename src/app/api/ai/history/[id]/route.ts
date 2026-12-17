@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { notifyServerActivity, readRequestJSON } from '@/lib/request-limits';
+import { publicErrorMessage } from '@/lib/security';
 import {
   deleteSession,
   getSession,
@@ -31,7 +32,7 @@ export async function GET(
     return NextResponse.json({ ok: true, session });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: (err as Error).message || 'Failed to read chat session.' },
+      { ok: false, error: publicErrorMessage(err, 'Failed to read chat session.') },
       { status: 500 }
     );
   }
@@ -105,7 +106,7 @@ export async function PATCH(
     return NextResponse.json({ ok: true, session });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: (err as Error).message || 'Failed to update chat session.' },
+      { ok: false, error: publicErrorMessage(err, 'Failed to update chat session.') },
       { status: 400 }
     );
   }
@@ -136,7 +137,7 @@ export async function DELETE(
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: (err as Error).message || 'Failed to delete chat session.' },
+      { ok: false, error: publicErrorMessage(err, 'Failed to delete chat session.') },
       { status: 500 }
     );
   }

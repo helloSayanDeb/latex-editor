@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { notifyServerActivity, readRequestJSON } from '@/lib/request-limits';
+import { publicErrorMessage } from '@/lib/security';
 import {
   clearAllSessions,
   listSessions,
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: (err as Error).message || 'Failed to load chat history.' },
+      { ok: false, error: publicErrorMessage(err, 'Failed to load chat history.') },
       { status: 500 }
     );
   }
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: (err as Error).message || 'Invalid chat history request.' },
+      { ok: false, error: publicErrorMessage(err, 'Invalid chat history request.') },
       { status: 400 }
     );
   }

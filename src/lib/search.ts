@@ -1,5 +1,8 @@
 export type SearchMatch = { from: number; to: number; replacement: string };
 export function findMatches(document: string, query: string, replacement: string, options: { regex: boolean; caseSensitive: boolean; wholeWord: boolean }): SearchMatch[] {
+  if (options.regex && query.length > 500) {
+    throw new Error('Regular expression search query must be 500 characters or fewer.');
+  }
   let source = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (options.wholeWord) source = `\\b(?:${source})\\b`;
   const pattern = new RegExp(source, options.caseSensitive ? 'g' : 'gi');

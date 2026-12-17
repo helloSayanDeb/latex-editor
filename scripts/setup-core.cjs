@@ -1,8 +1,10 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto'),net=require('node:net');
 const ledger=require('./install-ledger.cjs');
 const term=require('./setup-terminal.cjs');
+const PS_BIN=process.platform==='win32'?path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
+const TAR_BIN=process.platform==='win32'?path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'):'/usr/bin/tar';
 const engines=['pdflatex','xelatex','lualatex'];
-function settingsPath(root){return require('./brand-path.cjs')(root,'vezquill-settings.json');}
+function settingsPath(root){return path.join(root,'vezquill-settings.json');}
 function readSettings(root){try{return JSON.parse(fs.readFileSync(settingsPath(root),'utf8'));}catch{return {};}}
 function saveSettings(root,patch){fs.mkdirSync(root,{recursive:true});const file=settingsPath(root),tmp=file+'.new';fs.writeFileSync(tmp,JSON.stringify({...readSettings(root),...patch},null,2));fs.renameSync(tmp,file);}
 function candidates(root){const home=os.homedir(),local=process.env.LOCALAPPDATA||path.join(home,'AppData','Local');return [...new Set([readSettings(root).binDirectory,process.env.VEZQUILL_TEX_BIN,...(process.env.PATH||'').split(path.delimiter),path.join(local,'Programs','MiKTeX','miktex','bin','x64'),path.join(process.env.APPDATA||path.join(home,'AppData','Roaming'),'TinyTeX','bin','windows'),path.join(home,'Library','TinyTeX','bin','universal-darwin'),path.join(home,'.TinyTeX','bin',process.arch==='arm64'?'aarch64-linux':'x86_64-linux'),'/Library/TeX/texbin',...['C:/texlive', '/usr/local/texlive'].flatMap(base=>{try{return fs.readdirSync(base).filter(year=>/^\d{4}(basic)?$/.test(year)).map(year=>path.join(base,year,'bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':process.arch==='arm64'?'aarch64-linux':'x86_64-linux'));}catch{return [];}})].filter(value=>typeof value==='string'&&path.isAbsolute(value)))];}
@@ -138,7 +140,44 @@ async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file
  console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
  return received;
 }
-async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer','powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args],{},{successMessage:'TeX Live installer completed'});}
+async function readBoundedText(response,maxBytes=1024*1024){
+ const declared=Number(response.headers.get('content-length')||0);
+ if(declared>maxBytes)throw new Error('Metadata response exceeds expected size.');
+ if(!response.body)return '';
+ const chunks=[];
+ let received=0;
+ for await(const chunk of response.body){
+  const buf=Buffer.from(chunk);
+  received+=buf.length;
+  if(received>maxBytes)throw new Error('Metadata response exceeds expected size.');
+  chunks.push(buf);
+ }
+ return Buffer.concat(chunks).toString('utf8');
+}
+async function readBoundedJson(response,maxBytes=1024*1024){
+ return JSON.parse(await readBoundedText(response,maxBytes));
+}
+function inspectTarArchive(archive){
+ const listing=cp.execFileSync(TAR_BIN,['-tf',archive],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+ let count=0;
+ for(const rawLine of listing.split(/\r?\n/)){
+  const line=rawLine.trim();
+  if(!line||line==='pax_global_header'||line==='.'||line==='./')continue;
+  if(line.startsWith('/')||line.startsWith('\\')||/^[A-Za-z]:/.test(line)||/[\x00-\x1f]/.test(line))throw new Error('Unsafe path in archive.');
+  const clean=line.replace(/^\.\//,'');
+  const parts=clean.split(/[\\/]+/).filter(Boolean);
+  if(!parts.length||parts.some(p=>p==='..'||p==='.'))throw new Error('Invalid traversal path in archive.');
+  count++;
+ }
+ if(!count)throw new Error('Empty archive.');
+ const verbose=cp.execFileSync(TAR_BIN,['-tvf',archive],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+ for(const rawLine of verbose.split(/\r?\n/)){
+  const line=rawLine.trim();
+  if(!line)continue;
+  if(/^[lhcbps]/i.test(line))throw new Error('Refusing archive containing links or special files.');
+ }
+}
+async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer',PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args],{},{successMessage:'TeX Live installer completed'});}
 async function verifiedArchive(file, expected) {
  const stat=fs.lstatSync(file,{throwIfNoEntry:false});
  if(!stat)return false;
@@ -241,9 +280,9 @@ async function install(id,root,settingsRoot=root,size){
   const headers={'User-Agent':'Vezquill-setup'};
   if(process.env.GITHUB_ACTIONS==='true'&&process.env.VEZQUILL_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.VEZQUILL_RELEASE_TOKEN;
   const asset=await term.spinTask('Fetching TinyTeX release metadata...',async()=>{
-   const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,signal:AbortSignal.timeout(30000)});
+   const response=await fetch('https://api.github.com/repos/rstudio/tinytex-releases/releases/tags/daily',{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
    if(!response.ok)throw new Error('Could not read official TinyTeX release metadata (HTTP '+response.status+').');
-   const found=(await response.json()).assets?.find(item=>item.name===assetName);
+   const found=(await readBoundedJson(response,2*1024*1024)).assets?.find(item=>item.name===assetName);
    if(!found||!/^sha256:[a-f0-9]{64}$/.test(found.digest||'')||!found.browser_download_url.startsWith('https://github.com/rstudio/tinytex-releases/releases/download/'))throw new Error('The release is missing a verifiable TinyTeX archive.');
    return found;
   },{successMessage:`Resolved ${assetName}`});
@@ -253,7 +292,7 @@ async function install(id,root,settingsRoot=root,size){
    if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
   },{successMessage:'TinyTeX checksum verified'});
   if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target},{successMessage:'Extracted TinyTeX distribution'});
-  else await runWithTaskLog('Extracting TinyTeX archive','tar',['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});
+  else{inspectTarArchive(archive);await runWithTaskLog('Extracting TinyTeX archive',TAR_BIN,['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});}
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){
@@ -265,9 +304,9 @@ async function install(id,root,settingsRoot=root,size){
   const macPackage=require('./mac-package-state.cjs');
   macPackage.checkInstallLocation();
   const meta=await term.spinTask(`Fetching ${id} package metadata...`,async()=>{
-   const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{signal:AbortSignal.timeout(30000)});
+   const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{redirect:'error',signal:AbortSignal.timeout(30000)});
    if(!response.ok)throw new Error('Could not obtain official package metadata.');
-   const parsed=await response.json();
+   const parsed=await readBoundedJson(response,512*1024);
    if(!/^[a-f0-9]{64}$/.test(parsed.sha256)||!/^https:\/\//.test(parsed.url))throw new Error('Missing package checksum.');
    return parsed;
   },{successMessage:`Resolved ${id} installer`});
@@ -276,7 +315,7 @@ async function install(id,root,settingsRoot=root,size){
    const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);
    if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');
   },{successMessage:'Checksum verified. macOS may ask for your administrator password.'});
-  await macPackage.installRecorded(root,id,()=>run('sudo',['/usr/sbin/installer','-pkg',file,'-target','/']));
+  await macPackage.installRecorded(root,id,()=>run('/usr/bin/sudo',['--','/usr/sbin/installer','-pkg',file,'-target','/']));
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:'/Library/TeX/texbin'});
   return;
  }
@@ -286,6 +325,21 @@ async function install(id,root,settingsRoot=root,size){
 
   const file=path.join(dir,'texlive.zip');
   await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file,100*1024*1024,'install-tl.zip');
+  await term.spinTask('Verifying TeX Live installer SHA-512 checksum...',async()=>{
+   const shaResp=await fetch('https://tug.org/texlive/tlnet/install-tl.zip.sha512',{redirect:'error',signal:AbortSignal.timeout(30000)});
+   if(!shaResp.ok)throw new Error('Could not obtain TeX Live SHA-512 checksum.');
+   const shaText=(await readBoundedText(shaResp,4096)).trim();
+   const match=/^([a-f0-9]{128})(?:\s+\*?(?:install-tl\.zip))?$/i.exec(shaText);
+   if(!match)throw new Error('Invalid TeX Live SHA-512 checksum format.');
+   const expected=match[1].toLowerCase();
+   const hash=crypto.createHash('sha512');
+   for await(const chunk of fs.createReadStream(file))hash.update(chunk);
+   const actual=hash.digest('hex');
+   if(actual!==expected){
+    fs.rmSync(file,{force:true});
+    throw new Error('TeX Live installer SHA-512 checksum mismatch.');
+   }
+  },{successMessage:'TeX Live installer SHA-512 verified'});
   let destination;
   for(let attempt=0;attempt<2;attempt++){
    destination=newTree();
@@ -294,7 +348,28 @@ async function install(id,root,settingsRoot=root,size){
     await powershell(`param([string]$Archive,[string]$Destination,[string]$Profile)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-Expand-Archive -LiteralPath $Archive -DestinationPath $Destination
+New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+$destFull=[IO.Path]::GetFullPath($Destination).TrimEnd('\\')
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip=[IO.Compression.ZipFile]::OpenRead($Archive)
+try{
+ foreach($entry in $zip.Entries){
+  if((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Refusing archive symlink: $($entry.FullName)"}
+  if($entry.FullName -match '^[\\\\/]|^[A-Za-z]:'){throw "Unsafe archive entry: $($entry.FullName)"}
+  $rel=$entry.FullName.Replace('/','\\')
+  $dest=[IO.Path]::GetFullPath((Join-Path $destFull $rel))
+  if($dest -eq $destFull -and ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\\') -or $entry.Name -eq '')){continue}
+  if(-not $dest.StartsWith($destFull+'\\',[StringComparison]::OrdinalIgnoreCase)){throw "Archive entry escaped destination: $($entry.FullName)"}
+  if($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\\') -or $entry.Name -eq ''){
+   New-Item -ItemType Directory -Path $dest -Force | Out-Null
+   continue
+  }
+  New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$true)
+ }
+}finally{
+ $zip.Dispose()
+}
 $entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1
 if(-not $entry){throw "Installer entry point missing"}
 & $entry.FullName --no-gui --profile $Profile

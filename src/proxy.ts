@@ -1,18 +1,48 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { checkLocalBoundary, validSession, SESSION_COOKIE, MAX_REQUEST_BYTES } from './lib/local-access';
+
+function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === 'development';
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com",
+    "img-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+function nextWithCsp(request: NextRequest): NextResponse {
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const csp = buildCsp(nonce);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+  response.headers.set('Content-Security-Policy', csp);
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  return response;
+}
+
 export function proxy(request: NextRequest) {
   // Allow landing page showcase and its assets when deployed publicly (e.g. Vercel)
   if (['/','/guide','/changes','/troubleshooting'].includes(request.nextUrl.pathname)) {
-    const isVercelOrRemote = Boolean(process.env.VERCEL) || (!process.env.VEZQUILL_SESSION_TOKEN && !['localhost', '127.0.0.1', '[::1]'].includes((request.headers.get('host') || '').split(':')[0]));
+    const isVercelOrRemote = Boolean(process.env.VERCEL) || process.env.VEZQUILL_PUBLIC_SHOWCASE === '1';
     if (isVercelOrRemote) {
-      const response = NextResponse.next();
-      const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
-      response.headers.set('Content-Security-Policy', csp);
-      response.headers.set('X-Content-Type-Options', 'nosniff');
-      response.headers.set('X-Frame-Options', 'DENY');
-      response.headers.set('Referrer-Policy', 'no-referrer');
-      response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-      return response;
+      return nextWithCsp(request);
     }
   }
 
@@ -29,18 +59,12 @@ export function proxy(request: NextRequest) {
     const size = request.headers.get('content-length');
     if (size && (!/^\d+$/.test(size) || Number(size) > MAX_REQUEST_BYTES)) return NextResponse.json({ error: 'Request exceeds the 24 MB workstation limit.' }, { status: 413 });
   }
-  const response = NextResponse.next();
+  const response = nextWithCsp(request);
   if (request.nextUrl.pathname === '/' && process.env.VEZQUILL_INSTALL_ID) {
     if(process.env.VEZQUILL_RUN_ID)response.headers.set('X-Vezquill-Run',process.env.VEZQUILL_RUN_ID);
     response.headers.set('X-Vezquill-Installation', process.env.VEZQUILL_INSTALL_ID);
   }
   if (!request.nextUrl.pathname.startsWith('/api/') && request.method === 'GET' && !validSession(request.cookies.get(SESSION_COOKIE)?.value, token)) response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', path: '/api', secure: request.nextUrl.protocol === 'https:', maxAge: 86400 });
-  const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "connect-src 'self' http://localhost:* http://127.0.0.1:* https://generativelanguage.googleapis.com https://api.openai.com", "img-src 'self' data: blob:", "worker-src 'self' blob:", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join('; ');
-  response.headers.set('Content-Security-Policy', csp);
-  response.headers.set('X-Content-Type-Options', 'nosniff');
-  response.headers.set('X-Frame-Options', 'DENY');
-  response.headers.set('Referrer-Policy', 'no-referrer');
-  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (request.nextUrl.pathname.startsWith('/api/')) response.headers.set('Cache-Control', 'no-store');
   return response;
 }

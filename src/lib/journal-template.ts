@@ -19,8 +19,12 @@ export function unpackTemplate(bytes: Uint8Array): { files: Record<string,string
   const names = Object.keys(entries), first = names[0]?.split('/')[0];
   const prefix = first && names.every(name => name.startsWith(first + '/')) ? first + '/' : '';
   const files: Record<string,string> = {}, skipped: string[] = [];
+  let actualTotal = 0;
   for (const original of names) {
     const name = original.slice(prefix.length), data = entries[original];
+    if (data.byteLength > 8 * 1024 * 1024 || (actualTotal += data.byteLength) > 16 * 1024 * 1024) {
+      throw new Error('Expanded template exceeds the 8 MB per-file / 16 MB total limit.');
+    }
     if (!validateFilename(name) || name.toLowerCase() === 'project.json') { skipped.push(name); continue; }
     const ext = name.split('.').pop()?.toLowerCase();
     if (['png','jpg','jpeg','pdf','eps'].includes(ext || '')) {

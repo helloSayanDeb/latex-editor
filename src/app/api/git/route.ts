@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { projectGit } from '@/lib/git-service';
-import { sanitizeProjectId } from '@/lib/security';
+import { sanitizeProjectId, publicErrorMessage } from '@/lib/security';
 export async function POST(request: NextRequest) {
   let release: (()=>void)|null = null;
   try {
@@ -14,6 +14,6 @@ export async function POST(request: NextRequest) {
     }
     if(!release)return NextResponse.json({error:'Another Git operation is running for this project. Wait for it to finish and retry.'},{status:409});
     return NextResponse.json(await projectGit(id,body));
-  } catch(error) {return NextResponse.json({error:(error as Error).message},{status:400});}
+  } catch(error) {return NextResponse.json({error:publicErrorMessage(error, 'Git operation failed.')},{status:400});}
   finally {release?.();}
 }

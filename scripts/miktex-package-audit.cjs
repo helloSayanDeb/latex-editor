@@ -2,6 +2,32 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
+const TAR_BIN = process.platform === 'win32'
+  ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  : '/usr/bin/tar';
+
+function inspectPackageArchive(file) {
+ const listing = execFileSync(TAR_BIN,['-tf',file],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+ for (const rawLine of listing.split(/\r?\n/)) {
+  const line = rawLine.trim();
+  if (!line || line === 'pax_global_header' || line === '.' || line === './') continue;
+  if (line.startsWith('/') || line.startsWith('\\') || /^[A-Za-z]:/.test(line) || /[\x00-\x1f]/.test(line)) {
+   throw new Error('Unsafe path in package archive: '+path.basename(file));
+  }
+  const clean = line.replace(/^\.\//,'');
+  if (clean.split(/[\\/]+/).filter(Boolean).some(part => part === '..' || part === '.')) {
+   throw new Error('Invalid traversal path in package archive: '+path.basename(file));
+  }
+ }
+ const verbose = execFileSync(TAR_BIN,['-tvf',file],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+ for (const rawLine of verbose.split(/\r?\n/)) {
+  const line = rawLine.trim();
+  if (line && /^[lhcbps]/i.test(line)) {
+   throw new Error('Refusing package archive containing links or special files: '+path.basename(file));
+  }
+ }
+ return listing;
+}
 
 // Audit the actual offline repository before passing it to the installer.
 // The zzdb archives describe the entire catalog, including unselected packages.
@@ -16,7 +42,7 @@ async function inventory(repository, selected, onItem) {
   onItem?.(index + 1, archives.length, name);
   const file = path.join(repository,name);
   if (!fs.lstatSync(file).isFile()) throw new Error('Unexpected package entry: '+name);
-  const listing = execFileSync('tar',['-tf',file],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+  const listing = inspectPackageArchive(file);
   if (listing.split(/\r?\n/).some(entry => /(?:^|[\\/])(?:miktex-)?texworks(?:\.exe|[\\/]|$)/i.test(entry))) {
    throw new Error('TeXworks payload in '+name);
   }
@@ -52,7 +78,9 @@ async function extractWindowsBinaries(repository,destination,hooks={}) {
   hooks.onExtract?.(index+1,names.length,name);
   const isCatalog=name==='miktex-zzdb3-2.9.tar.lzma';
   const folder=isCatalog?path.join(destination,'texmf','miktex','config'):destination;
-  execFileSync('tar',['-xf',path.join(repository,name),'-C',folder,...(isCatalog?['package-manifests.ini']:[])],{windowsHide:true});
+  const archiveFile = path.join(repository,name);
+  inspectPackageArchive(archiveFile);
+  execFileSync(TAR_BIN,['-xf',archiveFile,'-C',folder,...(isCatalog?['package-manifests.ini']:[])],{windowsHide:true});
  }
  hooks.onPhase?.('Configuring portable MiKTeX...');
  const {bin}=require('./miktex-portable.cjs').configurePortableRoot(destination);

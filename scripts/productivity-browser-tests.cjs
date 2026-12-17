@@ -130,9 +130,9 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(seedRes.ok, true);
     seededSessionId = seedRes.session.id;
 
-    const startup = page.waitForResponse(r => r.url() === base + '/api/system');
     await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
-    if (!(await (await startup).json()).setupAcknowledged) {
+    const sysRes = await (await context.request.get(base + '/api/system')).json();
+    if (!sysRes.setupAcknowledged) {
       await page.getByRole('button', { name: 'Continue editing only' }).click();
       await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' });
     }

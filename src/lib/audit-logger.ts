@@ -17,9 +17,17 @@ const AUDIT_FILE = path.join(AUDIT_DIR, 'audit.log');
 
 export function logAuditEvent(entry: Omit<AuditEntry, 'timestamp'>): void {
   try {
-    if (!fs.existsSync(AUDIT_DIR)) {
+    if (fs.lstatSync(PROJECTS_DIR, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+    const dirStat = fs.lstatSync(AUDIT_DIR, { throwIfNoEntry: false });
+    if (dirStat?.isSymbolicLink()) return;
+    if (!dirStat) {
       fs.mkdirSync(AUDIT_DIR, { recursive: true });
     }
+    const realProjects = fs.realpathSync(PROJECTS_DIR);
+    const realAudit = fs.realpathSync(AUDIT_DIR);
+    if (!realAudit.startsWith(realProjects.endsWith(path.sep) ? realProjects : realProjects + path.sep)) return;
+    const fileStat = fs.lstatSync(AUDIT_FILE, { throwIfNoEntry: false });
+    if (fileStat?.isSymbolicLink()) return;
 
     const fullEntry: AuditEntry = {
       timestamp: new Date().toISOString(),
@@ -27,11 +35,14 @@ export function logAuditEvent(entry: Omit<AuditEntry, 'timestamp'>): void {
     };
 
     const line = JSON.stringify(fullEntry) + '\n';
-    const size = fs.statSync(AUDIT_FILE, { throwIfNoEntry: false })?.size || 0;
+    const size = fileStat?.size || 0;
     if (size && size + Buffer.byteLength(line) > 5 * 1024 * 1024) {
       for (let index = 3; index >= 1; index--) {
         const previous = index === 1 ? AUDIT_FILE : AUDIT_FILE + '.' + (index - 1);
-        if (fs.existsSync(previous)) fs.renameSync(previous, AUDIT_FILE + '.' + index);
+        const next = AUDIT_FILE + '.' + index;
+        if (fs.lstatSync(previous, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+        if (fs.lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+        if (fs.existsSync(previous)) fs.renameSync(previous, next);
       }
     }
     fs.appendFileSync(AUDIT_FILE, line, 'utf-8');

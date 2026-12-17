@@ -1,3 +1,5 @@
+import { isBlockedPrivateHost } from './security';
+
 export type ReviewProvider = 'gemini' | 'openai' | 'claude' | 'lmstudio' | 'ollama';
 export type ReviewSource = { file: string; text: string };
 export type ReviewEvidence = { id: string; url: string; title: string; text?: string; retrievedAt?: string };
@@ -8,11 +10,7 @@ export function reviewURL(input: string): string | null {
   if (input.length > 2048) return null;
   try {
     const url = new URL(input), host = url.hostname.toLowerCase().replace(/\.$/, '');
-    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || !host.includes('.') || host.includes(':')) return null;
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
-      const [a,b]=host.split('.').map(Number);
-      if (a===0 || a===10 || a===127 || a>=224 || (a===169&&b===254) || (a===172&&b>=16&&b<=31) || (a===192&&(b===168||b===0)) || (a===198&&(b===18||b===19))) return null;
-    }
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || isBlockedPrivateHost(host)) return null;
     url.hash = ''; return url.toString();
   } catch { return null; }
 }

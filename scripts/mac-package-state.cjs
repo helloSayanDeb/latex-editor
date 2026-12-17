@@ -90,7 +90,7 @@ async function reconcileReceipts(item,run,list=listVendorReceipts){
   if(!isTexReceipt(id))throw new Error('Unknown TeX package receipt: '+id);
   if(!Object.hasOwn(current,id))continue;
   if(current[id]!==info){pending.push(id);continue;}
-  await run('sudo',['/usr/sbin/pkgutil','--forget',id]);
+  await run('/usr/bin/sudo',['--','/usr/sbin/pkgutil','--forget',id]);
  }
  return pending;
 }
@@ -119,10 +119,10 @@ async function installRecorded(root,id,invoke,base='/usr/local/texlive',location
  try{
   if(backupId&&!retry){
    const run=require('./setup-core.cjs').run;
-   await run('sudo',['/bin/mkdir','-m','700',backupDirectory({backupId})]);
+   await run('/usr/bin/sudo',['--','/bin/mkdir','-m','700',backupDirectory({backupId})]);
    for(const file of originals){
     checkFileParent(file);
-    await run('sudo',['/bin/cp','-pP',file,backupFile({backupId},file)]);
+    await run('/usr/bin/sudo',['--','/bin/cp','-pP',file,backupFile({backupId},file)]);
    }
    ledger.record(root,{id,backupReady:true});
   }
@@ -144,10 +144,10 @@ async function removeRecordedTree(plan,run) {
  for(const {file,state} of plan){
   if(fs.realpathSync(path.dirname(file))!==path.dirname(file))throw new Error('Changed shared TeX parent: '+file);
   if(state.type==='directory'){
-   await run('sudo',['/bin/rmdir',file]);
+   await run('/usr/bin/sudo',['--','/bin/rmdir',file]);
   }else{
    if(JSON.stringify(inspect(file))!==JSON.stringify(state))throw new Error('Changed shared TeX file: '+file);
-   await run('sudo',['/bin/rm','-f','--',file]);
+   await run('/usr/bin/sudo',['--','/bin/rm','-f','--',file]);
   }
  }
 }
@@ -166,14 +166,17 @@ async function reconcileShared(item,run,locations=shared) {
   if(item.backupId&&before?.type==='file'&&current?.type==='file'&&JSON.stringify(current)===JSON.stringify(after)){
    checkFileParent(file);
    if(fs.lstatSync(file).nlink!==1)throw new Error('Cannot restore a multiply linked file: '+file);
-   await run('sudo',['/bin/cp','-p',backupFile(item,file),file]);
+   const tmp=`${file}.vezquill-restore-${crypto.randomBytes(6).toString('hex')}`;
+   await run('/usr/bin/sudo',['--','/bin/cp','-pP',backupFile(item,file),tmp]);
+   try{await run('/usr/bin/sudo',['--','/bin/mv','-f','--',tmp,file]);}
+   catch(error){await run('/usr/bin/sudo',['--','/bin/rm','-f','--',tmp]).catch(()=>{});throw error;}
   }else if(created&&current?.type==='file'&&['/etc/paths.d/TeX','/etc/manpaths.d/TeX'].includes(file)){
    // Both directories reside under /private/etc on macOS. Reject a redirected parent.
    if(fs.realpathSync(path.dirname(file))!==path.join('/private',path.dirname(file)))throw new Error('Changed system configuration directory: '+file);
-   await run('sudo',['/bin/rm','-f','--',file]);
+   await run('/usr/bin/sudo',['--','/bin/rm','-f','--',file]);
   }else if(created&&ghostscriptFiles.includes(file)&&['link','file'].includes(current?.type)){
    if(fs.realpathSync(path.dirname(file))!==path.dirname(file))throw new Error('Changed Ghostscript binary directory: '+file);
-   await run('sudo',['/bin/rm','-f','--',file]);
+   await run('/usr/bin/sudo',['--','/bin/rm','-f','--',file]);
   }else if((before===null||before?.type==='directory')&&current?.type==='directory'&&recorded){
    for(const entry of plan){
     const name=path.relative(file,entry.file);
@@ -181,7 +184,10 @@ async function reconcileShared(item,run,locations=shared) {
     if(item.backupReady&&installed?.type==='file'&&entry.state.type==='file'&&entry.state.sha256===installed.sha256){
      checkFileParent(entry.file);
      if(fs.lstatSync(entry.file).nlink!==1)throw new Error('Cannot restore a multiply linked file: '+entry.file);
-     await run('sudo',['/bin/cp','-pP',backupFile(item,entry.file),entry.file]);
+     const tmp=`${entry.file}.vezquill-restore-${crypto.randomBytes(6).toString('hex')}`;
+     await run('/usr/bin/sudo',['--','/bin/cp','-pP',backupFile(item,entry.file),tmp]);
+     try{await run('/usr/bin/sudo',['--','/bin/mv','-f','--',tmp,entry.file]);}
+     catch(error){await run('/usr/bin/sudo',['--','/bin/rm','-f','--',tmp]).catch(()=>{});throw error;}
      continue;
     }
     if((!name&&before!==null)||!Object.hasOwn(recorded,name)||JSON.stringify(entry.state)!==JSON.stringify(recorded[name]))continue;
@@ -192,13 +198,14 @@ async function reconcileShared(item,run,locations=shared) {
    if(fs.realpathSync(file)!==file)throw new Error('Changed shared TeX directory: '+file);
    await removeRecordedTree(plan,run);
   }else if(before===null&&after?.type==='directory'&&current?.type==='directory'&&!current.entries.length){
-   await run('sudo',['/bin/rmdir',file]);
+   if(fs.realpathSync(file)!==file)throw new Error('Changed shared TeX directory: '+file);
+   await run('/usr/bin/sudo',['--','/bin/rmdir',file]);
   }
   if(JSON.stringify(inspect(file))!==JSON.stringify(before))pending.push(file);
  }
  return pending;
 }
 async function removeBackups(item,run){
- if(item.backupId)await run('sudo',['/bin/rm','-rf','--',backupDirectory(item)]);
+ if(item.backupId)await run('/usr/bin/sudo',['--','/bin/rm','-rf','--',backupDirectory(item)]);
 }
 module.exports={checkInstallLocation,installRecorded,reconcileShared,reconcileReceipts,removeBackups};

@@ -4,7 +4,6 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const brandPath = require('./brand-path.cjs');
 
 const SUPPORTED_ENGINES = ['pdflatex', 'xelatex', 'lualatex'];
 
@@ -23,7 +22,7 @@ function parseEngineFlag(args) {
 
 function persistDefaultEngine(engine) {
   const dataDir = process.env.VEZQUILL_DATA_DIR || path.resolve(__dirname, '..');
-  const settingsFile = brandPath(dataDir, 'vezquill-settings.json');
+  const settingsFile = path.join(dataDir, 'vezquill-settings.json');
   let current = {};
   try {
     current = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));

@@ -1,7 +1,35 @@
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
 const ledger=require('./install-ledger.cjs'),core=require('./setup-core.cjs'),installSettings=require('./install-settings.cjs');
 const {choose,question,confirmChoice,renderHeader,spinTask,showNote,showOutro,logSuccess,logInfo,logWarn}=require('./setup-terminal.cjs');
-const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Lemmata Setup.lnk','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
+const PS_BIN=process.platform==='win32'?path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
+const generated=['node_modules','.next','tmp','temp','out','tsconfig.tsbuildinfo','next-env.d.ts','Vezquill Setup.lnk','public/vezquill.ico','public/vendor/pdf.min.mjs','public/vendor/pdf.worker.min.mjs','public/vendor/pdfjs','public/vendor/PDFJS-LICENSE'];
+function isMatchingBridgeProcess(pid,startedAt){
+ if(!Number.isInteger(pid)||pid<=1||pid===process.pid)return false;
+ try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH')return false;}
+ try{
+  if(process.platform==='win32'){
+   const out=cp.execFileSync(PS_BIN,['-NoProfile','-NonInteractive','-Command',`$p=Get-CimInstance Win32_Process -Filter "ProcessId=${pid}";if($p){[pscustomobject]@{cmd=$p.CommandLine;start=$p.CreationDate.ToUniversalTime().ToString('o')}|ConvertTo-Json -Compress}`],{encoding:'utf8',windowsHide:true,timeout:5000}).trim();
+   if(!out)return false;
+   const info=JSON.parse(out);
+   if(typeof info.cmd!=='string'||!/crawl4ai-bridge\.py/i.test(info.cmd))return false;
+   if(startedAt&&info.start){
+    const expectedMs=Date.parse(startedAt),actualMs=Date.parse(info.start);
+    if(Number.isFinite(expectedMs)&&Number.isFinite(actualMs)&&Math.abs(actualMs-expectedMs)>120000)return false;
+   }
+   return true;
+  }
+  const out=cp.execFileSync('/bin/ps',['-p',String(pid),'-o','lstart=,command='],{encoding:'utf8',timeout:5000}).trim();
+  if(!out||!/crawl4ai-bridge\.py/.test(out))return false;
+  if(startedAt){
+   const parts=out.match(/^([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d+:\d+:\d+\s+\d{4})\s+(.*)$/);
+   if(parts){
+    const expectedMs=Date.parse(startedAt),actualMs=Date.parse(parts[1]);
+    if(Number.isFinite(expectedMs)&&Number.isFinite(actualMs)&&Math.abs(actualMs-expectedMs)>120000)return false;
+   }
+  }
+  return true;
+ }catch{return false;}
+}
 const compilerIds=['tiny','texlive','miktex','basictex','mactex'];
 function resolveChatHistoryDir(){
  const explicit=process.env.VEZQUILL_CHAT_HISTORY_DIR?.trim();
@@ -28,16 +56,20 @@ async function removeComponent(root,item){
    const pidFile=path.join(target,'bridge.pid');
    try{
     if(fs.lstatSync(pidFile,{throwIfNoEntry:false})?.isFile()){
-     const pid=Number(fs.readFileSync(pidFile,'utf8').trim());
-     if(Number.isInteger(pid)&&pid>0){try{process.kill(pid);}catch{}}
+     const raw=fs.readFileSync(pidFile,'utf8').trim();
+     let pid=NaN,startedAt=null;
+     if(raw.startsWith('{')){const parsed=JSON.parse(raw);pid=Number(parsed?.pid);startedAt=parsed?.startedAt||null;}
+     else if(/^\d+$/.test(raw)){pid=Number(raw);}
+     if(isMatchingBridgeProcess(pid,startedAt)){try{process.kill(pid);}catch{}}
     }
    }catch{}
   }
   if(item.id==='node'&&process.execPath.startsWith(target+path.sep)&&process.platform==='win32'){
    const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vezquill-remove-node-')),request=path.join(temp,'request.json');
-   fs.writeFileSync(request,JSON.stringify({pid:process.pid,target,id:ledger.read(root).id,root}));
+   const startedAt=new Date(Date.now()-Math.floor(process.uptime()*1000)).toISOString();
+   fs.writeFileSync(request,JSON.stringify({pid:process.pid,startedAt,target,id:ledger.read(root).id,root}));
    ledger.record(root,{id:'node',status:'removal-pending'});
-   const child=require('node:child_process').spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});
+   const child=cp.spawn(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-runtime.ps1'),'-Request',request],{detached:true,stdio:'ignore',windowsHide:true});
    await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
    child.unref();
    await logInfo('Node removal will start after this uninstaller exits. If it fails, see '+request+'.log');
@@ -55,7 +87,7 @@ async function removeComponent(root,item){
  }
  if(item.kind==='mac-package'&&['basictex','mactex'].includes(item.id)&&process.platform==='darwin'){
   if(!item.paths?.length&&!item.after)throw new Error('No verified created paths were recorded. Use the vendor repair/uninstall tools.');
-  for(const target of item.paths){if(!/^\/usr\/local\/texlive\/\d{4}(basic)?$/.test(target))throw new Error('Invalid package path.');if(!fs.existsSync(target))continue;if(fs.realpathSync(target)!==target)throw new Error('Changed package path.');await core.run('sudo',['/bin/rm','-rf','--',target]);}
+  for(const target of item.paths){if(!/^\/usr\/local\/texlive\/\d{4}(basic)?$/.test(target))throw new Error('Invalid package path.');if(!fs.existsSync(target))continue;if(fs.realpathSync(target)!==target)throw new Error('Changed package path.');await core.run('/usr/bin/sudo',['--','/bin/rm','-rf','--',target]);}
   const pending=await require('./mac-package-state.cjs').reconcileShared(item,core.run);
   if(pending.length){
    ledger.record(root,{id:item.id,status:'shared-cleanup-pending'});
@@ -90,7 +122,7 @@ function cleanupPreview(root,data,settingsMode){
    lines.push((receipt.settings.original===null?'Remove installed settings at ':'Restore previous settings at ')+receipt.settings.file);
   }
  }
- if(fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
+ if(fs.existsSync(path.join(root,'.vezquill-shortcuts.json')))lines.push('Remove recorded Vezquill shortcuts that still point to this installation.');
  lines.push(receipt.sourceManifestHash?'Remove unchanged downloaded source files.':'Keep source checkout.');
  lines.push('Keep papers, snapshots and reviews in '+path.resolve(data,'projects'));
  lines.push('Keep personal AI chat history in '+resolveChatHistoryDir());
@@ -120,8 +152,8 @@ async function removeInstallation(root,data,options={}){
  const failures=[];
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
- if(process.platform==='win32'&&fs.existsSync(require('./brand-path.cjs')(root,'.vezquill-shortcuts.json'))){
-  await attempt('Windows shortcuts',()=>core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
+ if(process.platform==='win32'&&fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))){
+  await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
  }
  for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache'||item.id==='crawl4ai')){
   await attempt(item.id,()=>removeComponent(root,item));

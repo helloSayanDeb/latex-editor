@@ -22,6 +22,7 @@ import { useAppDialog } from '@/components/AppDialog';
 import { Dropdown } from '@/components/Dropdown';
 import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
 import { ChatMarkdown } from '@/components/ai/ChatMarkdown';
+import { safeExternalUrl } from '@/lib/security';
 import type {
   ChatHistoryMessage,
   ChatHistorySession,
@@ -837,13 +838,15 @@ export function AIChatHistoryModal({
                                     className="assist-source-chip"
                                     title={src.url}
                                     onClick={async () => {
+                                      const safeUrl = safeExternalUrl(src.url);
+                                      if (!safeUrl) return;
                                       const ok = await ask({
                                         title: 'Open research source?',
-                                        message: src.url,
+                                        message: safeUrl,
                                         confirmLabel: 'Open source',
                                         cancelLabel: 'Cancel',
                                       });
-                                      if (ok) window.open(src.url, '_blank', 'noopener,noreferrer');
+                                      if (ok) window.open(safeUrl, '_blank', 'noopener,noreferrer');
                                     }}
                                   >
                                     <ExternalLink size={11} aria-hidden="true" />

@@ -1,7 +1,10 @@
-import { execFileSync } from 'child_process';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
-import { configureCompilerEnvironment, resolveTool } from './vezquill-environment';
+import { configureCompilerEnvironment, resolveTool, sanitizedChildEnv } from './vezquill-environment';
+
+const execute = promisify(execFile);
 
 export interface SyncTexEditResult {
   file: string;
@@ -12,20 +15,20 @@ export interface SyncTexEditResult {
 /**
  * PDF -> Source: find source file and line for clicked page and coordinates
  */
-export function querySyncTexEdit(
+export async function querySyncTexEdit(
   workDir: string,
   pdfFile: string,
   page: number,
   x: number,
   y: number
-): SyncTexEditResult | null {
+): Promise<SyncTexEditResult | null> {
   configureCompilerEnvironment();
   try {
     const fullPdf = path.join(workDir, pdfFile);
     if (!fs.existsSync(fullPdf)) return null;
 
     const executable = resolveTool('synctex'); if (!executable) return null;
-    const out = execFileSync(executable, ['edit', '-o', `${page}:${x}:${y}:${pdfFile}`], { cwd: workDir, timeout: 5000, windowsHide: true, env: process.env }).toString();
+    const { stdout: out } = await execute(executable, ['edit', '-o', `${page}:${x}:${y}:${pdfFile}`], { cwd: workDir, timeout: 5000, maxBuffer: 256 * 1024, windowsHide: true, env: sanitizedChildEnv() });
 
     let line = 1;
     let column = 1;
@@ -54,14 +57,14 @@ export function querySyncTexEdit(
   }
 }
 
-export function querySyncTexView(dir:string,pdf:string,file:string,line:number,column:number){
+export async function querySyncTexView(dir:string,pdf:string,file:string,line:number,column:number){
   configureCompilerEnvironment();
   try {
     const tool=resolveTool('synctex');
     if(!tool)return null;
     const {root}=JSON.parse(fs.readFileSync(path.join(dir,'source-root.json'),'utf8'));
     const source=path.join(root,file).replaceAll('\\','/');
-    const output=execFileSync(tool,['view','-i',line+':'+column+':'+source,'-o',pdf],{cwd:dir,encoding:'utf8',timeout:5000,windowsHide:true});
+    const { stdout: output } = await execute(tool,['view','-i',line+':'+column+':'+source,'-o',pdf],{cwd:dir,encoding:'utf8',timeout:5000,maxBuffer:256*1024,windowsHide:true,env:sanitizedChildEnv()});
     const page=Number(output.match(/^Page:(\d+)/m)?.[1]);
     const x=Number(output.match(/^x:([\d.-]+)/m)?.[1]);
     const y=Number(output.match(/^y:([\d.-]+)/m)?.[1]);

@@ -192,7 +192,7 @@ function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
           const content = fs.readFileSync(srcFile);
           const tmpDest = `${destFile}.tmp-${process.pid}-${crypto.randomUUID()}`;
           try {
-            fs.writeFileSync(tmpDest, content, { mode: 0o600 });
+            fs.writeFileSync(tmpDest, content, { mode: 0o600, flag: 'wx' });
             fs.renameSync(tmpDest, destFile);
             fs.rmSync(srcFile, { force: true });
             migratedAny = true;

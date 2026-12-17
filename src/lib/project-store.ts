@@ -339,6 +339,30 @@ export function createSnapshot(
   snapshot: { name?: string; type: 'auto' | 'manual'; files: Record<string, string>; activeFile: string }
 ): SnapshotItem {
   const snapDir = getSnapshotsDir(projectId);
+  if (snapshot.name !== undefined && (typeof snapshot.name !== 'string' || snapshot.name.trim().length > 160)) {
+    throw new Error('Snapshot name must be 160 characters or fewer.');
+  }
+  if (typeof snapshot.activeFile !== 'string' || !validateFilename(snapshot.activeFile)) {
+    throw new Error('Invalid snapshot active file.');
+  }
+  if (!snapshot.files || typeof snapshot.files !== 'object' || Array.isArray(snapshot.files)) {
+    throw new Error('Snapshot files must be an object.');
+  }
+  const fileEntries = Object.entries(snapshot.files);
+  if (fileEntries.length > 200) {
+    throw new Error('Snapshot supports up to 200 files.');
+  }
+  for (const [fileName, content] of fileEntries) {
+    if (!validateFilename(fileName) || typeof content !== 'string') {
+      throw new Error('Invalid snapshot file.');
+    }
+  }
+  if (snapshot.type === 'manual') {
+    const manualCount = fs.readdirSync(snapDir).filter(f => f.startsWith('manual_') && f.endsWith('.json')).length;
+    if (manualCount >= 100) {
+      throw new Error('Maximum 100 manual snapshots per project reached. Delete older snapshots first.');
+    }
+  }
   const now = new Date();
   const timestamp = now.toISOString();
   const safeTime = timestamp.replace(/[:.]/g, '-');
@@ -346,9 +370,10 @@ export function createSnapshot(
   const filename = `${snapId}.json`;
   const filePath = path.join(snapDir, filename);
 
+  const trimmedName = typeof snapshot.name === 'string' ? snapshot.name.trim() : '';
   const snapData: SnapshotItem = {
     id: snapId,
-    name: snapshot.name || (snapshot.type === 'auto' ? `Auto-Save ${now.toLocaleTimeString()}` : 'Manual Snapshot'),
+    name: trimmedName || (snapshot.type === 'auto' ? `Auto-Save ${now.toLocaleTimeString()}` : 'Manual Snapshot'),
     type: snapshot.type,
     timestamp,
     files: snapshot.files,
@@ -358,11 +383,11 @@ export function createSnapshot(
 
   const jsonStr = JSON.stringify(snapData);
   snapData.sizeBytes = Buffer.byteLength(jsonStr, 'utf-8');
-  const temp=filePath+'.tmp';
+  const temp = `${filePath}.${crypto.randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(temp, JSON.stringify(snapData), {flag:'wx',flush:true});
-    fs.renameSync(temp,filePath);
-  } finally { fs.rmSync(temp,{force:true}); }
+    fs.writeFileSync(temp, JSON.stringify(snapData), { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(temp, filePath);
+  } finally { fs.rmSync(temp, { force: true }); }
 
   if (snapshot.type === 'auto') {
     pruneAutoSnapshots(projectId, 50);
@@ -389,7 +414,8 @@ export function listSnapshots(projectId: string): { items: SnapshotItem[]; autoC
   for (const f of files) {
     try {
       const fullPath = path.join(snapDir, f);
-      const stat = fs.statSync(fullPath);
+      const stat = fs.lstatSync(fullPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) continue;
       totalSizeBytes += stat.size;
       const data = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as SnapshotItem;
       data.sizeBytes = stat.size;
@@ -409,9 +435,15 @@ export function listSnapshots(projectId: string): { items: SnapshotItem[]; autoC
 
 export function deleteSnapshot(projectId: string, snapshotId: string): boolean {
   const snapDir = getSnapshotsDir(projectId);
-  const safeId = snapshotId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const filePath = path.join(snapDir, `${safeId}.json`);
-  if (fs.existsSync(filePath)) {
+  if (typeof snapshotId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(snapshotId)) {
+    throw new Error('Invalid snapshot identifier.');
+  }
+  const filePath = path.join(snapDir, `${snapshotId}.json`);
+  const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (stat?.isSymbolicLink()) {
+    throw new Error('Refusing symlinked snapshot file.');
+  }
+  if (stat?.isFile()) {
     fs.unlinkSync(filePath);
     return true;
   }

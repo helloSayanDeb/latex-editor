@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     if (typeof body.document !== 'string' || body.document.length > 300000) {
       return NextResponse.json({ error: 'Spell checking supports documents up to 300,000 characters.' }, { status: 400 });
     }
-    const ignored = new Set(Array.isArray(body.ignored) ? body.ignored.filter((word: unknown) => typeof word === 'string').slice(0, 2000) : []);
+    const ignored = new Set(Array.isArray(body.ignored) ? body.ignored.filter((word: unknown): word is string => typeof word === 'string').slice(0, 2000).map((word: string) => word.toLowerCase()) : []);
     const issues = proseWords(body.document).filter(item => !ignored.has(item.word.toLowerCase()) && !spell.correct(item.word));
     return NextResponse.json({ issues: issues.slice(0, 500), truncated: issues.length > 500 });
   } catch {

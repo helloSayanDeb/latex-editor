@@ -12,6 +12,9 @@ const api = repoApi + '/releases/latest';
 const SHA_RE = /^[a-f0-9]{40}$/;
 const GH_HEADERS = {Accept: 'application/vnd.github+json', 'User-Agent': 'Vezquill-update'};
 const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
+const TAR_BIN = process.platform === 'win32'
+  ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  : '/usr/bin/tar';
 
 function compareVersions(a, b) {
   const pa = String(a).split('.').map(Number);
@@ -68,13 +71,14 @@ function assertNoSymlinks(dir) {
   }
 }
 
-function inspectTarArchive(archive) {
-  const listing = execFileSync('tar', ['-tf', archive], {
+function inspectTarArchive(archive, {requireSingleRoot = true} = {}) {
+  const listing = execFileSync(TAR_BIN, ['-tf', archive], {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 16 * 1024 * 1024,
   });
   let rootName = null;
+  let entryCount = 0;
   for (const rawLine of listing.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line === 'pax_global_header' || line === '.' || line === './') continue;
@@ -86,11 +90,14 @@ function inspectTarArchive(archive) {
     if (!parts.length || parts.some(p => p === '..' || p === '.')) {
       throw Error('Invalid traversal path in source archive.');
     }
-    if (!rootName) rootName = parts[0];
-    else if (parts[0] !== rootName) throw Error('Unexpected multi-root archive layout.');
+    entryCount++;
+    if (requireSingleRoot) {
+      if (!rootName) rootName = parts[0];
+      else if (parts[0] !== rootName) throw Error('Unexpected multi-root archive layout.');
+    }
   }
-  if (!rootName) throw Error('Empty source archive.');
-  const verbose = execFileSync('tar', ['-tvf', archive], {
+  if (!entryCount) throw Error('Empty source archive.');
+  const verbose = execFileSync(TAR_BIN, ['-tvf', archive], {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 16 * 1024 * 1024,
@@ -211,7 +218,8 @@ async function stageReleaseFromAsset(release, expectedVersion, receipt, root, te
   const archive = path.join(cache, name);
   await download(asset, archive);
   try {
-    await run('tar', ['-xf', archive, '-C', temp]);
+    inspectTarArchive(archive, {requireSingleRoot: false});
+    await run(TAR_BIN, ['-xf', archive, '-C', temp]);
   } finally {
     fs.rmSync(archive, {force: true});
   }
@@ -273,12 +281,15 @@ async function maintain(root, version, targetRevision = null, prepare = undefine
         revision = targetRevision;
         extra = {releaseDigest: staged.releaseDigest};
       } else {
+        if (process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE !== '1') {
+          throw Error('Target revision does not match a SHA-256 verified release asset. Set VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE=1 to allow unverified commit tarball updates.');
+        }
         const cache = ledger.assertOwned(root, receipt.components.find(c => c.id === 'npm-cache'));
         const archive = path.join(cache, 'vezquill-' + targetRevision.slice(0, 12) + '.tar.gz');
         try {
           await downloadTarball('https://codeload.github.com/helloSayanDeb/latex-editor/tar.gz/' + targetRevision, archive);
           inspectTarArchive(archive);
-          await run('tar', ['-xf', archive, '-C', temp]);
+          await run(TAR_BIN, ['-xf', archive, '-C', temp]);
         } finally {
           fs.rmSync(archive, {force: true});
         }

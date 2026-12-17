@@ -12,7 +12,7 @@ try {
  const local=path.join(fixture,'local'),temp=path.join(fixture,'temp');
  fs.mkdirSync(temp);fs.mkdirSync(scripts,{recursive:true});
  fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),path.join(scripts,'uninstall-windows.ps1'));
- const id=crypto.randomUUID(),target=path.join(local,'Lemmata','toolchains',id,'node');
+ const id=crypto.randomUUID(),target=path.join(local,'Vezquill','toolchains',id,'node');
  const chatHistoryRoot=path.join(local,'Vezquill','chat-history');
  const chatSessions=path.join(chatHistoryRoot,'sessions');
  const chatId=crypto.randomUUID();

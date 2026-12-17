@@ -8,7 +8,7 @@ import { runCompiler } from '@/lib/compiler-process';
 import { configureCompilerEnvironment, resolveTool, resolveCompanionTool, getToolVersionAsync } from '@/lib/vezquill-environment';
 import { compilerFailure } from '@/lib/compiler-failure';
 import { resolveCompileDirectives } from '@/lib/compile-directives';
-import { sanitizePath, sanitizeProjectId, validateFilename } from '@/lib/security';
+import { sanitizePath, sanitizeProjectId, validateFilename, publicErrorMessage } from '@/lib/security';
 import { logAuditEvent } from '@/lib/audit-logger';
 import { readRequestJSON, readRequestText, acquireJob } from '@/lib/request-limits';
 import { compilerEnvironment, validateCompileFiles } from '@/lib/compile-policy';
@@ -47,6 +47,9 @@ export async function POST(req: NextRequest) {
       fs.writeFileSync(target, content.startsWith('data:') && content.includes(';base64,') ? Buffer.from(content.split(';base64,')[1], 'base64') : content);
     }
     const baseName = path.parse(mainFile).name;
+    if (!baseName || baseName.startsWith('-') || sanitizePath(baseName + '.tex') !== baseName + '.tex') {
+      throw new Error('Invalid main filename.');
+    }
     // No shell interpolation. TeX file IO restrictions complement disabled shell escape.
     const env = compilerEnvironment(process.env, tmpDir);
     const sourceDirectory = path.dirname(path.join(tmpDir, mainFile));
@@ -74,7 +77,7 @@ export async function POST(req: NextRequest) {
       passes = await runBuildRecipe(recipe, compile, async () => {
         const auxPath = path.join(tmpDir, baseName + '.aux');
         const aux = fs.existsSync(auxPath) ? fs.readFileSync(auxPath,'utf8') : '';
-        if (fs.existsSync(path.join(tmpDir, baseName + '.bcf'))) { await run('biber',[baseName]); return true; }
+        if (fs.existsSync(path.join(tmpDir, baseName + '.bcf'))) { await run('biber',['--', baseName]); return true; }
         if (/\\bibdata\{/.test(aux)) { await run('bibtex',[baseName]); return true; }
         return false;
       }, buildLog, async () => {
@@ -105,16 +108,41 @@ export async function POST(req: NextRequest) {
     const mapId=crypto.randomUUID();
     const synctex = path.join(tmpDir,baseName+'.synctex.gz');
     if (fs.existsSync(synctex) && fs.existsSync(path.join(PROJECTS_DIR,projectId,'project.json'))) {
-      const cache = path.join(PROJECTS_DIR,projectId,'.synctex_cache');
-      fs.mkdirSync(cache,{recursive:true});
-      fs.copyFileSync(pdfPath,path.join(cache,baseName+'.pdf'));
-      fs.copyFileSync(synctex,path.join(cache,baseName+'.synctex.gz'));
-      fs.writeFileSync(path.join(cache,'source-root.json'),JSON.stringify({root:tmpDir,mapId,pdf:baseName+'.pdf'}));
+      const projectDir = path.join(/*turbopackIgnore: true*/ PROJECTS_DIR, projectId);
+      if (fs.lstatSync(/*turbopackIgnore: true*/ projectDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new Error('Refusing symlinked project directory.');
+      }
+      const cache = path.join(projectDir, '.synctex_cache');
+      const cacheStat = fs.lstatSync(cache, { throwIfNoEntry: false });
+      if (cacheStat?.isSymbolicLink() || (cacheStat && !cacheStat.isDirectory())) {
+        throw new Error('Refusing symlinked SyncTeX cache directory.');
+      }
+      fs.mkdirSync(cache, { recursive: true });
+      if (fs.lstatSync(cache).isSymbolicLink()) {
+        throw new Error('Refusing symlinked SyncTeX cache directory.');
+      }
+      const writeCacheAtomically = (targetPath: string, data: Buffer | string) => {
+        if (fs.lstatSync(targetPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+          throw new Error('Refusing symlinked SyncTeX cache file.');
+        }
+        const tmpFile = `${targetPath}.${crypto.randomUUID()}.tmp`;
+        try {
+          fs.writeFileSync(tmpFile, data, { flag: 'wx', mode: 0o600 });
+          fs.renameSync(tmpFile, targetPath);
+        } finally {
+          fs.rmSync(tmpFile, { force: true });
+        }
+      };
+      writeCacheAtomically(path.join(cache, baseName + '.pdf'), pdf);
+      writeCacheAtomically(path.join(cache, baseName + '.synctex.gz'), fs.readFileSync(synctex));
+      writeCacheAtomically(path.join(cache, 'source-root.json'), JSON.stringify({ root: tmpDir, mapId, pdf: baseName + '.pdf' }));
     }
     logAuditEvent({action:'compile',project:projectId,engine,success:true,durationMs:Date.now()-start});
-    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${baseName}.pdf"`,'X-SyncTeX-Map':mapId,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
+    const asciiBase = baseName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^[-.]+/, '') || 'document';
+    const utf8Filename = encodeURIComponent(`${baseName}.pdf`).replace(/['()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${asciiBase}.pdf"; filename*=UTF-8''${utf8Filename}`,'X-SyncTeX-Map':mapId,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
   } catch (err) {
-    return NextResponse.json({success:false,log:(err as Error).message},{status:400});
+    return NextResponse.json({success:false,log:publicErrorMessage(err, 'Compilation failed.')},{status:400});
   } finally {
     release();
     if (tmpDir) {

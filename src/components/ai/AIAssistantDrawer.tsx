@@ -41,6 +41,7 @@ import { AIChatHistoryModal } from './AIChatHistoryModal';
 import { cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
 import { Mascot } from '../Mascot';
 import { sharedSource, conversationScope, type SourceSharing } from '@/lib/ai-privacy';
+import { safeExternalUrl } from '@/lib/security';
 import {
   Sparkles,
   Send,
@@ -2621,13 +2622,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                             className="assist-source-chip"
                             title={src.url}
                             onClick={async () => {
+                              const safeUrl = safeExternalUrl(src.url);
+                              if (!safeUrl) return;
                               const ok = await ask({
                                 title: 'Open research source?',
-                                message: src.url,
+                                message: safeUrl,
                                 confirmLabel: 'Open source',
                                 cancelLabel: 'Cancel',
                               });
-                              if (ok) window.open(src.url, '_blank', 'noopener,noreferrer');
+                              if (ok) window.open(safeUrl, '_blank', 'noopener,noreferrer');
                             }}
                           >
                             <ExternalLink size={11} aria-hidden="true" />

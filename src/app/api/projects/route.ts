@@ -1,7 +1,7 @@
 import { notifyServerActivity, readRequestJSON } from '@/lib/request-limits';
 import { NextRequest, NextResponse } from 'next/server';
 import { listProjects, saveProject, ensureDefaultProject, WELCOME_LATEX_CONTENT, WELCOME_BIB_CONTENT, defaultEngine } from '@/lib/project-store';
-import { sanitizeProjectId } from '@/lib/security';
+import { sanitizeProjectId, publicErrorMessage } from '@/lib/security';
 import { logAuditEvent } from '@/lib/audit-logger';
 
 export async function GET() {
@@ -10,7 +10,7 @@ export async function GET() {
     const projects = listProjects();
     return NextResponse.json({ ok: true, projects });
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: publicErrorMessage(err, 'Failed to list projects.') }, { status: 500 });
   }
 }
 
@@ -46,6 +46,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, metadata, id });
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: publicErrorMessage(err, 'Failed to create project.') }, { status: 500 });
   }
 }

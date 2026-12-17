@@ -1,11 +1,45 @@
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ledger=require('./install-ledger.cjs');
 const core=require('./setup-core.cjs');
+const PS_BIN=process.platform==='win32'?path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
 const {
  choose,question,pressEnter,confirmChoice,renderHeader,
  spinTask,showNote,showOutro,logStep,logSuccess,logInfo,logWarn,loadClack,
 }=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
+
+function isSameOrUnder(candidate,base){
+ const norm=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
+ const c=norm(candidate),b=norm(base);
+ return c===b||c.startsWith(b.endsWith(path.sep)?b:b+path.sep);
+}
+function validateCompilerBinDirectory(rawDir){
+ const directory=typeof rawDir==='string'?rawDir.trim():'';
+ if(!directory||directory.startsWith('\\\\')||directory.startsWith('//')||!path.isAbsolute(directory)){
+  throw new Error('Choose an existing local absolute compiler directory.');
+ }
+ const st=fs.lstatSync(directory,{throwIfNoEntry:false});
+ if(!st||st.isSymbolicLink()||!st.isDirectory()){
+  throw new Error('Choose an existing non-linked compiler directory.');
+ }
+ const real=fs.realpathSync(directory);
+ const tempRoots=[os.tmpdir()];
+ try{tempRoots.push(fs.realpathSync(os.tmpdir()));}catch{}
+ if(tempRoots.some(tmp=>isSameOrUnder(directory,tmp)||isSameOrUnder(real,tmp))){
+  throw new Error('Temporary directories cannot be used as compiler bin directories.');
+ }
+ const projectRoots=[path.resolve(root,'projects'),path.resolve(data,'projects')];
+ for(const p of [...projectRoots]){
+  try{projectRoots.push(fs.realpathSync(p));}catch{}
+ }
+ if(projectRoots.some(proj=>isSameOrUnder(directory,proj)||isSameOrUnder(real,proj))){
+  throw new Error('Project directories cannot be used as compiler bin directories.');
+ }
+ if(!core.engines.some(engine=>Boolean(core.resolve(engine,[directory])))){
+  throw new Error('Compiler directory does not contain pdflatex, xelatex, or lualatex.');
+ }
+ return directory;
+}
 
 async function runChildWizard(scriptArgs, cwd) {
  const code = await new Promise((resolve, reject) => {
@@ -157,7 +191,7 @@ async function main(){
  }
  if(action==='run')return launch(root,data,{desktop:flags.has('--run')});
  if(action==='repair' && sourceManifestHash){
-  if(process.platform==='win32')return core.run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'bootstrap.ps1'),'-InstallDirectory',root,'-Update']);
+  if(process.platform==='win32')return core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'bootstrap.ps1'),'-InstallDirectory',root,'-Update']);
   return core.run('/bin/bash',[path.join(root,'bootstrap.sh'),'--update'],{env:{...process.env,VEZQUILL_INSTALL_DIRECTORY:root}});
  }
  if(action==='install')flags.add('--no-launch');
@@ -173,8 +207,10 @@ async function main(){
    const match=added?.match(/\badded\s+(\d+)\s+packages?/i);
    return match?`Installed dependencies (${match[1]} packages)`:'Installed application dependencies';
   };
-  if(process.platform==='win32')await core.runWithTaskLog('Installing application dependencies (npm ci)','powershell.exe',['-NoProfile','-Command','& npm.cmd ci --omit=dev --no-audit --no-fund; exit $LASTEXITCODE'],options,{successMessage:npmSummary});
-  else await core.runWithTaskLog('Installing application dependencies (npm ci)','npm',['ci','--omit=dev','--no-audit','--no-fund'],options,{successMessage:npmSummary});
+  const npmCli=path.join(path.dirname(process.execPath),process.platform==='win32'?'node_modules/npm/bin/npm-cli.js':'../lib/node_modules/npm/bin/npm-cli.js');
+  if(fs.existsSync(npmCli))await core.runWithTaskLog('Installing application dependencies (npm ci)',process.execPath,[npmCli,'ci','--omit=dev','--no-audit','--no-fund'],options,{successMessage:npmSummary});
+  else if(process.platform!=='win32')await core.runWithTaskLog('Installing application dependencies (npm ci)','npm',['ci','--omit=dev','--no-audit','--no-fund'],options,{successMessage:npmSummary});
+  else throw new Error('npm CLI was not found alongside Node.js.');
   // Stage B transition: @clack/prompts is now inside node_modules.
   await loadClack();
   await core.runWithTaskLog('Syncing offline PDF assets',process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options,{successMessage:lines=>{const ver=[...lines].reverse().find(l=>/PDF\.js\s+[\d.]+/i.test(l))?.match(/PDF\.js\s+([\d.]+)/i)?.[1];return ver?`Synced offline PDF assets (PDF.js ${ver})`:'Synced offline PDF assets';}});
@@ -207,11 +243,13 @@ async function main(){
   if(choice==='partial')break;
   try{
    if(choice.startsWith('reuse:')){
-    const directory=choice.slice(6);
-    if(!path.isAbsolute(directory)||!fs.statSync(directory).isDirectory())throw new Error('Compiler directory is no longer available.');
+    const directory=validateCompilerBinDirectory(choice.slice(6));
     require('./install-settings.cjs').write(root,data,{binDirectory:directory});
    }
-   else if(choice==='custom'){const directory=await question('Absolute compiler bin directory:');if(!path.isAbsolute(directory)||!fs.statSync(directory).isDirectory())throw new Error('Choose an existing absolute directory.');require('./install-settings.cjs').write(root,data,{binDirectory:directory});}
+   else if(choice==='custom'){
+    const directory=validateCompilerBinDirectory(await question('Absolute compiler bin directory:'));
+    require('./install-settings.cjs').write(root,data,{binDirectory:directory});
+   }
    else if(choice!=='retry'){
     let option=core.distributions().find(item=>item.value===choice);
     let size;
@@ -252,7 +290,9 @@ async function main(){
 async function launch(targetRoot=root,targetData=data,{desktop=flags.has('--run')}={}){
  const port=Number(process.env.VEZQUILL_PORT||2303);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid VEZQUILL_PORT.');
  const url=`http://127.0.0.1:${port}/`;
- const openBrowser=()=>process.platform==='win32'?core.run('rundll32.exe',['url.dll,FileProtocolHandler',url]):core.run(process.platform==='darwin'?'open':'xdg-open',[url]);
+ const openBrowser=()=>process.platform==='win32'
+  ?core.run(path.join(process.env.SystemRoot||'C:\\Windows','System32','rundll32.exe'),['url.dll,FileProtocolHandler',url])
+  :core.run(process.platform==='darwin'?'/usr/bin/open':(fs.existsSync('/usr/bin/xdg-open')?'/usr/bin/xdg-open':'xdg-open'),[url]);
  const available=await core.isPortAvailable(port);
  if(!available){
   const page=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {PROJECTS_DIR} from '@/lib/data-path';
-import {sanitizeProjectId, validateFilename} from '@/lib/security';
+import {sanitizeProjectId, validateFilename, publicErrorMessage} from '@/lib/security';
 import {getProject,listProjects,saveProject,deleteProject} from '@/lib/project-store';
 import {
   emptyRecycleBin,
@@ -19,7 +19,7 @@ import {
   restoreFolder,
   setFolder,
 } from '@/lib/project-library';
-import {readRequestJSON} from '@/lib/request-limits';
+import {acquireJob, readRequestJSON} from '@/lib/request-limits';
 import type {NextRequest} from 'next/server';
 import {randomUUID} from 'node:crypto';
 
@@ -83,6 +83,8 @@ function library(extra:Record<string,unknown>={}){
 }
 export function GET(){return library();}
 export async function POST(req:NextRequest){
+  const release = acquireJob('library-mutation', 1);
+  if (!release) return Response.json({ error: 'Another library operation is already running.' }, { status: 429 });
   try{
     const {id,action,settings,confirm,name:input,color,oldPath,newPath,targetParent}=await readRequestJSON(req,8192);
     if(action==='folder'||action==='removeFolder'){
@@ -129,5 +131,6 @@ export async function POST(req:NextRequest){
       }else throw Error('Unknown library action.');
     }
     return library();
-  }catch(e){return Response.json({error:(e as Error).message},{status:400});}
+  }catch(e){return Response.json({error:publicErrorMessage(e, 'Library operation failed.')},{status:400});}
+  finally{release();}
 }

@@ -1,15 +1,17 @@
-import { readRequestJSON } from '@/lib/request-limits';
+import { acquireJob, readRequestJSON } from '@/lib/request-limits';
 import { PROJECTS_DIR } from '@/lib/data-path';
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 import { querySyncTexEdit,querySyncTexView } from '@/lib/synctex';
-import { sanitizeProjectId, sanitizePath } from '@/lib/security';
+import { sanitizeProjectId, sanitizePath, publicErrorMessage } from '@/lib/security';
 import { resolveTool } from '@/lib/vezquill-environment';
 
 export async function POST(req: NextRequest) {
+  const release = acquireJob('synctex', 2);
+  if (!release) return NextResponse.json({ ok: false, error: 'SyncTeX is busy. Retry shortly.' }, { status: 429 });
   try {
-    const body = await readRequestJSON(req);
+    const body = await readRequestJSON(req, 8192);
     const { action, projectId = 'default', pdfFile = 'main.pdf', page, x, y } = body;
 
     const cleanId = sanitizeProjectId(projectId);
@@ -35,7 +37,7 @@ export async function POST(req: NextRequest) {
       const column=body.column!==undefined?body.column:1;
       if(typeof file!=='string'||sanitizePath(file)!==file||!file.endsWith('.tex')||!Number.isSafeInteger(line)||line<1||!Number.isSafeInteger(column)||column<1)
         return NextResponse.json({error:'Choose a valid source line.'},{status:400});
-      const result=querySyncTexView(cacheDir,pdfFile,file,line,column);
+      const result=await querySyncTexView(cacheDir,pdfFile,file,line,column);
       return result?NextResponse.json({ok:true,result}):NextResponse.json({error:'No PDF location for this line. Try a line of body text.'},{status:404});
     }
     if (action === 'edit') {
@@ -43,7 +45,7 @@ export async function POST(req: NextRequest) {
       if (!Number.isInteger(page) || page < 1 || !Number.isFinite(x) || !Number.isFinite(y)) {
         return NextResponse.json({ ok: false, error: 'Page, x, and y coordinates are required' }, { status: 400 });
       }
-      const res = querySyncTexEdit(cacheDir, pdfFile, page, x, y);
+      const res = await querySyncTexEdit(cacheDir, pdfFile, page, x, y);
       if (!res) {
         return NextResponse.json({ ok: false, error: 'Source line not found for coordinates' }, { status: 404 });
       }
@@ -52,6 +54,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: false, error: 'Invalid action: choose edit or view' }, { status: 400 });
   } catch (err) {
-    return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: publicErrorMessage(err, 'SyncTeX lookup failed.') }, { status: 500 });
+  } finally {
+    release();
   }
 }

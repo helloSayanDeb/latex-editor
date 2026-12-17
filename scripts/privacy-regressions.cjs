@@ -56,10 +56,11 @@ function load(file) {
     assert.equal(await decryptApiKey(a, 'test master password'), 'test-secret-key');
     await assert.rejects(decryptApiKey(a, 'wrong password'));
     const material = await webcrypto.subtle.importKey('raw', Buffer.from('legacy password'), 'PBKDF2', false, ['deriveKey']);
-    const key = await webcrypto.subtle.deriveKey({ name: 'PBKDF2', salt: Buffer.from([116,101,120,115,116,117,100,105,111,45,108,111,99,97,108,45,115,97,108,116,45,118,50]), iterations: 100000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    const key = await webcrypto.subtle.deriveKey({ name: 'PBKDF2', salt: webcrypto.getRandomValues(new Uint8Array(16)), iterations: 100000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
     const iv = webcrypto.getRandomValues(new Uint8Array(12));
     const encrypted = await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, Buffer.from('legacy key'));
-    assert.equal(await decryptApiKey(Buffer.concat([iv, Buffer.from(encrypted)]).toString('base64'), 'legacy password'), 'legacy key');
+    await assert.rejects(decryptApiKey(Buffer.concat([iv, Buffer.from(encrypted)]).toString('base64'), 'legacy password'));
+    await assert.rejects(decryptApiKey(a.slice(3), 'test master password'));
   } finally { delete global.window; }
   const original = global.fetch;
   try {
@@ -71,7 +72,7 @@ function load(file) {
     await assert.rejects(sendAIPrompt({ provider: 'gemini', apiKey: 'test-secret-key' }, 'hello'), error => !error.message.includes('test-secret-key') && error.message.includes('[redacted]'));
   } finally { global.fetch = original; }
   assert.equal(redactAIError('Bearer abc123'), 'Bearer [redacted]');
-  console.log('PASS random-salt key encryption, wrong-password rejection, legacy unlock and header-only/redacted Gemini credentials');
+  console.log('PASS random-salt key encryption, wrong-password rejection, non-v3 ciphertext rejection and header-only/redacted Gemini credentials');
 
   if (process.argv.includes('--live')) {
     const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2303';
