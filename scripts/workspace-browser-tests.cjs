@@ -93,18 +93,28 @@ function pdfFixture() {
     assert.equal(await review.getByRole('button',{name:'Source changed — rerun review'}).isDisabled(),true);
     await review.getByRole('button',{name:'Close paper review'}).click();
     if(process.env.VEZQUILL_TEST_SCREENSHOT){ fs.mkdirSync(path.dirname(process.env.VEZQUILL_TEST_SCREENSHOT),{recursive:true}); await page.screenshot({path:process.env.VEZQUILL_TEST_SCREENSHOT}); }
-    // Verify layout proportions (100% single view, 50/50 split with fixed ~27% Assist and zero assistant-divider) & runId-scoped split persistence
-    await page.setViewportSize({width:1440,height:920});
+    // Verify layout proportions (100% single view, 50/50 split with fixed 25% Assist and zero assistant-divider) & runId-scoped split persistence
+    await page.setViewportSize({width:1280,height:720});
     assert.equal(await page.locator('.assistant-divider').count(),0,'Assist panel must be fixed width without manual drag handle');
     const measureLayout=()=>page.evaluate(()=>{
       const wb=document.querySelector('.workspace-main')?.getBoundingClientRect();
       const src=document.querySelector('.source-pane')?.getBoundingClientRect();
       const pdf=document.querySelector('.preview-pane')?.getBoundingClientRect();
       const assist=document.querySelector('.assistant-shell')?.getBoundingClientRect();
-      return {wbW:wb?.width||0,srcW:src?.width||0,pdfW:pdf?.width||0,assistW:assist?.width||0};
+      const closeBtn=document.querySelector('#vezquill-assist-panel button[aria-label="Close Drawer"]')?.getBoundingClientRect();
+      const modeBtns=Array.from(document.querySelectorAll('.assist-edit-mode button')).map(el=>el.getBoundingClientRect());
+      const modeRightOk=assist?modeBtns.every(r=>r.left>=assist.left-1&&r.right<=assist.right+1):false;
+      return {wbW:wb?.width||0,srcW:src?.width||0,pdfW:pdf?.width||0,assistW:assist?.width||0,closeRightOk:Boolean(closeBtn&&assist&&closeBtn.right<=assist.right+1),modeRightOk};
     });
+    await page.waitForFunction(()=>document.querySelector('.assistant-shell')?.getBoundingClientRect().width===320);
+    const narrowAssistCheck=await measureLayout();
+    assert.equal(narrowAssistCheck.assistW,320,'At 1280px workbench width, Assist must stay fixed at 25% (320px): '+JSON.stringify(narrowAssistCheck));
+    assert(narrowAssistCheck.closeRightOk,'Close Drawer must stay unclipped at 320px fixed width: '+JSON.stringify(narrowAssistCheck));
+    assert(narrowAssistCheck.modeRightOk,'Assist composer mode bar must stay inside 320px panel: '+JSON.stringify(narrowAssistCheck));
+    await page.setViewportSize({width:1440,height:920});
+    await page.waitForFunction(()=>document.querySelector('.assistant-shell')?.getBoundingClientRect().width===360);
     const assistOpenCheck=await measureLayout();
-    assert(assistOpenCheck.assistW>=360&&assistOpenCheck.assistW<=460,'Docked Assist width must stay in fixed 360..460px range: '+JSON.stringify(assistOpenCheck));
+    assert.equal(assistOpenCheck.assistW,360,'At 1440px workbench width, Assist must stay fixed at 25% (360px): '+JSON.stringify(assistOpenCheck));
     assert(Math.abs(assistOpenCheck.srcW-assistOpenCheck.pdfW)<=4,'Split view must stay 50/50 even when Assist is open: '+JSON.stringify(assistOpenCheck));
     await page.getByRole('button',{name:'Editor only',exact:true}).click();
     const editorOnlyBox=await measureLayout();

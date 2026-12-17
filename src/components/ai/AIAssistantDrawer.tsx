@@ -2009,12 +2009,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       )}
 
       {/* Header */}
-      <div className="assistant-header flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-500 flex items-center justify-center shadow-lg shrink-0">
-            <Mascot size={36} />
+      <div className="assistant-header flex items-center justify-between px-3 py-2.5 border-b border-white/10">
+        <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-500 flex items-center justify-center shadow-lg shrink-0">
+            <Mascot size={30} />
           </div>
-          <div className="assistant-brand-copy min-w-0">
+          <div className="assistant-brand-copy min-w-0 flex-1 overflow-hidden">
             <span className="text-sm font-bold text-white">Vezquill Assist</span>
             <div className="assistant-provider-line">
               <span className="badge-emerald">{provider}</span>

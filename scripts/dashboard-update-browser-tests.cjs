@@ -147,6 +147,10 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
         await progressCard.getByText(/Rebuilding Vezquill in the background/).waitFor();
         await progressCard.getByText(/Keep this tab open/).waitFor();
         await progressCard.getByText(/45–120s typical/).waitFor();
+        const cardBox=await progressCard.boundingBox();
+        const headerBox=await p3.locator('.home-frame > header').boundingBox();
+        const heroBox=await p3.locator('.home-heading').boundingBox();
+        assert(cardBox&&headerBox&&heroBox&&(cardBox.y-(headerBox.y+headerBox.height))>=14&&(heroBox.y-(cardBox.y+cardBox.height))>=14,'Update progress card needs balanced top and bottom spacing without colliding with the hero banner');
       })(),
     ]);
     void reloaded3;

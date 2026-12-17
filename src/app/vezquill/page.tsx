@@ -169,7 +169,7 @@ export default function WorkspacePage() {
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
   const assistantDocked = workbenchWidth >= 1040;
-  const effectiveAssistantWidth = Math.min(460, Math.max(360, Math.round((workbenchWidth || 1280) * 0.27)));
+  const effectiveAssistantWidth = Math.min(460, Math.max(320, Math.round((workbenchWidth || 1280) * 0.25)));
   const [workspaceError, setWorkspaceError] = useState('');
   const [conflictedProject, setConflictedProject] = useState<string | null>(null);
   const [copyingConflict, setCopyingConflict] = useState(false);

@@ -283,7 +283,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 @keyframes search-hint-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media(prefers-reduced-motion:reduce) { .search-mode-hint { animation: none!important; } }
 .workspace-fullscreen { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 11px; margin-left: auto; margin-right: 8px; }
-.assist-panel .assist-edit-mode { margin: 0 10px; padding: 7px 0; border-top: 1px solid var(--border-medium); flex-wrap: nowrap; }
+.assist-panel .assist-edit-mode { margin: 0 8px; padding: 6px 0; gap: 4px; border-top: 1px solid var(--border-medium); flex-wrap: wrap; row-gap: 5px; }
 .assist-panel .assist-edit-mode .assist-more { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border-color: transparent; }
 .assist-panel .assist-composer { padding: 7px 10px 10px; align-items: stretch; }
 .assist-panel .assist-composer > .btn-primary { width: 44px; height: auto; min-height: 44px; align-self: stretch; flex: 0 0 44px; }

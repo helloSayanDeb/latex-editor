@@ -174,14 +174,14 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .source-tabbar .btn-icon, .pdf-toolbar .btn-icon { min-width: 28px; min-height: 28px; }
 .source-tabbar { padding-left: 12px; padding-right: 10px; }
 .cm-content { font-size: 13px; line-height: 1.6; }
-.assist-panel > .border-b { padding: 12px; min-height: 58px; }
-.assist-panel > .border-b .font-bold { font-weight: 600; font-size: 14px; }
+.assist-panel > .border-b { padding: 10px 10px; min-height: 54px; }
+.assist-panel > .border-b .font-bold { font-weight: 600; font-size: 13.5px; }
 .assist-panel .glass-card { border-radius: 6px; padding: 12px; }
 .assist-panel .chat-markdown { font-size: 13px; line-height: 1.6; }
 .assist-panel .chat-markdown pre { padding: 10px; }
 .assist-prompt-chip { font-size: 12px; line-height: 18px; padding: 3px 8px; font-weight: 400; }
-.assist-edit-mode { font-size: 12px; line-height: 18px; }
-.assist-edit-mode button { font-size: 12px; padding: 4px 8px; }
+.assist-edit-mode { font-size: 11.5px; line-height: 17px; }
+.assist-edit-mode button { font-size: 11px; padding: 3px 6.5px; }
 .custom-select-label { font-size: 12px; line-height: 18px; }
 .custom-select-trigger { min-height: 36px; padding: 7px 10px; font-size: 13px; line-height: 20px; }
 .custom-select-menu strong { font-weight: 500; font-size: 13px; line-height: 20px; }

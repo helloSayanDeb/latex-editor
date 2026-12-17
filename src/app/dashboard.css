@@ -61,7 +61,7 @@
 .dashboard-updates a {color:var(--accent);}
 .dashboard-updates button:disabled {opacity:.6;cursor:not-allowed;}
 .dashboard-update-progress {
-  margin: 14px 0 4px;
+  margin: 16px 0;
   padding: 16px 18px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, #383632);
