@@ -97,8 +97,19 @@ function Invoke-HttpsRequest {
  }
  throw 'Too many HTTP redirects'
 }
+function ConvertTo-LongPath([string]$PathValue) {
+ if($PathValue.StartsWith('\\?\',[StringComparison]::Ordinal)){return $PathValue}
+ if($PathValue.StartsWith('\\',[StringComparison]::Ordinal)){return '\\?\UNC\'+$PathValue.Substring(2)}
+ return '\\?\'+$PathValue
+}
+function Remove-SafeLongTree([string]$PathValue) {
+ if(-not $PathValue){return}
+ $lp=ConvertTo-LongPath $PathValue
+ if(Test-Path -LiteralPath $lp){Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue}
+ if(Test-Path -LiteralPath $lp){& (Join-Path $env:SystemRoot 'System32\cmd.exe') /c rd /s /q "`"$lp`"" 2>$null | Out-Null}
+}
 function Get-SourceHash([string]$File) {
- $stream=[IO.File]::OpenRead($File)
+ $stream=[IO.File]::OpenRead((ConvertTo-LongPath $File))
  $algorithm=[Security.Cryptography.SHA256]::Create()
  try {return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
  finally {$stream.Dispose();$algorithm.Dispose()}
@@ -113,6 +124,8 @@ function Start-VezquillSetup {
  if($LASTEXITCODE -ne 0){throw "Setup did not complete ($LASTEXITCODE). Fix the error above, then rerun the same bootstrap to resume from $destination."}
 }
 $preserveWorkspace=$false
+$refreshInterrupted=$false
+$ghHeaders=@{'User-Agent'='Vezquill-bootstrap';'Accept'='application/vnd.github+json'}
 if(Test-Path -LiteralPath $destination){
  $folder=Get-Item -LiteralPath $destination
  if(-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)){
@@ -122,17 +135,29 @@ if(Test-Path -LiteralPath $destination){
     (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
   if($Uninstall){Start-VezquillSetup; return}
   $record=Join-Path $destination '.vezquill-install.json'
-  if(!$Update -and (Test-Path -LiteralPath $record) -and !(Test-Path -LiteralPath (Join-Path $destination 'scripts/update-source.cjs'))){
-   $installed=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
-   if($installed.sourceManifestHash -and ($installed.components | Where-Object { $_.id -eq 'workspace' -and $_.status -eq 'installed' })){
-    Write-VqBanner 'Vezquill updater'
-    Write-VqStep ([string][char]0x2502) 'An existing managed Vezquill installation was detected.' '2'
-    $Update=(Read-Host 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup)') -match '^(y|yes)?$'
-   }
+  $installed=$null
+  if(Test-Path -LiteralPath $record){
+   try{$installed=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json}catch{}
   }
-  if(!$Update){Start-VezquillSetup; return}
+  $hasWorkspace=[bool]($installed -and ($installed.components | Where-Object { $_.id -eq 'workspace' -and $_.status -eq 'installed' }))
+  if(!$Update -and $installed -and $installed.sourceManifestHash -and $hasWorkspace -and !(Test-Path -LiteralPath (Join-Path $destination 'scripts/update-source.cjs'))){
+   Write-VqBanner 'Vezquill updater'
+   Write-VqStep ([string][char]0x2502) 'An existing managed Vezquill installation was detected.' '2'
+   $Update=(Read-Host 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup)') -match '^(y|yes)?$'
+  }elseif(!$Update -and !$hasWorkspace){
+   try{
+    $relPreview=(Invoke-HttpsRequest -Uri 'https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest' -Headers $ghHeaders -TimeoutMs 8000) | ConvertFrom-Json
+    if($relPreview.tag_name -match '^v?(\d{1,8}\.\d{1,8}\.\d{1,8})$'){
+     $previewAsset=$relPreview.assets | Where-Object { $_.name -eq "Vezquill-$($Matches[1])-Windows.zip" } | Select-Object -First 1
+     if($previewAsset -and ($previewAsset.digest -match '^sha256:[a-f0-9]{64}$') -and (-not $installed -or -not $installed.releaseDigest -or $installed.releaseDigest -ne $previewAsset.digest)){
+      $refreshInterrupted=$true
+     }
+    }
+   }catch{}
+  }
+  if(!$Update -and !$refreshInterrupted){Start-VezquillSetup; return}
  }
- if(!$Update){
+ if(!$Update -and !$refreshInterrupted){
  $papers=Join-Path $destination 'projects'
  if(Test-Path -LiteralPath $papers -PathType Container){
   $papersFolder=Get-Item -LiteralPath $papers
@@ -157,7 +182,6 @@ if($Uninstall){Write-Host "No Vezquill installation at $destination";return}
 Write-VqBanner 'Download & setup'
 Write-VqStep ([string][char]0x2502) "Destination: $destination" '2'
 Write-VqStep ([string][char]0x25CB) 'Checking latest release...' '2'
-$ghHeaders=@{'User-Agent'='Vezquill-bootstrap';'Accept'='application/vnd.github+json'}
 $release=(Invoke-HttpsRequest -Uri 'https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest' -Headers $ghHeaders) | ConvertFrom-Json
 if($release.tag_name -notmatch '^v?(\d{1,8}\.\d{1,8}\.\d{1,8})$'){throw 'Invalid release tag'}
 $version=$Matches[1]
@@ -186,8 +210,8 @@ try{
 Write-VqStep ([string][char]0x25C7) ("Release v$version") '38;2;166;216;181'
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
-$work=Join-Path $parent ('vezquill-source-'+[guid]::NewGuid())
-New-Item -ItemType Directory -Path $work | Out-Null
+$work=Join-Path $parent ('.vq-'+([guid]::NewGuid().ToString('N').Substring(0,8)))
+[void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $work))
 try{
  $archive=Join-Path $work 'source.zip'
  Write-VqStep ([string][char]0x25CB) "Downloading $assetName..." '2'
@@ -198,26 +222,36 @@ try{
   throw 'Release archive SHA-256 checksum mismatch'
  }
  Write-VqStep ([string][char]0x25C7) ("Downloaded & verified $assetName ($sizeMB MB)") '38;2;166;216;181'
- $extract=Join-Path $work 'extract'
- New-Item -ItemType Directory -Path $extract -Force | Out-Null
- $extractFull=[IO.Path]::GetFullPath($extract).TrimEnd('\')
+ $extract=Join-Path $work 'ex'
+ $extractFull=([IO.Path]::GetFullPath($extract)).TrimEnd('\')
+ [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $extractFull))
  Write-VqStep ([string][char]0x25CB) 'Extracting & recording local SHA-256 manifest...' '2'
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $zip=[IO.Compression.ZipFile]::OpenRead($archive)
  try{
   foreach($entry in $zip.Entries){
    if((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Refusing archive symlink: $($entry.FullName)"}
-   if($entry.FullName -match '^[\\/]|^[A-Za-z]:'){throw "Unsafe archive entry: $($entry.FullName)"}
-   $rel=$entry.FullName.Replace('/','\')
-   $dest=[IO.Path]::GetFullPath((Join-Path $extractFull $rel))
-   if($dest -eq $extractFull -and ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq '')){continue}
-   if(-not $dest.StartsWith($extractFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw "Archive entry escaped extraction folder: $($entry.FullName)"}
-   if($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''){
-    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+   if($entry.FullName -match '^[\\/]|^[A-Za-z]:|[\x00-\x1f]'){throw "Unsafe archive entry: $($entry.FullName)"}
+   $isDir=$entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''
+   $parts=@($entry.FullName.Replace('\','/').Split('/') | Where-Object { $_ -ne '' })
+   if(-not $parts.Count){continue}
+   foreach($seg in $parts){
+    if($seg -in @('.','..') -or $seg.Contains(':')){throw "Unsafe archive entry: $($entry.FullName)"}
+   }
+   $dest=$extractFull+'\'+($parts -join '\')
+   if($isDir){
+    [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $dest))
     continue
    }
-   New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
-   [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$true)
+   $parentDir=if($parts.Count -gt 1){$extractFull+'\'+($parts[0..($parts.Count-2)] -join '\')}else{$extractFull}
+   [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $parentDir))
+   $inStream=$entry.Open()
+   try{
+    $outStream=[IO.File]::Open((ConvertTo-LongPath $dest),[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try{ $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+   } finally {
+    $inStream.Dispose()
+   }
   }
  }finally{
   $zip.Dispose()
@@ -256,29 +290,58 @@ try{
   if($LASTEXITCODE -ne 0){throw 'Update failed. Resolve the reported issue and retry.'}
   return
  }
- $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
- $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.vezquill-install.json') -Encoding UTF8
- if($preserveWorkspace){
-  $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
-  foreach($entry in $entries){
-   if(Test-Path -LiteralPath (Join-Path $destination $entry.Name)){throw "Setup found an existing item named $($entry.Name). Your files were kept."}
-  }
-  $published=@()
-  try {
-   foreach($entry in $entries){
-    Move-Item -LiteralPath $entry.FullName -Destination $destination -ErrorAction Stop
-    $published+= $entry.Name
+ if($refreshInterrupted){
+  $oldManifest=Join-Path $destination '.vezquill-source.sha256'
+  if(Test-Path -LiteralPath $oldManifest -PathType Leaf){
+   foreach($line in [IO.File]::ReadAllLines($oldManifest)){
+    if($line -match '^[a-f0-9]{64}  [.]/(.+)$'){
+     $relPath=$Matches[1]
+     if($relPath.Split('/') | Where-Object {$_ -in @('','.','..') -or $_ -match '[\\:\x00-\x1f]'}){continue}
+     $oldFile=$destination+'\'+($relPath -replace '/','\')
+     $lpOld=ConvertTo-LongPath $oldFile
+     if(Test-Path -LiteralPath $lpOld){Remove-Item -LiteralPath $lpOld -Force -ErrorAction SilentlyContinue}
+    }
    }
-  } catch {
-   foreach($name in $published){Move-Item -LiteralPath (Join-Path $destination $name) -Destination $resolved}
-   throw
   }
- }else{[IO.Directory]::Move($resolved,$destination)}
- Write-VqStep ([string][char]0x25C7) "Staged Vezquill source to $destination" '38;2;166;216;181'
+  foreach($file in Get-ChildItem -LiteralPath $resolved -File -Force -Recurse){
+   $rel=$file.FullName.Substring($resolved.Length+1)
+   $destFile=Join-Path $destination $rel
+   $destDir=Split-Path -Parent $destFile
+   [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $destDir))
+   Copy-Item -LiteralPath (ConvertTo-LongPath $file.FullName) -Destination (ConvertTo-LongPath $destFile) -Force
+  }
+  $nextReceipt=if($installed){$installed}else{$receipt}
+  $nextReceipt.revision=$revision
+  if($nextReceipt.PSObject.Properties['releaseDigest']){$nextReceipt.releaseDigest=$expectedDigest}else{$nextReceipt | Add-Member -NotePropertyName releaseDigest -NotePropertyValue $expectedDigest}
+  $newManifestHash=Get-SourceHash (Join-Path $destination '.vezquill-source.sha256')
+  if($nextReceipt.PSObject.Properties['sourceManifestHash']){$nextReceipt.sourceManifestHash=$newManifestHash}else{$nextReceipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue $newManifestHash}
+  $nextReceipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $destination '.vezquill-install.json') -Encoding UTF8
+  Write-VqStep ([string][char]0x25C7) "Refreshed interrupted Vezquill source at $destination" '38;2;166;216;181'
+ }else{
+  $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
+  $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.vezquill-install.json') -Encoding UTF8
+  if($preserveWorkspace){
+   $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
+   foreach($entry in $entries){
+    if(Test-Path -LiteralPath (Join-Path $destination $entry.Name)){throw "Setup found an existing item named $($entry.Name). Your files were kept."}
+   }
+   $published=@()
+   try {
+    foreach($entry in $entries){
+     Move-Item -LiteralPath $entry.FullName -Destination $destination -ErrorAction Stop
+     $published+= $entry.Name
+    }
+   } catch {
+    foreach($name in $published){Move-Item -LiteralPath (Join-Path $destination $name) -Destination $resolved}
+    throw
+   }
+  }else{[IO.Directory]::Move($resolved,$destination)}
+  Write-VqStep ([string][char]0x25C7) "Staged Vezquill source to $destination" '38;2;166;216;181'
+ }
 }finally{
  $resolved=(Resolve-Path -LiteralPath $work).Path
- if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('vezquill-source-')){throw 'Unexpected cleanup path'}
- Remove-Item -LiteralPath $resolved -Recurse -Force
+ if($resolved -ne $work -or -not ([IO.Path]::GetFileName($resolved)).StartsWith('.vq-')){throw 'Unexpected cleanup path'}
+ Remove-SafeLongTree $resolved
 }
 Start-VezquillSetup
 }finally{

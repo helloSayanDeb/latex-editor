@@ -32,7 +32,10 @@ try {
  if((Get-Content -LiteralPath (Join-Path $expected '.vezquill-owner') -Raw) -ne $data.id){throw 'Ownership mismatch'}
  $component=$receipt.components | Where-Object id -eq 'node'
  if($component.path -ne $expected -or $component.status -ne 'removal-pending'){throw 'Runtime is not pending removal'}
- Remove-Item -LiteralPath $expected -Recurse -Force
+ $lp=if($expected.StartsWith('\\?\',[StringComparison]::Ordinal)){$expected}elseif($expected.StartsWith('\\',[StringComparison]::Ordinal)){'\\?\UNC\'+$expected.Substring(2)}else{'\\?\'+$expected}
+ Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue
+ if(Test-Path -LiteralPath $lp){& (Join-Path $env:SystemRoot 'System32\cmd.exe') /c rd /s /q "`"$lp`"" 2>$null | Out-Null}
+ if(Test-Path -LiteralPath $lp){throw 'Failed to remove runtime directory'}
  $receipt.components=@($receipt.components | Where-Object id -ne 'node')
  $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
  Remove-Item -LiteralPath $Request -Force

@@ -348,28 +348,43 @@ async function install(id,root,settingsRoot=root,size){
     await powershell(`param([string]$Archive,[string]$Destination,[string]$Profile)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-$destFull=[IO.Path]::GetFullPath($Destination).TrimEnd('\\')
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip=[IO.Compression.ZipFile]::OpenRead($Archive)
-try{
- foreach($entry in $zip.Entries){
-  if((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Refusing archive symlink: $($entry.FullName)"}
-  if($entry.FullName -match '^[\\\\/]|^[A-Za-z]:'){throw "Unsafe archive entry: $($entry.FullName)"}
-  $rel=$entry.FullName.Replace('/','\\')
-  $dest=[IO.Path]::GetFullPath((Join-Path $destFull $rel))
-  if($dest -eq $destFull -and ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\\') -or $entry.Name -eq '')){continue}
-  if(-not $dest.StartsWith($destFull+'\\',[StringComparison]::OrdinalIgnoreCase)){throw "Archive entry escaped destination: $($entry.FullName)"}
-  if($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\\') -or $entry.Name -eq ''){
-   New-Item -ItemType Directory -Path $dest -Force | Out-Null
-   continue
+function Expand-SafeArchive {
+  param([string]$ArchivePath,[string]$TargetDir)
+  $targetFull = ([IO.Path]::GetFullPath($TargetDir)).TrimEnd('\')
+  $toLong = { param([string]$P) if ($P.StartsWith('\\?\',[StringComparison]::Ordinal)) { $P } elseif ($P.StartsWith('\\',[StringComparison]::Ordinal)) { '\\?\UNC\' + $P.Substring(2) } else { '\\?\' + $P } }
+  [void][IO.Directory]::CreateDirectory((& $toLong $targetFull))
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($ArchivePath)
+  try {
+    foreach ($entry in $zip.Entries) {
+      if ((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw "Refusing archive symlink: $($entry.FullName)" }
+      if ($entry.FullName -match '^[\\/]|^[A-Za-z]:|[\x00-\x1f]') { throw "Unsafe archive entry: $($entry.FullName)" }
+      $isDir = $entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''
+      $parts = @($entry.FullName.Replace('\','/').Split('/') | Where-Object { $_ -ne '' })
+      if (-not $parts.Count) { continue }
+      foreach ($seg in $parts) {
+        if ($seg -in @('.','..') -or $seg.Contains(':')) { throw "Unsafe archive entry: $($entry.FullName)" }
+      }
+      $dest = $targetFull + '\' + ($parts -join '\')
+      if ($isDir) {
+        [void][IO.Directory]::CreateDirectory((& $toLong $dest))
+        continue
+      }
+      $parentDir = if ($parts.Count -gt 1) { $targetFull + '\' + ($parts[0..($parts.Count-2)] -join '\') } else { $targetFull }
+      [void][IO.Directory]::CreateDirectory((& $toLong $parentDir))
+      $inStream = $entry.Open()
+      try {
+        $outStream = [IO.File]::Open((& $toLong $dest), [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+      } finally {
+        $inStream.Dispose()
+      }
+    }
+  } finally {
+    $zip.Dispose()
   }
-  New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
-  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$true)
- }
-}finally{
- $zip.Dispose()
 }
+Expand-SafeArchive -ArchivePath $Archive -TargetDir $Destination
 $entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1
 if(-not $entry){throw "Installer entry point missing"}
 & $entry.FullName --no-gui --profile $Profile

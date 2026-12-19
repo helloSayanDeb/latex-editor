@@ -165,36 +165,75 @@ try {$digest=[BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-',
 finally {$stream.Dispose();$sha256.Dispose()}
 if($digest -ne $expected){throw 'Node archive checksum mismatch'}
 Write-VqHostStep ([string][char]0x25C7) 'SHA-256 verified' '38;2;166;216;181'
+function ConvertTo-LongPath([string]$PathValue) {
+ if ($PathValue.StartsWith('\\?\', [StringComparison]::Ordinal)) { return $PathValue }
+ if ($PathValue.StartsWith('\\', [StringComparison]::Ordinal)) { return '\\?\UNC\' + $PathValue.Substring(2) }
+ return '\\?\' + $PathValue
+}
+function Remove-SafeLongTree([string]$PathValue) {
+ if (-not $PathValue) { return }
+ $lp = ConvertTo-LongPath $PathValue
+ if (Test-Path -LiteralPath $lp) {
+  Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue
+ }
+ if (Test-Path -LiteralPath $lp) {
+  $cmd = Join-Path ($env:SystemRoot) 'System32\cmd.exe'
+  & $cmd /c rd /s /q "`"$lp`"" 2>$null | Out-Null
+ }
+}
 Write-VqHostStep ([string][char]0x25CB) 'Extracting runtime...' '2'
-$extract=Join-Path $target ('extract-'+[guid]::NewGuid())
-New-Item -ItemType Directory -Path $extract -Force | Out-Null
-$extractFull=[IO.Path]::GetFullPath($extract).TrimEnd('\')
+$assetBase=($asset -replace '[.]zip$','')
+$extract=Join-Path $target ('ex-'+([guid]::NewGuid().ToString('N').Substring(0,8)))
+foreach($stale in (Get-ChildItem -LiteralPath $target -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'extract-*' -or $_.Name -like 'ex-*' })){
+ if(-not ($stale.Attributes -band [IO.FileAttributes]::ReparsePoint)){ Remove-SafeLongTree $stale.FullName }
+}
+[void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $extract))
+$extractFull=([IO.Path]::GetFullPath($extract)).TrimEnd('\')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($archive)
+$extractCompleted=$false
 try{
  foreach($entry in $zip.Entries){
   if((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw "Refusing archive symlink: $($entry.FullName)"}
-  if($entry.FullName -match '^[\\/]|^[A-Za-z]:'){throw "Unsafe archive entry: $($entry.FullName)"}
-  $rel=$entry.FullName.Replace('/','\')
-  $dest=[IO.Path]::GetFullPath((Join-Path $extractFull $rel))
-  if($dest -eq $extractFull -and ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq '')){continue}
-  if(-not $dest.StartsWith($extractFull+'\',[StringComparison]::OrdinalIgnoreCase)){throw "Archive entry escaped extraction folder: $($entry.FullName)"}
-  if($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''){
-   New-Item -ItemType Directory -Path $dest -Force | Out-Null
+  if($entry.FullName -match '^[\\/]|^[A-Za-z]:|[\x00-\x1f]'){throw "Unsafe archive entry: $($entry.FullName)"}
+  $isDir=$entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\') -or $entry.Name -eq ''
+  $parts=@($entry.FullName.Replace('\','/').Split('/') | Where-Object { $_ -ne '' })
+  if(-not $parts.Count){continue}
+  foreach($seg in $parts){
+   if($seg -in @('.','..') -or $seg.Contains(':')){throw "Unsafe archive entry: $($entry.FullName)"}
+  }
+  if($parts[0] -ne $assetBase){throw "Unexpected archive root entry: $($entry.FullName)"}
+  if($parts.Count -eq 1){continue}
+  $relParts=$parts[1..($parts.Count-1)]
+  $dest=$extractFull+'\'+($relParts -join '\')
+  if($isDir){
+   [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $dest))
    continue
   }
-  New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
-  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$true)
+  $parentDir=$extractFull
+  if($relParts.Count -gt 1){ $parentDir=$extractFull+'\'+($relParts[0..($relParts.Count-2)] -join '\') }
+  [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $parentDir))
+  $inStream=$entry.Open()
+  try{
+   $outStream=[IO.File]::Open((ConvertTo-LongPath $dest),[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+   try{ $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+  } finally {
+   $inStream.Dispose()
+  }
  }
+ $extractCompleted=$true
 }finally{
  $zip.Dispose()
+ if(-not $extractCompleted){ Remove-SafeLongTree $extract }
 }
-$source=Join-Path $extract ($asset -replace '[.]zip$','')
-$resolved=(Resolve-Path -LiteralPath $source).Path
-if(-not $resolved.StartsWith((Resolve-Path -LiteralPath $target).Path+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Runtime extraction escaped target'}
-Move-Item -LiteralPath $resolved -Destination (Join-Path $target 'runtime')
-Remove-Item -LiteralPath $archive -Force
-Remove-Item -LiteralPath $extract -Recurse -Force
+$runtimeDir=Join-Path $target 'runtime'
+if(-not (Test-Path -LiteralPath (ConvertTo-LongPath (Join-Path $extract 'node.exe')))){
+ Remove-SafeLongTree $extract
+ throw 'Extracted runtime is missing node.exe'
+}
+if(Test-Path -LiteralPath (ConvertTo-LongPath $runtimeDir)){ Remove-SafeLongTree $runtimeDir }
+[IO.Directory]::Move($extract,$runtimeDir)
+Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
 ($data.components | Where-Object id -eq 'node').status='installed'
 $data | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
 Write-VqHostStep ([string][char]0x25C7) 'Private Node.js runtime ready' '38;2;166;216;181'

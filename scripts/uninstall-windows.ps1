@@ -126,7 +126,10 @@ if(-not $runtime){
    if(!$part -or ((Get-Item -LiteralPath $part -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected runtime location'}
   }
   if((Resolve-Path -LiteralPath $target).Path -ne $target){throw 'Unexpected runtime path'}
-  Remove-Item -LiteralPath $target -Recurse -Force
+  $lp=if($target.StartsWith('\\?\',[StringComparison]::Ordinal)){$target}elseif($target.StartsWith('\\',[StringComparison]::Ordinal)){'\\?\UNC\'+$target.Substring(2)}else{'\\?\'+$target}
+  Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue
+  if(Test-Path -LiteralPath $lp){& (Join-Path $env:SystemRoot 'System32\cmd.exe') /c rd /s /q "`"$lp`"" 2>$null | Out-Null}
+  if(Test-Path -LiteralPath $lp){throw "Could not remove private runtime: $target"}
  }
  foreach($file in $files){Remove-Item -LiteralPath $file -Force}
  if($data.sourceManifestHash){Remove-Item -LiteralPath $manifest}
