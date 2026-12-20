@@ -8,6 +8,16 @@ const {
 }=require('./setup-terminal.cjs');
 const root=path.resolve(__dirname,'..'),data=process.env.VEZQUILL_DATA_DIR||root,flags=new Set(process.argv.slice(2));
 
+async function installLauncher(target) {
+ if(flags.has('--no-shortcut'))return;
+ try{
+  if(process.platform==='darwin'){
+   const app=await require('./mac-launcher.cjs').createMacLauncher(target);
+   await logInfo('Open Vezquill from Finder or Spotlight. Launcher: '+app);
+  }else if(process.platform==='win32')await require('./setup-shortcut.cjs').createShortcut(target);
+ }catch(error){await logWarn('Shortcut could not be created: '+error.message);}
+}
+
 function isSameOrUnder(candidate,base){
  const norm=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
  const c=norm(candidate),b=norm(base);
@@ -121,9 +131,7 @@ async function main(){
      await logInfo(`Updated files at ${standardRoot}. Continuing setup there...`);
      return runChildWizard([path.join(standardRoot,'scripts','setup-wizard.cjs'),...process.argv.slice(2)],standardRoot);
     }
-    if(process.platform==='win32'&&!flags.has('--no-shortcut')){
-     try{await require('./setup-shortcut.cjs').createShortcut(standardRoot);}catch(error){await logWarn('Shortcut could not be created: '+error.message);}
-    }
+    await installLauncher(standardRoot);
     await showNote(`Standard installation updated to v${bundleInfo.version}\nLocation: ${standardRoot}`,'Update complete');
     const next=await choose('Standard installation ready',[
      {value:'run',label:'Run Vezquill',detail:'Open the updated workstation.'},
@@ -189,7 +197,10 @@ async function main(){
   }
   return core.run(process.execPath,[path.join(__dirname,'uninstall-wizard.cjs')]);
  }
- if(action==='run')return launch(root,data,{desktop:flags.has('--run')});
+ if(action==='run'){
+  if(process.platform==='darwin')await installLauncher(root);
+  return launch(root,data,{desktop:flags.has('--run')});
+ }
  if(action==='repair' && sourceManifestHash){
   if(process.platform==='win32')return core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'bootstrap.ps1'),'-InstallDirectory',root,'-Update']);
   return core.run('/bin/bash',[path.join(root,'bootstrap.sh'),'--update'],{env:{...process.env,VEZQUILL_INSTALL_DIRECTORY:root}});
@@ -277,7 +288,7 @@ async function main(){
   require('./install-settings.cjs').write(root,data,{defaultEngine:engine,binDirectory:path.dirname(selected.file)});
   await logSuccess(verified.length===3?'All three engines verified successfully.':`Partial setup: ${verified.length}/3 engines verified.`);
  }
- if(process.platform==='win32'&&!flags.has('--no-shortcut')){try{await require('./setup-shortcut.cjs').createShortcut(root);}catch(error){await logWarn('Shortcut could not be created: '+error.message);}}
+ await installLauncher(root);
  const builtServer=path.join(root,'.next','standalone','server.js');
  if(fs.existsSync(builtServer))ledger.save(root,{...ledger.read(root),serverHash:require('node:crypto').createHash('sha256').update(fs.readFileSync(builtServer)).digest('hex')});
  ledger.complete(root,'workspace');

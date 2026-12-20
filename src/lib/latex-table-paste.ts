@@ -44,34 +44,29 @@ function normalizeGrid(rawRows: string[][], sourceFormat: 'html' | 'tsv' | 'csv'
   const rows = rawRows.filter((row) => row.length > 0);
   if (rows.length < 2) return null;
 
-  let colCount = 0;
-  let rowsWithMultipleCols = 0;
-  for (const row of rows) {
-    if (row.length > colCount) colCount = row.length;
-    if (row.length >= 2) rowsWithMultipleCols++;
-  }
-
-  if (colCount < 2 || rowsWithMultipleCols < 2) return null;
-
-  const normalized = rows.map((row) => {
-    const padded = row.slice(0, colCount);
-    while (padded.length < colCount) {
-      padded.push('');
-    }
-    return padded;
-  });
+  const colCount = rows[0].length;
+  if (colCount < 2 || rows.some(row => row.length !== colCount || !row.some(Boolean))) return null;
+  if (rows.some(row => row.some(looksLikeSource))) return null;
 
   return {
-    rows: normalized,
-    rowCount: normalized.length,
+    rows,
+    rowCount: rows.length,
     colCount,
     sourceFormat,
   };
 }
 
+function looksLikeSource(text: string): boolean {
+  // Favor a normal paste when data could be an expression or source code.
+  const source = text.replace(/\s+\([\p{L}0-9%$°/]+\)/gu, ''); // Column units, e.g. Mass (kg)
+  return /[\\{};=()[\]]|^\s*(?:%|#|\/\/|import |return |from |let |const |var |def |class |function )|<\/?[a-z][^>]*>/im.test(source);
+}
+
 function parseHtmlTable(html: string): ParsedTableGrid | null {
   const tableMatch = html.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
-  if (!tableMatch) return null;
+  if (!tableMatch || /<(?:pre|code)\b|\b(?:rowspan|colspan)\s*=/i.test(html)) return null;
+  const outside = html.replace(tableMatch[0], '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+  if (cleanHtmlCell(outside) || /<table\b/i.test(outside + tableMatch[1])) return null;
 
   const tableHtml = tableMatch[1];
   const rows: string[][] = [];
@@ -155,6 +150,7 @@ function parseDelimitedText(text: string, delimiter: '\t' | ','): string[][] {
     i++;
   }
 
+  if (inQuotes) return [];
   if (fieldStarted || row.length > 0) {
     row.push(field.trim());
     rows.push(row);
@@ -170,22 +166,29 @@ function parseDelimitedText(text: string, delimiter: '\t' | ','): string[][] {
 export function parseTableClipboard(opts: { text?: string; html?: string }): ParsedTableGrid | null {
   if (!opts) return null;
 
-  if (typeof opts.html === 'string' && opts.html.trim()) {
-    const htmlGrid = parseHtmlTable(opts.html);
-    if (htmlGrid) return htmlGrid;
-  }
-
   const text = typeof opts.text === 'string' ? opts.text : '';
+  if (looksLikeSource(text) || /<(?:pre|code)\b/i.test(opts.html || '')) return null;
+  if (opts.html && /<table\b/i.test(opts.html)) {
+    const grid = parseHtmlTable(opts.html);
+    if (!grid || !text.trim()) return grid;
+    // A rich clipboard can include a table embedded in a larger selection.
+    const plain = parseTableClipboard({ text });
+    if (!plain || plain.rowCount !== grid.rowCount || plain.colCount !== grid.colCount) return null;
+    return plain.rows.every((row, i) => row.every((cell, j) =>
+      cell.replace(/\s+/g, ' ') === grid.rows[i][j])) ? grid : null;
+  }
   if (!text.trim()) return null;
 
   if (text.includes('\t')) {
-    const tsvGrid = normalizeGrid(parseDelimitedText(text, '\t'), 'tsv');
-    if (tsvGrid) return tsvGrid;
+    return normalizeGrid(parseDelimitedText(text, '\t'), 'tsv');
   }
 
   if (text.includes(',')) {
     const csvGrid = normalizeGrid(parseDelimitedText(text, ','), 'csv');
-    if (csvGrid) return csvGrid;
+    if (!csvGrid) return null;
+    const hasNumber = csvGrid.rows.some(row => row.some(cell => /^[-+]?\d+(?:\.\d+)?%?$/.test(cell)));
+    if (!hasNumber && !text.includes('"') && (/,\s/.test(text) || csvGrid.rows.some(row => row.some(cell => /\s/.test(cell))))) return null;
+    return csvGrid;
   }
 
   return null;

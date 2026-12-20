@@ -107,6 +107,10 @@ Open **Storage and privacy** on the dashboard to check Windows BitLocker protect
 
 Papers, snapshots and reviews are ordinary files for compatibility with TeX and Git. Drive encryption protects data when the volume is locked. Vezquill does not provide end-to-end encryption. The browser connects to the local server over loopback HTTP. Browser preferences and optional password-encrypted AI keys are separate from the installation folder and may remain after uninstall.
 
+### Reopen Vezquill on macOS
+
+Open **Vezquill** in Spotlight or open `~/Applications/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
+
 ### Remove Vezquill
 
 On Windows, save your work in all tabs and expand **Uninstall Vezquill** on the dashboard. Choose **Open Windows uninstaller** and confirm that you want to stop the server. Review the removal list in the Vezquill terminal and confirm there. You can also copy the PowerShell command and run it after stopping the server.
@@ -127,7 +131,9 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.sh | bash -s -- --uninstall
 ```
 
-Choose **Uninstall** to preview the recorded tools, build files, shortcuts and saved-paper location. On Windows, any detected shared programs appear separately. Press Enter to keep those programs, or select the numbers of the ones you want removed. Confirm the preview once with **Y**, or choose **A** for individual cleanup options. Cleanup restores settings and build files that existed before setup.
+**macOS and Linux** · Choose **Uninstall Vezquill and keep my work** to keep papers, snapshots, reviews and saved chats. Standard installations made with the bootstrap also offer **Remove Vezquill and delete all my work**. Review the paths and type `DELETE` to confirm. This includes the recycle bin and saved chats shared by installations on this account. The uninstaller removes the installation folder when it is empty. It leaves unrelated files, browser data, independently installed tools and external backups alone. Custom cleanup remains available through `bash ./setup.sh --uninstall --individual`.
+
+**Windows** · Choose **Uninstall** to preview the recorded tools, build files, shortcuts and saved-paper location. Any detected shared programs appear separately. Press Enter to keep those programs, or select the numbers of the ones you want removed. Confirm the preview once with **Y**, or choose **A** for individual cleanup options. Cleanup restores settings and build files that existed before setup.
 
 On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For BasicTeX and MacTeX, cleanup may request administrator approval and reports shared resources that still require attention.
 

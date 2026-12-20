@@ -497,7 +497,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           onSelect: async () => {
             if (ro) return;
             try {
-              const clipText = await navigator.clipboard.readText();
+              const clipText = (await navigator.clipboard.readText()).replace(/\r\n?/g, '\n');
               if (typeof clipText !== 'string') return;
               const cur = view.state.selection.main;
               const grid =
@@ -505,7 +505,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                   ? parseTableClipboard({ text: clipText })
                   : null;
               if (grid && prefsRef.current.csvPasteMode === 'auto') {
-                const latex = gridToLatexTabular(grid, { booktabs: true, headerRow: true });
+                const latex = gridToLatexTabular(grid, { booktabs: false, headerRow: true });
                 view.dispatch({
                   changes: { from: cur.from, to: cur.to, insert: latex },
                   selection: { anchor: cur.from + latex.length },
@@ -519,7 +519,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                   to: cur.from + latex.length,
                   expectedText: latex,
                   plainText: clipText,
-                  booktabs: true,
+                  booktabs: false,
                 });
               } else {
                 view.dispatch({
@@ -536,7 +536,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                     to: cur.from + clipText.length,
                     expectedText: clipText,
                     plainText: clipText,
-                    booktabs: true,
+                    booktabs: false,
                   });
                 }
               }
@@ -849,7 +849,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           const mode = prefsRef.current.csvPasteMode;
           if (mode === 'off') return false;
 
-          const text = event.clipboardData?.getData('text/plain') || '';
+          const text = (event.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n');
           const html = event.clipboardData?.getData('text/html') || '';
           const grid = parseTableClipboard({ text, html });
           if (!grid) return false;
@@ -859,7 +859,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           const plainFallback = text || grid.rows.map(row => row.join('\t')).join('\n');
 
           if (mode === 'auto') {
-            const latex = gridToLatexTabular(grid, { booktabs: true, headerRow: true });
+            const latex = gridToLatexTabular(grid, { booktabs: false, headerRow: true });
             view.dispatch({
               changes: { from, to, insert: latex },
               selection: { anchor: from + latex.length },
@@ -873,7 +873,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               to: from + latex.length,
               expectedText: latex,
               plainText: plainFallback,
-              booktabs: true,
+              booktabs: false,
             });
             return true;
           }
@@ -891,7 +891,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             to: from + plainFallback.length,
             expectedText: plainFallback,
             plainText: plainFallback,
-            booktabs: true,
+            booktabs: false,
           });
           return true;
         },

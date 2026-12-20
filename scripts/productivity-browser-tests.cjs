@@ -212,7 +212,20 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
 
-    const csvText = 'Name,Score\nAlice,95\nBob,88';
+    const source = String.raw`\documentclass[11pt,a4paper]{article}
+\begin{document}
+First,second
+Third,fourth
+\end{document}`;
+    await page.locator('.cm-content').evaluate((el, text) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, source);
+    assert.equal(await page.locator('[data-testid="table-paste-banner"]').count(), 0);
+    assert.ok((await page.locator('.cm-content').textContent()).includes(source.replace(/\n/g,'')));
+    await page.keyboard.press('Control+z');
+    const csvText = 'Name,Score\r\nAlice,95\r\nBob,88';
     await page.locator('.cm-content').evaluate((el, text) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', text);
@@ -222,7 +235,8 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const pasteBanner = page.locator('[data-testid="table-paste-banner"]');
     await pasteBanner.waitFor();
     assert.match(await pasteBanner.innerText(), /Detected 3×2 table/);
-    assert.equal(await pasteBanner.getByRole('checkbox').isChecked(), true);
+    assert.equal(await pasteBanner.getByRole('checkbox').isChecked(), false);
+    await pasteBanner.getByRole('checkbox').check();
     await pasteBanner.getByRole('button', { name: 'Convert' }).click();
     await pasteBanner.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => {
@@ -230,6 +244,8 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
       return txt.includes('\\begin{tabular}') && txt.includes('\\toprule') && txt.includes('Alice & 95');
     });
 
+    const afterTable = await page.locator('.cm-content').textContent();
+    assert.ok(afterTable.includes('\\documentclass{article}') && afterTable.includes('\\end{document}'));
     // Undo restores plain pasted CSV.
     await page.keyboard.press('Control+z');
     await page.waitForFunction(() => {
@@ -256,7 +272,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await pasteBanner.waitFor();
     await page.waitForFunction(() => {
       const txt = document.querySelector('.cm-content')?.textContent || '';
-      return txt.includes('\\begin{tabular}') && txt.includes('\\toprule');
+      return txt.includes('\\begin{tabular}') && txt.includes('\\hline');
     });
     await pasteBanner.getByRole('button', { name: 'Revert to plain paste' }).click();
     await pasteBanner.waitFor({ state: 'hidden' });

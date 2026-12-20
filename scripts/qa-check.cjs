@@ -6,6 +6,7 @@ const checks = ['ai-conversation','ai-provider','pdf-chat','format','image','pri
 checks.push(['scripts/journal-git-regressions.cjs']);
 checks.push(['scripts/build-history-regressions.cjs']);
 checks.push(['scripts/wizard-regressions.cjs']);
+checks.push(['scripts/mac-install-tests.cjs']);
 checks.push(['scripts/bootstrap-regression.cjs'],['scripts/windows-runtime-regression.cjs']);
 checks.push(['scripts/installer-regressions.cjs'],['scripts/update-source-tests.cjs'],['scripts/maintenance-tests.cjs'],['scripts/server-lifecycle-tests.cjs'],['scripts/project-save-regression.cjs']);
 checks.push(['scripts/package-regressions.cjs']);

@@ -152,6 +152,9 @@ async function removeInstallation(root,data,options={}){
  const failures=[];
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
+ if(process.platform==='darwin'){
+  await attempt('Mac application',()=>require('./mac-launcher.cjs').removeMacLauncher(root));
+ }
  if(process.platform==='win32'&&fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))){
   await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
  }
@@ -185,6 +188,9 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
   return;
  }
  let advanced=process.argv.includes('--individual');
+ if(!advanced && process.platform!=='win32'){
+  return require('./uninstall-managed.cjs').uninstallManaged(root,data,removeInstallation);
+ }
  for(;;){
   let choice;
   if(!advanced){

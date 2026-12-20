@@ -1321,7 +1321,7 @@ export function GlobalSettingsModal({
                   <div className="gs-setting-item">
                     <div className="gs-setting-copy">
                       <strong>Spreadsheet / CSV Table Paste</strong>
-                      <small>Convert pasted Excel, Google Sheets, TSV, or CSV tables into LaTeX tabular.</small>
+                      <small>Detect tables with evenly spaced columns in spreadsheet, TSV or CSV data. Choose Prompt to review each conversion. LaTeX source stays unchanged.</small>
                     </div>
                     <div className="gs-segmented" role="group" aria-label="Spreadsheet / CSV Table Paste">
                       {(

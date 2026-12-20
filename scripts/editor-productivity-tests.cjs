@@ -122,7 +122,7 @@ const { parseTableClipboard, gridToLatexTabular } = load('src/lib/latex-table-pa
 {
   // HTML table priority & entity decoding
   const htmlGrid = parseTableClipboard({
-    text: 'fallback\tignored',
+    text: 'Name & ID\tScore <100>\nAlice Smith\t95\'s "A" !',
     html: '<table><tr><th>Name &amp; ID</th><th>Score &lt;100&gt;</th></tr><tr><td>Alice<br/>Smith</td><td>95&#39;s &quot;A&quot;&nbsp;!</td></tr></table>',
   });
   assert.ok(htmlGrid);
@@ -134,9 +134,17 @@ const { parseTableClipboard, gridToLatexTabular } = load('src/lib/latex-table-pa
     ['Alice Smith', '95\'s "A" !'],
   ]);
 
-  // TSV + ragged row normalization
+  for (const text of [
+    '\\documentclass[a4paper,11pt]{article}\n\\begin{document}\nA,B\n1,2\n\\end{document}',
+    'x, y = 2, 3\nu, v = 4, 5', 'print(a,b)\nprint(c,d)', 'A,B\n1,2,3',
+    'Hello, world.\nGoodbye, everyone.', 'A,B\n"bad,2', 'Heading\nA\tB\n1\t2',
+  ]) {
+    assert.equal(parseTableClipboard({ text }), null);
+    assert.equal(parseTableClipboard({ text, html: '<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>' }), null);
+  }
+  // TSV + explicit empty cell
   const tsvGrid = parseTableClipboard({
-    text: 'Method\tAccuracy\tNotes\nOurs\t99.1%\nBaseline\t91.2%\t100_runs',
+    text: 'Method\tAccuracy\tNotes\nOurs\t99.1%\t\nBaseline\t91.2%\t100_runs',
   });
   assert.ok(tsvGrid);
   assert.equal(tsvGrid.sourceFormat, 'tsv');
@@ -203,7 +211,7 @@ const { parseTableClipboard, gridToLatexTabular } = load('src/lib/latex-table-pa
   assert.equal(parseTableClipboard({ text: 'First paragraph of normal LaTeX prose.\nSecond paragraph of normal prose.' }), null);
   assert.equal(parseTableClipboard({ text: 'A single prose sentence, with commas, and no second row.' }), null);
 
-  console.log('PASS latex-table-paste (HTML/TSV/CSV, ragged padding, entities, escaping, booktabs/hline, prose rejection)');
+  console.log('PASS latex-table-paste (HTML/TSV/CSV, ragged rejection, entities, escaping, booktabs/hline, prose rejection)');
 }
 
 // ---------------------------------------------------------------------------

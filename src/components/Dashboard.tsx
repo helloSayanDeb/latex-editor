@@ -449,10 +449,10 @@ export default function Dashboard() {
           <p>Package searches may contact a TeX repository. Update checks contact GitHub only on request. Both are optional.</p>
           <p>Papers, snapshots and reviews are saved as ordinary files in the local projects folder. Vezquill does not encrypt them. Anyone with access to those files can read them.</p>
           <p>Drive encryption protects stored files while the drive is locked. It does not prevent access from an unlocked session. The browser connects over local HTTP without end-to-end encryption.</p>
-          <p>Compilation runs locally. Cloud AI requests send the selected content to your provider. Uninstall keeps your projects.</p>
+          <p>Compilation runs locally. Cloud AI requests send the selected content to your provider. Uninstall keeps your projects by default.</p>
         </details>
         {command && <details className="uninstall-area"><summary>Uninstall Vezquill</summary>
-          <p>Save your work first. The uninstaller lists the components it will remove and keeps your papers.</p>
+          <p>Save your work first. Uninstall keeps your papers by default. Standard macOS and Linux installations also offer permanent removal of papers and saved chats.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
           <p>{system?.idleShutdown || system?.canStopServer ? 'For manual removal, click Stop server first, then run this in ' : 'For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in '}{system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
           <code>{command}</code>
