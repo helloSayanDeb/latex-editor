@@ -4,7 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
-const {included, desktopText} = require('../../scripts/maintenance/distribution.cjs');
+const {included, desktopText, installers} = require('../../scripts/maintenance/distribution.cjs');
 const {parseBundleInfo} = require('../../scripts/update-source.cjs');
 
 process.chdir(path.resolve(__dirname, '../..'));
@@ -24,6 +24,9 @@ fs.mkdirSync(output);
 git('archive','-o',dir+'/base.tar',revision);
 tar('-xf',dir+'/base.tar','-C',source);
 const tracked = git('ls-tree','-rz','--name-only',revision).split('\0').filter(Boolean);
+for (const file of tracked.filter(name=>name.startsWith('scripts/'))) {
+  assert(Object.keys(installers).some(os=>included(file,os)), 'Classify new runtime file: '+file);
+}
 const generated = ['package.json','README.md','START-HERE.txt'];
 const manifest = '.vezquill-source.sha256';
 for (const name of ['package.json','README.md']) {
@@ -58,6 +61,12 @@ for (const [platform,label,format,launcher,instruction] of targets) {
   const info = parseBundleInfo(folder);
   assert.equal(info.revision,revision);
   assert.equal(info.version,version);
+  for (const name of installers[platform]) assert(info.files.has(name),'Missing '+name);
+  for (const name of info.files.keys()) {
+    if (platform !== 'win32') assert(!/\.cmd$|\.ps1$|\/miktex-|\/setup-shortcut\./i.test(name),name);
+    if (platform !== 'darwin') assert(!/\.command$|\.jxa$|\/mac-/i.test(name),name);
+    if (platform === 'win32') assert(!/\.sh$|\/uninstall-managed\.cjs$/i.test(name),name);
+  }
   for (const name of [launcher,'LICENSE','package-lock.json','scripts/maintenance.cjs',
     'scripts/launch-local.cjs','scripts/maintenance/bootstrap-source.cjs','scripts/uninstall-wizard.cjs',
     'scripts/sync-pdf-assets.cjs','scripts/setup-core.cjs','src/app/page.tsx','public/favicon.svg',

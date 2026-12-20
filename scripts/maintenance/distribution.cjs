@@ -2,18 +2,33 @@
 const common = new Set([
   'README.md', 'LICENSE', 'package.json', 'package-lock.json', 'next.config.ts',
   'tsconfig.json', 'START-HERE.txt',
+  'scripts/crawl4ai-bridge.py', 'scripts/install-ledger.cjs', 'scripts/install-settings.cjs',
+  'scripts/launch-local.cjs', 'scripts/maintenance.cjs', 'scripts/maintenance/bootstrap-source.cjs',
+  'scripts/maintenance/distribution.cjs', 'scripts/select-engine.cjs', 'scripts/setup-banner.cjs',
+  'scripts/setup-core.cjs', 'scripts/setup-terminal.cjs', 'scripts/setup-wizard.cjs',
+  'scripts/sync-pdf-assets.cjs', 'scripts/uninstall-wizard.cjs', 'scripts/update-source.cjs',
+  'scripts/workspace-install.cjs',
 ]);
 
+const unix = ['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh','scripts/maintenance/uninstall-managed.cjs'];
+const installers = {
+  win32: new Set([
+    'Vezquill Setup.cmd','bootstrap.ps1','scripts/installer/miktex-archives.cjs',
+    'scripts/installer/setup-shortcut.cjs','scripts/miktex-portable.cjs',
+    'scripts/miktex-windows-binaries.lock.json','scripts/miktex-windows-config.lock.json',
+    'scripts/miktex-windows-latex.lock.json','scripts/setup-node.ps1','scripts/setup-shortcut.ps1',
+    'scripts/setup-windows.ps1','scripts/uninstall-runtime.ps1','scripts/uninstall-windows.ps1',
+  ]),
+  darwin: new Set([
+    ...unix,'Vezquill Setup.command','scripts/bootstrap-record.jxa','scripts/setup-record.jxa',
+    'scripts/installer/mac-launcher.cjs','scripts/installer/mac-package-state.cjs',
+  ]),
+  linux: new Set(unix),
+};
+
 function included(file, platform) {
-  if (common.has(file) || /^(src|public)\//.test(file)) return true;
-  if (file === 'Vezquill Setup.command' || file.endsWith('.jxa')) return platform === 'darwin';
-  if (file === 'Vezquill Setup.cmd' || file === 'bootstrap.ps1') return platform === 'win32';
-  if (['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh'].includes(file)) return platform !== 'win32';
-  if (!file.startsWith('scripts/')) return false;
-  if (/(-tests?|-regressions?|-audit|-live|qa-check|local-test-session|windows-round-trip|generate-ui-utilities|demo-assets)\.(cjs|js)$/.test(file)) return false;
-  if (file.endsWith('.ps1') || file.includes('/miktex-') || file.endsWith('/setup-shortcut.cjs')) return platform === 'win32';
-  if (file.includes('/mac-')) return platform === 'darwin';
-  return file.endsWith('.cjs') || file === 'scripts/crawl4ai-bridge.py';
+  if (!Object.hasOwn(installers,platform)) throw new Error('Unsupported desktop platform: '+platform);
+  return common.has(file) || /^(src|public)\//.test(file) || installers[platform].has(file);
 }
 
 function desktopText(file, text, version) {
@@ -30,4 +45,4 @@ function desktopText(file, text, version) {
   return JSON.stringify(pkg, null, 2) + '\n';
 }
 
-module.exports = {included, desktopText};
+module.exports = {included, desktopText, installers};
