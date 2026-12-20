@@ -1,12 +1,14 @@
 # Vezquill verification
 
-## 2.0.9 ? Windows x64 ? 20 December 2026
+## 2.0.9 - Windows x64 - 21 December 2026
 
-Node.js 24.24.0 passed the production build, TypeScript checks and all 28 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
+Node.js 24.24.0 passed the production build, TypeScript checks and all 29 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
 
 | Test | Result |
 | --- | --- |
 | Production-only build | A clean install with 191 production packages built all 24 routes. The public showcase still requires the browser TeX development dependency. |
+| Table paste | Playwright verified full LaTeX paste, CSV conversion, document boundaries, Undo and Revert. |
+| Mac launcher and uninstall | Windows fixtures simulated Apple tools and checked launcher ownership, preservation of work, complete cleanup and linked folder rejection. |
 | Update recovery | A replacement server exiting before readiness triggered rollback. A responding test server passed the run-ID check. A changed server entry point was rejected. |
 | Interrupted refresh | Simulated interruption after manifest replacement, recovery on retry, same-release missing-file repair, and cleanup of a marked stale staging folder passed. |
 | Windows runtime download | Node 24.24.0 resumed at byte 1,369 and passed SHA-256 verification. PATH selection recognized multiple installations. |

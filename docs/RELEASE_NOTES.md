@@ -2,6 +2,10 @@ Vezquill 2.0.9 makes Windows setup easier to resume and checks that a replacemen
 
 ## What's new
 
+- **Mac launcher.** Open Vezquill from Spotlight or Finder after setup.
+- **Simpler uninstall.** Keep your work by default or confirm permanent deletion of papers and saved chats on standard macOS and Linux installations.
+- **Table paste.** Paste LaTeX source without a table prompt. Convert spreadsheet data with standard LaTeX rules or opt into `booktabs`. Undo restores the pasted text.
+
 - **Resume setup.** Rerun the installer after an interruption. Windows setup can resume partial Node.js downloads, verify the completed archive, and recover a missing setup file without discarding saved papers.
 - **Safer updates.** Managed installations check recorded source files before launch. The updater tests the new server on a temporary loopback port and restores the previous build if that check fails.
 - **Clearer runtime selection.** Windows setup reports multiple Node installations and looks for a compatible runtime with npm.
@@ -18,7 +22,7 @@ Vezquill 2.0.9 makes Windows setup easier to resume and checks that a replacemen
 
 Extract the entire archive, including hidden files, to a writable folder. Setup requires internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later with npm.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/SHA256SUMS.txt) ? [Installation guide](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.9/README.md#install-vezquill)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/SHA256SUMS.txt) · [Installation guide](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.9/README.md#install-vezquill)
 
 ## Upgrading from 2.0.8
 
@@ -26,6 +30,6 @@ Save open papers and back up your projects. In the local dashboard, select **Che
 
 ## Verification
 
-Windows x64 passed 28 QA groups and generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX using an existing private MiKTeX installation. Native macOS and Linux installations were not tested.
+Windows x64 passed 29 QA groups and browser paste checks. It generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX using an existing private MiKTeX installation. Native macOS and Linux installations were not tested.
 
-[QA report](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.9/docs/QA_REPORT.md) ? [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.8...v2.0.9)
+[QA report](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.9/docs/QA_REPORT.md) · [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.8...v2.0.9)
