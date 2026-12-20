@@ -45,6 +45,22 @@ function Write-VqBanner([string]$Title) {
 }
 $destination=[IO.Path]::GetFullPath($InstallDirectory)
 if($destination -eq [IO.Path]::GetPathRoot($destination) -or $destination -eq $env:USERPROFILE){throw 'Choose a dedicated installation folder.'}
+function Write-VqAtomic([string]$File,[byte[]]$Bytes) {
+ $tmp=$File+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ $backup=$tmp+'.bak'
+ $stream=[IO.File]::Open($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try {
+  try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+  if([IO.File]::Exists($File)){
+   if([IO.File]::GetAttributes($File) -band [IO.FileAttributes]::ReparsePoint){throw "Linked installation file: $File"}
+   [IO.File]::Replace($tmp,$File,$backup)
+   [IO.File]::Delete($backup)
+  }else{[IO.File]::Move($tmp,$File)}
+ }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
+}
+function Save-VqRecord($File,$Data) {
+ Write-VqAtomic $File ([Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Depth 12)))
+}
 function Invoke-HttpsRequest {
  param([string]$Uri,[string]$OutFile,[hashtable]$Headers,[int]$TimeoutMs=120000,[int]$MaxRedirects=5)
  $current=$Uri
@@ -106,7 +122,7 @@ function Remove-SafeLongTree([string]$PathValue) {
  if(-not $PathValue){return}
  $lp=ConvertTo-LongPath $PathValue
  if(Test-Path -LiteralPath $lp){Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue}
- if(Test-Path -LiteralPath $lp){& (Join-Path $env:SystemRoot 'System32\cmd.exe') /c rd /s /q "`"$lp`"" 2>$null | Out-Null}
+ if([IO.Directory]::Exists($lp)){[IO.Directory]::Delete($lp,$true)}
 }
 function Get-SourceHash([string]$File) {
  $stream=[IO.File]::OpenRead((ConvertTo-LongPath $File))
@@ -131,29 +147,55 @@ if(Test-Path -LiteralPath $destination){
  if(-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)){
   throw "Choose a dedicated installation folder: $destination"
  }
- if((Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf)){
+ if(((Test-Path -LiteralPath (Join-Path $destination '.vezquill-install.json') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $destination '.vezquill-source.sha256') -PathType Leaf)) -or ((Test-Path -LiteralPath (Join-Path $destination 'scripts/setup-wizard.cjs') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $destination 'package-lock.json') -PathType Leaf))){
   if($Uninstall){Start-VezquillSetup; return}
   $record=Join-Path $destination '.vezquill-install.json'
   $installed=$null
   if(Test-Path -LiteralPath $record){
    try{$installed=Get-Content -LiteralPath $record -Raw | ConvertFrom-Json}catch{}
   }
+  if($installed.pendingRefresh -and $installed.root -eq $destination){
+   $pending=$installed.pendingRefresh
+   $currentHash=Get-SourceHash (Join-Path $destination '.vezquill-source.sha256')
+   if($pending.hash -eq $currentHash){
+    $installed.sourceManifestHash=$pending.hash
+    $installed.revision=$pending.revision
+    $installed.releaseDigest=$pending.digest
+    $installed.PSObject.Properties.Remove('pendingRefresh')
+    Save-VqRecord $record $installed
+    Write-Host 'Recovered the interrupted installation record.'
+   }
+  }
   $hasWorkspace=[bool]($installed -and ($installed.components | Where-Object { $_.id -eq 'workspace' -and $_.status -eq 'installed' }))
   if(!$Update -and $installed -and $installed.sourceManifestHash -and $hasWorkspace -and !(Test-Path -LiteralPath (Join-Path $destination 'scripts/update-source.cjs'))){
    Write-VqBanner 'Vezquill updater'
    Write-VqStep ([string][char]0x2502) 'An existing managed Vezquill installation was detected.' '2'
    $Update=(Read-Host 'Download the latest Vezquill and rebuild? [Y/n] (N opens the existing setup)') -match '^(y|yes)?$'
-  }elseif(!$Update -and !$hasWorkspace){
+  }elseif(!$Update -and !$hasWorkspace -and $installed.sourceManifestHash){
+   Write-Host 'Resuming incomplete setup. Checking the published build...'
+   $refreshInterrupted=$true
    try{
     $relPreview=(Invoke-HttpsRequest -Uri 'https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest' -Headers $ghHeaders -TimeoutMs 8000) | ConvertFrom-Json
     if($relPreview.tag_name -match '^v?(\d{1,8}\.\d{1,8}\.\d{1,8})$'){
      $previewAsset=$relPreview.assets | Where-Object { $_.name -eq "Vezquill-$($Matches[1])-Windows.zip" } | Select-Object -First 1
-     if($previewAsset -and ($previewAsset.digest -match '^sha256:[a-f0-9]{64}$') -and (-not $installed -or -not $installed.releaseDigest -or $installed.releaseDigest -ne $previewAsset.digest)){
-      $refreshInterrupted=$true
+     if(!$previewAsset){throw 'Missing Windows release.'}
+     if(!$installed.pendingRefresh -and $previewAsset.digest -eq $installed.releaseDigest){
+      $localManifest=Join-Path $destination '.vezquill-source.sha256'
+      if((Get-SourceHash $localManifest) -ne $installed.sourceManifestHash){throw 'Manifest changed.'}
+      $refreshInterrupted=$false
+      foreach($line in [IO.File]::ReadAllLines($localManifest)){
+       if($line -notmatch '^([a-f0-9]{64})  [.]/(.+)$'){continue}
+       $file=Join-Path $destination $Matches[2]
+       if(![IO.File]::Exists($file)){$refreshInterrupted=$true;break}
+      }
      }
     }
-   }catch{}
+   }catch{
+    if($installed.pendingRefresh){throw 'Reconnect to the internet and rerun setup to complete the interrupted refresh.'}
+    $refreshInterrupted=$false
+    Write-Host 'Release check unavailable. Resuming from the local installation.'
+   }
   }
   if(!$Update -and !$refreshInterrupted){Start-VezquillSetup; return}
  }
@@ -211,7 +253,16 @@ Write-VqStep ([string][char]0x25C7) ("Release v$version") '38;2;166;216;181'
 $parent=Split-Path -Parent $destination
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 $work=Join-Path $parent ('.vq-'+([guid]::NewGuid().ToString('N').Substring(0,8)))
+# Only collect stale staging directories marked for this installation.
+foreach($dir in Get-ChildItem -LiteralPath $parent -Directory -Force -Filter '.vq-*'){
+ if($dir.Name -notmatch '^\.vq-[a-f0-9]{8}$' -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
+ $marker=Join-Path $dir.FullName '.vq-owner'
+ if(!(Test-Path -LiteralPath $marker -PathType Leaf) -or $dir.LastWriteTimeUtc -gt [datetime]::UtcNow.AddDays(-1)){continue}
+ if([IO.File]::ReadAllText($marker) -ne $destination -or (Resolve-Path -LiteralPath $dir.FullName).Path -ne (Join-Path $parent $dir.Name)){continue}
+ Remove-SafeLongTree $dir.FullName
+}
 [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $work))
+[IO.File]::WriteAllText((Join-Path $work '.vq-owner'),$destination)
 try{
  $archive=Join-Path $work 'source.zip'
  Write-VqStep ([string][char]0x25CB) "Downloading $assetName..." '2'
@@ -292,34 +343,50 @@ try{
  }
  if($refreshInterrupted){
   $oldManifest=Join-Path $destination '.vezquill-source.sha256'
-  if(Test-Path -LiteralPath $oldManifest -PathType Leaf){
-   foreach($line in [IO.File]::ReadAllLines($oldManifest)){
-    if($line -match '^[a-f0-9]{64}  [.]/(.+)$'){
-     $relPath=$Matches[1]
-     if($relPath.Split('/') | Where-Object {$_ -in @('','.','..') -or $_ -match '[\\:\x00-\x1f]'}){continue}
-     $oldFile=$destination+'\'+($relPath -replace '/','\')
-     $lpOld=ConvertTo-LongPath $oldFile
-     if(Test-Path -LiteralPath $lpOld){Remove-Item -LiteralPath $lpOld -Force -ErrorAction SilentlyContinue}
-    }
+  if(!$installed -or $installed.root -ne $destination -or !$installed.sourceManifestHash -or !(Test-Path -LiteralPath $oldManifest -PathType Leaf) -or (Get-SourceHash $oldManifest) -ne $installed.sourceManifestHash){
+   throw 'Cannot verify interrupted installation ownership. Choose a new installation directory to preserve this folder.'
+  }
+  $owned=@{}
+  foreach($line in [IO.File]::ReadAllLines($oldManifest)){
+   if($line -match '^([a-f0-9]{64})  [.]/(.+)$'){$owned[$Matches[2]]=$Matches[1]}
+  }
+  $incoming=@(Get-ChildItem -LiteralPath $resolved -File -Force -Recurse)
+  foreach($file in $incoming){
+   $rel=$file.FullName.Substring($resolved.Length+1).Replace('\','/')
+   if($rel -match '^(projects/|vezquill-settings\.json$|\.vezquill-install\.json$)'){throw 'Unexpected data in release archive'}
+   $destFile=$destination
+   foreach($part in $rel.Split('/')){
+    $destFile=Join-Path $destFile $part
+    if((Test-Path -LiteralPath $destFile) -and ((Get-Item -LiteralPath $destFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Linked setup path: $rel"}
+   }
+   if($rel -ne '.vezquill-source.sha256' -and (Test-Path -LiteralPath $destFile)){
+    $hash=Get-SourceHash $destFile
+    if($hash -ne $owned[$rel] -and $hash -ne (Get-SourceHash $file.FullName)){throw "Local file changed: $rel. Back it up before resuming."}
    }
   }
-  foreach($file in Get-ChildItem -LiteralPath $resolved -File -Force -Recurse){
-   $rel=$file.FullName.Substring($resolved.Length+1)
-   $destFile=Join-Path $destination $rel
-   $destDir=Split-Path -Parent $destFile
-   [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $destDir))
-   Copy-Item -LiteralPath (ConvertTo-LongPath $file.FullName) -Destination (ConvertTo-LongPath $destFile) -Force
+  $installed | Add-Member -Force -NotePropertyName pendingRefresh -NotePropertyValue ([pscustomobject]@{hash=(Get-SourceHash $manifest);revision=$revision;digest=$expectedDigest})
+  Save-VqRecord $record $installed
+  foreach($file in $incoming){
+   if($file.FullName -eq $manifest){continue}
+   $destFile=Join-Path $destination $file.FullName.Substring($resolved.Length+1)
+   [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath (Split-Path -Parent $destFile)))
+   $tempFile=Join-Path $work ([guid]::NewGuid().ToString('N'))
+   [IO.File]::Copy((ConvertTo-LongPath $file.FullName),(ConvertTo-LongPath $tempFile))
+   $destFile=ConvertTo-LongPath $destFile
+   if([IO.File]::Exists($destFile)){[IO.File]::Replace($tempFile,$destFile,(Join-Path $work ([guid]::NewGuid().ToString('N'))))}else{[IO.File]::Move($tempFile,$destFile)}
   }
+  Write-VqAtomic $oldManifest ([IO.File]::ReadAllBytes($manifest))
+  $installed.PSObject.Properties.Remove('pendingRefresh')
   $nextReceipt=if($installed){$installed}else{$receipt}
-  $nextReceipt.revision=$revision
+  $nextReceipt | Add-Member -Force -NotePropertyName revision -NotePropertyValue $revision
   if($nextReceipt.PSObject.Properties['releaseDigest']){$nextReceipt.releaseDigest=$expectedDigest}else{$nextReceipt | Add-Member -NotePropertyName releaseDigest -NotePropertyValue $expectedDigest}
   $newManifestHash=Get-SourceHash (Join-Path $destination '.vezquill-source.sha256')
   if($nextReceipt.PSObject.Properties['sourceManifestHash']){$nextReceipt.sourceManifestHash=$newManifestHash}else{$nextReceipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue $newManifestHash}
-  $nextReceipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $destination '.vezquill-install.json') -Encoding UTF8
+  Save-VqRecord $record $nextReceipt
   Write-VqStep ([string][char]0x25C7) "Refreshed interrupted Vezquill source at $destination" '38;2;166;216;181'
  }else{
   $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
-  $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $resolved '.vezquill-install.json') -Encoding UTF8
+  Save-VqRecord (Join-Path $resolved '.vezquill-install.json') $receipt
   if($preserveWorkspace){
    $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
    foreach($entry in $entries){

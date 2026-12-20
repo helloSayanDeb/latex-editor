@@ -17,18 +17,21 @@ export async function POST(req: NextRequest) {
     const rawName = typeof body.projectName === 'string' ? body.projectName.trim() : '';
     const projectName = (rawName.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'vezquill-project').slice(0, 100);
 
-    for (const [name, content] of Object.entries(files)) {
-      if (!validateFilename(name) || typeof content !== 'string') throw new Error('Invalid archive file path.');
-      sanitizePath(name);
-    }
+    const seen=new Set<string>();
     const entries: Zippable = Object.create(null);
 
     for (const [relPath, content] of Object.entries(files)) {
+      let safePath;
+      try {
+        safePath=sanitizePath(relPath);
+        if(!validateFilename(safePath)||typeof content!=='string'||seen.has(safePath.toLowerCase())) throw Error();
+        seen.add(safePath.toLowerCase());
+      } catch {return new Response('Invalid or duplicate filename.',{status:400});}
       if (content.startsWith('data:') && content.includes(';base64,')) {
         const base64Data = content.split(';base64,')[1];
-        entries[relPath] = Buffer.from(base64Data, 'base64');
+        entries[safePath] = Buffer.from(base64Data, 'base64');
       } else {
-        entries[relPath] = strToU8(content);
+        entries[safePath] = strToU8(content);
       }
     }
 

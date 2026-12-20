@@ -45,7 +45,8 @@ export function logAuditEvent(entry: Omit<AuditEntry, 'timestamp'>): void {
         if (fs.existsSync(previous)) fs.renameSync(previous, next);
       }
     }
-    fs.appendFileSync(AUDIT_FILE, line, 'utf-8');
+    if(fs.lstatSync(AUDIT_FILE,{throwIfNoEntry:false})?.isSymbolicLink())return;
+    fs.appendFileSync(AUDIT_FILE,line,{encoding:'utf8',mode:0o600});
   } catch (err) {
     console.warn('[AuditLogger] Failed to write audit event:', err);
   }

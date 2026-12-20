@@ -1,4 +1,23 @@
-# Vezquill 2.0.8 verification
+# Vezquill verification
+
+## 2.0.9 ? Windows x64 ? 20 December 2026
+
+Node.js 24.24.0 passed the production build, TypeScript checks and all 28 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
+
+| Test | Result |
+| --- | --- |
+| Production-only build | A clean install with 191 production packages built all 24 routes. The public showcase still requires the browser TeX development dependency. |
+| Update recovery | A replacement server exiting before readiness triggered rollback. A responding test server passed the run-ID check. A changed server entry point was rejected. |
+| Interrupted refresh | Simulated interruption after manifest replacement, recovery on retry, same-release missing-file repair, and cleanup of a marked stale staging folder passed. |
+| Windows runtime download | Node 24.24.0 resumed at byte 1,369 and passed SHA-256 verification. PATH selection recognized multiple installations. |
+| PowerShell policy | Direct script invocation was restricted. The supported Windows command launcher completed engine checks with exit code 0. |
+| Private Node setup | Downloaded the Windows archive, verified SHA-256, extracted it and reused the runtime. A second installation recovered from an interrupted extraction. |
+| Windows bootstrap | Local release fixtures exercised initial setup, interrupted refresh, repeated launch, paper preservation and protection of edited files. |
+| Windows launcher | The setup command generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX using an existing private MiKTeX installation. |
+| Local production server | Verified dashboard responses, request validation, missing SyncTeX data and ZIP export with case-insensitive duplicate detection. |
+| Unix scripts | Bash syntax checks passed. Native macOS and Linux installations were not tested. |
+
+## 2.0.8 verification
 
 | Area | Result |
 | --- | --- |
@@ -20,6 +39,6 @@
 ## Editor QoL suite, Finder Documents library and workspace controls
 
 - `scripts/editor-productivity-tests.cjs` &amp; `scripts/productivity-browser-tests.cjs` verified `GlobalSettingsModal` 5 tabs (`Go to AI Settings` without nested dialogs, clean drag-out retention &amp; dirty Save/Discard/Keep backdrop guards, inline `Crawl4AIGuideModal` portal), custom `NumberStepper` spin controls, **Auto / On-demand / Off** preference sync, `latex-math-span` delimiter extraction &amp; Live Inline KaTeX Math Preview, Multi-File Editor Tabs, CSV/TSV/HTML Table Paste (`latex-table-paste`), Zen writing mode (`Alt + Shift + Z`, styled `Exit focus` button with `Minimize2` &amp; custom `TooltipProvider` overlay) &amp; `wordGoal` progress pill, Floating Quick-AI Selection Pill, `ProblemsPanel` **"Fix with Assist"**, and `WorkspaceNavigator` (`Ctrl + K`) **Outline** &amp; **AI Chats** tabs.
-- `scripts/library-browser-tests.cjs`, `scripts/workspace-browser-tests.cjs`, `scripts/dashboard-update-browser-tests.cjs`, &amp; remaining QA/standalone suites (`interaction`, `studio`, `premium`, `quality`, `build-history`, `major`, `controls`, `workspace-live-tests`, `privacy-regressions --live`, `workflow-regressions`, `format-regressions --live`, `edge-case-audit`, `engine-identity-audit`, `package-browser-tests`, `landing-demo-browser-tests`, `landing-privacy-tests`) passed against the isolated `2.0.7` standalone build, verifying Finder default List view, inline **Move to** alignment, rounded **Folders on top** toggle button highlight, square-outer/circle-inner `FolderColorPicker` with **HEX / RGB / HSL** tabs, fixed 20.5% (`320px` at 1280px, `350px` at 1707px, `360px` max) docked Assist layout, single-pane 100% / split 50/50 &amp; server-run-scoped split persistence, custom PDF zoom percentage popover (`20–300%` + presets) &amp; `AppDialog` environment rename, dedicated Dashboard **TeX Engine Check** modal (`Check engines` vs full 5-tab **Vezquill Settings**), balanced self-update progress card margins, and 90-second self-update refresh countdown guard.
+- `scripts/library-browser-tests.cjs`, `scripts/workspace-browser-tests.cjs`, `scripts/dashboard-update-browser-tests.cjs`, &amp; remaining QA/standalone suites (`interaction`, `studio`, `premium`, `quality`, `build-history`, `major`, `controls`, `workspace-live-tests`, `privacy-regressions --live`, `workflow-regressions`, `format-regressions --live`, `edge-case-audit`, `engine-identity-audit`, `package-browser-tests`, `landing-demo-browser-tests`, `landing-privacy-tests`) passed against the isolated `2.0.8` standalone build, verifying Finder default List view, inline **Move to** alignment, rounded **Folders on top** toggle button highlight, square-outer/circle-inner `FolderColorPicker` with **HEX / RGB / HSL** tabs, fixed 20.5% (`320px` at 1280px, `350px` at 1707px, `360px` max) docked Assist layout, single-pane 100% / split 50/50 &amp; server-run-scoped split persistence, custom PDF zoom percentage popover (`20–300%` + presets) &amp; `AppDialog` environment rename, dedicated Dashboard **TeX Engine Check** modal (`Check engines` vs full 5-tab **Vezquill Settings**), balanced self-update progress card margins, and 90-second self-update refresh countdown guard.
 
 [Test commands and prerequisites](DEVELOPMENT.md#verification)

@@ -53,7 +53,7 @@ async function test(){
     digest:'sha256:'+crypto.createHash('sha256').update(data).digest('hex')};
   fs.writeFileSync(file,data.subarray(0,3));
   global.fetch=async (url,opts)=>{
-    assert.equal(opts.headers.Range,'bytes=3-');
+    assert.equal(new Headers(opts.headers).get('range'),'bytes=3-');
     const result=new Response(data.subarray(3),{status:206,headers:{'content-range':'bytes 3-13/14'}});
     Object.defineProperty(result,'url',{value:url});
     return result;
@@ -63,6 +63,12 @@ async function test(){
   fs.writeFileSync(file,Buffer.alloc(data.length));
   await assert.rejects(download(asset,file),/checksum mismatch/);
   assert(!fs.existsSync(file));
+
+  global.fetch=async (_url,opts)=>{
+    assert.equal(opts.redirect,'manual');
+    return Response.redirect('http://example.invalid/file');
+  };
+  await assert.rejects(download(asset,file),/HTTPS/);
 
   // Verify same-version refresh rejection / acceptance & updates route differentBuild
   process.env.VEZQUILL_SESSION_TOKEN='a'.repeat(64);
@@ -359,7 +365,7 @@ async function test(){
     core.run=async(cmd,args,opts)=>{
       if(args&&args.some(a=>String(a).includes('next'))){
         fs.mkdirSync(path.join(opts.cwd,'.next','standalone'),{recursive:true});
-        fs.writeFileSync(path.join(opts.cwd,'.next','standalone','server.js'),'cli-built');
+        fs.writeFileSync(path.join(opts.cwd,'.next','standalone','server.js'),"require('node:http').createServer((req,res)=>{res.setHeader('x-vezquill-run',process.env.VEZQUILL_RUN_ID);res.end()}).listen(Number(process.env.PORT),'127.0.0.1')");
       }
     };
     const updPath=path.join(cliStage,'scripts','update-source.cjs');
@@ -369,6 +375,14 @@ async function test(){
   assert.equal(cliUpd.status,0,cliUpd.stderr||cliUpd.stdout);
   const afterCliRec=ledger.read(instRoot);
   assert.equal(afterCliRec.revision,cliSha);
+  assert.match(afterCliRec.serverHash,/^[a-f0-9]{64}$/);
+  const {verifyInstallation}=require('./update-source.cjs');
+  verifyInstallation(instRoot,afterCliRec);
+  const serverPath=path.join(instRoot,'.next','standalone','server.js');
+  const savedServer=fs.readFileSync(serverPath);
+  fs.writeFileSync(serverPath,'changed');
+  assert.throws(()=>verifyInstallation(instRoot,afterCliRec),/entry point/);
+  fs.writeFileSync(serverPath,savedServer);
   assert.equal(afterCliRec.releaseDigest,undefined);
 
   // Verify /api/system action:'maintenance' validates strict targetRevision

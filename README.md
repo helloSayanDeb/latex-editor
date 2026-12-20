@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.8"><img alt="Release 2.0.8" src="https://img.shields.io/badge/release-v2.0.8-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.9"><img alt="Release 2.0.9" src="https://img.shields.io/badge/release-v2.0.9-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -24,38 +24,23 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/Vezquill-2.0.8-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.8/SHA256SUMS.txt) · [Upgrading from 2.0.7](docs/RELEASE_NOTES.md#upgrading-from-207)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/SHA256SUMS.txt) · [Upgrading from 2.0.8](docs/RELEASE_NOTES.md#upgrading-from-208)
 
-## What's new in 2.0.8
+## What's new in 2.0.9
 
-- **Comprehensive security hardening (`SEC-01` – `SEC-32`).** Pins `/usr/bin/sudo --` and explicit system binaries across setup, bootstrap, updater, and uninstaller flows; inspects release and bootstrap archives before extraction with Zip Slip, symlink, SHA-256 asset-digest, and TeX Live SHA-512 verification; fail-closes `/api/system` and `/api/crawl4ai` mutation boundaries; centralizes allowlisted `sanitizedChildEnv()` so session/run tokens never reach external subprocesses; prevents OpenAI base-URL SSRF, Crawl4AI CLI token exposure, floating Docker image tags, local bare-repo Git remotes, flag injection, and ReDoS; enforces per-request CSP nonces (`'strict-dynamic'`) with dynamic App Router rendering; and removes the legacy `v2` static-salt PBKDF2 fallback.
-- **100% clean Vezquill rebranding.** Deletes `scripts/brand-path.cjs` and removes every remaining legacy branding reference and fallback across scripts, bootstrappers, `.gitignore`, CI workflows, preferences, and stores.
-
-## Highlights carried from 2.0.7
-
-- **Assist Web research & graphical Crawl4AI setup.** Hardens system prompts against internal architecture or credential disclosure and adds opt-in web research for local and cloud models using either Vezquill's private loopback bridge (`127.0.0.1:8769`) or the official Crawl4AI REST container (`/health` + `/md` on `127.0.0.1:11235`). Includes an OS-aware **Crawl4AI Setup Guide** with graphical live setup (isolated AppData `uv` + Python 3.12 + `crawl4ai` + Chromium, or Docker Desktop with WSL2 readiness checks and reboot recovery), plus readiness-gated crawler token generation with show/hide and copy buttons.
-- **Assist layout, status pill & prompt decluttering.** Locks docked Vezquill Assist to a compact fixed width (`20.5%`, clamped `320–360px` — `350px` at 1707px) so `Close Drawer` never clips and Code/PDF retain maximum breathing room, removes the redundant composer settings button, and moves the **Saved** / **Temporary** / **History off** status pill into the bottom mode bar so toggling chat history never shifts the header.
-- **Workspace split & custom UI dialogs.** Guarantees 100% single-pane width (`Editor only` / `PDF only`) and 50/50 Code/PDF split with Assist open or closed, persisting custom Code/PDF proportions per active server run while resetting back to 50/50 on every fresh server restart. Replaces the remaining browser `window.prompt` dialogs with a custom PDF Zoom `%` popover (arbitrary `20–300%` + quick presets) and a themed environment-rename `AppDialog`.
-- **Finder Documents, FolderColorPicker & Dashboard polish.** Defaults Documents to **List** view, keeps `"Move to"` aligned inline with the folder picker, replaces the legacy `"Folders on top"` checkbox with a rounded toggle button, updates **FolderColorPicker** with a crisp rounded-square/full-circle swatch and **HEX / RGB / HSL** tabs, separates Dashboard **Check engines** into a dedicated **TeX Engine Check** modal, and guards self-update **Refresh now** with a 90-second rebuild countdown alongside live progress telemetry.
-
-## Highlights carried from 2.0.6
-
-- **Personal uninstall-safe local AI chat history.** Save local and cloud Vezquill Assist threads as JSON inside your OS personal data folder (`%LOCALAPPDATA%\Vezquill\chat-history`, `~/Library/Application Support/Vezquill/chat-history`, or `${XDG_DATA_HOME:-~/.local/share}/Vezquill/chat-history`), decoupled from `source/` and `projects/` (with automatic one-time migration from legacy `source/chat-history`) so uninstalls, upgrades, repairs, and paper deletions keep your history intact while scrubbing API keys and secrets. Switch between **Saved** and **Temporary** in chat, start `+ New chat`, auto-restore active paper threads, and browse past sessions (**This paper** / **All papers**, search, provider filter, pin, inline rename, per-message copy, **Resume in chat**, and confirmed delete) in the two-pane **AI Chat History** modal next to **Paper review**.
-- **Desktop Finder Documents experience & custom color picker.** Replaces card checkboxes with desktop file-manager selection (single-click select, Ctrl/Cmd-click toggle, Shift-click range, double-click/Enter open, F2 rename, Delete/Backspace recycle, Ctrl/Cmd+A select all, blank-canvas right-click menu), adds **List**, **Small grid**, **Medium grid**, and **Large grid** views alongside **Name**, **Kind**, **Files**, **Size**, **Created**, and **Modified** sorting with **Folders on top**, and renders a custom rounded **FolderColorPicker** popover with preset swatches and hex input across Documents modals.
-- **Assist Web research, interactive Crawl4AI installer & prompt hardening.** Hardens the system prompt and AI routes against internal architecture, prompt, or credential leakage. Declutters the Vezquill Assist header into a clean single row (`+ New chat`, **Assistant menu** with **Save this chat**, **Chat history**, **Paper review**, **Assistant settings**, and **Close Drawer**). Supports both Vezquill's private loopback bridge (`127.0.0.1:8769`) and the official Crawl4AI REST container (`/health` + `/md` on `127.0.0.1:11235`), adding one-click token generation and an OS-aware **Crawl4AI Setup Guide** with graphical multi-stage SSE setup for isolated AppData `uv`+Python+`crawl4ai` or Docker Desktop (with WSL2 checks and reboot-resume dialogs).
-- **Strict Desktop right-click context menus.** Suppresses Chrome's native context menu globally across local workstation and public website routes, rendering themed Vezquill menus with keyboard navigation (`Shift + F10`) and viewport clamping across seven configurable zones (**Documents & Folders**, **Code Editor** with LaTeX quick-wrap, **Open File Tabs**, **PDF Preview**, **File Tree**, **AI Assist Chat**, and **Text Inputs**).
-- **Custom dialogs, backdrop guards & UI consistency.** Replaces browser confirm popups with styled `AppDialog` confirmations, enforces safe backdrop outside-click closing (including unsaved-change Save/Discard/Keep guards on dirty modals and busy-install protection), styles the Zen **Exit focus** button, aligns header/history icons, binds checkboxes globally to `var(--accent)`, swaps OS number spinners for themed `NumberStepper` controls, and renders custom hover tooltips via `TooltipProvider`.
-- **Unified Global Settings modal.** Consolidates Dashboard and Editor settings into one tabbed dialog (**TeX Engines & Appearance**, **AI Assistant & History** via **"Go to AI Settings"**, **Editor & Productivity**, **Right-Click Controls**, and **Backups & Storage**) with live custom-event preference syncing across tabs and panes.
-- **Editor QoL productivity suite.** Adds explicit **Auto**, **On-demand**, and **Off** controls for **Live Inline KaTeX Math Preview**, **Multi-File Editor Tabs** above CodeMirror, **Spreadsheet / CSV / HTML Table Paste** to LaTeX `tabular` / `booktabs`, **Zen writing mode** (`Alt + Shift + Z`) with optional per-paper `wordGoal` tracking in the status bar, **Floating Quick-AI Selection Pill**, one-click **"Fix with Assist"** on compile errors, and **Outline** & **AI Chats** tabs in **Workspace Navigator** (`Ctrl/Cmd + Shift + P` or `Ctrl + K`).
-- **Upgrades from 2.0.5.** Includes Dashboard **Install latest fix** detection for same-version bugfix commits pushed to `main` alongside refreshed release builds and a modernized Unicode `@clack/prompts` Windows/Unix CLI flow.
+- **Resume setup.** Rerun the installer after an interruption. Windows setup can resume partial Node.js downloads, verify the completed archive, and recover a missing setup file without discarding saved papers.
+- **Safer updates.** Managed installations check recorded source files before launch. The updater tests the new server on a temporary loopback port and restores the previous build if that check fails.
+- **Clearer runtime selection.** Windows setup reports multiple Node installations and looks for a compatible runtime with npm.
+- **Workspace safeguards.** Template imports enforce expanded file size limits. ZIP exports reject duplicate filenames. Compiler logs have a read limit, and Git operations protect project metadata.
+- **Editor fixes.** Assist retains per-provider timeouts, the Problems panel follows the selected filter, and PDF preview disables XFA forms.
 
 ## Setup guide
 
@@ -89,7 +74,7 @@ If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manag
 Paste this command into PowerShell. It starts a fresh installer process with a temporary execution policy. If a school or work policy blocks setup, ask your device administrator.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.ps1 | iex"
 ```
 
 It downloads Vezquill, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Vezquill; closing it stops the local app.
@@ -98,7 +83,7 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using 2.0.6 or 2.0.7?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
+**Already using a managed installation?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
 
 On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
 
@@ -106,7 +91,7 @@ Save your work and stop the local server. Open setup and choose **Reinstall late
 
 Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
-The website command and 2.0.7 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
+The website command and 2.0.9 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
 ### Choosing a TeX engine
 
@@ -133,13 +118,13 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1'))) -Uninstall
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.ps1'))) -Uninstall
 ```
 
 **macOS Terminal**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash -s -- --uninstall
+curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.sh | bash -s -- --uninstall
 ```
 
 Choose **Uninstall** to preview the recorded tools, build files, shortcuts and saved-paper location. On Windows, any detected shared programs appear separately. Press Enter to keep those programs, or select the numbers of the ones you want removed. Confirm the preview once with **Y**, or choose **A** for individual cleanup options. Cleanup restores settings and build files that existed before setup.

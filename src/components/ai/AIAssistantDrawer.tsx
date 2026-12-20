@@ -774,7 +774,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           'Save a smaller focused change. Insertion-only proposals stay in the inline editor.'
         );
       }
-      const url = '/api/projects/' + projectId + '/reviews';
+      const url = '/api/projects/' + encodeURIComponent(projectId) + '/reviews';
       const state = await (await fetch(url)).json();
       const line = minimal.target.document.slice(0, minimal.target.from).split('\n').length;
       const quote = minimal.target.document.split('\n')[line - 1].slice(0, 1000);
@@ -1107,7 +1107,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       .filter((file): file is File => Boolean(file));
     if (!files.length) return; // Leave ordinary text paste to the focused field.
     event.preventDefault();
-    if (files.length !== 1 || !files[0].type.startsWith('image/')) {
+    if (files.length !== 1 || !['image/png','image/jpeg','image/webp'].includes(files[0].type)) {
       setImageError('Paste one PNG, JPEG or WebP image. Other attachments are not supported.');
       return;
     }
@@ -1252,12 +1252,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 encryptedKey: profile.encryptedKey || '',
                 baseUrl: profile.baseUrl || '',
                 modelName: profile.modelName || '',
-                timeoutSeconds: normalizedTimeout,
+                timeoutSeconds: profile.timeoutSeconds ?? normalizedTimeout,
               },
             ])
           )
         )
       );
+      setMasterPass('');
       encryptedKeyRef.current = cipher;
       setEncryptedKey(cipher);
       setSettingsMessage(

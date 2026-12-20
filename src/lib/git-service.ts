@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -12,7 +13,7 @@ export function validateRemote(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 2048 || /[\x00-\x20]/.test(raw)) throw new Error('Use an HTTPS or SSH Git remote URL without embedded credentials.');
   if (/^(https|ssh):\/\//i.test(raw)) {
     const url = new URL(raw);
-    if (!url.hostname || url.password || (url.protocol === 'https:' && url.username) || url.search || url.hash || /(?:^|\/)\.\.(?:\/|$)/.test(url.pathname)) throw new Error('Remove embedded credentials or invalid path segments. Use your OS Git credential manager.');
+    if (url.hostname.startsWith("-") || decodeURIComponent(url.username).startsWith("-") || !url.hostname || url.password || (url.protocol === 'https:' && url.username) || url.search || url.hash || /(?:^|\/)\.\.(?:\/|$)/.test(url.pathname)) throw new Error('Remove embedded credentials or invalid path segments. Use your OS Git credential manager.');
     return raw;
   }
   if (!raw.includes('..') && /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9_./~-]+$/.test(raw)) return raw;
@@ -25,9 +26,14 @@ export async function projectGit(projectId: string, input: Record<string,unknown
   if (!fs.existsSync(path.join(root,'project.json'))) throw new Error('Project not found.');
   const gitDir = path.join(root,'.git');
   const run = async (args: string[]) => {
-    try { return (await execute(git,['-c','core.hooksPath='+path.join(gitDir,'vezquill-no-hooks'),'-c','core.fsmonitor=false','-c','core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes','-c','protocol.ext.allow=never','-c','protocol.file.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...sanitizedChildEnv(),GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
+    try { return (await execute(git,['-c','core.pager=cat','-c','core.hooksPath='+path.join(gitDir,'vezquill-no-hooks'),'-c','core.fsmonitor=false','-c','core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes','-c','protocol.ext.allow=never','-c','protocol.file.allow=never',...args],{cwd:root,timeout:60000,maxBuffer:2*1024*1024,windowsHide:true,env:{...sanitizedChildEnv(),GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_SSH_COMMAND:'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'}})).stdout; }
     catch(problem) { const error=problem as Error&{stderr?:string;stdout?:string}; throw new Error(redactGitError(error.stderr || error.stdout || error.message)); }
   };
+  if(fs.existsSync(gitDir)){
+    if(!fs.lstatSync(gitDir).isDirectory())throw Error('Invalid Git directory.');
+    const keys=(await run(['config','--local','--no-includes','--name-only','--null','--list'])).split('\0');
+    if(keys.some(key=>/^(credential(\..*)?\.helper|filter\.|merge\..*\.driver|diff\.|core\.(pager|editor|sshcommand|fsmonitor|hookspath)|remote\..*\.(uploadpack|receivepack)|include(if)?\.)/i.test(key)))throw Error('Review local Git execution settings outside Vezquill.');
+  }
   if (input.action === 'init') await run(['init']);
   if (!fs.existsSync(gitDir)) return {ok:false,isRepo:false,message:'Git is not initialized.'};
   if (!fs.lstatSync(gitDir).isDirectory()) throw new Error('Linked Git worktrees need an external Git client.');
@@ -37,7 +43,7 @@ export async function projectGit(projectId: string, input: Record<string,unknown
   const branch = (await run(['branch','--show-current'])).trim();
   const conflicts = async () => (await run(['diff','--name-only','--diff-filter=U','-z'])).split('\0').filter(Boolean);
   const merging = () => fs.existsSync(path.join(gitDir,'MERGE_HEAD'));
-  const requireBranch = async () => {if(!branch)throw new Error('Switch to a named branch first.');await run(['check-ref-format','--branch',branch]);};
+  const requireBranch = async () => {if(!branch||branch.startsWith("-"))throw new Error('Switch to a named branch first.');await run(['check-ref-format','--branch',branch]);};
   const remote = async () => {const value=(await run(['remote','get-url','origin'])).trim();validateRemote(value);const push=(await run(['remote','get-url','--push','origin'])).trim();validateRemote(push);if(push!==value)throw new Error('Separate push URLs are not supported. Configure one origin URL.');return value;};
   const requireClean = async () => {if(merging())throw new Error('Finish or abort the current merge first.');if((await run(['status','--porcelain',...paths])).trim())throw new Error('Commit project changes before pulling or merging.');};
   const action = input.action;
@@ -78,7 +84,14 @@ export async function projectGit(projectId: string, input: Record<string,unknown
       const result=action==='pull'?await run(['merge','--ff-only','refs/remotes/origin/'+branch]):await run(['merge','--no-commit','--no-ff','refs/remotes/origin/'+branch]);
       return {ok:true,message:result.trim()||(merging()?'Merged. Inspect source and finish the merge.':'Already up to date.'),reload:true,merging:merging(),conflicts:await conflicts()};
     }catch(problem){if((await conflicts()).length)return {ok:true,message:'Merge paused. Resolve conflicts, then finish the merge.',reload:true,merging:true,conflicts:await conflicts()};throw problem;}
-    finally{fs.writeFileSync(path.join(root,'project.json'),metadata);}
+    finally{
+      const file=path.join(root,'project.json'),temp=file+'.'+randomUUID();
+      fs.writeFileSync(temp,metadata,{flag:'wx',mode:0o600,flush:true});
+      try {
+        if(fs.lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink())fs.unlinkSync(file);
+        fs.renameSync(temp,file);
+      } finally {fs.rmSync(temp,{force:true});}
+    }
   }
   if(action==='abort-merge'){if(!merging())throw new Error('No merge is in progress.');await run(['merge','--abort']);return {ok:true,message:'Merge aborted.',reload:true};}
   if(action==='conflict'||action==='resolve') {

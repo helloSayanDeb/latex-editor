@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const {pipeline} = require('node:stream/promises');
-const {run} = require('./setup-core.cjs');
+const {run,fetchHttps} = require('./setup-core.cjs');
 const ledger = require('./install-ledger.cjs');
 const {inspect,update,parseBundleInfo} = require('./update-source.cjs');
 const manifest = '.vezquill-source.sha256';
@@ -152,7 +152,7 @@ function writeGeneratedManifest(stage, version, targetRevision) {
 async function downloadTarball(url, file) {
   const stat = fs.lstatSync(file, {throwIfNoEntry: false});
   if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error('Unexpected update cache entry.');
-  const response = await fetch(url, {signal: AbortSignal.timeout(300000), headers: {'User-Agent': 'Vezquill-update'}});
+  const response = await fetchHttps(url, {signal: AbortSignal.timeout(300000), headers: {'User-Agent': 'Vezquill-update'}});
   if (!response.url.startsWith('https://') || !response.ok || !response.body) {
     throw Error('Could not download revision archive (HTTP ' + response.status + ').');
   }
@@ -175,7 +175,7 @@ async function download(asset, file) {
   if(stat && (!stat.isFile() || stat.nlink!==1)) throw Error('Unexpected update cache entry.');
   let offset=stat?.size||0;
   if(offset!==size){
-    const response=await fetch(asset.browser_download_url,{headers:offset && offset<size?{Range:'bytes='+offset+'-'}:{},signal:AbortSignal.timeout(300000)});
+    const response=await fetchHttps(asset.browser_download_url,{headers:offset && offset<size?{Range:'bytes='+offset+'-'}:{},signal:AbortSignal.timeout(300000)});
     if(!response.url.startsWith('https://') || !(response.status===200 || (response.status===206 && response.headers.get('content-range')==='bytes '+offset+'-'+(size-1)+'/'+size))) throw Error('Download failed. Retry to resume.');
     if(response.status===200)offset=0;
     await pipeline(response.body,async function*(source){

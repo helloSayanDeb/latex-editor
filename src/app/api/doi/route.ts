@@ -5,7 +5,9 @@ function clean(value:unknown){
   return typeof value==='string'?value.slice(0,1000).replace(/<[^>]*>/g,'').replace(/[{}\\~^]/g,' ').replace(/[%&#_$]/g,'\\$&').replace(/\s+/g,' ').trim():'';
 }
 export async function POST(request:NextRequest){
-  const {doi,approved}=await readRequestJSON(request,2048).catch(()=>({doi:'',approved:false}));
+  const body=await readRequestJSON(request,2048).catch(()=>null);
+  if(!body||typeof body!=='object'||Array.isArray(body)) return Response.json({error:'Invalid request'},{status:400});
+  const {doi,approved}=body;
   if(approved!==true||typeof doi!=='string'||!/^10\.\d{4,9}\/[-._;()/:a-z0-9]{1,200}$/i.test(doi))return Response.json({error:'Enter a DOI such as 10.1038/nature12373 and approve lookup.'},{status:400});
   try{
     const response=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi),{signal:AbortSignal.timeout(12000),redirect:'error',cache:'no-store'});

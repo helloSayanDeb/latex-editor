@@ -59,15 +59,15 @@ function buildCommands(os: HostOS) {
 
   const dockerRunCmd =
     os === 'win32'
-      ? `$env:CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN=$env:CRAWL4AI_API_TOKEN unclecode/crawl4ai:latest`
-      : `export CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN="$CRAWL4AI_API_TOKEN" unclecode/crawl4ai:latest`;
+      ? `$env:CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68`
+      : `export CRAWL4AI_API_TOKEN="<paste-your-24+-char-token>"\ndocker run -d -p 127.0.0.1:11235:11235 --name vezquill-crawl4ai --shm-size=1g -e CRAWL4AI_API_TOKEN unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68`;
 
   const dockerInstallCmd =
     os === 'win32'
       ? 'winget install -e --id Docker.DockerDesktop'
       : os === 'darwin'
       ? 'brew install --cask docker'
-      : 'curl -fsSL https://get.docker.com | sh';
+      : 'https://docs.docker.com/engine/install/';
 
   const wslCmd = `wsl --install --no-distribution\nwsl --update`;
 
@@ -583,7 +583,7 @@ function Crawl4AIGuideContent({
                 <div>
                   <strong>Official Crawl4AI Docker Container (:11235)</strong>
                   <p>
-                    Connects directly to <code>unclecode/crawl4ai:latest</code> REST API on loopback port{' '}
+                    Connects directly to <code>unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68</code> REST API on loopback port{' '}
                     <code>11235</code>. Uses OS-level Docker Desktop / WSL2 (outside AppData).
                   </p>
                 </div>
@@ -805,13 +805,13 @@ function Crawl4AIGuideContent({
                 copiedId={copiedId}
                 onCopy={(id, code) => void copyCode(id, code)}
               />
-              <CopySnippet
+              {cmds.dockerInstallCmd.startsWith('https://') ? <a href={cmds.dockerInstallCmd} target="_blank" rel="noopener noreferrer">Install Docker on Linux</a> : <CopySnippet
                 id="docker-install"
                 label={`2. Install Docker (${os === 'win32' ? 'winget · Windows' : os === 'darwin' ? 'Homebrew · macOS' : 'Linux'})`}
                 code={cmds.dockerInstallCmd}
                 copiedId={copiedId}
                 onCopy={(id, code) => void copyCode(id, code)}
-              />
+              />}
             </>
           )}
 

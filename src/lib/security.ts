@@ -34,8 +34,22 @@ export function safeExternalUrl(raw: unknown): string | null {
   }
 }
 
+export function isBlockedIpAddress(raw:string):boolean {
+  const ip=raw.toLowerCase().replace(/^\[|\]$/g,'');
+  if(!ip.includes(':'))return !/^\d+(\.\d+){3}$/.test(ip)||isBlockedPrivateHost(ip);
+  try {
+    const normalized=new URL('http://['+ip+']/').hostname.slice(1,-1);
+    if(normalized.startsWith('::ffff:')){
+      const [hi,lo]=normalized.slice(7).split(':').map(x=>parseInt(x,16));
+      return isBlockedIpAddress([hi>>8,hi&255,lo>>8,lo&255].join('.'));
+    }
+    return !/^[23][\da-f]{3}:/.test(normalized)||normalized.startsWith('2001:db8:');
+  } catch { return true; }
+}
+
 export function isBlockedPrivateHost(rawHost: string): boolean {
-  const host = rawHost.toLowerCase().replace(/\.$/, '');
+  const host = rawHost.toLowerCase().replace(/\.+$/, '');
+  if(host.includes('..'))return true;
   if (
     !host ||
     host === 'localhost' ||

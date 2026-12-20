@@ -6,7 +6,11 @@ const TAR_BIN=process.platform==='win32'?path.join(process.env.SystemRoot||'C:\\
 const engines=['pdflatex','xelatex','lualatex'];
 function settingsPath(root){return path.join(root,'vezquill-settings.json');}
 function readSettings(root){try{return JSON.parse(fs.readFileSync(settingsPath(root),'utf8'));}catch{return {};}}
-function saveSettings(root,patch){fs.mkdirSync(root,{recursive:true});const file=settingsPath(root),tmp=file+'.new';fs.writeFileSync(tmp,JSON.stringify({...readSettings(root),...patch},null,2));fs.renameSync(tmp,file);}
+function saveSettings(root,patch){fs.mkdirSync(root,{recursive:true});const file=settingsPath(root);
+ if(fs.lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid settings path.');
+ const tmp=file+'.'+require('node:crypto').randomUUID();
+ fs.writeFileSync(tmp,JSON.stringify({...readSettings(root),...patch},null,2),{flag:'wx',mode:0o600,flush:true});
+ try {fs.renameSync(tmp,file);}finally{fs.rmSync(tmp,{force:true});}}
 function candidates(root){const home=os.homedir(),local=process.env.LOCALAPPDATA||path.join(home,'AppData','Local');return [...new Set([readSettings(root).binDirectory,process.env.VEZQUILL_TEX_BIN,...(process.env.PATH||'').split(path.delimiter),path.join(local,'Programs','MiKTeX','miktex','bin','x64'),path.join(process.env.APPDATA||path.join(home,'AppData','Roaming'),'TinyTeX','bin','windows'),path.join(home,'Library','TinyTeX','bin','universal-darwin'),path.join(home,'.TinyTeX','bin',process.arch==='arm64'?'aarch64-linux':'x86_64-linux'),'/Library/TeX/texbin',...['C:/texlive', '/usr/local/texlive'].flatMap(base=>{try{return fs.readdirSync(base).filter(year=>/^\d{4}(basic)?$/.test(year)).map(year=>path.join(base,year,'bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':process.arch==='arm64'?'aarch64-linux':'x86_64-linux'));}catch{return [];}})].filter(value=>typeof value==='string'&&path.isAbsolute(value)))];}
 function resolve(name,dirs){for(const dir of dirs){const file=path.join(dir,name+(process.platform==='win32'?'.exe':''));try{fs.accessSync(file,process.platform==='win32'?fs.constants.F_OK:fs.constants.X_OK);if(fs.statSync(file).isFile())return file;}catch{}}return null;}
 function run(file,args,options={}){return new Promise((resolve,reject)=>{
@@ -16,6 +20,22 @@ function run(file,args,options={}){return new Promise((resolve,reject)=>{
  process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
  child.once('error',error=>{cleanup();reject(error);});child.once('exit',(code,signal)=>{cleanup();if(code===0)resolve();else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));});
 });}
+async function fetchHttps(url, options) {
+ const headers = new Headers(options.headers);
+ for (let hop = 0; hop <= 5; hop++) {
+  const current = new URL(url);
+  if (current.protocol !== 'https:') throw Error('Download requires HTTPS.');
+  const response = await fetch(current.href, {...options, headers, redirect:'manual'});
+  if (![301,302,303,307,308].includes(response.status)) return response;
+  await response.body?.cancel();
+  const location = response.headers.get('location');
+  if (!location) throw Error('Missing redirect location.');
+  const next = new URL(location, current);
+  if (next.origin !== current.origin) headers.delete('authorization');
+  url = next;
+ }
+ throw Error('Too many download redirects.');
+}
 async function runWithTaskLog(title,file,args,options={},logOptions={}){
  const lines=[];
  return term.logTask(title,async task=>{
@@ -92,7 +112,7 @@ function distributions(platform=process.platform,arch=hostArch()){
 }
 async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file),hooks={}){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
- const response=await fetch(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
+ const response=await fetchHttps(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
  if(new URL(response.url).protocol!=='https:')throw new Error('Refusing a non-HTTPS download redirect.');
  if(!response.ok)throw new Error(`Download failed: HTTP ${response.status}`);
  const total=Number(response.headers.get('content-length')||0);if(total>maxBytes)throw new Error('Download exceeds expected size.');
@@ -157,7 +177,7 @@ async function readBoundedText(response,maxBytes=1024*1024){
 async function readBoundedJson(response,maxBytes=1024*1024){
  return JSON.parse(await readBoundedText(response,maxBytes));
 }
-function inspectTarArchive(archive){
+function inspectTarArchive(archive,{allowInternalSymlinks=false}={}){
  const listing=cp.execFileSync(TAR_BIN,['-tf',archive],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
  let count=0;
  for(const rawLine of listing.split(/\r?\n/)){
@@ -171,9 +191,20 @@ function inspectTarArchive(archive){
  }
  if(!count)throw new Error('Empty archive.');
  const verbose=cp.execFileSync(TAR_BIN,['-tvf',archive],{encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024});
+ const entries=listing.trimEnd().split(/\r?\n/);
+ const names=new Set(entries.map(name=>name.replace(/^\.\//,'')));
+ let index=0;
  for(const rawLine of verbose.split(/\r?\n/)){
   const line=rawLine.trim();
   if(!line)continue;
+  const entry=entries[index++];
+  if(allowInternalSymlinks && /^l/i.test(line)){
+   const target=line.split(' -> ')[1];
+   if(!target || !entry || !line.endsWith(entry+' -> '+target) || path.win32.isAbsolute(target) || target.includes('\\')) throw Error('Invalid archive link.');
+   const resolved=path.posix.join(path.posix.dirname(entry),target);
+   if(resolved==='..'||resolved.startsWith('../')||!names.has(resolved))throw Error('Unsafe archive link target.');
+   continue;
+  }
   if(/^[lhcbps]/i.test(line))throw new Error('Refusing archive containing links or special files.');
  }
 }
@@ -292,7 +323,7 @@ async function install(id,root,settingsRoot=root,size){
    if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
   },{successMessage:'TinyTeX checksum verified'});
   if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target},{successMessage:'Extracted TinyTeX distribution'});
-  else{inspectTarArchive(archive);await runWithTaskLog('Extracting TinyTeX archive',TAR_BIN,['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});}
+  else{inspectTarArchive(archive,{allowInternalSymlinks:true});await runWithTaskLog('Extracting TinyTeX archive',TAR_BIN,['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});}
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){
@@ -452,4 +483,4 @@ async function isPortAvailable(port,host='127.0.0.1'){
   if(server.listening)await new Promise(resolve=>server.close(()=>resolve()));
  }
 }
-module.exports={texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};
+module.exports={fetchHttps,inspectTarArchive,texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};

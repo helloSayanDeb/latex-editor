@@ -43,6 +43,8 @@ esac
 parent="$HOME/Applications"
 [ "$(uname -s)" = Darwin ] || parent="$HOME/.local/share"
 destination="${VEZQUILL_INSTALL_DIRECTORY:-$parent/Vezquill}"
+while [[ "$destination" == */ ]]; do destination="${destination%/}"; done
+if [ "$(uname -s)" != Darwin ] && ! command -v node >/dev/null; then echo "Install Node.js 22.13+ and npm first." >&2; exit 1; fi
 case "$destination" in "$HOME"|/|"") echo 'Choose a dedicated installation folder';exit 1 ;; esac
 if [ -e "$destination" ] || [ -L "$destination" ]; then
   if [ -L "$destination" ] || [ ! -f "$destination/scripts/setup-wizard.cjs" ] || [ ! -f "$destination/package-lock.json" ] || [ ! -f "$destination/setup.sh" ]; then
@@ -169,7 +171,8 @@ vq_step "○" "Checking latest release..." dim
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   -H 'Accept: application/vnd.github+json' -H 'User-Agent: Vezquill-bootstrap' \
   https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest -o "$work/release.json"
-IFS=$'\t' read -r tag_name version asset_name asset_url release_digest revision < <(vq_json_meta "$work/release.json" "$platform_suffix")
+meta_out=$(vq_json_meta "$work/release.json" "$platform_suffix")
+IFS=$'\t' read -r tag_name version asset_name asset_url release_digest revision <<< "$meta_out"
 expected_hex="${release_digest#sha256:}"
 if [ -n "$tag_name" ]; then
   ref_url="https://api.github.com/repos/helloSayanDeb/latex-editor/git/ref/tags/$tag_name"

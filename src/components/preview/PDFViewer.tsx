@@ -103,7 +103,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         if (!pdfjs || !active) return;
         const arrayBuffer = await pdfBlob!.arrayBuffer();
         if (!active) return;
-        loadingTask = pdfjs.getDocument({ data: arrayBuffer, isEvalSupported: false, cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' });
+        loadingTask = pdfjs.getDocument({ data: arrayBuffer, enableXfa: false, isEvalSupported: false, cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' });
         const doc = await loadingTask.promise;
 
         if (active) {

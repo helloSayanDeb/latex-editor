@@ -1,3 +1,4 @@
+import {readRequestText,acquireJob} from '@/lib/request-limits';
 import { version } from '../../../../package.json';
 
 const GITHUB_HEADERS = {
@@ -15,7 +16,7 @@ async function ghJson(url: string): Promise<Record<string, unknown> | null> {
       headers: GITHUB_HEADERS,
     });
     if (!res.ok) return null;
-    const data = await res.json();
+    const data = JSON.parse(await readRequestText(res,512*1024));
     return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -43,6 +44,8 @@ async function resolveTagCommitSha(tag: string, targetCommitish: unknown): Promi
 // Explicit dashboard action only. Never transmit the installation ID or project data.
 export async function POST() {
   if (!process.env.VEZQUILL_SESSION_TOKEN) return new Response(null, { status: 404 });
+  const releaseLock=acquireJob('updates',1);
+  if(!releaseLock)return Response.json({error:'Already checking updates.'},{status:429});
   try {
     const result = await fetch('https://api.github.com/repos/helloSayanDeb/latex-editor/releases/latest', {
       cache: 'no-store',
@@ -63,7 +66,7 @@ export async function POST() {
         { status: 503 }
       );
     }
-    const release = await result.json();
+    const release = JSON.parse(await readRequestText(result,512*1024));
     const tag = release.tag_name;
     if (typeof tag !== 'string' || !/^v?\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(tag)) throw Error();
     const available = tag.replace(/^v/, '');
@@ -149,5 +152,5 @@ export async function POST() {
       { ok: false, error: 'Cannot reach GitHub releases. Check your connection or try again later.' },
       { status: 503 }
     );
-  }
+  } finally {releaseLock();}
 }

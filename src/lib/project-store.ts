@@ -113,10 +113,11 @@ export function getProject(projectId: string): ProjectData | null {
   ensureProjectsDir();
   const cleanId = sanitizeProjectId(projectId);
   const projDir = path.join(PROJECTS_DIR, cleanId);
+  if (!fs.lstatSync(projDir,{throwIfNoEntry:false})?.isDirectory()) return null;
   recoverProjectSave(projDir);
-  if (!fs.existsSync(projDir)) return null;
 
   const metaPath = path.join(projDir, 'project.json');
+  if(fs.lstatSync(metaPath,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid project metadata.');
   let metadata: ProjectMetadata;
   if (fs.existsSync(metaPath)) {
     try {

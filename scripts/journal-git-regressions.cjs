@@ -5,6 +5,14 @@ fs.mkdirSync('tmp',{recursive:true});const root=fs.mkdtempSync(path.join(path.re
 const git=(cwd,args)=>cp.execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']});
 (async()=>{try{
  const {zipSync,strToU8}=require('fflate'),{unpackTemplate}=load('src/lib/journal-template.ts');
+ const {isBlockedIpAddress,isBlockedPrivateHost}=load('src/lib/security.ts');
+ for(const ip of ['::1','fe80::1','ff02::1','::ffff:127.0.0.1','fc00::1','10.0.0.1']) assert(isBlockedIpAddress(ip),ip);
+ assert(!isBlockedIpAddress('2606:4700:4700::1111'));
+ assert(isBlockedPrivateHost('localhost...'));
+ assert(isBlockedPrivateHost('bad..example.com'));
+ const oversized=zipSync({'oversized.tex':new Uint8Array(8388609)});
+ new DataView(oversized.buffer).setUint32(22,1,true);
+ assert.throws(()=>unpackTemplate(oversized),/Expanded template/);
  const archive=zipSync({'journal/main.tex':strToU8('\\documentclass{article}'),'journal/style.sty':strToU8('% package'),'journal/README.md':strToU8('Guide'),'journal/run.exe':strToU8('not executable'),'journal/.git/config':strToU8('private')});
  const imported=unpackTemplate(archive);assert(imported.files['main.tex']);assert(imported.files['README.md']);assert.deepEqual(imported.skipped,['run.exe']);assert(!imported.files['.git/config']);
  assert.throws(()=>unpackTemplate(zipSync({'../escape.tex':strToU8('bad')})),/Traversal/);assert.throws(()=>unpackTemplate(zipSync({'a.tex':new Uint8Array(9*1024*1024)})),/limit/);assert.throws(()=>unpackTemplate(zipSync({'a.tex':strToU8('a'),'A.tex':strToU8('b')})),/Duplicate/);

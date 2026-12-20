@@ -1,6 +1,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.cjs'),{removeLocal,removeComponent,removeInstallation}=require('./uninstall-wizard.cjs');
 (async()=>{
+ const {inspectTarArchive}=require('./setup-core.cjs');
+ const cp=require('node:child_process'),original=cp.execFileSync;
+ try {
+   const fixture=target=>{cp.execFileSync=(_exe,args)=>args[0]==='-tf'
+     ? 'Tiny/bin/pdftex\nTiny/bin/pdflatex\n'
+     : '-rw-r--r-- Tiny/bin/pdftex\nlrwxrwxrwx Tiny/bin/pdflatex -> '+target+'\n';};
+   fixture('pdftex');
+   assert.throws(()=>inspectTarArchive('fixture'),/links/);
+   inspectTarArchive('fixture',{allowInternalSymlinks:true});
+   for(const target of ['../../../outside','/tmp/outside','missing']){
+     fixture(target);
+     assert.throws(()=>inspectTarArchive('fixture',{allowInternalSymlinks:true}),/link/);
+   }
+ } finally {cp.execFileSync=original;}
  const options=Array.from({length:12},(_,i)=>({label:'Install selected distribution '+i,detail:'Download and install a distribution with a long explanation. '.repeat(10)}));
  for(const [width,height] of [[80,24],[35,10],[120,40],[25,8]])for(let i=0;i<200;i++){const lines=frame('Choose a distribution',options,i%options.length,width,height);assert(lines.length<height);assert(lines.every(line=>line.length<=width-2));assert(lines.filter(line=>line.startsWith(' >')).length<=1);}
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-ownership-check-')),old=process.env.LOCALAPPDATA;
@@ -185,7 +199,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.unlinkSync(retained);
   assert.deepEqual(await reconcileShared(legacyReceipt,(cmd,args)=>{
    assert.equal(cmd,'/usr/bin/sudo');
-   assert.deepEqual(args,['--','/bin/rmdir',legacyDir]);
+   assert.deepEqual(args,['--','/bin/rmdir','--',legacyDir]);
    fs.rmdirSync(legacyDir);
   },[legacyDir]),[]);
   // Verify .vezquill-root markers, orphaned toolchain detection/cleanup, bundle install/upgrade/downgrade & TeX reuse

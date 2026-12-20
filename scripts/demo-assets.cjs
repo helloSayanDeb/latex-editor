@@ -3,7 +3,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {gzipSync} = require('node:zlib');
-const root = path.dirname(require.resolve('texlive/package.json'));
+let root;
+try {
+  root = path.dirname(require.resolve('texlive/package.json'));
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND' || process.env.VERCEL || process.env.VEZQUILL_PUBLIC_SHOWCASE === '1') throw error;
+  console.log('Local build without browser TeX demo. Install dev dependencies to build the public showcase.');
+  process.exit(0);
+}
 const out = path.resolve('public/vendor/tex-demo');
 fs.mkdirSync(out,{recursive:true});
 for(const file of ['pdftex-worker.js','LICENSE']) fs.copyFileSync(path.join(root,file),path.join(out,file));

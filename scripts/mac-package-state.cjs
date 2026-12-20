@@ -119,7 +119,7 @@ async function installRecorded(root,id,invoke,base='/usr/local/texlive',location
  try{
   if(backupId&&!retry){
    const run=require('./setup-core.cjs').run;
-   await run('/usr/bin/sudo',['--','/bin/mkdir','-m','700',backupDirectory({backupId})]);
+   await run('/usr/bin/sudo',['--','/bin/mkdir','-m','700','--',backupDirectory({backupId})]);
    for(const file of originals){
     checkFileParent(file);
     await run('/usr/bin/sudo',['--','/bin/cp','-pP',file,backupFile({backupId},file)]);
@@ -144,7 +144,7 @@ async function removeRecordedTree(plan,run) {
  for(const {file,state} of plan){
   if(fs.realpathSync(path.dirname(file))!==path.dirname(file))throw new Error('Changed shared TeX parent: '+file);
   if(state.type==='directory'){
-   await run('/usr/bin/sudo',['--','/bin/rmdir',file]);
+   await run('/usr/bin/sudo',['--','/bin/rmdir','--',file]);
   }else{
    if(JSON.stringify(inspect(file))!==JSON.stringify(state))throw new Error('Changed shared TeX file: '+file);
    await run('/usr/bin/sudo',['--','/bin/rm','-f','--',file]);
@@ -199,7 +199,7 @@ async function reconcileShared(item,run,locations=shared) {
    await removeRecordedTree(plan,run);
   }else if(before===null&&after?.type==='directory'&&current?.type==='directory'&&!current.entries.length){
    if(fs.realpathSync(file)!==file)throw new Error('Changed shared TeX directory: '+file);
-   await run('/usr/bin/sudo',['--','/bin/rmdir',file]);
+   await run('/usr/bin/sudo',['--','/bin/rmdir','--',file]);
   }
   if(JSON.stringify(inspect(file))!==JSON.stringify(before))pending.push(file);
  }

@@ -72,7 +72,13 @@ export async function POST(req: NextRequest) {
     const miktex = /MiKTeX/i.test(await getToolVersionAsync(engine) || '');
     const compile = () => run(engine,[...(miktex ? ['--disable-installer'] : []),'-no-shell-escape','-file-line-error','-interaction=nonstopmode','-halt-on-error','-output-directory=' + tmpDir,...(body.synctex === false ? [] : ['-synctex=1']), './' + path.basename(mainFile)]);
     let passes = 0;
-    const buildLog = () => { const file = path.join(tmpDir,baseName+'.log'); return fs.existsSync(file) ? fs.readFileSync(file,'utf8') : ''; };
+    const buildLog = () => {
+      const file=path.join(tmpDir,baseName+'.log');
+      if(!fs.lstatSync(file,{throwIfNoEntry:false})?.isFile())return '';
+      const fd=fs.openSync(file,'r');
+      try {const buf=Buffer.alloc(2097152);return buf.toString('utf8',0,fs.readSync(fd,buf));}
+      finally {fs.closeSync(fd);}
+    };
     try {
       passes = await runBuildRecipe(recipe, compile, async () => {
         const auxPath = path.join(tmpDir, baseName + '.aux');
@@ -87,9 +93,8 @@ export async function POST(req: NextRequest) {
         return true;
       });
     } catch (err) {
-      const logPath = path.join(tmpDir,baseName+'.log');
       const detail = err as Error & {stdout?:string;stderr?:string};
-      let log = [compilerFailure(err, failedStage, failedExecutable), detail.message, detail.stderr, detail.stdout, fs.existsSync(logPath)?fs.readFileSync(logPath,'utf8'):''].filter(Boolean).join('\n');
+      let log = [compilerFailure(err, failedStage, failedExecutable), detail.message, detail.stderr, detail.stdout, buildLog()].filter(Boolean).join('\n');
       log = explainCompileFailure(log);
       if ((err as { killed?: boolean; code?: string }).killed && (err as { code?: string }).code !== 'CANCELLED') log = 'The compiler exceeded its execution or output limit. First-time package downloads or format initialization may still be needed. Complete setup in the TeX distribution manager, then retry.\n\n' + log;
       logAuditEvent({action:'compile',project:projectId,engine,success:false,durationMs:Date.now()-start});
@@ -98,13 +103,13 @@ export async function POST(req: NextRequest) {
     const pdfPath = path.join(tmpDir,baseName+'.pdf');
     if (!fs.existsSync(pdfPath)) throw new Error('Compiler finished without a PDF.');
     const pdf = fs.readFileSync(pdfPath);
-    const completeLog = fs.readFileSync(path.join(tmpDir,baseName+'.log'),'utf8');
+    const completeLog = buildLog();
     const warnings = parseCompileLog(completeLog,Object.keys(files),mainFile,tmpDir).filter(item => item.severity === 'warning');
     // Metadata is bounded; the PDF remains a binary response.
     const summary = warnings.slice(0, 12).map(item => ({ ...item, message: item.message.slice(0, 240) }));
     while (Buffer.byteLength(JSON.stringify(summary)) > 3500) summary.pop();
     const encodedDiagnostics = Buffer.from(JSON.stringify(summary)).toString('base64');
-    const compilerBanner = fs.readFileSync(path.join(tmpDir,baseName+'.log'),'utf8').split(/\r?\n/)[0].replace(/[^\x20-\x7e]/g,'').slice(0,240);
+    const compilerBanner = completeLog.split(/\r?\n/)[0].replace(/[^\x20-\x7e]/g,'').slice(0,240);
     const mapId=crypto.randomUUID();
     const synctex = path.join(tmpDir,baseName+'.synctex.gz');
     if (fs.existsSync(synctex) && fs.existsSync(path.join(PROJECTS_DIR,projectId,'project.json'))) {
@@ -117,10 +122,9 @@ export async function POST(req: NextRequest) {
       if (cacheStat?.isSymbolicLink() || (cacheStat && !cacheStat.isDirectory())) {
         throw new Error('Refusing symlinked SyncTeX cache directory.');
       }
-      fs.mkdirSync(cache, { recursive: true });
-      if (fs.lstatSync(cache).isSymbolicLink()) {
-        throw new Error('Refusing symlinked SyncTeX cache directory.');
-      }
+      try {fs.mkdirSync(cache);} catch(e){if((e as NodeJS.ErrnoException).code!=='EEXIST')throw e;}
+      if(!fs.lstatSync(cache).isDirectory()) throw Error('Invalid cache directory.');
+
       const writeCacheAtomically = (targetPath: string, data: Buffer | string) => {
         if (fs.lstatSync(targetPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
           throw new Error('Refusing symlinked SyncTeX cache file.');

@@ -281,7 +281,7 @@ export default function WorkspacePage() {
     return ()=>{tabChannel.current=null;channel.close();};
   },[currentProject?.id]);
   const putProject = useCallback(async (id: string, body: object) => {
-    const response = await fetch('/api/projects/' + id, {
+    const response = await fetch('/api/projects/' + encodeURIComponent(id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Vezquill-Baseline':diskBaselines.current.get(id) || '', 'If-Match': '"' + diskRevisions.current.get(id) + '"' },
       body: JSON.stringify(body),
@@ -435,7 +435,7 @@ export default function WorkspacePage() {
 
         // Never save the temporary includeonly directive into project history.
         if (projId && !chapterPreview) {
-          fetch(`/api/projects/${projId}/snapshots`, {
+          fetch(`/api/projects/${encodeURIComponent(projId)}/snapshots`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -488,7 +488,7 @@ export default function WorkspacePage() {
     try {
       await saveQueue.current.flush();
       if (revision !== loadRevision.current) return;
-      const res = await fetch(`/api/projects/${id}`);
+      const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
       const data = await res.json();
       if (revision !== loadRevision.current) return;
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load project.');
@@ -966,7 +966,7 @@ export default function WorkspacePage() {
     try {
       await saveQueue.current.flush();
       if (editorRef.current && current[activeFile] !== undefined && editorRef.current.getValue() !== current[activeFile]) throw new Error('Source changed before restore. Review the latest difference and retry.');
-      const backup = await fetch(`/api/projects/${currentProject.id}/snapshots`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'manual',name:'Before history restore',files:current,activeFile})});
+      const backup = await fetch(`/api/projects/${encodeURIComponent(currentProject.id)}/snapshots`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'manual',name:'Before history restore',files:current,activeFile})});
       if(!backup.ok) throw new Error('Could not save a safety snapshot. Nothing was restored.');
       ++saveRevision.current;
       await saveQueue.current.enqueue(async () => {
@@ -1246,7 +1246,7 @@ export default function WorkspacePage() {
           }
           try {
             await saveQueue.current.flush();
-            const response = await fetch(`/api/projects/${project.id}`, { method: 'DELETE' });
+            const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'DELETE' });
             const result = await response.json();
             if (!response.ok || !result.ok) throw new Error(result.error || 'Could not delete project.');
             setProjects(previous => previous.filter(item => item.id !== project.id));

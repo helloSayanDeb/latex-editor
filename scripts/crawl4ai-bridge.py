@@ -257,7 +257,7 @@ async def collect(urls, best_effort=False):
                 nonlocal received
                 received += max(event.get('dataLength', 0), event.get('encodedDataLength', 0))
                 if received > 2_000_000 and not page.is_closed():
-                    asyncio.create_task(page.close())
+                    asyncio.create_task(page.close()).add_done_callback(lambda task: None if task.cancelled() else task.exception())
             session.on('Network.dataReceived', count_bytes)
             async def route_request(route):
                 parsed = urlsplit(route.request.url)
@@ -348,7 +348,7 @@ def serve(port, token, bind='127.0.0.1'):
                 urls = body.get('urls') if isinstance(body.get('urls'), list) else []
                 if len(urls) > MAX_URLS:
                     raise ValueError(f'Use up to {MAX_URLS} URLs')
-                limit = body.get('limit') if isinstance(body.get('limit'), int) else DEFAULT_SEARCH_LIMIT
+                limit = body.get('limit') if type(body.get('limit')) is int else DEFAULT_SEARCH_LIMIT
                 limit = max(1, min(MAX_URLS, limit))
                 explicit_urls = []
                 for url in urls:

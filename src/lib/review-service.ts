@@ -1,3 +1,5 @@
+import {lookup} from 'node:dns/promises';
+import {isBlockedIpAddress} from './security';
 import { localAIBase } from './local-ai';
 import { redactAIError, serverFetch } from './ai-providers';
 import { readRequestText } from './request-limits';
@@ -164,6 +166,8 @@ async function collectOfficialRestEvidence(
 
   for (const targetUrl of safeUrls) {
     try {
+      const addresses=await lookup(new URL(targetUrl).hostname,{all:true,verbatim:true});
+      if(!addresses.length||addresses.some(({address})=>isBlockedIpAddress(address)))continue;
       const mdRes = await jsonRequest(`${base}/md`, { url: targetUrl, f: 'fit' }, { Authorization: `Bearer ${token}` }, signal);
       const rawText =
         typeof mdRes?.markdown === 'string'

@@ -1,5 +1,21 @@
 param([Parameter(Mandatory=$true)][string]$Request)
 $ErrorActionPreference='Stop'
+function Write-VqAtomic([string]$File,[byte[]]$Bytes) {
+ $tmp=$File+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ $backup=$tmp+'.bak'
+ $stream=[IO.File]::Open($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try {
+  try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+  if([IO.File]::Exists($File)){
+   if([IO.File]::GetAttributes($File) -band [IO.FileAttributes]::ReparsePoint){throw "Linked installation file: $File"}
+   [IO.File]::Replace($tmp,$File,$backup)
+   [IO.File]::Delete($backup)
+  }else{[IO.File]::Move($tmp,$File)}
+ }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
+}
+function Save-VqRecord($File,$Data) {
+ Write-VqAtomic $File ([Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Depth 12)))
+}
 try {
  $data=Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
  $waitPid=[int]$data.pid
@@ -17,8 +33,7 @@ try {
     }
    }catch{ $matchesProc=$false }
    if($matchesProc){
-    Wait-Process -Id $waitPid -Timeout 180 -ErrorAction SilentlyContinue
-    if(Get-Process -Id $waitPid -ErrorAction SilentlyContinue){throw 'Runtime still running; removal cancelled'}
+    try { if(-not $proc.WaitForExit(180000)){throw 'Runtime still running; removal cancelled'} } finally { $proc.Dispose() }
    }
   }
  }
@@ -34,10 +49,10 @@ try {
  if($component.path -ne $expected -or $component.status -ne 'removal-pending'){throw 'Runtime is not pending removal'}
  $lp=if($expected.StartsWith('\\?\',[StringComparison]::Ordinal)){$expected}elseif($expected.StartsWith('\\',[StringComparison]::Ordinal)){'\\?\UNC\'+$expected.Substring(2)}else{'\\?\'+$expected}
  Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue
- if(Test-Path -LiteralPath $lp){& (Join-Path $env:SystemRoot 'System32\cmd.exe') /c rd /s /q "`"$lp`"" 2>$null | Out-Null}
+ if([IO.Directory]::Exists($lp)){[IO.Directory]::Delete($lp,$true)}
  if(Test-Path -LiteralPath $lp){throw 'Failed to remove runtime directory'}
  $receipt.components=@($receipt.components | Where-Object id -ne 'node')
- $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
+ Save-VqRecord $record $receipt
  Remove-Item -LiteralPath $Request -Force
  # Keep the empty helper directory; no recursive cleanup of a computed temp path.
 } catch {

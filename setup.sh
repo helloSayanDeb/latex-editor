@@ -117,11 +117,20 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuilt
   while IFS= read -r line; do
     [ -z "$line" ] && continue
     case "$line" in
-      [lhcbpsLHCBPS]*) echo 'Refusing Node archive containing links or special files.' >&2; exit 1 ;;
+      [lL]*) link="${line#* -> }"; case "$link" in ""|/*|"$line") echo "Unsafe Node link" >&2; exit 1;; esac ;;
+      [hcbpsHCBPS]*) echo 'Refusing Node archive containing links or special files.' >&2; exit 1 ;;
     esac
   done <<< "$node_tvf"
   stage=$(mktemp -d "$target/runtime-stage.XXXXXX")
   /usr/bin/tar -xzf "$target/node.tar.gz" -C "$stage" --strip-components=1
+  stage_real=$(cd "$stage" && pwd -P)
+  while IFS= read -r -d '' sym; do
+    link=$(readlink "$sym")
+    case "$link" in /*|""|..|*/..) echo "Unsafe Node link" >&2; exit 1;; esac
+    resolved=$(cd "$(dirname "$sym")" && cd "$(dirname "$link")" && pwd -P)
+    case "$resolved/" in "$stage_real/"*) ;; *) echo "Node link escapes runtime" >&2; exit 1;; esac
+    [ -f "$sym" ] || { echo "Broken Node runtime link" >&2; exit 1; }
+  done < <(/usr/bin/find "$stage" -type l -print0)
   [ ! -e "$target/runtime" ] || { echo 'Private runtime already exists. Use setup.sh --uninstall to remove it before retrying.' >&2; exit 1; }
   mv -- "$stage" "$target/runtime"
   export PATH="$target/runtime/bin:$PATH"

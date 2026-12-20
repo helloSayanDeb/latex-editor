@@ -57,6 +57,12 @@ async function test(){
     assert.equal(read('scripts/setup-wizard.cjs'),'old');
     assert.equal(ledger.read(root).sourceManifestHash,original);
     source(stage,'new');
+    await assert.rejects(update(root,stage,revision,async()=>write(stage,'.next/standalone/server.js','process.exit(7)'),null,require('./update-source.cjs').verifyStartup),/startup check/);
+    assert.equal(read('.next/BUILD_ID'),'previous');
+    assert.equal(read('projects/paper/main.tex'),'paper');
+    assert.equal(ledger.read(root).pendingUpdate,undefined);
+    source(stage,'new');
+    await build();
     const crash=require('node:child_process').spawnSync(process.execPath,['-e',`
       const fs=require('node:fs'),path=require('node:path');
       const [root,stage,revision]=process.argv.slice(1);

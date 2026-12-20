@@ -25,6 +25,15 @@ function checkedPath(root, name) {
   return file;
 }
 
+function verifyInstallation(root,record) {
+  if(record.pendingRefresh || record.pendingUpdate)throw Error('Incomplete maintenance. Rerun setup to recover.');
+  if(!record.sourceManifestHash || fs.existsSync(path.join(root,'.git')))return;
+  inspect(root,record.sourceManifestHash);
+  const file=checkedPath(root,'.next/standalone/server.js');
+  if(!stat(file)?.isFile() || (record.serverHash && hash(fs.readFileSync(file))!==record.serverHash))
+    throw Error('Server entry point is missing or changed.');
+}
+
 function inspect(root, expected) {
   const bytes = fs.readFileSync(checkedPath(root, manifest));
   if (expected && hash(bytes) !== expected) throw Error('Source manifest changed. Update stopped.');
@@ -156,7 +165,38 @@ function recoverUpdate(root) {
   return true;
 }
 
-async function update(root, stage, revision, prepare = build, extra = null) {
+// Test the swapped build while the rollback journal is still authoritative.
+async function verifyStartup(root) {
+  const probe = net.createServer();
+  await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const port=String(probe.address().port);
+  await new Promise(resolve=>probe.close(resolve));
+  const runId=crypto.randomBytes(16).toString('hex');
+  const data=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-start-'));
+  const child=require('node:child_process').spawn(process.execPath,[path.join(root,'.next','standalone','server.js')],{
+    cwd:root,windowsHide:true,stdio:'ignore',env:{...process.env,HOSTNAME:'127.0.0.1',PORT:port,
+      VEZQUILL_PORT:port,VEZQUILL_INSTALL_ID:crypto.randomUUID(),VEZQUILL_RUN_ID:runId,
+      VEZQUILL_DATA_DIR:data,VEZQUILL_APP_ROOT:root,VEZQUILL_SESSION_TOKEN:crypto.randomBytes(32).toString('hex')}
+  });
+  const ended=new Promise(resolve=>{child.once('error',resolve);child.once('exit',resolve);});
+  try {
+    const deadline=Date.now()+60000;
+    while(Date.now()<deadline && child.pid && child.exitCode===null && !child.signalCode){
+      try {
+        const response=await fetch('http://127.0.0.1:'+port+'/',{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(3000)});
+        if(response.ok && response.headers.get('x-vezquill-run')===runId)return;
+      } catch { /* Server still starting. */ }
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }
+    throw Error('Replacement server failed its startup check. See the terminal for rollback status.');
+  } finally {
+    if(child.pid && child.exitCode===null)child.kill('SIGKILL');
+    await ended;
+    fs.rmSync(data,{recursive:true,force:true,maxRetries:3});
+  }
+}
+
+async function update(root, stage, revision, prepare = build, extra = null, verify = prepare===build ? verifyStartup : null) {
   if (!/^[a-f0-9]{40}$/.test(revision) || fs.realpathSync(root)!==root || stat(path.join(root,'.git'))) {
     throw Error('Update requires a managed installation outside a Git checkout.');
   }
@@ -230,6 +270,11 @@ async function update(root, stage, revision, prepare = build, extra = null) {
       if(extra && Object.hasOwn(extra,'releaseDigest')){
         if(extra.releaseDigest)nextReceipt.releaseDigest=extra.releaseDigest;
         else delete nextReceipt.releaseDigest;
+      }
+      if(verify){
+        console.log('Checking replacement server before committing the update...');
+        await verify(root);
+        nextReceipt.serverHash=hash(fs.readFileSync(checkedPath(root,'.next/standalone/server.js')));
       }
       ledger.save(root,nextReceipt);
     } catch (error) {
@@ -341,4 +386,4 @@ if (require.main===module) {
   update(path.resolve(process.argv[2]),path.resolve(__dirname,'..'),process.argv[3],undefined,{releaseDigest:null})
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }
-module.exports={inspect,update,registerBundle,recoverUpdate,parseBundleInfo,installBundle};
+module.exports={verifyInstallation,verifyStartup,inspect,update,registerBundle,recoverUpdate,parseBundleInfo,installBundle};

@@ -21,13 +21,14 @@ export function ProblemsPanel({
   onLog: () => void;
   onFixWithAssist?: (item: CompileDiagnostic) => void;
 }) {
-  const [filter, setFilter] = useState<'all' | 'error' | 'warning'>('all');
-  const activeFilter = selectedFilter || filter;
+  const [choice,setChoice]=useState({initial:selectedFilter,value:selectedFilter || 'all' as const});
+  if(choice.initial!==selectedFilter)setChoice({initial:selectedFilter,value:selectedFilter||'all'});
+  const activeFilter=choice.value;
   const visible = activeFilter === 'all' ? items : items.filter(item => item.severity === activeFilter);
   return <section className="problems-panel" aria-label="Problems">
-    <header><strong>Problems <span>{items.length}</span></strong><div className="problems-filters" role="group" aria-label="Problem filters">{(['all', 'error', 'warning'] as const).map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? 'All' : value === 'error' ? 'Errors' : 'Warnings'}</button>)}</div><button onClick={onLog} className="btn-secondary">Compile details</button><button onClick={onClose} className="btn-icon" aria-label="Close Problems"><X size={16} /></button></header>
+    <header><strong>Problems <span>{items.length}</span></strong><div className="problems-filters" role="group" aria-label="Problem filters">{(['all', 'error', 'warning'] as const).map(value => <button key={value} aria-pressed={activeFilter === value} onClick={() => setChoice({initial:selectedFilter,value})}>{value === 'all' ? 'All' : value === 'error' ? 'Errors' : 'Warnings'}</button>)}</div><button onClick={onLog} className="btn-secondary">Compile details</button><button onClick={onClose} className="btn-icon" aria-label="Close Problems"><X size={16} /></button></header>
     {stale && <p className="problems-note">Source changed since compilation. Compiler locations may have moved; recompile for current results.</p>}
-    <div className="problems-list">{!visible.length ? <p>No {filter === 'all' ? 'problems to display. Compile your document to check it.' : `${filter}s to display.`}</p> : visible.map((item, index) => {
+    <div className="problems-list">{!visible.length ? <p>No {activeFilter === 'all' ? 'problems to display. Compile your document to check it.' : `${activeFilter}s to display.`}</p> : visible.map((item, index) => {
       const located = Boolean(item.file && item.line);
       return <div key={`${item.file}/${item.line}/${index}`} className={`problem-row problem-${item.severity}`}>
         <button

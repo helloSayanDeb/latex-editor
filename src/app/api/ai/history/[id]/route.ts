@@ -51,7 +51,8 @@ export async function PATCH(
       );
     }
 
-    const body = await readRequestJSON(req);
+    const body = await readRequestJSON(req,16384);
+    if(!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({error:'Expected a JSON object.'},{status:400});
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json(
         { ok: false, error: 'Invalid request payload.' },

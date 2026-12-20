@@ -6,7 +6,7 @@
 // documents cleanly before launching the full app.
 // =============================================================================
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -55,7 +55,7 @@ if (process.version) {
 console.log(`[2/5] Checking Local LaTeX Distribution...`);
 let pdflatexFound = false;
 try {
-  const versionOut = execSync('pdflatex --version', { env: process.env }).toString().split('\n')[0];
+  const versionOut = execFileSync('pdflatex',['--version'], { env: process.env }).toString().split('\n')[0];
   console.log(`  ✓ Found primary TeX engine: ${versionOut}`);
   pdflatexFound = true;
   passedChecks++;
@@ -67,7 +67,7 @@ try {
 // Check other optional engines & tools
 for (const eng of ['xelatex', 'lualatex', 'bibtex', 'synctex']) {
   try {
-    const v = execSync(`${eng} ${eng === 'synctex' ? 'help' : '--version'}`, { env: process.env, stdio: ['ignore','pipe','ignore'] }).toString().split('\n')[0];
+    const v = execFileSync(eng,[eng==='synctex'?'help':'--version'], { env: process.env, stdio: ['ignore','pipe','ignore'] }).toString().split('\n')[0];
     console.log(`  ✓ Engine / Tool '${eng}': available (${v})`);
   } catch {
     console.log(`  - Engine / Tool '${eng}': not installed (optional)`);
@@ -77,8 +77,7 @@ for (const eng of ['xelatex', 'lualatex', 'bibtex', 'synctex']) {
 // 3. Perform Live Headless Compilation Test
 console.log(`[3/5] Performing Base-LaTeX Compilation Test...`);
 if (pdflatexFound) {
-  const tmpDir = path.join(os.tmpdir(), `smoke-test-${Date.now()}`);
-  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(),'smoke-test-'));
 
   const advancedTex = `\\documentclass{article}
 \\usepackage{amsmath, amssymb}
@@ -111,7 +110,7 @@ Check & Ready \\
 
   try {
     const start = Date.now();
-    execSync('pdflatex -interaction=nonstopmode -halt-on-error test.tex', {
+    execFileSync('pdflatex',['-no-shell-escape','-interaction=nonstopmode','-halt-on-error','test.tex'], {
       cwd: tmpDir,
       env: process.env,
       stdio: 'pipe',
@@ -162,7 +161,7 @@ console.log(`[5/5] Checking optional display information...`);
 let gpuDetected = false;
 try {
   if (process.platform === 'win32') {
-    const gpuOut = execSync('powershell -Command "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Caption"', { timeout: 8000 }).toString().trim();
+    const gpuOut = execFileSync(path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Caption'], { timeout: 8000 }).toString().trim();
     const gpus = gpuOut.split('\n').map(g => g.trim()).filter(Boolean);
     console.log(`  ✓ Detected System Display Adapter(s): ${gpus.join(', ')}`);
     const isDedicated = gpus.some(g => /NVIDIA|AMD|Radeon|GeForce|RTX|GTX/i.test(g));

@@ -39,7 +39,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
 
   const fetchSnapshots = async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/snapshots`);
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/snapshots`);
       const data = await res.json();
       if (data.ok) {
         setSnapshots(data.items || []);
@@ -62,7 +62,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
     if (loading) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/snapshots`, {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/snapshots`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,7 +84,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
 
   const handleDelete = async (snapId: string) => {
     try {
-      await fetch(`/api/projects/${projectId}/snapshots?snapshotId=${snapId}`, {
+      await fetch(`/api/projects/${encodeURIComponent(projectId)}/snapshots?snapshotId=${encodeURIComponent(snapId)}`, {
         method: 'DELETE',
       });
       fetchSnapshots();

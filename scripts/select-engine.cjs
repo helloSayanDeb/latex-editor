@@ -31,7 +31,11 @@ function persistDefaultEngine(engine) {
   }
   fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
   const updated = { ...current, defaultEngine: engine };
-  fs.writeFileSync(settingsFile, JSON.stringify(updated, null, 2));
+  const file=settingsFile;
+  if(fs.lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid settings path.');
+ const tmp=file+'.'+require('node:crypto').randomUUID();
+ fs.writeFileSync(tmp,JSON.stringify(updated,null,2),{flag:'wx',mode:0o600,flush:true});
+ try {fs.renameSync(tmp,file);}finally{fs.rmSync(tmp,{force:true});}
 }
 
 async function selectEngine(args = process.argv.slice(3)) {

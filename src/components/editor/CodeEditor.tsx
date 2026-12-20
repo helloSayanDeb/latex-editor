@@ -1004,7 +1004,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               create() {
                 const dom = document.createElement('div');
                 dom.style.cssText = 'max-width:340px;padding:8px;white-space:normal;overflow-wrap:anywhere';
-                dom.textContent = target.detail + ' / ' + target.file + ' ? ' + target.line + ' (F12)';
+                dom.textContent = target.detail + ' / ' + target.file + ' · line ' + target.line + ' (F12)';
                 return { dom };
               },
             };

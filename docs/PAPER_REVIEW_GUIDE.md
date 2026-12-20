@@ -102,7 +102,7 @@ The language model can stay local while the crawler fetches public evidence. Tha
 Open **Crawl4AI setup guide** from **Settings → AI Assistant & History**, **Vezquill Assist → Assistant settings**, or **Paper review**:
 
 1. **Private Local Runtime (AppData Isolated)** — Downloads Astral `uv` (SHA-256 verified), self-contained Python 3.12, `crawl4ai`, Chromium, and Vezquill's SSRF-pinned loopback bridge (`http://127.0.0.1:8769`) strictly inside Vezquill's private toolchain directory, showing multi-stage live download/progress telemetry and logs. Removed cleanly when uninstalling Vezquill.
-2. **Docker Container (`unclecode/crawl4ai:latest`)** — Detects Docker Engine/Desktop from the Web UI (starting Docker Desktop if installed and stopped, or guiding Windows WSL2 prerequisite installation and OS-level Docker Desktop setup with reboot-resume state) and launches the official REST container on `http://127.0.0.1:11235` (`/health` and `/md`, automatically paired with a generated bearer token).
+2. **Docker Container (`unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68`)** — Detects Docker Engine/Desktop from the Web UI (starting Docker Desktop if installed and stopped, or guiding Windows WSL2 prerequisite installation and OS-level Docker Desktop setup with reboot-resume state) and launches the official REST container on `http://127.0.0.1:11235` (`/health` and `/md`, automatically paired with a generated bearer token).
 
 You can also click **Generate** next to **Crawler access token** in AI Settings or Assistant settings to create a 32-character secret token, or switch OS pills (**Windows** / **macOS** / **Linux**) in the setup dialog to copy manual commands.
 
@@ -243,16 +243,14 @@ printf '%s' "$VEZQUILL_CRAWL_TOKEN" | pbcopy
 
 ### Option B: Docker container
 
-Mount `scripts/crawl4ai-bridge.py` read-only and bind the published port strictly to `127.0.0.1:8769`:
+For the official REST service, set the CRAWL4AI_API_TOKEN environment variable first. Publish the port on loopback only.
 
 ```sh
-docker run --rm -it \
-  -p 127.0.0.1:8769:8769 \
-  -e VEZQUILL_CRAWL_TOKEN="<paste-your-24+-char-token>" \
-  -v "$(pwd)/scripts/crawl4ai-bridge.py:/app/crawl4ai-bridge.py:ro" \
-  unclecode/crawl4ai:latest \
-  python /app/crawl4ai-bridge.py --bind 0.0.0.0 --port 8769
+docker run --rm -it -p 127.0.0.1:11235:11235 -e CRAWL4AI_API_TOKEN \
+  unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
 ```
+
+For the Python bridge, run Option A on the host with `--bind 127.0.0.1`. A bridge bound to container loopback is inaccessible through a published Docker port.
 
 Paste the exact same token into **Settings → AI Assistant & History → Crawler access token** (shared with Vezquill Assist) or **Paper review → Enable web research → Crawler access token**, never into chat prompts. Use `http://127.0.0.1:8769`, optionally enter a search query and/or up to 20 public HTTPS URLs (leaving URLs blank triggers automatic query discovery from your prompt or selected TeX scope), and click **Test bridge** / **Check crawler**. The health check confirms the service/package; actual retrieval verifies browser readiness. Closing the terminal or container stops the bridge.
 

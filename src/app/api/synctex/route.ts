@@ -12,16 +12,23 @@ export async function POST(req: NextRequest) {
   if (!release) return NextResponse.json({ ok: false, error: 'SyncTeX is busy. Retry shortly.' }, { status: 429 });
   try {
     const body = await readRequestJSON(req, 8192);
+    if(!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({error:'Expected a JSON object.'},{status:400});
     const { action, projectId = 'default', pdfFile = 'main.pdf', page, x, y } = body;
 
-    const cleanId = sanitizeProjectId(projectId);
+    let cleanId;
+    try {
+      if(typeof projectId!=='string'||typeof pdfFile!=='string') throw Error();
+      cleanId=sanitizeProjectId(projectId);
+      sanitizePath(pdfFile);
+    } catch {return NextResponse.json({error:'Invalid project or filename.'},{status:400});}
     if (!resolveTool('synctex')) return NextResponse.json({ ok: false, error: 'The SyncTeX command is missing from your TeX distribution. Install its synctex package/tool, then use Tools → Vezquill setup → Check again. PDF compilation can work without this navigation tool.' }, { status: 503 });
     if (sanitizePath(pdfFile) !== pdfFile || !pdfFile.endsWith('.pdf')) {
       return NextResponse.json({ ok: false, error: 'Invalid SyncTeX filename' }, { status: 400 });
     }
     const cacheDir = path.join(PROJECTS_DIR, cleanId, '.synctex_cache');
 
-    if (!fs.existsSync(cacheDir)) {
+    const source = path.join(cacheDir,'source-root.json');
+    if (!fs.lstatSync(cacheDir,{throwIfNoEntry:false})?.isDirectory() || !fs.lstatSync(source,{throwIfNoEntry:false})?.isFile()) {
       return NextResponse.json(
         { ok: false, error: 'SyncTeX data not ready. Compile the document first.' },
         { status: 404 }

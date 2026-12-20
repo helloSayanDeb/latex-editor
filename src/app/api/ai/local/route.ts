@@ -37,13 +37,14 @@ export async function POST(request: NextRequest) {
   let crawlerSecret = '';
   try {
     const body = await readRequestJSON(request, 6 * 1024 * 1024);
+    if(!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({error:'Expected a JSON object.'},{status:400});
     const provider = body.config?.provider;
     if (provider !== 'ollama' && provider !== 'lmstudio') {
       return NextResponse.json({ error: 'Only local AI providers are supported here.' }, { status: 400 });
     }
     let baseUrl: string;
     try { baseUrl = localAIBase(provider, body.config.baseUrl); }
-    catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
+    catch (error) { return NextResponse.json({ error: publicErrorMessage(error,'Invalid request.') }, { status: 400 }); }
     if (typeof body.prompt !== 'string' || body.prompt.length > 20000 || ['selectedText', 'fullDocument', 'compilerErrors'].some(field => body.context?.[field] !== undefined && (typeof body.context[field] !== 'string' || body.context[field].length > 100000))) {
       return NextResponse.json({ error: 'Invalid or oversized AI request.' }, { status: 400 });
     }
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     };
     let images;
     try { images = validateAIImages(body.images); }
-    catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
+    catch (error) { return NextResponse.json({ error: publicErrorMessage(error,'Invalid request.') }, { status: 400 }); }
     if (images.length) {
       const model = (await localModelDetails(provider, baseUrl)).find(item => item.id === config.model);
       if (model?.vision !== 'vision') return NextResponse.json({ error: 'Select a model with verified vision support before attaching an image.' }, { status: 400 });

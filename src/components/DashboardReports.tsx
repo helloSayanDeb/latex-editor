@@ -1,4 +1,6 @@
 'use client';
+import {safeExternalUrl} from '@/lib/security';
+
 
 import { useRef } from 'react';
 import Markdown from 'react-markdown';
@@ -20,7 +22,7 @@ export function ReleaseNotes({notes,version}:{notes:string;version:string}){
       <article tabIndex={0}>
         <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
           img:()=>null,
-          a:({href,children})=>href?.startsWith('https://')?<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>:<span>{children}</span>,
+          a:({href,children})=>safeExternalUrl(href)&&href?.startsWith('https://')?<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>:<span>{children}</span>,
           table:({children})=><div className="release-table"><table>{children}</table></div>
         }}>{notes}</Markdown>
       </article>

@@ -99,8 +99,14 @@ async function launch() {
     return;
   }
 
-  let args = [require.resolve('next/dist/bin/next'), 'dev', '-H', '127.0.0.1', '-p', port];
+  let args = mode === 'start' ? [] : [require.resolve('next/dist/bin/next'), 'dev', '-H', '127.0.0.1', '-p', port];
   if (mode === 'start') {
+    const record=require('./install-ledger.cjs').read(root);
+    try {
+      require('./update-source.cjs').verifyInstallation(root,record);
+    } catch(error){
+      throw Error('Installation verification failed. '+error.message+' Preserve local edits and rerun setup from a trusted release.');
+    }
     const standalone = path.join(root, '.next', 'standalone');
     const server = path.join(standalone, 'server.js');
     if (!fs.existsSync(server)) throw new Error('Run npm run build before npm start.');
@@ -191,7 +197,7 @@ async function launch() {
           .slice(0, 300) || 'Update failed. Check the local server log for details.';
         console.error('Maintenance or restart failed:', cleanMsg);
         nextEnv.VEZQUILL_UPDATE_ERROR = cleanMsg;
-        if (!isSupervisor) { process.exit(1); return; }
+        if (!isSupervisor && require('./install-ledger.cjs').read(root).pendingUpdate) { process.exit(1); return; }
       }
       if (isSupervisor) {
         const next = spawn(process.execPath, [__filename, ...process.argv.slice(2)], {

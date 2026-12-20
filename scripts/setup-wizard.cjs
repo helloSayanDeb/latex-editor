@@ -278,6 +278,8 @@ async function main(){
   await logSuccess(verified.length===3?'All three engines verified successfully.':`Partial setup: ${verified.length}/3 engines verified.`);
  }
  if(process.platform==='win32'&&!flags.has('--no-shortcut')){try{await require('./setup-shortcut.cjs').createShortcut(root);}catch(error){await logWarn('Shortcut could not be created: '+error.message);}}
+ const builtServer=path.join(root,'.next','standalone','server.js');
+ if(fs.existsSync(builtServer))ledger.save(root,{...ledger.read(root),serverHash:require('node:crypto').createHash('sha256').update(fs.readFileSync(builtServer)).digest('hex')});
  ledger.complete(root,'workspace');
  if(!verified.length)await logInfo('Vezquill installed for editing only. PDF compilation requires a working TeX engine.');
  if(flags.has('--no-launch')){

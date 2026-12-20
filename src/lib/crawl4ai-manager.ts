@@ -1,3 +1,4 @@
+import {readRequestText} from './request-limits';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -237,7 +238,7 @@ async function isBridgeProcess(pid: number): Promise<boolean> {
         return fs.readFileSync(procPath, 'utf8').replaceAll('\0', ' ').includes('crawl4ai-bridge.py');
       }
     }
-    const { stdout } = await execFileAsync('ps', ['-p', String(pid), '-o', 'command='], {
+    const { stdout } = await execFileAsync('/bin/ps', ['-p', String(pid), '-o', 'command='], {
       timeout: 3000,
       windowsHide: true,
       env: sanitizedChildEnv(),
@@ -260,8 +261,9 @@ function readTokenFile(tokenFile: string): string {
 
 function writeTokenFile(tokenFile: string, token: string): void {
   const tmp = `${tokenFile}.${randomBytes(6).toString('hex')}.tmp`;
+  if(fs.lstatSync(/*turbopackIgnore: true*/ tokenFile,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid token file.');
   fs.writeFileSync(/*turbopackIgnore: true*/ tmp, token, { mode: 0o600, flag: 'wx' });
-  fs.renameSync(/*turbopackIgnore: true*/ tmp, tokenFile);
+  try { fs.renameSync(/*turbopackIgnore: true*/ tmp, tokenFile); } finally {fs.rmSync(/*turbopackIgnore: true*/ tmp,{force:true});}
 }
 
 async function probeLoopbackHealth(url: string, token?: string): Promise<boolean> {
@@ -482,7 +484,7 @@ async function runLoggedCommand(
     let buffer = '';
     const flushLines = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
-      output += text;
+      output = (output + text).slice(-262144);
       buffer += text;
       const parts = buffer.split(/\r?\n|\r/);
       buffer = parts.pop() || '';
@@ -552,15 +554,15 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
     headers: { 'User-Agent': 'Vezquill-Crawl4AI-Setup' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
   });
-  if (!shaRes.ok) throw new Error(`Failed to fetch SHA-256 checksum for ${assetName}.`);
-  const expectedSha = (await shaRes.text()).trim().split(/\s+/)[0].toLowerCase();
+  if (!shaRes.url.startsWith('https:') || !shaRes.ok) throw new Error(`Failed to fetch SHA-256 checksum for ${assetName}.`);
+  const expectedSha = (await readRequestText(shaRes,4096)).trim().split(/\s+/)[0].toLowerCase();
   if (!/^[a-f0-9]{64}$/.test(expectedSha)) throw new Error('Invalid SHA-256 checksum returned for uv.');
 
   const binRes = await fetch(archiveAsset.browser_download_url, {
     headers: { 'User-Agent': 'Vezquill-Crawl4AI-Setup' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
   });
-  if (!binRes.ok || !binRes.body) throw new Error(`Download failed for ${assetName} (${binRes.status}).`);
+  if (!binRes.url.startsWith('https:') || !binRes.ok || !binRes.body) throw new Error(`Download failed for ${assetName} (${binRes.status}).`);
 
   const totalBytes = Number(binRes.headers.get('content-length') || '0') || undefined;
   if (totalBytes && totalBytes > MAX_UV_DOWNLOAD_BYTES) {
@@ -628,7 +630,9 @@ async function downloadUv(dir: string, signal: AbortSignal, emit: (ev: Crawl4AIP
       if (unzipped[entryKey].byteLength > MAX_UV_DOWNLOAD_BYTES) throw new Error('uv binary exceeds size limit.');
       fs.writeFileSync(/*turbopackIgnore: true*/ paths.uvBin, Buffer.from(unzipped[entryKey]));
     } else {
-      await execFileAsync('tar', ['--no-same-owner', '--no-same-permissions', '-xzf', archivePath, '-C', extractTmp], { timeout: 20000, windowsHide: true, env: sanitizedChildEnv() });
+      const listing=await execFileAsync('/usr/bin/tar',['-tvf',archivePath],{timeout:20000,env:sanitizedChildEnv()});
+      if(listing.stdout.trim().split(/\r?\n/).some(line=>!/^[-d]/.test(line)||/\s\/|(?:\s|\/)\.\.(?:\/|$)/.test(line)))throw Error('Unsafe uv archive.');
+      await execFileAsync('/usr/bin/tar', ['--no-same-owner', '--no-same-permissions', '-xzf', archivePath, '-C', extractTmp], { timeout: 20000, windowsHide: true, env: sanitizedChildEnv() });
       const stack = [extractTmp];
       let found: string | null = null;
       while (stack.length && !found) {
@@ -840,10 +844,10 @@ async function launchDockerDesktopIfStopped(
   desktopPath: string | null,
   signal: AbortSignal,
   emit: (ev: Crawl4AIProgressEvent) => void
-): Promise<void> {
+): Promise<boolean> {
   try {
     await execFileAsync(cli, ['info'], { timeout: 3000, windowsHide: true, env: sanitizedChildEnv() });
-    return;
+    return true;
   } catch { /* Engine not ready yet. */ }
 
   emit({
@@ -863,7 +867,7 @@ async function launchDockerDesktopIfStopped(
       await runLoggedCommand(cli, ['desktop', 'start'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
     }
   } else if (process.platform === 'darwin') {
-    const proc = spawn('open', ['-a', 'Docker'], { detached: true, stdio: 'ignore', env: sanitizedChildEnv() });
+    const proc = spawn('/usr/bin/open', ['-a', 'Docker'], { detached: true, stdio: 'ignore', env: sanitizedChildEnv() });
     proc.unref();
   } else {
     await runLoggedCommand('systemctl', ['--user', 'start', 'docker-desktop'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
@@ -873,7 +877,7 @@ async function launchDockerDesktopIfStopped(
     if (signal.aborted) throw new Error('Cancelled while waiting for Docker Engine.');
     try {
       await execFileAsync(cli, ['info', '--format', '{{.ServerVersion}}'], { timeout: 3500, windowsHide: true, env: sanitizedChildEnv() });
-      return;
+      return true;
     } catch {
       const pct = Math.min(24, 10 + Math.round((i / 45) * 14));
       emit({
@@ -892,6 +896,7 @@ async function launchDockerDesktopIfStopped(
     code: 'DOCKER_ONBOARDING',
     message: 'Docker Desktop was launched, but the engine did not respond within 90s. Check if Docker requires accepting terms or signing in, then click Retry.',
   });
+  return false;
 }
 
 export async function startDockerCrawl4AI(
@@ -904,7 +909,7 @@ export async function startDockerCrawl4AI(
     throw new Error('Docker Desktop is not installed on this machine.');
   }
   const dockerBin = cli || 'docker';
-  await launchDockerDesktopIfStopped(dockerBin, desktopPath, signal, emit);
+  if(!await launchDockerDesktopIfStopped(dockerBin, desktopPath, signal, emit))return;
 
   emit({
     type: 'progress',

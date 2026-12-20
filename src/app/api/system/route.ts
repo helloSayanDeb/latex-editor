@@ -67,11 +67,8 @@ function validateTexBinDirectory(rawDir: string): string {
   if (rawDir.startsWith('\\\\') || rawDir.startsWith('//') || !path.isAbsolute(rawDir)) {
     throw new Error('Enter an existing absolute TeX bin directory.');
   }
-  const stat = fs.lstatSync(/*turbopackIgnore: true*/ rawDir, { throwIfNoEntry: false });
-  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new Error('Enter an existing non-symlink TeX bin directory.');
-  }
   const realDir = fs.realpathSync(/*turbopackIgnore: true*/ rawDir);
+  if(!fs.statSync(/*turbopackIgnore: true*/ realDir).isDirectory()) throw Error("Expected a directory.");
   const realTmp = fs.realpathSync(/*turbopackIgnore: true*/ os.tmpdir());
   const realProjects = fs.existsSync(/*turbopackIgnore: true*/ PROJECTS_DIR)
     ? fs.realpathSync(/*turbopackIgnore: true*/ PROJECTS_DIR)
@@ -80,18 +77,19 @@ function validateTexBinDirectory(rawDir: string): string {
     throw new Error('TeX bin directory cannot point inside temporary or project storage.');
   }
   const ext = process.platform === 'win32' ? '.exe' : '';
-  const hasEngine = ['pdflatex', 'xelatex', 'lualatex'].some(engine => {
+  const hasEngine = ['pdflatex', 'xelatex', 'lualatex'].map(engine => {
     const candidate = path.join(realDir, engine + ext);
     try {
-      const st = fs.lstatSync(/*turbopackIgnore: true*/ candidate, { throwIfNoEntry: false });
-      if (!st || st.isSymbolicLink() || !st.isFile()) return false;
-      fs.accessSync(candidate, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK);
+      const file = fs.realpathSync(/*turbopackIgnore: true*/ candidate);
+      if(isSameOrSubpath(file,realTmp)||isSameOrSubpath(file,realProjects)) return 'blocked';
+      if(!fs.statSync(/*turbopackIgnore: true*/ file).isFile()) return false;
+      fs.accessSync(/*turbopackIgnore: true*/ file, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK);
       return true;
     } catch {
       return false;
     }
   });
-  if (!hasEngine) {
+  if (hasEngine.includes('blocked') || !hasEngine.includes(true)) {
     throw new Error('Selected directory does not contain pdflatex, xelatex, or lualatex.');
   }
   return realDir;
@@ -181,7 +179,8 @@ export async function POST(req: NextRequest) {
   const boundaryError = checkMutationBoundary(req);
   if (boundaryError) return NextResponse.json({ ok: false, error: boundaryError.error }, { status: boundaryError.status });
   try {
-    const body = await readRequestJSON(req);
+    const body = await readRequestJSON(req,16384);
+    if(!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({error:'Expected a JSON object.'},{status:400});
     if (body.action === 'heartbeat' || body.action === 'bye') {
       const lifecycle = getLifecycleManager();
       const result = body.action === 'heartbeat'
@@ -196,7 +195,7 @@ export async function POST(req: NextRequest) {
       if (body.confirm !== true) {
         return NextResponse.json({ ok: false, error: 'Confirmation is required to stop the server.' }, { status: 400 });
       }
-      if (process.env.VEZQUILL_RUN_ID && body.runId !== process.env.VEZQUILL_RUN_ID) {
+      if (!process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID) {
         return NextResponse.json({ ok: false, error: 'Server run mismatch. Reload and retry.' }, { status: 403 });
       }
       getLifecycleManager().markShuttingDown();
@@ -249,7 +248,7 @@ export async function POST(req: NextRequest) {
             const file=path.join(folder,entry.name);
             if(path.resolve(file)===resolvedHistoryDir)continue;
             if(entry.isDirectory()) total+=await size(file, depth + 1);
-            else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file)).size;
+            else if(entry.isFile())total+=(await fs.promises.lstat(/*turbopackIgnore: true*/ file).catch(()=>null))?.size ?? 0;
           }
           return total;
         };

@@ -11,7 +11,9 @@ export function lockWorkspace() {
   if (state.vezquillWorkspaceLock) return;
   fs.mkdirSync(PROJECTS_DIR, { recursive: true });
   const file = path.join(fs.realpathSync(PROJECTS_DIR), '.workspace-lock.sqlite');
+  if(fs.lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid workspace lock.');
   const db = new DatabaseSync(file);
+  if(process.platform!=='win32')fs.chmodSync(file,0o600);
   try {
     db.exec('BEGIN EXCLUSIVE');
     state.vezquillWorkspaceLock = db;

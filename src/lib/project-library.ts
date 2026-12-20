@@ -17,8 +17,9 @@ function directory(name:string){
 function record(id:string){return path.join(directory('.library'),sanitizeProjectId(id)+'.json');}
 function writeAtomic(file:string,data:string){
   const temp=file+'.'+randomUUID();
-  fs.writeFileSync(temp,data,{flag:'wx',flush:true});
-  fs.renameSync(temp,file);
+  if(fs.lstatSync(file,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('Invalid library record.');
+  fs.writeFileSync(temp,data,{flag:'wx',mode:0o600,flush:true});
+  try {fs.renameSync(temp,file);} finally {fs.rmSync(temp,{force:true});}
 }
 function validFolderPath(name:unknown):string{
   if(typeof name!=='string'||!name||name.length>80||name.split('/').some(n=>!n.trim()||n!==n.trim()||n==='.'||n==='..'||/[\\:\x00-\x1f]/.test(n))){

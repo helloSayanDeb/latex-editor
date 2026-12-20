@@ -6,13 +6,39 @@ try {
 } catch {
  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 }
+function Test-VqVersion($value){
+ $parsed=$null
+ return [version]::TryParse(([string]$value).TrimStart('v').Split('-')[0],[ref]$parsed) -and $parsed -ge [version]'22.13.0'
+}
+function Write-VqAtomic([string]$File,[byte[]]$Bytes) {
+ $tmp=$File+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ $backup=$tmp+'.bak'
+ $stream=[IO.File]::Open($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try {
+  try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+  if([IO.File]::Exists($File)){
+   if([IO.File]::GetAttributes($File) -band [IO.FileAttributes]::ReparsePoint){throw "Linked installation file: $File"}
+   [IO.File]::Replace($tmp,$File,$backup)
+   [IO.File]::Delete($backup)
+  }else{[IO.File]::Move($tmp,$File)}
+ }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
+}
+function Save-VqRecord($File,$Data) {
+ Write-VqAtomic $File ([Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Depth 12)))
+}
 function Invoke-HttpsRequest {
  param([string]$Uri,[string]$OutFile,[int]$TimeoutMs=120000,[int]$MaxRedirects=5)
+ $offset=0
+ if($OutFile -and [IO.File]::Exists($OutFile)){
+  if([IO.File]::GetAttributes($OutFile) -band [IO.FileAttributes]::ReparsePoint){throw 'Refusing linked download.'}
+  $offset=([IO.FileInfo]$OutFile).Length
+ }
  $current=$Uri
  for($i=0; $i -le $MaxRedirects; $i++){
   $u=[uri]$current
   if($u.Scheme -ne 'https'){throw "Refusing non-HTTPS URL: $current"}
   $req=[System.Net.HttpWebRequest]::Create($u)
+  if($offset -gt 0){$req.AddRange([long]$offset)}
   $req.AllowAutoRedirect=$false
   $req.Timeout=$TimeoutMs
   $req.ReadWriteTimeout=$TimeoutMs
@@ -24,6 +50,7 @@ function Invoke-HttpsRequest {
     if($_.Exception.Response -is [System.Net.HttpWebResponse]){
      $r=[System.Net.HttpWebResponse]$_.Exception.Response
      $code=[int]$r.StatusCode
+     if($code -eq 416 -and $offset -gt 0){$r.Dispose();$offset=0;continue}
      if($code -in 301,302,303,307,308){$resp=$r}else{$r.Dispose();throw}
     }else{throw}
    }
@@ -38,8 +65,25 @@ function Invoke-HttpsRequest {
    }
    $stream=$resp.GetResponseStream()
    if($OutFile){
-    $fs=[IO.File]::Create($OutFile)
-    try{$stream.CopyTo($fs)}finally{$fs.Dispose();$stream.Dispose()}
+    if($status -eq 206){
+     if($offset -le 0 -or $resp.Headers['Content-Range'] -notmatch "^bytes $offset-"){throw 'Unexpected Node byte range. Rerun setup.'}
+     Write-Host "Resuming Node download at $offset bytes."
+    }elseif($status -eq 200){$offset=0}else{throw "Unexpected Node response: $status"}
+    $mode=if($offset){[IO.FileMode]::Append}else{[IO.FileMode]::Create}
+    $fs=[IO.File]::Open($OutFile,$mode,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try{
+     $buffer=New-Object byte[] 65536
+     $last=$offset
+     while(($n=$stream.Read($buffer,0,$buffer.Length)) -gt 0){
+      $fs.Write($buffer,0,$n)
+      if($fs.Length-$last -ge 4MB){
+       $last=$fs.Length
+       Write-Host ("Node.js: {0:N1} MiB received" -f ($last/1MB))
+      }
+     }
+     $fs.Flush($true)
+     if($resp.ContentLength -ge 0 -and $fs.Length -ne $offset+$resp.ContentLength){throw 'Incomplete Node download.'}
+    }finally{$fs.Dispose();$stream.Dispose()}
     return
    }else{
     $sr=New-Object IO.StreamReader($stream,[Text.UTF8Encoding]::new($false))
@@ -109,7 +153,7 @@ function Test-VerifiedNode([string]$InstallRoot,[switch]$ThrowOnBadOwner){
  $ent=Join-Path $o.path 'runtime/node.exe'
  if(Test-Path -LiteralPath $ent){
   $v=(& $ent --version 2>$null)
-  if($LASTEXITCODE -eq 0 -and [version]$v.TrimStart('v') -ge [version]'22.13.0'){return $ent}
+  if($LASTEXITCODE -eq 0 -and (Test-VqVersion $v)){return $ent}
  }
  if($ThrowOnBadOwner -and $o.status -ne 'installing'){throw 'Private runtime is incomplete. Remove it using setup --uninstall before reinstalling.'}
  return $null
@@ -121,8 +165,19 @@ if(Test-Path -LiteralPath $record){$data=Get-Content -LiteralPath $record -Raw |
 $ownNode=Test-VerifiedNode $Root -ThrowOnBadOwner
 if($ownNode){return $ownNode}
 
-$existing=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if($existing){$version=(& $existing.Source --version);if($LASTEXITCODE -eq 0 -and [version]$version.TrimStart('v') -ge [version]'22.13.0'){return $existing.Source}}
+$candidates=@(Get-Command node.exe -All -CommandType Application -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -Unique)
+if($candidates.Count -gt 1){Write-Host "Multiple Node installations detected. Checking PATH order for Node 22.13+ with npm."}
+foreach($candidate in $candidates){
+ try{
+  $version=(& $candidate --version 2>$null)
+  if($LASTEXITCODE -eq 0 -and (Test-VqVersion $version) -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $candidate) 'node_modules/npm/bin/npm-cli.js'))){
+   Write-Host "Using Node $version at $candidate"
+   return $candidate
+  }
+ }catch{}
+ Write-Host "Skipping $candidate (requires a working Node.js 22.13+ and npm)."
+}
+if(!$candidates.Count -and (Get-Command node.cmd -ErrorAction SilentlyContinue)){Write-Host 'Only a Node command wrapper was found. Setup requires node.exe with npm.'}
 
 $stdCandidate=Join-Path $env:LOCALAPPDATA 'Vezquill\source'
 if((Test-Path -LiteralPath $stdCandidate) -and ($stdCandidate -ne $Root)){
@@ -147,23 +202,25 @@ if(-not $owned){
  Set-Content -LiteralPath (Join-Path $base '.vezquill-root') -Value $Root -NoNewline
  Set-Content -LiteralPath (Join-Path $target '.vezquill-owner') -Value $data.id -NoNewline
  $data.components=@($data.components)+[pscustomobject]@{id='node';kind='directory';path=$target;status='installing'}
- $data | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
+ Save-VqRecord $record $data
 }
 $arch=if(($env:PROCESSOR_ARCHITECTURE+' '+$env:PROCESSOR_ARCHITEW6432) -match 'ARM64'){'arm64'}else{'x64'}
 Write-VqHostStep ([string][char]0x25CB) 'Fetching Node.js v24.x checksums...' '2'
 $sums=Invoke-HttpsRequest -Uri 'https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt'
-$line=($sums -split "`n" | Where-Object {$_ -match ('node-v24[.][0-9.]+-win-'+$arch+'[.]zip$')} | Select-Object -First 1)
+$line=($sums -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object {$_ -match ('^[a-f0-9]{64}\s+node-v24\.\d+\.\d+-win-'+$arch+'[.]zip$')} | Select-Object -First 1)
 if(-not $line){throw 'Official Node archive was not found'}
 $parts=$line.Trim() -split '\s+';$expected=$parts[0];$asset=$parts[1]
-$archive=Join-Path $target 'node.zip'
+$archive=Join-Path $target ('node-'+$expected+'.zip.part')
 Write-VqHostStep ([string][char]0x25CB) "Downloading $asset..." '2'
-Invoke-HttpsRequest -Uri ('https://nodejs.org/dist/latest-v24.x/'+$asset) -OutFile $archive
+if(!(Test-Path -LiteralPath $archive) -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected){
+ try { Invoke-HttpsRequest -Uri ('https://nodejs.org/dist/latest-v24.x/'+$asset) -OutFile $archive }catch{throw "Node download interrupted. Check the connection and rerun setup to resume. $($_.Exception.Message)"}
+}
 Write-VqHostStep ([string][char]0x25CB) 'Verifying SHA-256 digest...' '2'
 $stream=[IO.File]::OpenRead($archive)
 $sha256=[Security.Cryptography.SHA256]::Create()
 try {$digest=[BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
 finally {$stream.Dispose();$sha256.Dispose()}
-if($digest -ne $expected){throw 'Node archive checksum mismatch'}
+if($digest -ne $expected){[IO.File]::Delete($archive); throw 'Node archive checksum mismatch. The damaged download was discarded. Rerun setup.'}
 Write-VqHostStep ([string][char]0x25C7) 'SHA-256 verified' '38;2;166;216;181'
 function ConvertTo-LongPath([string]$PathValue) {
  if ($PathValue.StartsWith('\\?\', [StringComparison]::Ordinal)) { return $PathValue }
@@ -171,20 +228,18 @@ function ConvertTo-LongPath([string]$PathValue) {
  return '\\?\' + $PathValue
 }
 function Remove-SafeLongTree([string]$PathValue) {
- if (-not $PathValue) { return }
- $lp = ConvertTo-LongPath $PathValue
- if (Test-Path -LiteralPath $lp) {
-  Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue
- }
- if (Test-Path -LiteralPath $lp) {
-  $cmd = Join-Path ($env:SystemRoot) 'System32\cmd.exe'
-  & $cmd /c rd /s /q "`"$lp`"" 2>$null | Out-Null
+ $full=[IO.Path]::GetFullPath($PathValue)
+ if([IO.Path]::GetDirectoryName($full) -ne [IO.Path]::GetFullPath($target) -or [IO.Path]::GetFileName($full) -notmatch '^(runtime|ex-[a-f0-9]{8}|extract-[a-f0-9-]+)$'){throw 'Unexpected runtime cleanup path'}
+ $lp=ConvertTo-LongPath $full
+ if([IO.Directory]::Exists($lp)){
+  if([IO.File]::GetAttributes($lp) -band [IO.FileAttributes]::ReparsePoint){throw 'Refusing linked runtime directory'}
+  [IO.Directory]::Delete($lp,$true)
  }
 }
 Write-VqHostStep ([string][char]0x25CB) 'Extracting runtime...' '2'
 $assetBase=($asset -replace '[.]zip$','')
 $extract=Join-Path $target ('ex-'+([guid]::NewGuid().ToString('N').Substring(0,8)))
-foreach($stale in (Get-ChildItem -LiteralPath $target -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'extract-*' -or $_.Name -like 'ex-*' })){
+foreach($stale in (Get-ChildItem -LiteralPath $target -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(ex-[a-f0-9]{8}|extract-[a-f0-9-]+)$' })){
  if(-not ($stale.Attributes -band [IO.FileAttributes]::ReparsePoint)){ Remove-SafeLongTree $stale.FullName }
 }
 [void][IO.Directory]::CreateDirectory((ConvertTo-LongPath $extract))
@@ -235,6 +290,6 @@ if(Test-Path -LiteralPath (ConvertTo-LongPath $runtimeDir)){ Remove-SafeLongTree
 [IO.Directory]::Move($extract,$runtimeDir)
 Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
 ($data.components | Where-Object id -eq 'node').status='installed'
-$data | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $record -Encoding UTF8
+Save-VqRecord $record $data
 Write-VqHostStep ([string][char]0x25C7) 'Private Node.js runtime ready' '38;2;166;216;181'
 return (Join-Path $target 'runtime/node.exe')
