@@ -1,6 +1,6 @@
-const {download,maintain}=require('./maintenance.cjs');
-const ledger=require('./install-ledger.cjs');
-const {outputs}=require('./workspace-install.cjs');
+const {download,maintain}=require('../scripts/maintenance.cjs');
+const ledger=require('../scripts/install-ledger.cjs');
+const {outputs}=require('../scripts/workspace-install.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),zlib=require('node:zlib'),Module=require('node:module'),ts=require('typescript');
 const {execFileSync}=require('node:child_process');
@@ -289,6 +289,8 @@ async function test(){
     {name:'latex-editor-'+mainFixSha+'/package.json',data:JSON.stringify({version:pkgVersion})},
     {name:'latex-editor-'+mainFixSha+'/package-lock.json',data:'{}'},
     {name:'latex-editor-'+mainFixSha+'/scripts/setup-wizard.cjs',data:'// v2-fix'},
+    {name:'latex-editor-'+mainFixSha+'/tests/example.cjs',data:'developer only'},
+    {name:'latex-editor-'+mainFixSha+'/.github/workflows/test.yml',data:'developer only'},
   ]);
   global.fetch=async url=>{
     if(url.endsWith('/commits/'+mainFixSha))return Response.json({sha:mainFixSha});
@@ -302,6 +304,8 @@ async function test(){
   assert.equal(afterMainRec.releaseDigest,undefined);
   assert(fs.readFileSync(path.join(instRoot,'START-HERE.txt'),'utf8').includes('Source revision '+mainFixSha));
   assert.equal(fs.readFileSync(path.join(instRoot,'scripts','setup-wizard.cjs'),'utf8'),'// v2-fix');
+  assert(!fs.existsSync(path.join(instRoot,'tests','example.cjs')));
+  assert(!fs.existsSync(path.join(instRoot,'.github','workflows','test.yml')));
   assert.equal(fs.readdirSync(cacheDir).filter(n=>n.endsWith('.tar.gz')).length,0);
 
   // Release archive install reads START-HERE.txt revision and stores releaseDigest
@@ -344,12 +348,12 @@ async function test(){
     'package.json':JSON.stringify({version:pkgVersion}),
     'package-lock.json':'{}',
     'scripts/setup-wizard.cjs':'// cli-upd',
-    'scripts/update-source.cjs':fs.readFileSync(path.join(__dirname,'update-source.cjs'),'utf8'),
-    'scripts/setup-core.cjs':fs.readFileSync(path.join(__dirname,'setup-core.cjs'),'utf8'),
-    'scripts/setup-terminal.cjs':fs.readFileSync(path.join(__dirname,'setup-terminal.cjs'),'utf8'),
-    'scripts/setup-banner.cjs':fs.readFileSync(path.join(__dirname,'setup-banner.cjs'),'utf8'),
-    'scripts/install-ledger.cjs':fs.readFileSync(path.join(__dirname,'install-ledger.cjs'),'utf8'),
-    'scripts/workspace-install.cjs':fs.readFileSync(path.join(__dirname,'workspace-install.cjs'),'utf8'),
+    'scripts/update-source.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','update-source.cjs'),'utf8'),
+    'scripts/setup-core.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','setup-core.cjs'),'utf8'),
+    'scripts/setup-terminal.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','setup-terminal.cjs'),'utf8'),
+    'scripts/setup-banner.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','setup-banner.cjs'),'utf8'),
+    'scripts/install-ledger.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','install-ledger.cjs'),'utf8'),
+    'scripts/workspace-install.cjs':fs.readFileSync(path.join(__dirname,'..','scripts','workspace-install.cjs'),'utf8'),
     'START-HERE.txt':'Vezquill '+pkgVersion+'\nSource revision '+cliSha+'\n',
   };
   for(const [k,v] of Object.entries(cliFiles)){
@@ -376,7 +380,7 @@ async function test(){
   const afterCliRec=ledger.read(instRoot);
   assert.equal(afterCliRec.revision,cliSha);
   assert.match(afterCliRec.serverHash,/^[a-f0-9]{64}$/);
-  const {verifyInstallation}=require('./update-source.cjs');
+  const {verifyInstallation}=require('../scripts/update-source.cjs');
   verifyInstallation(instRoot,afterCliRec);
   const serverPath=path.join(instRoot,'.next','standalone','server.js');
   const savedServer=fs.readFileSync(serverPath);

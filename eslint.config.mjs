@@ -8,7 +8,7 @@ const eslintConfig = defineConfig([
   // External editor/model resources intentionally reset UI state in effects.
   // Keep these performance notices visible without treating them as runtime failures.
   { files: ["src/**/*.tsx"], rules: { "react-hooks/set-state-in-effect": "warn" } },
-  { files: ["scripts/**/*.cjs", "scripts/smoke-test.js"], rules: { "@typescript-eslint/no-require-imports": "off" } },
+  { files: ["scripts/**/*.cjs", "tests/**/*.cjs", "tools/**/*.cjs", "tests/smoke-test.js"], rules: { "@typescript-eslint/no-require-imports": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

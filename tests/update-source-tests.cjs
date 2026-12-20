@@ -3,9 +3,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const ledger = require('./install-ledger.cjs');
-const { update } = require('./update-source.cjs');
-const { outputs } = require('./workspace-install.cjs');
+const ledger = require('../scripts/install-ledger.cjs');
+const { update } = require('../scripts/update-source.cjs');
+const { outputs } = require('../scripts/workspace-install.cjs');
 const hash = text=>crypto.createHash('sha256').update(text).digest('hex');
 const write = (root,file,text)=>{
   const target=path.join(root,file);
@@ -57,7 +57,7 @@ async function test(){
     assert.equal(read('scripts/setup-wizard.cjs'),'old');
     assert.equal(ledger.read(root).sourceManifestHash,original);
     source(stage,'new');
-    await assert.rejects(update(root,stage,revision,async()=>write(stage,'.next/standalone/server.js','process.exit(7)'),null,require('./update-source.cjs').verifyStartup),/startup check/);
+    await assert.rejects(update(root,stage,revision,async()=>write(stage,'.next/standalone/server.js','process.exit(7)'),null,require('../scripts/update-source.cjs').verifyStartup),/startup check/);
     assert.equal(read('.next/BUILD_ID'),'previous');
     assert.equal(read('projects/paper/main.tex'),'paper');
     assert.equal(ledger.read(root).pendingUpdate,undefined);
@@ -75,11 +75,11 @@ async function test(){
     `,root,stage,revision],{cwd:path.dirname(__dirname)});
     assert.equal(crash.status,77,crash.stderr.toString());
     assert(ledger.read(root).pendingUpdate);
-    assert(require('./update-source.cjs').recoverUpdate(root));
+    assert(require('../scripts/update-source.cjs').recoverUpdate(root));
     assert.equal(read('.next/BUILD_ID'),'previous');
     assert.equal(read('old.txt'),'old');
     assert.equal(read('scripts/setup-wizard.cjs'),'old');
-    assert(!require('./update-source.cjs').recoverUpdate(root));
+    assert(!require('../scripts/update-source.cjs').recoverUpdate(root));
     source(stage,'new');
     await update(root,stage,revision,build);
     assert.equal(read('new.txt'),'new');

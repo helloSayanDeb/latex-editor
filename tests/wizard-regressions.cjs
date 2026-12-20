@@ -1,10 +1,10 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os');
-const core=require('./setup-core.cjs');
+const core=require('../scripts/setup-core.cjs');
 (async()=>{
  assert.deepEqual(core.distributions('win32','arm64').map(item=>item.value),['texlive']);
  assert.deepEqual(core.distributions('win32','x64').map(item=>item.value),['miktex','tiny','texlive']);
  assert.deepEqual(core.distributions('darwin','arm64').map(item=>item.value),['tiny','basictex','mactex']);
- const {frame}=require('./setup-terminal.cjs');
+ const {frame}=require('../scripts/setup-terminal.cjs');
  const options=[...core.distributions('win32','x64'),{label:'Use an existing compiler directory'},{label:'Check again'},{label:'Continue with editing only'}];
  const menu=frame('Choose a TeX distribution',options,0).join('\n');
  for(const text of ['~70 MB','~57 MB','Choose minimal or full installation','6. Continue with editing only','Ctrl+C'])assert(menu.includes(text));
@@ -52,7 +52,7 @@ const core=require('./setup-core.cjs');
   try{
    for(let i=0;i<5;i++)assert.equal(await core.isPortAvailable(busyPort),true);
   }finally{probing=false;await hammer;}
-  const term=require('./setup-terminal.cjs');
+  const term=require('../scripts/setup-terminal.cjs');
   assert.equal(typeof term.hasClack,'function');
   assert.equal(term.hasClack(),true,'Expected @clack/prompts to resolve in repo workspace');
   const clack=await term.loadClack();

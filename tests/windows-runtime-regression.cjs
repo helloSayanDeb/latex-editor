@@ -11,7 +11,7 @@ try {
  const root=path.join(fixture,'source'), scripts=path.join(root,'scripts');
  const local=path.join(fixture,'local'),temp=path.join(fixture,'temp');
  fs.mkdirSync(temp);fs.mkdirSync(scripts,{recursive:true});
- fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),path.join(scripts,'uninstall-windows.ps1'));
+ fs.copyFileSync(path.join(__dirname,'..','scripts','uninstall-windows.ps1'),path.join(scripts,'uninstall-windows.ps1'));
  const id=crypto.randomUUID(),target=path.join(local,'Vezquill','toolchains',id,'node');
  const chatHistoryRoot=path.join(local,'Vezquill','chat-history');
  const chatSessions=path.join(chatHistoryRoot,'sessions');
@@ -26,14 +26,14 @@ try {
  fs.copyFileSync(process.execPath,path.join(target,'runtime','node.exe'));
  fs.writeFileSync(path.join(target,'.vezquill-owner'),id);
  const wizard=`const root=require('path').resolve(__dirname,'..');
- require(${JSON.stringify(path.join(__dirname,'uninstall-wizard.cjs'))}).removeInstallation(root,root)
- .then(()=>require(${JSON.stringify(path.join(__dirname,'bootstrap-source.cjs'))}).removeSource(root))
+ require(${JSON.stringify(path.join(__dirname,'..','scripts','uninstall-wizard.cjs'))}).removeInstallation(root,root)
+ .then(()=>require(${JSON.stringify(path.join(__dirname,'..','scripts','maintenance','bootstrap-source.cjs'))}).removeSource(root))
  .catch(error=>{console.error(error);process.exitCode=1;});`;
  fs.writeFileSync(path.join(scripts,'uninstall-wizard.cjs'),wizard);
  const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
  const batch=path.join(root,'Vezquill Setup.cmd');
  fs.copyFileSync(path.join(__dirname,'..','Vezquill Setup.cmd'),batch);
- fs.copyFileSync(path.join(__dirname,'setup-windows.ps1'),path.join(scripts,'setup-windows.ps1'));
+ fs.copyFileSync(path.join(__dirname,'..','scripts','setup-windows.ps1'),path.join(scripts,'setup-windows.ps1'));
  const manifest=hash(fs.readFileSync(batch))+'  ./Vezquill Setup.cmd\n'+fs.readdirSync(scripts).map(name=>hash(fs.readFileSync(path.join(scripts,name)))+'  ./scripts/'+name+'\n').join('');
  fs.writeFileSync(path.join(root,'.vezquill-source.sha256'),manifest);
  fs.writeFileSync(path.join(root,'.vezquill-install.json'),JSON.stringify({schema:1,id,root,sourceManifestHash:hash(manifest),components:[{id:'node',kind:'directory',path:target,status:'installed'}]}));
@@ -47,7 +47,7 @@ try {
  console.log('PASS private Node, bootstrap scripts, receipt and temporary helper removed synchronously while preserving chat-history');
  fs.mkdirSync(scripts);
  const launcher=path.join(scripts,'uninstall-windows.ps1');
- fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),launcher);
+ fs.copyFileSync(path.join(__dirname,'..','scripts','uninstall-windows.ps1'),launcher);
  fs.mkdirSync(target,{recursive:true});
  fs.writeFileSync(path.join(target,'.vezquill-owner'),id);
  fs.writeFileSync(path.join(target,'node.zip'),'interrupted download');
@@ -66,7 +66,7 @@ try {
  assert.equal(fs.readFileSync(chatSessionFile,'utf8'),chatPayload);
  assert(fs.existsSync(chatIndexFile));
  console.log('PASS interrupted bootstrap uninstall without Node preserves paper and chat-history');
- fs.copyFileSync(path.join(__dirname,'uninstall-windows.ps1'),launcher);
+ fs.copyFileSync(path.join(__dirname,'..','scripts','uninstall-windows.ps1'),launcher);
  const wrapper=path.join(fixture,'legacy-test.ps1');
  fs.writeFileSync(wrapper,`function global:winget.exe {
   $stateFile=Join-Path $env:TEMP $args[3]

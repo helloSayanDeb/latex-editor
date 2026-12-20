@@ -2,9 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const ledger = require('./install-ledger.cjs');
-const {createMacLauncher,removeMacLauncher} = require('./mac-launcher.cjs');
-const {planRemoval,finishRemoval} = require('./uninstall-managed.cjs');
+const ledger = require('../scripts/install-ledger.cjs');
+const {createMacLauncher,removeMacLauncher} = require('../scripts/installer/mac-launcher.cjs');
+const {planRemoval,finishRemoval} = require('../scripts/maintenance/uninstall-managed.cjs');
 
 async function test() {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vezquill-mac-')));

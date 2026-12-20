@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // =============================================================================
-// scripts/smoke-test.js — Automated Device Environment & TeX Pipeline Test
+// tests/smoke-test.js — Automated Device Environment & TeX Pipeline Test
 // =============================================================================
 // Run by automated setup scripts to verify that any computer can compile LaTeX
 // documents cleanly before launching the full app.

@@ -8,10 +8,11 @@
     "build": "next build",
     "start": "node scripts/launch-local.cjs start",
     "lint": "eslint",
-    "test": "node scripts/smoke-test.js",
-    "prebuild": "node scripts/sync-pdf-assets.cjs && node scripts/demo-assets.cjs",
-    "predev": "node scripts/sync-pdf-assets.cjs && node scripts/demo-assets.cjs",
-    "qa": "node scripts/qa-check.cjs",
+    "test": "node tests/smoke-test.js",
+    "prebuild": "node scripts/sync-pdf-assets.cjs && node tools/demo-assets.cjs",
+    "predev": "node scripts/sync-pdf-assets.cjs && node tools/demo-assets.cjs",
+    "qa": "node tests/qa-check.cjs",
+    "release:build": "node tools/release/build.cjs",
     "setup": "node scripts/setup-wizard.cjs"
   },
   "dependencies": {

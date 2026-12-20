@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const ledger = require('./install-ledger.cjs');
+const ledger = require('../install-ledger.cjs');
 
 // Vendor scripts can change these shared resources outside the distribution tree.
 const ghostscriptFiles = ['/usr/local/bin/gs','/usr/local/bin/gs-X11','/usr/local/bin/gs-noX11'];
@@ -118,7 +118,7 @@ async function installRecorded(root,id,invoke,base='/usr/local/texlive',location
  let completed=false;
  try{
   if(backupId&&!retry){
-   const run=require('./setup-core.cjs').run;
+   const run=require('../setup-core.cjs').run;
    await run('/usr/bin/sudo',['--','/bin/mkdir','-m','700','--',backupDirectory({backupId})]);
    for(const file of originals){
     checkFileParent(file);

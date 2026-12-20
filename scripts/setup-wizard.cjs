@@ -12,9 +12,9 @@ async function installLauncher(target) {
  if(flags.has('--no-shortcut'))return;
  try{
   if(process.platform==='darwin'){
-   const app=await require('./mac-launcher.cjs').createMacLauncher(target);
+   const app=await require('./installer/mac-launcher.cjs').createMacLauncher(target);
    await logInfo('Open Vezquill from Finder or Spotlight. Launcher: '+app);
-  }else if(process.platform==='win32')await require('./setup-shortcut.cjs').createShortcut(target);
+  }else if(process.platform==='win32')await require('./installer/setup-shortcut.cjs').createShortcut(target);
  }catch(error){await logWarn('Shortcut could not be created: '+error.message);}
 }
 

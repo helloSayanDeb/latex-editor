@@ -22,6 +22,8 @@ Vezquill is a local LaTeX editor that runs in your browser. Write in CodeMirror,
 
 ## Install Vezquill
 
+For everyday use, choose a platform download below or use the terminal installer. Both use the same desktop packages. For the full development tree, including tests and build tools, use **Code → Download ZIP** on GitHub or clone the repository.
+
 | System | Download | Start setup |
 | --- | --- | --- |
 | Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-Windows.zip) | Double-click **Vezquill Setup.cmd** |

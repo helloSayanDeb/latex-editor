@@ -1,18 +1,35 @@
 # Developing Vezquill
 
+## Source and desktop packages
+
+Git clones and GitHub source ZIPs include the full development tree. Desktop installers and stable updates download the platform archives from GitHub Releases.
+
+| Path | Purpose |
+| --- | --- |
+| `src/`, `public/` | Application code, fonts and browser assets |
+| `scripts/` | Setup, runtime, compiler and maintenance entry points |
+| `scripts/installer/` | Platform launchers and compiler installation helpers |
+| `scripts/maintenance/` | Distribution policy and managed cleanup |
+| `tests/` | Regression tests, browser checks, lifecycle tests and fixtures |
+| `tools/` | Website assets, style generation and release packaging |
+
+Run `npm run release:build` from a clean commit with Git, tar and Node.js available. It creates Windows, macOS and Linux packages in a new `tmp/release-*/assets/` directory. The builder reopens each archive, checks its manifest and revision, verifies platform entry points and writes `SHA256SUMS.txt`. It does not publish anything.
+
+The desktop file policy lives in `scripts/maintenance/distribution.cjs`. Desktop packages retain the dependency lockfile and setup scripts. Development commands, tests, workflows and internal documentation stay in the source repository. The README links to the tagged documentation.
+
 Vezquill is a local Next.js workspace served in your browser. Editing runs in CodeMirror, PDF parsing runs in a PDF.js worker, and an installed TeX distribution performs compilation. Source and PDF stay side by side; the assistant docks when space permits.
 
 ## Local routes
 
 - `/` opens the dashboard on loopback hosts. Use `/?showcase` to preview the public website locally.
 - `/vezquill` opens the editor. The dashboard passes the selected project ID in the `project` query parameter.
-- On Windows, run `node scripts/windows-runtime-regression.cjs` to exercise disposable uninstall fixtures, including launcher removal. Run `node scripts/wizard-regressions.cjs` to check menu sizing and private TeX Live profiles.
+- On Windows, run `node tests/windows-runtime-regression.cjs` to exercise disposable uninstall fixtures, including launcher removal. Run `node tests/wizard-regressions.cjs` to check menu sizing and private TeX Live profiles.
 
 ## Browser demo
 
-Use `npm ci` with development dependencies and `npm run build` or `npm run dev` for the public site. Both prepare PDF.js and run `scripts/demo-assets.cjs` to stage the pinned compiler, its license and a compressed article bundle under `public/vendor/tex-demo/`. Direct `next build` skips this preparation. The guided local installer omits these development dependencies.
+Use `npm ci` with development dependencies and `npm run build` or `npm run dev` for the public site. Both prepare PDF.js and run `tools/demo-assets.cjs` to stage the pinned compiler, its license and a compressed article bundle under `public/vendor/tex-demo/`. Direct `next build` skips this preparation. The guided local installer omits these development dependencies.
 
-Run `node scripts/landing-demo-browser-tests.cjs` with Playwright and `VEZQUILL_TEST_URL` pointing to a running test instance. The test reads the downloaded PDF to verify edits and checks the missing-package prompt, setup handoff and syntax-error recovery.
+Run `node tests/landing-demo-browser-tests.cjs` with Playwright and `VEZQUILL_TEST_URL` pointing to a running test instance. The test reads the downloaded PDF to verify edits and checks the missing-package prompt, setup handoff and syntax-error recovery.
 
 ## Windows release testing
 

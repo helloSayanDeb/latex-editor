@@ -201,7 +201,7 @@ try{
   $result=$LASTEXITCODE
   if($result -eq 0){
    Remove-LegacyTools $packages
-   & $runtime -e "require('./scripts/bootstrap-source.cjs').removeSource(process.cwd())"
+   & $runtime -e "require('./scripts/maintenance/bootstrap-source.cjs').removeSource(process.cwd())"
    $result=$LASTEXITCODE
    if($result -eq 0 -and ($args -notcontains '--list')){ $cleaned=$true }
   }

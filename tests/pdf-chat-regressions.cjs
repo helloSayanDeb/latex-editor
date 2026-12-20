@@ -27,10 +27,10 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
   console.log('PASS zoom-independent fractional SyncTeX points, rotation and crop offsets');
 
   // Exercise the actual React renderer, including sanitization and TeX delimiter normalization.
-  const output = path.resolve('scripts/.chat-markdown-test.mjs');
-  const dialogOutput = path.resolve('scripts/.chat-dialog-test.mjs');
-  const focusOutput = path.resolve('scripts/.chat-focus-test.mjs');
-  const securityOutput = path.resolve('scripts/.chat-security-test.mjs');
+  const output = path.resolve('tests/.chat-markdown-test.mjs');
+  const dialogOutput = path.resolve('tests/.chat-dialog-test.mjs');
+  const focusOutput = path.resolve('tests/.chat-focus-test.mjs');
+  const securityOutput = path.resolve('tests/.chat-security-test.mjs');
   fs.writeFileSync(securityOutput, ts.transpileModule(fs.readFileSync('src/lib/security.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(focusOutput, ts.transpileModule(fs.readFileSync('src/components/modals/usePanelFocus.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(dialogOutput, ts.transpileModule(fs.readFileSync('src/components/AppDialog.tsx', 'utf8').replace('./modals/usePanelFocus', './.chat-focus-test.mjs'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);

@@ -1,7 +1,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const ledger=require('./install-ledger.cjs');
+const ledger=require('../install-ledger.cjs');
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 
 function removeSource(root){

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const ledger = require('./install-ledger.cjs');
+const ledger = require('../install-ledger.cjs');
 
 const marker = path.join('Contents', 'Resources', 'vezquill-owner.json');
 const apps = () => path.join(os.homedir(), 'Applications');

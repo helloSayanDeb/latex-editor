@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.cjs'),{removeLocal,removeComponent,removeInstallation}=require('./uninstall-wizard.cjs');
+const {frame}=require('../scripts/setup-terminal.cjs'),ledger=require('../scripts/install-ledger.cjs'),{removeLocal,removeComponent,removeInstallation}=require('../scripts/uninstall-wizard.cjs');
 (async()=>{
- const {inspectTarArchive}=require('./setup-core.cjs');
+ const {inspectTarArchive}=require('../scripts/setup-core.cjs');
  const cp=require('node:child_process'),original=cp.execFileSync;
  try {
    const fixture=target=>{cp.execFileSync=(_exe,args)=>args[0]==='-tf'
@@ -48,7 +48,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.mkdirSync(path.join(root,'projects'));
   fs.writeFileSync(path.join(root,'projects','paper.tex'),'paper');
   fs.writeFileSync(path.join(root,'vezquill-settings.json'),'{}');
-  const settings=require('./install-settings.cjs');
+  const settings=require('../scripts/install-settings.cjs');
   settings.write(root,root,{defaultEngine:'xelatex'});
   settings.write(root,root,{defaultEngine:undefined});
   assert(!Object.hasOwn(JSON.parse(fs.readFileSync(path.join(root,'vezquill-settings.json'))),'defaultEngine'));
@@ -57,7 +57,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert.throws(()=>settings.restore(root,root),/changed after setup/);
   fs.writeFileSync(path.join(root,'vezquill-settings.json'),installedSettings);
   fs.writeFileSync(path.join(root,'README.md'),'source');
-  const workspace=require('./workspace-install.cjs');
+  const workspace=require('../scripts/workspace-install.cjs');
   fs.mkdirSync(path.join(root,'.next'));
   fs.writeFileSync(path.join(root,'.next','original'),'before setup');
   fs.mkdirSync(path.join(root,'tmp'));
@@ -67,7 +67,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.writeFileSync(path.join(root,'.next','replacement'),'built');
   fs.mkdirSync(path.join(root,'node_modules'));
   workspace.prepare(root);
-  const preview=require('./uninstall-wizard.cjs').cleanupPreview(root,root);
+  const preview=require('../scripts/uninstall-wizard.cjs').cleanupPreview(root,root);
   assert(preview.includes('Restore original .next'));
   assert(preview.includes('Remove installed node_modules'));
   assert(preview.includes('Keep papers, snapshots and reviews in '+path.join(root,'projects')));
@@ -82,7 +82,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert(!fs.existsSync(compiler));assert(!fs.existsSync(runtime));assert.equal(fs.readFileSync(path.join(root,'vezquill-settings.json'),'utf8'),'{}');
   assert(fs.existsSync(path.join(root,'projects','paper.tex')));assert(fs.existsSync(path.join(root,'README.md')));
   assert(fs.existsSync(path.join(outside,'keep')));
-  const {removeSource}=require('./bootstrap-source.cjs');
+  const {removeSource}=require('../scripts/maintenance/bootstrap-source.cjs');
   assert.equal(removeSource(root),false);
   const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
   const manifest=digest('source')+'  ./README.md\n'+digest('original')+'  ./setup.sh\n';
@@ -98,17 +98,17 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert(fs.existsSync(path.join(root,'tmp','notes')));
   const macRoot=path.join(root,'mac-fixture'),base=path.join(macRoot,'texlive'),pathsFile=path.join(macRoot,'TeX');
   fs.mkdirSync(base,{recursive:true});
-  await assert.rejects(require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+  await assert.rejects(require('../scripts/installer/mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
    fs.mkdirSync(path.join(base,'2026basic'));
    fs.writeFileSync(pathsFile,'/Library/TeX/texbin');
    throw new Error('installer interrupted');
   },base,[pathsFile]),/installer interrupted/);
   const partial=ledger.read(macRoot).components[0];
-  assert.throws(()=>require('./mac-package-state.cjs').checkInstallLocation(base),/existing TeX Live/);
+  assert.throws(()=>require('../scripts/installer/mac-package-state.cjs').checkInstallLocation(base),/existing TeX Live/);
   assert.equal(partial.status,'partial');
   assert.deepEqual(partial.paths,[path.join(base,'2026basic')]);
   assert.deepEqual(partial.changes,[pathsFile]);
-  const {reconcileShared}=require('./mac-package-state.cjs');
+  const {reconcileShared}=require('../scripts/installer/mac-package-state.cjs');
   const noCommand=()=>{throw new Error('Unexpected system command');};
   fs.writeFileSync(pathsFile,'changed after installation');
   assert.deepEqual(await reconcileShared(partial,noCommand,[pathsFile]),[pathsFile]);
@@ -122,7 +122,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   fs.mkdirSync(path.dirname(nested),{recursive:true});
   fs.writeFileSync(nested,'original');
   const freshBase=path.join(root,'fresh-texlive');
-  await require('./mac-package-state.cjs').installRecorded(macRoot,'mactex',async()=>{
+  await require('../scripts/installer/mac-package-state.cjs').installRecorded(macRoot,'mactex',async()=>{
    fs.mkdirSync(path.join(freshBase,'2026'),{recursive:true});
    fs.writeFileSync(nested,'modified');
    fs.writeFileSync(vendorFile,'vendor');
@@ -144,13 +144,13 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   const createdTree=path.join(fs.realpathSync(root),'installed-tex');
   const treeBase=path.join(root,'tree-base');
   const vendor={'org.tug.mactex.existing':'preexisting'};
-  await assert.rejects(require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+  await assert.rejects(require('../scripts/installer/mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
    fs.mkdirSync(createdTree);
    fs.writeFileSync(path.join(createdTree,'first-attempt'),'partial');
    vendor['org.tug.mactex.basictex']='installed';
    throw new Error('download interrupted');
   },treeBase,[createdTree],()=>({...vendor})),/download interrupted/);
-  await require('./mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
+  await require('../scripts/installer/mac-package-state.cjs').installRecorded(macRoot,'basictex',async()=>{
    fs.mkdirSync(path.join(treeBase,'2026basic'),{recursive:true});
    fs.mkdirSync(path.join(createdTree,'bin'),{recursive:true});
    fs.writeFileSync(path.join(createdTree,'bin','tool'),'installed');
@@ -161,7 +161,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
   assert.equal(treeReceipt.before.shared[createdTree],null);
   assert.equal(treeReceipt.createdTrees[createdTree]['first-attempt'].type,'file');
   assert.deepEqual(treeReceipt.vendorReceipts,{'org.tug.mactex.basictex':'installed'});
-  const {reconcileReceipts}=require('./mac-package-state.cjs');
+  const {reconcileReceipts}=require('../scripts/installer/mac-package-state.cjs');
   assert.deepEqual(await reconcileReceipts(treeReceipt,noCommand,()=>({'org.tug.mactex.basictex':'updated'})),['org.tug.mactex.basictex']);
   assert.deepEqual(await reconcileReceipts(treeReceipt,(cmd,args)=>{
    assert.equal(cmd,'/usr/bin/sudo');
@@ -209,7 +209,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    process.env.LOCALAPPDATA=process.env.HOME=tcRoot;
    const stdRoot=path.join(tcRoot,'Vezquill','source');
    process.env.VEZQUILL_INSTALL_DIRECTORY=stdRoot;
-   const updater=require('./update-source.cjs');
+   const updater=require('../scripts/update-source.cjs');
    const makeBundle=(dir,ver,rev)=>{
     const files={'package.json':JSON.stringify({version:ver}),'package-lock.json':'{}','scripts/setup-wizard.cjs':'// '+ver,'scripts/update-source.cjs':'// '+ver,'bootstrap.ps1':'# '+ver,'bootstrap.sh':'# '+ver,'START-HERE.txt':'Source revision '+rev+'\n'};
     for(const [k,v] of Object.entries(files)){const p=path.join(dir,k);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,v);}
@@ -227,7 +227,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    fs.writeFileSync(path.join(stdBin,process.platform==='win32'?'pdflatex.exe':'pdflatex'),'bin',{mode:0o755});
    fs.writeFileSync(path.join(stdRoot,'vezquill-settings.json'),JSON.stringify({binDirectory:stdBin,defaultEngine:'pdflatex'}));
    const stdRec=ledger.read(stdRoot);
-   const {outputs}=require('./workspace-install.cjs');
+   const {outputs}=require('../scripts/workspace-install.cjs');
    ledger.save(stdRoot,{...stdRec,outputs:outputs.map(name=>({name})),components:[{id:'workspace',kind:'workspace',status:'installed'}]});
    ledger.claim(stdRoot,'npm-cache');
    const stdToolMarker=path.join(ledger.toolBase(stdRoot),'.vezquill-root');
@@ -244,7 +244,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    assert.equal(JSON.parse(fs.readFileSync(path.join(stdRoot,'vezquill-settings.json'),'utf8')).binDirectory,stdBin);
 
    const portableDir=path.join(tcRoot,'portable');fs.mkdirSync(portableDir);
-   const reusable=require('./setup-core.cjs').existingVezquillTexBins(portableDir);
+   const reusable=require('../scripts/setup-core.cjs').existingVezquillTexBins(portableDir);
    assert(reusable.some(r=>path.resolve(r.binDirectory)===path.resolve(stdBin)),'Expected standard TeX bin to be reusable');
 
    const goneRoot=path.join(tcRoot,'gone-downloads');
@@ -305,9 +305,9 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    };
    const fStrict=makeInstallFixture('preflight-strict','{"pre":1}');
    assert.equal(settings.inspectSettings(fStrict.inst,fStrict.inst),'changed');
-   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst).includes('(keep or remove choice)'));
-   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'keep').includes('Keep modified settings at'));
-   assert(require('./uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'overwrite').includes('Restore pre-setup settings at'));
+   assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst).includes('(keep or remove choice)'));
+   assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'keep').includes('Keep modified settings at'));
+   assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(fStrict.inst,fStrict.inst,'overwrite').includes('Restore pre-setup settings at'));
    await assert.rejects(removeInstallation(fStrict.inst,fStrict.inst),/changed after setup/);
    // Pre-flight failure must NOT delete MiKTeX, npm-cache, node_modules, .next, or node!
    assert(fs.existsSync(fStrict.comp),'Pre-flight settings guard must keep compiler intact on strict failure');
@@ -335,7 +335,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    // Non-interactive --confirmed-full-cleanup preserves modified settings safely via 'keep' and preserves chat-history
    const cliCopy=path.join(tcRoot,'cli-copy');fs.mkdirSync(path.join(cliCopy,'scripts'),{recursive:true});
    for(const f of ['uninstall-wizard.cjs','install-ledger.cjs','setup-core.cjs','install-settings.cjs','setup-terminal.cjs','setup-banner.cjs','workspace-install.cjs']){
-    fs.copyFileSync(path.join(__dirname,f),path.join(cliCopy,'scripts',f));
+    fs.copyFileSync(path.join(__dirname,'..','scripts',f),path.join(cliCopy,'scripts',f));
    }
    fs.writeFileSync(path.join(cliCopy,'scripts','select-engine.cjs'),'module.exports={};');
    const cliComp=ledger.claim(cliCopy,'miktex'),cliCache=ledger.claim(cliCopy,'npm-cache');
@@ -356,9 +356,9 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    try{
     delete process.env.VEZQUILL_CHAT_HISTORY_DIR;
     process.env.VEZQUILL_DATA_DIR=cliCopy;
-    assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(cliCopy,'chat-history')));
+    assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(cliCopy,'chat-history')));
     delete process.env.VEZQUILL_DATA_DIR;
-    assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(tcRoot,'Vezquill','chat-history')));
+    assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes('Keep personal AI chat history in '+path.join(tcRoot,'Vezquill','chat-history')));
    }finally{
     if(prevDataDirEnv===undefined)delete process.env.VEZQUILL_DATA_DIR;else process.env.VEZQUILL_DATA_DIR=prevDataDirEnv;
     if(prevChatDirEnv===undefined)delete process.env.VEZQUILL_CHAT_HISTORY_DIR;else process.env.VEZQUILL_CHAT_HISTORY_DIR=prevChatDirEnv;
@@ -384,7 +384,7 @@ const {frame}=require('./setup-terminal.cjs'),ledger=require('./install-ledger.c
    fs.mkdirSync(path.join(crawlOwned,'bin'),{recursive:true});
    fs.writeFileSync(path.join(crawlOwned,'bridge.pid'),'999999');
    ledger.complete(cliCopy,'crawl4ai');
-   assert(require('./uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes(crawlOwned));
+   assert(require('../scripts/uninstall-wizard.cjs').cleanupPreview(cliCopy,cliCopy).includes(crawlOwned));
    await removeInstallation(cliCopy,cliCopy,{settingsMode:'keep'});
    assert(!fs.existsSync(crawlOwned),'full removeInstallation must remove ledger-owned crawl4ai toolchain');
    assert.equal(fs.readFileSync(path.join(dataChatDir,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json'),'utf8'),chatSample);

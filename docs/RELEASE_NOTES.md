@@ -2,6 +2,8 @@ Vezquill 2.0.9 makes Windows setup easier to resume and checks that a replacemen
 
 ## What's new
 
+- **Smaller desktop packages.** The terminal installer and release downloads use the same platform files. Tests, developer tools and GitHub workflows remain available in the full source ZIP and Git clone.
+
 - **Mac launcher.** Open Vezquill from Spotlight or Finder after setup.
 - **Simpler uninstall.** Keep your work by default or confirm permanent deletion of papers and saved chats on standard macOS and Linux installations.
 - **Table paste.** Paste LaTeX source without a table prompt. Convert spreadsheet data with standard LaTeX rules or opt into `booktabs`. Undo restores the pasted text.

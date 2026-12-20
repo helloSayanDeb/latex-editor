@@ -276,7 +276,7 @@ async function install(id,root,settingsRoot=root,size){
  if(id==='texlive'&&!texLiveSizes.some(option=>option.value===size))throw new Error('Choose a valid TeX Live installation size.');
  if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-download-'));try{
  if(id==='miktex'){
-  const audit=require('./miktex-package-audit.cjs');
+  const audit=require('./installer/miktex-archives.cjs');
   const lock=audit.windowsPackageLock();
   const target=ledger.compilerAttempt(root,id);
   const names=Object.keys(lock);
@@ -332,7 +332,7 @@ async function install(id,root,settingsRoot=root,size){
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
  }
  if(id==='basictex'||id==='mactex'){
-  const macPackage=require('./mac-package-state.cjs');
+  const macPackage=require('./installer/mac-package-state.cjs');
   macPackage.checkInstallLocation();
   const meta=await term.spinTask(`Fetching ${id} package metadata...`,async()=>{
    const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{redirect:'error',signal:AbortSignal.timeout(30000)});

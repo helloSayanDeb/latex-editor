@@ -62,7 +62,7 @@ function windowsCompilerArchives(repository) {
  return selected;
 }
 function windowsPackageLock(){
- return {...require('./miktex-windows-binaries.lock.json'),...require('./miktex-windows-config.lock.json'),...require('./miktex-windows-latex.lock.json')};
+ return {...require('../miktex-windows-binaries.lock.json'),...require('../miktex-windows-config.lock.json'),...require('../miktex-windows-latex.lock.json')};
 }
 async function extractWindowsBinaries(repository,destination,hooks={}) {
  const expected=windowsPackageLock();
@@ -83,8 +83,8 @@ async function extractWindowsBinaries(repository,destination,hooks={}) {
   execFileSync(TAR_BIN,['-xf',archiveFile,'-C',folder,...(isCatalog?['package-manifests.ini']:[])],{windowsHide:true});
  }
  hooks.onPhase?.('Configuring portable MiKTeX...');
- const {bin}=require('./miktex-portable.cjs').configurePortableRoot(destination);
- require('./miktex-portable.cjs').configureFonts(destination);
+ const {bin}=require('../miktex-portable.cjs').configurePortableRoot(destination);
+ require('../miktex-portable.cjs').configureFonts(destination);
  for(const action of ['--set-config-value=[MPM]AutoInstall=0','--update-fndb','--mklinks']){
   hooks.onPhase?.('Running initexmf '+action+'...');
   execFileSync(path.join(bin,'initexmf.exe'),[action],{cwd:destination,windowsHide:true,timeout:120000});

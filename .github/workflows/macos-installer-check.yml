@@ -57,9 +57,9 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$VEZQUILL_TEST_URL" -o /dev/null
           if [[ "$DISTRIBUTION" == basictex ]]; then
-            node scripts/package-browser-tests.cjs --expect-permission-error
+            node tests/package-browser-tests.cjs --expect-permission-error
           else
-            node scripts/package-browser-tests.cjs --install
+            node tests/package-browser-tests.cjs --install
           fi
       - name: Uninstall and verify recorded outputs
         if: always()

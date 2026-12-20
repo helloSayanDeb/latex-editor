@@ -242,8 +242,9 @@ async function update(root, stage, revision, prepare = build, extra = null, veri
     changed.push(manifest);
     const backup = fs.mkdtempSync(path.join(path.dirname(root),'.vezquill-rollback-'));
     const startedAt = new Date(Date.now() - Math.floor(process.uptime() * 1000)).toISOString();
+    const incomingStat = name => fresh.files.has(name) || name===manifest || outputs.includes(name) ? stat(checkedPath(stage,name)) : null;
     const plan=JSON.stringify({pid:process.pid,startedAt,items:changed.map(name=>({
-      name,existed:!!stat(checkedPath(root,name)),incoming:!!stat(checkedPath(stage,name)),
+      name,existed:!!stat(checkedPath(root,name)),incoming:!!incomingStat(name),
       digest:fresh.files.get(name) || (name===manifest?fresh.digest:null)
     }))});
     fs.writeFileSync(path.join(backup,'plan.json'),plan,{flag:'wx',flush:true});
@@ -255,13 +256,13 @@ async function update(root, stage, revision, prepare = build, extra = null, veri
         if (stat(target)) {
           const old=path.join(backup,'old-'+i);
           // Keep launch scripts readable throughout replacement.
-          if (stat(target).isFile() && stat(incoming)?.isFile()) {
+          if (stat(target).isFile() && incomingStat(name)?.isFile()) {
             fs.writeFileSync(old+'.tmp',fs.readFileSync(target),{flag:'wx',mode:stat(target).mode,flush:true});
             fs.renameSync(old+'.tmp',old);
           }
           else fs.renameSync(target,old);
         }
-        if (stat(incoming)) {
+        if (incomingStat(name)) {
           fs.mkdirSync(path.dirname(target),{recursive:true});
           fs.renameSync(incoming,target);
         }

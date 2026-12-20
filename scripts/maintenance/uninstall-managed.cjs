@@ -1,9 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const ledger = require('./install-ledger.cjs');
+const ledger = require('../install-ledger.cjs');
 const {removeSource} = require('./bootstrap-source.cjs');
-const {choose,question,confirmChoice,showNote,showOutro} = require('./setup-terminal.cjs');
+const {choose,question,confirmChoice,showNote,showOutro} = require('../setup-terminal.cjs');
 
 function directoryExists(folder) {
   const stat = fs.lstatSync(folder, {throwIfNoEntry:false});
@@ -87,7 +87,7 @@ async function uninstallManaged(root,data,removeInstallation) {
     : await confirmChoice('Uninstall and keep my work?',{initialValue:false});
   if (!confirmed) return showOutro('Nothing was removed.');
   process.chdir(path.dirname(root));
-  const changed = require('./install-settings.cjs').inspectSettings(root,data) === 'changed';
+  const changed = require('../install-settings.cjs').inspectSettings(root,data) === 'changed';
   await removeInstallation(root,data,{settingsMode:erase?'overwrite':changed?'keep':'strict'});
   finishRemoval(plan,erase);
   await showOutro('Vezquill uninstalled.' + (fs.existsSync(root) ? ' Remaining files kept in ' + root : ' Installation folder removed.'));

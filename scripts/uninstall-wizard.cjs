@@ -88,14 +88,14 @@ async function removeComponent(root,item){
  if(item.kind==='mac-package'&&['basictex','mactex'].includes(item.id)&&process.platform==='darwin'){
   if(!item.paths?.length&&!item.after)throw new Error('No verified created paths were recorded. Use the vendor repair/uninstall tools.');
   for(const target of item.paths){if(!/^\/usr\/local\/texlive\/\d{4}(basic)?$/.test(target))throw new Error('Invalid package path.');if(!fs.existsSync(target))continue;if(fs.realpathSync(target)!==target)throw new Error('Changed package path.');await core.run('/usr/bin/sudo',['--','/bin/rm','-rf','--',target]);}
-  const pending=await require('./mac-package-state.cjs').reconcileShared(item,core.run);
+  const pending=await require('./installer/mac-package-state.cjs').reconcileShared(item,core.run);
   if(pending.length){
    ledger.record(root,{id:item.id,status:'shared-cleanup-pending'});
    throw new Error('Shared macOS resources still require cleanup: '+pending.join(', '));
   }
-  const changedReceipts=await require('./mac-package-state.cjs').reconcileReceipts(item,core.run);
+  const changedReceipts=await require('./installer/mac-package-state.cjs').reconcileReceipts(item,core.run);
   if(changedReceipts.length)throw new Error('TeX package receipts changed since installation: '+changedReceipts.join(', '));
-  await require('./mac-package-state.cjs').removeBackups(item,core.run);
+  await require('./installer/mac-package-state.cjs').removeBackups(item,core.run);
   ledger.forget(root,item.id);await logSuccess('Removed recorded compiler directories and package receipts.');return;
  }
  throw new Error('This component cannot be safely removed automatically.');
@@ -153,7 +153,7 @@ async function removeInstallation(root,data,options={}){
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
  if(process.platform==='darwin'){
-  await attempt('Mac application',()=>require('./mac-launcher.cjs').removeMacLauncher(root));
+  await attempt('Mac application',()=>require('./installer/mac-launcher.cjs').removeMacLauncher(root));
  }
  if(process.platform==='win32'&&fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))){
   await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
@@ -189,7 +189,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
  }
  let advanced=process.argv.includes('--individual');
  if(!advanced && process.platform!=='win32'){
-  return require('./uninstall-managed.cjs').uninstallManaged(root,data,removeInstallation);
+  return require('./maintenance/uninstall-managed.cjs').uninstallManaged(root,data,removeInstallation);
  }
  for(;;){
   let choice;
@@ -223,7 +223,7 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
    const settingsMode=await resolveSettingsMode(root,data,{interactive:true});
    if(settingsMode===null){await showOutro('Uninstall cancelled. Nothing was removed.');return;}
    await removeInstallation(root,data,{settingsMode});
-   if(require('./bootstrap-source.cjs').removeSource(root)){
+   if(require('./maintenance/bootstrap-source.cjs').removeSource(root)){
     await showNote('Downloaded source removed. Additional files are kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');
    }else{
     await showNote('Source checkout kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');

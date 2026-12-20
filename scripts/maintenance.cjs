@@ -111,6 +111,7 @@ function inspectTarArchive(archive, {requireSingleRoot = true} = {}) {
 }
 
 function writeGeneratedManifest(stage, version, targetRevision) {
+  const {included, desktopText} = require('./maintenance/distribution.cjs');
   const startPath = path.join(stage, 'START-HERE.txt');
   if (!fs.existsSync(startPath)) {
     fs.writeFileSync(startPath, `Vezquill ${version}\nSource revision ${targetRevision}\n`);
@@ -135,6 +136,10 @@ function writeGeneratedManifest(stage, version, targetRevision) {
         if (rel === manifest) continue;
         if (/^(projects|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(rel)) {
           throw Error('Unexpected reserved path in archive: ' + rel);
+        }
+        if (!included(rel, process.platform)) continue;
+        if (rel === 'package.json' || rel === 'README.md') {
+          fs.writeFileSync(full, desktopText(rel, fs.readFileSync(full,'utf8'), version));
         }
         files.push({rel, full});
       }

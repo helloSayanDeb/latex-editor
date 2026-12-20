@@ -25,7 +25,7 @@ jobs:
         env:
           RUNTIME_KIND: ${{ matrix.runtime }}
           VEZQUILL_RELEASE_TOKEN: ${{ github.token }}
-        run: node scripts/windows-round-trip.cjs
+        run: node tests/windows-round-trip.cjs
       - name: Verify MiKTeX Portable openin_any=p / openout_any=p enforcement
         if: matrix.runtime == 'published-bootstrap'
         run: |
