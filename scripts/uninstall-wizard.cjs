@@ -187,28 +187,15 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
   await removeInstallation(root,data,{settingsMode});
   return;
  }
- let advanced=process.argv.includes('--individual');
- if(!advanced && process.platform!=='win32'){
-  return require('./maintenance/uninstall-managed.cjs').uninstallManaged(root,data,removeInstallation);
+ if(!process.argv.includes('--individual')){
+  const done=await require('./maintenance/removal-menu.cjs').uninstallManaged(root,data,removeInstallation);
+  if(!done && process.platform==='win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1')process.exitCode=48;
+  return;
  }
  for(;;){
-  let choice;
-  if(!advanced){
-   if(process.platform==='win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER==='1'){
-    const mode=await resolveSettingsMode(root,data,{interactive:true});
-    if(mode===null){await showOutro('Uninstall cancelled. Nothing was removed.');process.exitCode=48;return;}
-    process.exitCode=mode==='keep'?46:mode==='overwrite'?47:44;
-    return;
-   }
-   await showNote(cleanupPreview(root,data),'Planned cleanup');
-   const answer=(await question('Remove listed items? [y/N] or A for individual options:',{placeholder:'y / N / a'})).toLowerCase();
-   if(answer==='a'){advanced=true;continue;}
-   if(!['y','yes'].includes(answer)){await showOutro('Uninstall cancelled.');return;}
-   choice='all';
-  }else{
    const orphans=ledger.findOrphanToolchains([root]);
    const orphanBytes=orphans.reduce((sum,item)=>sum+item.sizeBytes,0);
-   choice=await choose('Individual cleanup options',[
+   const choice=await choose('Individual cleanup options',[
     {value:'generated',label:'Application dependencies and generated builds',detail:'Remove node_modules, build/test output and generated shortcut/icon. Keep source, settings and papers.'},
     {value:'engines',label:'Setup-owned compiler installations',detail:'Choose individually. Existing/untracked installations are never selected automatically.'},
     {value:'settings',label:'Reset application settings',detail:'Remove this checkout’s settings. Browser AI preferences are separate; clear them in your browser if needed.'},
@@ -217,20 +204,8 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
     ...(orphans.length?[{value:'orphans',label:`Orphaned toolchains (${ledger.formatBytes(orphanBytes)})`,detail:`Remove ${orphans.length} unused toolchain folder(s) from missing installations.`}]:[]),
     {value:'done',label:'Finish',detail:'Leave remaining files in place.'}
    ]);
-  }
   if(choice==='done'){await showOutro('Cleanup finished.');break;}
-  try{if(choice==='all'){
-   const settingsMode=await resolveSettingsMode(root,data,{interactive:true});
-   if(settingsMode===null){await showOutro('Uninstall cancelled. Nothing was removed.');return;}
-   await removeInstallation(root,data,{settingsMode});
-   if(require('./maintenance/bootstrap-source.cjs').removeSource(root)){
-    await showNote('Downloaded source removed. Additional files are kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');
-   }else{
-    await showNote('Source checkout kept in '+root+'\nSaved project location: '+path.resolve(data,'projects'),'Uninstall complete');
-   }
-   await showOutro('Vezquill cleanup finished.');
-   break;
-  }else if(choice==='orphans'){
+  try{if(choice==='orphans'){
    const orphans=ledger.findOrphanToolchains([root]);
    await showNote(orphans.map(item=>`- ${item.id} (${ledger.formatBytes(item.sizeBytes)}) · ${item.reason}${item.recordedRoot?' ('+item.recordedRoot+')':''}`).join('\n'),'Orphaned toolchains');
    if(await confirmChoice('Remove listed orphaned toolchains?',{initialValue:false})){

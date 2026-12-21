@@ -133,9 +133,13 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.sh | bash -s -- --uninstall
 ```
 
-**macOS and Linux** · Choose **Uninstall Vezquill and keep my work** to keep papers, snapshots, reviews and saved chats. Standard installations made with the bootstrap also offer **Remove Vezquill and delete all my work**. Review the paths and type `DELETE` to confirm. This includes the recycle bin and saved chats shared by installations on this account. The uninstaller removes the installation folder when it is empty. It leaves unrelated files, browser data, independently installed tools and external backups alone. Custom cleanup remains available through `bash ./setup.sh --uninstall --individual`.
+**Windows, macOS and Linux**
 
-**Windows** · Choose **Uninstall** to preview the recorded tools, build files, shortcuts and saved-paper location. Any detected shared programs appear separately. Press Enter to keep those programs, or select the numbers of the ones you want removed. Confirm the preview once with **Y**, or choose **A** for individual cleanup options. Cleanup restores settings and build files that existed before setup.
+- **Uninstall and keep my work** removes Vezquill and its private tools. Papers, snapshots, reviews and saved chats stay on disk.
+- **Remove everything** also erases papers, the recycle bin, snapshots, reviews and saved chats. Review the folders and type `DELETE` to confirm. This option is available on standard managed installations. Saved chats may be shared across installations.
+- **Cancel** leaves everything in place.
+
+Cleanup removes empty installation folders. Browser data, external backups, unrelated files and independently installed programs stay in place. Custom installations and developer checkouts have no bulk deletion of personal data.
 
 On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For BasicTeX and MacTeX, cleanup may request administrator approval and reports shared resources that still require attention.
 

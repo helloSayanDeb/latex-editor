@@ -7,6 +7,7 @@ checks.push(['tests/journal-git-regressions.cjs']);
 checks.push(['tests/build-history-regressions.cjs']);
 checks.push(['tests/wizard-regressions.cjs']);
 checks.push(['tests/mac-install-tests.cjs']);
+if(process.platform==='win32')checks.push(['tests/removal-menu-tests.cjs']);
 checks.push(['tests/bootstrap-regression.cjs'],['tests/windows-runtime-regression.cjs']);
 checks.push(['tests/installer-regressions.cjs'],['tests/update-source-tests.cjs'],['tests/maintenance-tests.cjs'],['tests/server-lifecycle-tests.cjs'],['tests/project-save-regression.cjs']);
 checks.push(['tests/package-regressions.cjs']);

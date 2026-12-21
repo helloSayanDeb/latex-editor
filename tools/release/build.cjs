@@ -67,12 +67,11 @@ for (const [platform,label,format,launcher,instruction] of targets) {
     if (platform !== 'darwin') assert(!/\.command$|\.jxa$|\/mac-/i.test(name),name);
     if (platform === 'win32') assert(!/\.sh$|\/uninstall-managed\.cjs$/i.test(name),name);
   }
-  for (const name of [launcher,'LICENSE','package-lock.json','scripts/maintenance.cjs',
+  for (const name of [launcher,'scripts/maintenance/removal-menu.cjs','LICENSE','package-lock.json','scripts/maintenance.cjs',
     'scripts/launch-local.cjs','scripts/maintenance/bootstrap-source.cjs','scripts/uninstall-wizard.cjs',
     'scripts/sync-pdf-assets.cjs','scripts/setup-core.cjs','src/app/page.tsx','public/favicon.svg',
     ...(platform==='win32'?['bootstrap.ps1','scripts/setup-windows.ps1','scripts/uninstall-windows.ps1',
-      'scripts/installer/setup-shortcut.cjs']:['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh',
-      'scripts/maintenance/uninstall-managed.cjs']),
+      'scripts/installer/setup-shortcut.cjs']:['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh']),
     ...(platform==='darwin'?['scripts/installer/mac-launcher.cjs','scripts/installer/mac-package-state.cjs']:[]),
   ]) assert(info.files.has(name),'Missing '+name);
   assert(!names.some(name=>/^(tools|tests|docs|\.github)\//.test(name)));

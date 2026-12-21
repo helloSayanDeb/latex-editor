@@ -7,10 +7,10 @@ const common = new Set([
   'scripts/maintenance/distribution.cjs', 'scripts/select-engine.cjs', 'scripts/setup-banner.cjs',
   'scripts/setup-core.cjs', 'scripts/setup-terminal.cjs', 'scripts/setup-wizard.cjs',
   'scripts/sync-pdf-assets.cjs', 'scripts/uninstall-wizard.cjs', 'scripts/update-source.cjs',
-  'scripts/workspace-install.cjs',
+  'scripts/workspace-install.cjs', 'scripts/maintenance/removal-menu.cjs',
 ]);
 
-const unix = ['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh','scripts/maintenance/uninstall-managed.cjs'];
+const unix = ['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh'];
 const installers = {
   win32: new Set([
     'Vezquill Setup.cmd','bootstrap.ps1','scripts/installer/miktex-archives.cjs',

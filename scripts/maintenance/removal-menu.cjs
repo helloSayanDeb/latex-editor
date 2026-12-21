@@ -17,62 +17,90 @@ function removeEmpty(folder) {
   if (directoryExists(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);
 }
 
+function finishFolders(plan, erase) {
+  try {
+    removeEmpty(plan.root);
+    if (plan.local !== plan.root) removeEmpty(plan.local);
+  } catch (error) {
+    if (!erase || !plan.windows || !['EBUSY','EPERM','EACCES'].includes(error.code)) throw error;
+    // A parent terminal can hold the working directory until the launcher exits.
+    // Retry only nonrecursive deletion of these two fixed, empty directories.
+    process.exitCode = 49;
+    return 'retry';
+  }
+}
+
 function planRemoval(root, data, home = os.homedir(), platform = process.platform) {
   const receipt = ledger.read(root);
-  const local = path.join(home,'.local','share','Vezquill');
+  const windows = platform === 'win32';
+  const local = windows ? path.resolve(process.env.LOCALAPPDATA || path.join(home,'AppData','Local'),'Vezquill')
+    : path.join(home,'.local','share','Vezquill');
   const mac = platform === 'darwin';
-  const standard = mac ? path.join(home,'Applications','Vezquill') : local;
+  const standard = windows ? path.join(local,'source') : mac ? path.join(home,'Applications','Vezquill') : local;
   const chatBase = mac ? path.join(home,'Library','Application Support','Vezquill') : local;
   const canErase = Boolean(receipt.sourceManifestHash && root === standard && path.resolve(data) === root &&
     !fs.existsSync(path.join(root,'.git')) && !process.env.VEZQUILL_CHAT_HISTORY_DIR &&
-    (mac || !process.env.XDG_DATA_HOME || path.resolve(process.env.XDG_DATA_HOME) === path.dirname(local)));
+    (windows || mac || !process.env.XDG_DATA_HOME || path.resolve(process.env.XDG_DATA_HOME) === path.dirname(local)));
   const personal = [...new Set([path.join(root,'projects'),path.join(root,'chat-history'),path.join(chatBase,'chat-history')])];
   const tools = path.join(local,'toolchains',receipt.id);
-  return {root,local,personal,tools,chatBase,canErase};
+  return {root,local,personal,tools,chatBase,canErase,windows,id:receipt.id};
 }
 
 function validate(plan, erase) {
   if (!directoryExists(plan.root)) throw new Error('Installation folder missing.');
   if (erase) {
     if (!plan.canErase) throw new Error('Full removal requires a standard managed installation.');
+    if (ledger.read(plan.root).id !== plan.id || fs.existsSync(path.join(plan.root,'.git')))
+      throw new Error('Installation changed. Start uninstall again.');
     for (const folder of plan.personal) directoryExists(folder);
   }
 }
 
+function removeMarkers(plan, erase) {
+  const parent = path.dirname(plan.tools);
+  if (!directoryExists(parent)) return;
+  const ids = erase ? fs.readdirSync(parent) : [plan.id];
+  for (const id of ids) {
+    if (!/^[a-f0-9-]{36}$/.test(id)) continue;
+    const folder = path.join(parent,id);
+    if (!fs.lstatSync(folder,{throwIfNoEntry:false})?.isDirectory() || !directoryExists(folder)) continue;
+    const marker = path.join(folder,'.vezquill-root');
+    if (fs.readdirSync(folder).length === 1 && fs.lstatSync(marker,{throwIfNoEntry:false})?.isFile()
+        && fs.readFileSync(marker,'utf8').trim() === plan.root) {
+      fs.unlinkSync(marker);
+      removeEmpty(folder);
+    }
+  }
+  removeEmpty(parent);
+}
+
 function finishRemoval(plan, erase) {
   validate(plan,erase);
-  const {root,personal,tools,local,chatBase} = plan;
+  const {root,personal,local,chatBase} = plan;
+  removeMarkers(plan,erase);
   const downloaded = removeSource(root);
   if (erase && downloaded) {
     for (const folder of personal) {
       if (directoryExists(folder)) fs.rmSync(folder,{recursive:true,maxRetries:3});
     }
-    if (chatBase !== root) removeEmpty(chatBase);
+    if (chatBase !== root && chatBase !== local) removeEmpty(chatBase);
   }
-  if (directoryExists(tools)) {
-    const marker = path.join(tools,'.vezquill-root');
-    if (fs.lstatSync(marker,{throwIfNoEntry:false})?.isFile() &&
-        fs.readFileSync(marker,'utf8').trim() === root && fs.readdirSync(tools).length === 1) {
-      fs.unlinkSync(marker);
-      removeEmpty(tools);
-    }
-  }
-  removeEmpty(path.dirname(tools));
-  if (local !== root) removeEmpty(local);
   if (downloaded) {
+    removeEmpty(path.join(root,'cache'));
     removeEmpty(path.join(root,'public','vendor'));
     removeEmpty(path.join(root,'public'));
     const finder = path.join(root,'.DS_Store');
     if (fs.lstatSync(finder,{throwIfNoEntry:false})?.isFile()) fs.unlinkSync(finder);
-    removeEmpty(root);
+    return finishFolders(plan,erase);
   }
+  if (local !== root) removeEmpty(local);
 }
 
 async function uninstallManaged(root,data,removeInstallation) {
   const plan = planRemoval(root,data);
   const choice = await choose('What would you like to remove?', [
-    {value:'keep',label:'Uninstall Vezquill and keep my work',detail:'Remove the app and its private tools. Keep papers, snapshots, reviews and saved chats.'},
-    ...(plan.canErase ? [{value:'erase',label:'Remove Vezquill and delete all my work',detail:'Permanently delete papers, the recycle bin, snapshots, reviews and saved chats.'}] : []),
+    {value:'keep',label:'Uninstall and keep my work',detail:'Remove the app and its private tools. Keep papers, snapshots, reviews and saved chats.'},
+    ...(plan.canErase ? [{value:'erase',label:'Remove everything',detail:'Permanently delete the app, its tools, settings, papers, recycle bin, snapshots, reviews and saved chats.'}] : []),
     {value:'cancel',label:'Cancel',detail:'Keep everything.'},
   ]);
   if (choice === 'cancel') return showOutro('Nothing was removed.');
@@ -86,11 +114,16 @@ async function uninstallManaged(root,data,removeInstallation) {
     ? await question('Type DELETE to permanently remove this work. This cannot be undone.') === 'DELETE'
     : await confirmChoice('Uninstall and keep my work?',{initialValue:false});
   if (!confirmed) return showOutro('Nothing was removed.');
-  process.chdir(path.dirname(root));
+  process.chdir(plan.windows && plan.canErase ? path.dirname(plan.local) : path.dirname(root));
+  if (erase) require('../update-source.cjs').inspect(root,ledger.read(root).sourceManifestHash);
   const changed = require('../install-settings.cjs').inspectSettings(root,data) === 'changed';
   await removeInstallation(root,data,{settingsMode:erase?'overwrite':changed?'keep':'strict'});
-  finishRemoval(plan,erase);
-  await showOutro('Vezquill uninstalled.' + (fs.existsSync(root) ? ' Remaining files kept in ' + root : ' Installation folder removed.'));
+  const result = finishRemoval(plan,erase);
+  const folder = plan.windows && plan.canErase ? plan.local : root;
+  await showOutro('Vezquill uninstalled.' + (result==='retry'
+    ? ' Close terminals in the installation folder. Windows will retry removing empty folders for one minute.'
+    : fs.existsSync(folder) ? ' Remaining files kept in ' + folder : ' Installation folder removed.'));
+  return true;
 }
 
 module.exports = {planRemoval,finishRemoval,uninstallManaged};

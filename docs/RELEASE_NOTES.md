@@ -5,7 +5,7 @@ Vezquill 2.0.9 makes Windows setup easier to resume and checks that a replacemen
 - **Smaller desktop packages.** The terminal installer and release downloads use the same platform files. Tests, developer tools and GitHub workflows remain available in the full source ZIP and Git clone.
 
 - **Mac launcher.** Open Vezquill from Spotlight or Finder after setup.
-- **Simpler uninstall.** Keep your work by default or confirm permanent deletion of papers and saved chats on standard macOS and Linux installations.
+- **Simpler uninstall.** Select **Uninstall and keep my work**, **Remove everything** or **Cancel** on standard Windows, macOS and Linux installations. Permanent deletion of papers and saved chats requires typing `DELETE`.
 - **Table paste.** Paste LaTeX source without a table prompt. Convert spreadsheet data with standard LaTeX rules or opt into `booktabs`. Undo restores the pasted text.
 
 - **Resume setup.** Rerun the installer after an interruption. Windows setup can resume partial Node.js downloads, verify the completed archive, and recover a missing setup file without discarding saved papers.
@@ -32,6 +32,6 @@ Save open papers and back up your projects. In the local dashboard, select **Che
 
 ## Verification
 
-Windows x64 passed 29 QA groups and browser paste checks. It generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX using an existing private MiKTeX installation. Native macOS and Linux installations were not tested.
+Windows x64 passed 30 QA groups and browser paste checks. It generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX using an existing private MiKTeX installation. Native macOS and Linux installations were not tested.
 
 [QA report](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.9/docs/QA_REPORT.md) · [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.8...v2.0.9)

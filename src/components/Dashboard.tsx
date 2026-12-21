@@ -452,7 +452,7 @@ export default function Dashboard() {
           <p>Compilation runs locally. Cloud AI requests send the selected content to your provider. Uninstall keeps your projects by default.</p>
         </details>
         {command && <details className="uninstall-area"><summary>Uninstall Vezquill</summary>
-          <p>Save your work first. Uninstall keeps your papers by default. Standard macOS and Linux installations also offer permanent removal of papers and saved chats.</p>
+          <p>Save your work first. Uninstall keeps your papers by default. On a standard installation, choose Remove everything and type DELETE to permanently erase papers, the recycle bin and saved chats.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
           <p>{system?.idleShutdown || system?.canStopServer ? 'For manual removal, click Stop server first, then run this in ' : 'For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in '}{system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
           <code>{command}</code>

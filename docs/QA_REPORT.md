@@ -2,11 +2,12 @@
 
 ## 2.0.9 - Windows x64 - 21 December 2026
 
-Node.js 24.24.0 passed the production build, TypeScript checks and all 29 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
+Node.js 24.24.0 passed the production build, TypeScript checks and all 30 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
 
 | Test | Result |
 | --- | --- |
 | Production-only build | A clean install with 191 production packages built all 24 routes. The public showcase still requires the browser TeX development dependency. |
+| Windows uninstall | Disposable Windows installations verified cancellation, incorrect confirmation, keeping work, full removal, unrelated file preservation and recovery from a locked working folder. Terminal choices were simulated. |
 | Table paste | Playwright verified full LaTeX paste, CSV conversion, document boundaries, Undo and Revert. |
 | Mac launcher and uninstall | Windows fixtures simulated Apple tools and checked launcher ownership, preservation of work, complete cleanup and linked folder rejection. |
 | Update recovery | A replacement server exiting before readiness triggered rollback. A responding test server passed the run-ID check. A changed server entry point was rejected. |

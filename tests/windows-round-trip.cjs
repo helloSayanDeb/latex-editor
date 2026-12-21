@@ -97,13 +97,8 @@ async function main(){
   const remove=setup();
   await remove.answer('Press Enter to continue','\r');
   await remove.answer('3. Uninstall','3\r');
-  // A machine with shared tools offers an additional, optional selection.
-  const preview=await remove.answer(/press Enter to keep all|or A for individual options/i,'');
-  assert(preview.includes('projects'),'Missing saved-paper location');
-  if(preview.includes('keep all')){
-    remove.send('\r');
-    await remove.answer('or A for individual options','y\r');
-  }else remove.send('y\r');
+  await remove.answer('Uninstall and keep my work','1\r');
+  await remove.answer('Uninstall and keep my work?', '\x1b[D\r');
   await remove.finish();
   assert(shortcuts.every(file=>!fs.existsSync(file)));
   for(const item of owned) assert(!fs.existsSync(item.path),item.path);

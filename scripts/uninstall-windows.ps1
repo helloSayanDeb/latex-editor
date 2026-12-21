@@ -152,8 +152,10 @@ try{
   $helperExe=Copy-UninstallRuntime $runtime $helperDir
   $runtime=$helperExe
  }
+ [Environment]::CurrentDirectory=[IO.Path]::GetTempPath()
  $result=43
  if($args -notcontains '--legacy-tools'){
+  Set-Location -LiteralPath ([IO.Path]::GetTempPath())
   & $runtime (Join-Path $PSScriptRoot 'uninstall-wizard.cjs') @args
   $result=$LASTEXITCODE
   if($args -notcontains '--list'){$env:VEZQUILL_BANNER_SHOWN='1'}
@@ -161,10 +163,37 @@ try{
  } else {
   Write-VqBanner
  }
- if($result -eq 48){
+ if($result -eq 49){
+  $app=Join-Path $env:LOCALAPPDATA 'Vezquill'
+  if($root -ne (Join-Path $app 'source')){throw 'Unexpected installation folder'}
+  # The parent command window may still have the empty source directory open.
+  $retry=@'
+$app=Join-Path $env:LOCALAPPDATA 'Vezquill'
+$source=Join-Path $app 'source'
+for($i=0;$i -lt 60;$i++){
+ Start-Sleep -Seconds 1
+ try {
+  foreach($dir in @($app,$source)){
+   if([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)){exit}
+  }
+  foreach($dir in @($source,$app)){
+   if([IO.Directory]::Exists($dir)){
+    if([IO.Directory]::GetFileSystemEntries($dir).Length){exit}
+    [IO.Directory]::Delete($dir,$false)
+   }
+  }
+  exit
+ }catch [IO.IOException]{}catch [UnauthorizedAccessException]{}
+}
+'@
+  Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -WorkingDirectory ([IO.Path]::GetTempPath()) -ArgumentList @('-NoProfile','-NonInteractive','-Command',$retry)
+  $result=0
+ }
+ elseif($result -eq 48){
   $result=0
  }
  elseif($result -in @(43,44,46,47)){
+  Set-Location -LiteralPath $root
   $settingsMode=if($result -eq 46){'keep'}elseif($result -eq 47){'overwrite'}else{''}
   & $runtime -e "require('./scripts/setup-terminal.cjs').showNote(require('./scripts/uninstall-wizard.cjs').cleanupPreview(process.cwd(),process.env.VEZQUILL_DATA_DIR||process.cwd(),process.argv[1]||undefined),'Planned cleanup').catch(e=>{console.error(e.message);process.exitCode=1;})" $settingsMode
   if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}

@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const ledger = require('../scripts/install-ledger.cjs');
 const {createMacLauncher,removeMacLauncher} = require('../scripts/installer/mac-launcher.cjs');
-const {planRemoval,finishRemoval} = require('../scripts/maintenance/uninstall-managed.cjs');
+const {planRemoval,finishRemoval} = require('../scripts/maintenance/removal-menu.cjs');
 
 async function test() {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vezquill-mac-')));
