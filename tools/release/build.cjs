@@ -72,7 +72,7 @@ for (const [platform,label,format,launcher,instruction] of targets) {
     'scripts/sync-pdf-assets.cjs','scripts/setup-core.cjs','src/app/page.tsx','public/favicon.svg',
     ...(platform==='win32'?['bootstrap.ps1','scripts/setup-windows.ps1','scripts/uninstall-windows.ps1',
       'scripts/installer/setup-shortcut.cjs']:['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh']),
-    ...(platform==='darwin'?['scripts/installer/mac-launcher.cjs','scripts/installer/mac-package-state.cjs']:[]),
+    ...(platform==='darwin'?['Vezquill Uninstall.command','scripts/installer/mac-tools.sh','scripts/installer/mac-launcher.cjs','scripts/installer/mac-package-state.cjs']:[]),
   ]) assert(info.files.has(name),'Missing '+name);
   assert(!names.some(name=>/^(tools|tests|docs|\.github)\//.test(name)));
   if (platform==='win32') {

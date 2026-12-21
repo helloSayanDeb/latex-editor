@@ -15,7 +15,7 @@ function owned(app, root) {
   return owner.id === ledger.read(root).id && owner.root === root;
 }
 
-async function createMacLauncher(root, directory = apps(), run = execFileSync) {
+async function createMacLauncher(root, directory = root, run = execFileSync) {
   fs.mkdirSync(directory, {recursive:true});
   if (fs.realpathSync(directory) !== directory) throw new Error('Applications folder is linked.');
   const target = path.join(directory, 'Vezquill.app');
@@ -50,13 +50,19 @@ async function createMacLauncher(root, directory = apps(), run = execFileSync) {
     fs.writeFileSync(path.join(bundle, marker), JSON.stringify({root,id:ledger.read(root).id}));
     run('/usr/bin/codesign', ['--force','--sign','-',bundle], {stdio:'pipe'});
     fs.renameSync(bundle, target);
+    if (directory === root && root !== apps()) removeMacLauncher(root, apps());
     return target;
   } finally {
     fs.rmSync(stage, {recursive:true,force:true});
   }
 }
 
-function removeMacLauncher(root, directory = apps()) {
+function removeMacLauncher(root, directory) {
+  if (!directory) {
+    removeMacLauncher(root,root);
+    removeMacLauncher(root,apps());
+    return;
+  }
   const app = path.join(directory, 'Vezquill.app');
   if (owned(app, root)) fs.rmSync(app, {recursive:true});
 }

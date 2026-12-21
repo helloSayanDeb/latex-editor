@@ -116,9 +116,11 @@ async function launch() {
   }
   await selectEngine();
   const idleShutdown = mode === 'start' && process.argv.includes('--idle-shutdown');
-  const allowUninstall = mode === 'start' && process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1';
+  const windowsUninstall = mode === 'start' && process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1';
   const receipt = require('./install-ledger.cjs').read(root);
   const managed = mode === 'start' && Boolean(receipt.sourceManifestHash) && !fs.existsSync(path.join(root, '.git')) && receipt.components.some(item => item.id === 'workspace' && item.status === 'installed');
+  const macUninstall = managed && process.platform === 'darwin' && fs.existsSync(path.join(root,'Vezquill Uninstall.command'));
+  const allowUninstall = windowsUninstall || macUninstall;
   const allowStopServer = mode === 'start' && (isSupervisor || idleShutdown || allowUninstall || managed || process.argv.includes('--allow-stop'));
   const useIpc = allowUninstall || managed || allowStopServer;
   const toolPaths = [];
@@ -137,6 +139,7 @@ async function launch() {
       VEZQUILL_REVISION: receipt.revision || readGitRevision(root),
       VEZQUILL_ASSET_DIGEST: receipt.releaseDigest || '',
       VEZQUILL_TOOLS: JSON.stringify(toolPaths),
+      VEZQUILL_MAC_LAUNCHER: macUninstall ? '1' : '0',
       VEZQUILL_MANAGED: managed ? '1' : '0',
       VEZQUILL_CAN_STOP_SERVER: allowStopServer ? '1' : '0',
       VEZQUILL_IDLE_SHUTDOWN: idleShutdown ? '1' : '0',
@@ -224,6 +227,15 @@ async function launch() {
       return;
     }
     if (uninstallRequested) {
+      if (macUninstall) {
+        try {
+          require('node:child_process').execFileSync('/usr/bin/open', ['-a','Terminal',path.join(root,'Vezquill Uninstall.command')]);
+        } catch (error) {
+          console.error('Open Vezquill Uninstall.command in Finder to continue.', error.message);
+          process.exitCode = 1;
+        }
+        return;
+      }
       if (isSupervisor && process.platform === 'win32') {
         const uninstallScript = path.join(root, 'scripts', 'uninstall-windows.ps1');
         const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');

@@ -244,7 +244,10 @@ if [ "$action" = update ]; then
   if [ "$(uname -s)" = Darwin ] && [ ! -L "$destination/.vezquill-install.json" ]; then
     id=$(/usr/bin/plutil -extract id raw -o - "$destination/.vezquill-install.json")
     [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
-    folder="$HOME/.local/share/Vezquill/toolchains/$id/node"
+    base="$destination/toolchains"
+    if [ ! -e "$base/$id" ] && [ ! -L "$base/$id" ]; then base="$HOME/.local/share/Vezquill/toolchains"; fi
+    [ ! -L "$base" ] && [ ! -L "$base/$id" ] || exit 1
+    folder="$base/$id/node"
     ownerFile="$folder/.vezquill-owner"
     if [ ! -L "$folder" ] && [ ! -L "$folder/runtime" ] && [ ! -L "$folder/runtime/bin" ] && [ ! -L "$folder/runtime/bin/node" ] && [ ! -L "$ownerFile" ] && [ -x "$folder/runtime/bin/node" ] && [ -f "$ownerFile" ] && [ "$(cat "$ownerFile")" = "$id" ]; then
       export PATH="$folder/runtime/bin:$PATH"

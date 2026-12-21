@@ -20,6 +20,20 @@ const {frame}=require('../scripts/setup-terminal.cjs'),ledger=require('../script
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-ownership-check-')),old=process.env.LOCALAPPDATA;
  try {
   process.env.LOCALAPPDATA=path.join(root,'local');
+  {
+   const mac=path.join(root,'Applications','Vezquill');
+   fs.mkdirSync(mac,{recursive:true});
+   const record=ledger.read(mac);
+   ledger.save(mac,{...record,sourceManifestHash:'a'.repeat(64)});
+   const plan=()=>require('../scripts/maintenance/removal-menu.cjs').planRemoval(mac,mac,root,'darwin');
+   assert.equal(plan().tools,path.join(mac,'toolchains',record.id));
+   assert.deepEqual(plan().personal,[path.join(mac,'projects'),path.join(mac,'chat-history')]);
+   const oldTools=path.join(root,'.local','share','Vezquill','toolchains',record.id);
+   fs.mkdirSync(oldTools,{recursive:true});
+   assert.equal(plan().tools,oldTools);
+   fs.mkdirSync(path.join(mac,'toolchains',record.id),{recursive:true});
+   assert.equal(plan().local,mac);
+  }
   ledger.save(root,ledger.read(root));
   assert(fs.existsSync(path.join(root,'.vezquill-install.json')));
   const failedAttempt=ledger.compilerAttempt(root,'miktex');

@@ -40,7 +40,7 @@ function inspect(root, expected) {
   const files = new Map();
   for (const line of bytes.toString().split(/\r?\n/).filter(Boolean)) {
     const match = /^([a-f0-9]{64})  \.\/(.+)$/.exec(line);
-    if (!match || /^(projects|chat-history|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(match[2])) {
+    if (!match || /^(projects|toolchains|Vezquill\.app|chat-history|node_modules|\.next|\.git|\.vezquill[^/]*|vezquill-settings\.json)(\/|$)/i.test(match[2])) {
       throw Error('Invalid source manifest.');
     }
     const [,digest,name] = match;
@@ -363,6 +363,17 @@ async function installBundle(bundleDir, destination, prepare = build) {
     const bundleReceipt = ledger.readValidReceipt(bundleDir);
     const bundleNode = bundleReceipt?.components.find(item => item.id === 'node' && item.status === 'installed');
     if (bundleReceipt && bundleNode) {
+      if (process.platform === 'darwin') {
+        // The extracted archive may be on a different disk and can be deleted after setup.
+        const source = ledger.assertOwned(bundleDir, bundleNode);
+        const runtime = path.join(source, 'runtime');
+        if (!stat(runtime)?.isDirectory() || !stat(path.join(runtime,'bin','node'))?.isFile()) throw Error('Missing private Mac runtime.');
+        ledger.save(realDest, nextReceipt);
+        const target = ledger.claim(realDest, 'node');
+        fs.cpSync(runtime, path.join(target,'runtime'), {recursive:true, verbatimSymlinks:true, force:false, errorOnExist:true});
+        ledger.complete(realDest, 'node');
+        return { mode: 'copied', destination: realDest, revision: bundle.revision, version: bundle.version };
+      }
       try {
         ledger.assertOwned(bundleDir, bundleNode);
         nextReceipt.id = bundleReceipt.id;

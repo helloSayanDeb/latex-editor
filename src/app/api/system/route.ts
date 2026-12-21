@@ -22,7 +22,8 @@ function settings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'u
 let pendingVersions: Promise<Awaited<ReturnType<typeof inspectTool>>[]> | null = null;
 
 function canOpenUninstaller() {
-  return process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1' &&
+  return ((process.platform === 'win32' && process.env.VEZQUILL_WINDOWS_LAUNCHER === '1') ||
+    (process.platform === 'darwin' && process.env.VEZQUILL_MAC_LAUNCHER === '1')) &&
     process.connected && typeof process.send === 'function';
 }
 
@@ -264,7 +265,7 @@ export async function POST(req: NextRequest) {
       if (!canOpenUninstaller() || !process.env.VEZQUILL_RUN_ID || body.runId !== process.env.VEZQUILL_RUN_ID ||
           req.headers.get('origin') !== 'http://' + req.headers.get('host') ||
           req.headers.get('sec-fetch-site') !== 'same-origin' || body.confirmStop !== true) {
-        return NextResponse.json({error:'Use the Windows setup command to uninstall.'},{status:403});
+        return NextResponse.json({error:'Use the setup command to uninstall.'},{status:403});
       }
       process.send!('vezquill:open-uninstaller');
       return NextResponse.json({ok:true});

@@ -120,7 +120,7 @@ export function chatHistoryDir(): string {
     const appRoot = process.env.VEZQUILL_APP_ROOT?.trim();
     const matchesAppRoot = Boolean(appRoot && sameFsPath(dataDir, appRoot));
     const matchesCwd = sameFsPath(dataDir, process.cwd());
-    if (!matchesAppRoot && !matchesCwd) {
+    if ((process.platform === 'darwin' && process.env.VEZQUILL_MANAGED === '1') || (!matchesAppRoot && !matchesCwd)) {
       return path.join(path.resolve(dataDir), 'chat-history');
     }
   }
@@ -147,7 +147,9 @@ function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
   const dataDir = process.env.VEZQUILL_DATA_DIR?.trim();
   if (!dataDir) return;
 
-  const legacyBaseDir = path.join(path.resolve(dataDir), 'chat-history');
+  const legacyBaseDir = process.platform === 'darwin' && process.env.VEZQUILL_MANAGED === '1' &&
+    sameFsPath(dataDir, path.join(os.homedir(), 'Applications', 'Vezquill'))
+    ? osChatHistoryDir() : path.join(path.resolve(dataDir), 'chat-history');
   if (sameFsPath(legacyBaseDir, targetBaseDir)) return;
 
   const legacyBaseStat = fs.lstatSync(legacyBaseDir, { throwIfNoEntry: false });

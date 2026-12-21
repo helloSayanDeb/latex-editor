@@ -37,7 +37,7 @@ function resolveChatHistoryDir(){
  const dataDir=process.env.VEZQUILL_DATA_DIR?.trim();
  if(dataDir)return path.join(path.resolve(dataDir),'chat-history');
  if(process.platform==='win32')return path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local'),'Vezquill','chat-history');
- if(process.platform==='darwin')return path.join(os.homedir(),'Library','Application Support','Vezquill','chat-history');
+ if(process.platform==='darwin')return path.resolve(__dirname,'..','chat-history');
  return path.join(process.env.XDG_DATA_HOME||path.join(os.homedir(),'.local','share'),'Vezquill','chat-history');
 }
 function removeLocal(root,relative){if(![...generated,'projects','vezquill-settings.json'].includes(relative))throw new Error('Unapproved cleanup target.');const file=path.resolve(root,relative);if(!file.startsWith(path.resolve(root)+path.sep))throw new Error('Target escaped checkout.');if(fs.existsSync(file)){if(!fs.realpathSync(path.dirname(file)).startsWith(fs.realpathSync(root)+path.sep)&&fs.realpathSync(path.dirname(file))!==fs.realpathSync(root))throw new Error('Cleanup parent escaped checkout.');if(fs.lstatSync(file).isSymbolicLink())throw new Error('Refusing linked cleanup root.');fs.rmSync(file,{recursive:true,force:true,maxRetries:3});}}

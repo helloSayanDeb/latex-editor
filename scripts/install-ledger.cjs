@@ -26,10 +26,20 @@ function save(root,data){
  }finally{fs.rmSync(temporary,{force:true});}
 }
 function record(root,component){const data=read(root);const previous=data.components.find(item=>item.id===component.id);if(previous)Object.assign(previous,component);else data.components.push({...component,createdAt:new Date().toISOString()});save(root,data);}
+
+function macToolDirectory(root,id,home=os.homedir()) {
+ const legacy=path.join(home,'.local','share','Vezquill','toolchains',id);
+ let base=path.join(root,'toolchains',id);
+ if(!fs.lstatSync(base,{throwIfNoEntry:false}) && fs.existsSync(legacy)) base=legacy;
+ for(const dir of [path.dirname(base),base]){
+  if(fs.lstatSync(dir,{throwIfNoEntry:false})?.isSymbolicLink()) throw Error('Linked toolchain directory: '+dir);
+ }
+ return base;
+}
 function toolBase(root) {
  const data = read(root);
  save(root, data);
- const base = path.join(localDataRoot(), 'Vezquill', 'toolchains', data.id);
+ const base = process.platform==='darwin' ? macToolDirectory(root,data.id) : path.join(localDataRoot(), 'Vezquill', 'toolchains', data.id);
  writeRootMarker(base, root);
  return base;
 }
@@ -199,4 +209,4 @@ function removeOrphanToolchain(targetPath,excludeRoots=[]){
  return match;
 }
 
-module.exports={read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase,standardInstallDir,findOrphanToolchains,removeOrphanToolchain,formatBytes,readValidReceipt};
+module.exports={macToolDirectory,read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase,standardInstallDir,findOrphanToolchains,removeOrphanToolchain,formatBytes,readValidReceipt};

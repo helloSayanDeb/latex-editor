@@ -35,6 +35,7 @@ vq_step() {
   fi
   printf '%s\n' "${c}${mark}${reset}  ${text}"
 }
+if [ "$(uname -s)" = Darwin ]; then source scripts/installer/mac-tools.sh; fi
 record=.vezquill-install.json
 ownerFile=.vezquill-owner
 if [ "${1:-}" = --uninstall ]; then
@@ -45,7 +46,7 @@ fi
 if [ ! -L "$record" ] && [ -f "$record" ] && [ "$(uname -s)" = Darwin ]; then
   id=$(/usr/bin/plutil -extract id raw -o - "$record")
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
-  folder="$HOME/.local/share/$brand/toolchains/$id/node"
+  folder="$(mac_tools "$PWD" "$id")/node"
   runtime="$folder/runtime/bin/node"
   owner="$folder/$ownerFile"
   if [ ! -L "$folder" ] && [ ! -L "$folder/runtime" ] && [ ! -L "$folder/runtime/bin" ] && [ ! -L "$runtime" ] && [ ! -L "$owner" ] && [ -x "$runtime" ] && [ -f "$owner" ] && [ "$(cat "$owner")" = "$id" ]; then export PATH="$(dirname "$runtime"):$PATH"; fi
@@ -56,7 +57,7 @@ if { ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBui
   if [ ! -L "$std" ] && [ ! -L "$std_rec" ] && [ -f "$std_rec" ]; then
     std_id=$(/usr/bin/plutil -extract id raw -o - "$std_rec" 2>/dev/null || true)
     if [[ "$std_id" =~ ^[a-f0-9-]{36}$ ]]; then
-      std_folder="$HOME/.local/share/Vezquill/toolchains/$std_id/node"
+      std_folder="$(mac_tools "$std" "$std_id")/node"
       std_rt="$std_folder/runtime/bin/node"
       std_own="$std_folder/.vezquill-owner"
       if [ ! -L "$std_folder" ] && [ ! -L "$std_folder/runtime" ] && [ ! -L "$std_folder/runtime/bin" ] && [ ! -L "$std_rt" ] && [ ! -L "$std_own" ] && [ -x "$std_rt" ] && [ -f "$std_own" ] && [ "$(cat "$std_own")" = "$std_id" ]; then
@@ -74,13 +75,14 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(process.getBuilt
   case "$answer" in y|Y|yes|YES) ;; *) exit 1 ;; esac
   if [ ! -L "$record" ] && [ -f "$record" ]; then id=$(/usr/bin/plutil -extract id raw -o - "$record"); else id=$(uuidgen | tr '[:upper:]' '[:lower:]'); fi
   [[ "$id" =~ ^[a-f0-9-]{36}$ ]] || exit 1
-  target="$HOME/.local/share/$brand/toolchains/$id/node"
+  tool_dir="$(mac_tools "$PWD" "$id")"
+  target="$tool_dir/node"
   if [ -e "$target" ] || [ -L "$target" ]; then
-    [ ! -L "$HOME/.local/share/$brand/toolchains/$id" ] && [ ! -L "$target" ] && [ ! -L "$target/$ownerFile" ] && [ -f "$target/$ownerFile" ] && [ "$(cat "$target/$ownerFile")" = "$id" ] && [ ! -L "$target/runtime" ] && [ ! -L "$target/runtime/bin" ] && [ ! -L "$target/runtime/bin/node" ] ||
+    [ ! -L "$target" ] && [ ! -L "$target/$ownerFile" ] && [ -f "$target/$ownerFile" ] && [ "$(cat "$target/$ownerFile")" = "$id" ] && [ ! -L "$target/runtime" ] && [ ! -L "$target/runtime/bin" ] && [ ! -L "$target/runtime/bin/node" ] ||
       { echo 'Private runtime ownership check failed.' >&2; exit 1; }
   else
     mkdir -p "$target"
-    printf '%s' "$PWD" > "$HOME/.local/share/$brand/toolchains/$id/.vezquill-root"
+    printf '%s' "$PWD" > "$tool_dir/.vezquill-root"
     printf '%s' "$id" > "$target/$ownerFile"
   fi
   /usr/bin/osascript -l JavaScript scripts/setup-record.jxa "$PWD" "$id" "$target" installing

@@ -111,7 +111,9 @@ Papers, snapshots and reviews are ordinary files for compatibility with TeX and 
 
 ### Reopen Vezquill on macOS
 
-Open **Vezquill** in Spotlight or open `~/Applications/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
+Open **Vezquill** in Spotlight or open `~/Applications/Vezquill/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. The standard macOS installer keeps the launcher, papers, saved chats and private tools under `~/Applications/Vezquill/`. Older installations can continue using existing tools under `~/.local/share/Vezquill/toolchains/`. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
+
+To uninstall on macOS, select **Open Mac uninstaller** in dashboard settings or double-click **Vezquill Uninstall.command** in Finder. Choose **Uninstall and keep my work** to preserve papers and chats, or **Remove everything** and type `DELETE` to erase them on a standard installation.
 
 ### Remove Vezquill
 

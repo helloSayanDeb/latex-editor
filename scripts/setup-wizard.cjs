@@ -53,7 +53,9 @@ function validateCompilerBinDirectory(rawDir){
 
 async function runChildWizard(scriptArgs, cwd) {
  const code = await new Promise((resolve, reject) => {
-  const child = require('node:child_process').spawn(process.execPath, scriptArgs, {
+  const macSetup = process.platform === 'darwin' && path.basename(scriptArgs[0]) === 'setup-wizard.cjs';
+  const child = require('node:child_process').spawn(macSetup ? '/bin/bash' : process.execPath,
+   macSetup ? ['./setup.sh', ...scriptArgs.slice(1)] : scriptArgs, {
    cwd, stdio: 'inherit', windowsHide: true,
   });
   child.once('error', reject);

@@ -19,7 +19,7 @@ const installers = {
     'scripts/setup-windows.ps1','scripts/uninstall-runtime.ps1','scripts/uninstall-windows.ps1',
   ]),
   darwin: new Set([
-    ...unix,'Vezquill Setup.command','scripts/bootstrap-record.jxa','scripts/setup-record.jxa',
+    ...unix,'Vezquill Setup.command','Vezquill Uninstall.command','scripts/installer/mac-tools.sh','scripts/bootstrap-record.jxa','scripts/setup-record.jxa',
     'scripts/installer/mac-launcher.cjs','scripts/installer/mac-package-state.cjs',
   ]),
   linux: new Set(unix),

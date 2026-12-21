@@ -306,7 +306,7 @@ export default function Dashboard() {
     if (!system?.canOpenUninstaller) return;
     const answer = await ask({
       title: 'Stop Vezquill and open the uninstaller?',
-      message: 'Save your work in all editor tabs first. The Windows setup terminal will ask you to confirm removal. Saved papers are kept.',
+      message: 'Save your work in all editor tabs first. The server will stop and setup will ask whether to keep your work or remove everything.',
       confirmLabel: 'Stop and open uninstaller',
     });
     if (!answer) return;
@@ -453,7 +453,7 @@ export default function Dashboard() {
         </details>
         {command && <details className="uninstall-area"><summary>Uninstall Vezquill</summary>
           <p>Save your work first. Uninstall keeps your papers by default. On a standard installation, choose Remove everything and type DELETE to permanently erase papers, the recycle bin and saved chats.</p>
-          {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>Open Windows uninstaller</button>}
+          {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>{system.platform === 'darwin' ? 'Open Mac uninstaller' : 'Open Windows uninstaller'}</button>}
           <p>{system?.idleShutdown || system?.canStopServer ? 'For manual removal, click Stop server first, then run this in ' : 'For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in '}{system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
           <code>{command}</code>
           <button className="btn-secondary" onClick={async () => {

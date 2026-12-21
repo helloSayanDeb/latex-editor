@@ -37,13 +37,13 @@ function planRemoval(root, data, home = os.homedir(), platform = process.platfor
     : path.join(home,'.local','share','Vezquill');
   const mac = platform === 'darwin';
   const standard = windows ? path.join(local,'source') : mac ? path.join(home,'Applications','Vezquill') : local;
-  const chatBase = mac ? path.join(home,'Library','Application Support','Vezquill') : local;
+  const chatBase = mac ? root : local;
   const canErase = Boolean(receipt.sourceManifestHash && root === standard && path.resolve(data) === root &&
     !fs.existsSync(path.join(root,'.git')) && !process.env.VEZQUILL_CHAT_HISTORY_DIR &&
     (windows || mac || !process.env.XDG_DATA_HOME || path.resolve(process.env.XDG_DATA_HOME) === path.dirname(local)));
   const personal = [...new Set([path.join(root,'projects'),path.join(root,'chat-history'),path.join(chatBase,'chat-history')])];
-  const tools = path.join(local,'toolchains',receipt.id);
-  return {root,local,personal,tools,chatBase,canErase,windows,id:receipt.id};
+  const tools = mac ? ledger.macToolDirectory(root,receipt.id,home) : path.join(local,'toolchains',receipt.id);
+  return {root,local:mac ? path.dirname(path.dirname(tools)) : local,personal,tools,chatBase,canErase,windows,id:receipt.id};
 }
 
 function validate(plan, erase) {
@@ -59,6 +59,13 @@ function validate(plan, erase) {
 function removeMarkers(plan, erase) {
   const parent = path.dirname(plan.tools);
   if (!directoryExists(parent)) return;
+  if (parent === path.join(plan.root,'toolchains')) {
+    for (const dir of [parent,plan.tools]) {
+      if (!directoryExists(dir)) continue;
+      const finder = path.join(dir,'.DS_Store');
+      if (fs.lstatSync(finder,{throwIfNoEntry:false})?.isFile()) fs.unlinkSync(finder);
+    }
+  }
   const ids = erase ? fs.readdirSync(parent) : [plan.id];
   for (const id of ids) {
     if (!/^[a-f0-9-]{36}$/.test(id)) continue;

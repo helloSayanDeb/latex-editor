@@ -78,3 +78,6 @@ out/
 .vezquill-source.sha256
 .vezquill-backup-*/
 /public/vendor/tex-demo/
+
+/toolchains/
+/Vezquill.app/
