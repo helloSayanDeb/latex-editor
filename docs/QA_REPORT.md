@@ -20,6 +20,10 @@ Node.js 24.24.0 passed the production build, TypeScript checks and all 30 QA gro
 | Local production server | Verified dashboard responses, request validation, missing SyncTeX data and ZIP export with case-insensitive duplicate detection. |
 | Unix scripts | Bash syntax checks passed. Native macOS and Linux installations were not tested. |
 
+### Windows MiKTeX download check
+
+On 21 December 2026 the [hosted Windows installer](https://github.com/helloSayanDeb/latex-editor/actions/runs/50761173585) rejected `miktex-misc.tar.lzma`. A local check with an empty cache accepted the 4 December copy (23,652 bytes) from a CTAN redirect. The Illinois and MIT mirrors both served a 20 December copy (23,660 bytes) with the same new SHA-256 digest. Only the earlier file matched the value pinned in 2.0.9. This check covered a single archive. The two hosted TinyTeX jobs reached their time limit.
+
 ## 2.0.8 verification
 
 | Area | Result |

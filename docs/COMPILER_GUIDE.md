@@ -1,5 +1,11 @@
 # How Vezquill compiles a paper
 
+## Windows MiKTeX download errors
+
+If setup reports a checksum mismatch, it discarded a download that differed from the file expected by this version. Mirrors can serve different revisions under the same filename. Retry MiKTeX to reuse verified downloads. If the error persists, choose TinyTeX, TeX Live or an existing compiler directory. Leave checksum verification enabled.
+
+## Compilation and supporting tools
+
 - Startup failures retain executable, stage, exit code and hexadecimal Windows status. Missing DLL, architecture/load failure, permissions and format initialization have distinct guidance. Setup exposes executable startup problems instead of silently reporting every broken executable as absent.
 - BibTeX, Biber and MakeIndex resolve beside the selected engine rather than falling back to another distribution. Standard/final builds run MakeIndex when a nonempty index is generated; quick builds skip auxiliary stages.
 - Nested main files compile from their source directory, with uploaded project resources available to TeX and bibliography tools. Generated outputs stay in the disposable build directory.
