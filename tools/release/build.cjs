@@ -78,7 +78,7 @@ for (const [platform,label,format,launcher,instruction] of targets) {
   if (platform==='win32') {
     assert(info.files.has('scripts/installer/miktex-setup.cjs'));
   } else {
-    for (const name of new Set([launcher,'setup.sh'])) {
+    for (const name of new Set([launcher,'setup.sh',...(platform==='darwin'?['Vezquill Uninstall.command']:[])])) {
       assert.match(tar('-tvf',archive,root+'/'+name),/^-..x/);
     }
   }

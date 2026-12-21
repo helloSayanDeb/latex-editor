@@ -65,7 +65,7 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
       }
       return route.fulfill({json:{ok:true,removed:0}});
     });
-    await p2.route('**/api/updates',route=>route.fulfill({json:{ok:true,available:'2.0.5',newer:false,differentBuild:true,notes:'Refreshed 2.0.5'}}));
+    await p2.route('**/api/updates',route=>route.fulfill({json:{ok:true,available:'2.0.5',newer:false,differentBuild:true,installable:true,notes:'Refreshed 2.0.5'}}));
     await p2.goto(base);
     await p2.getByRole('button',{name:'Check for updates'}).click();
     await p2.getByText(/Published archive differs from this installation/).waitFor();
@@ -91,7 +91,7 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(maintenancePayloads[0].confirmStop,true);
     await p2.close();
 
-    // mainUpdate UI + Install latest fix (targetRevision) + headless Keep this tab open copy
+    // Unpublished commits remain informational + headless Keep this tab open copy
     const p3=await browser.newPage({viewport:{width:1440,height:920}});
     p3.setDefaultTimeout(10000);
     let run3='run-1';
@@ -118,15 +118,20 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
       }
       return route.fulfill({json:{ok:true,removed:0}});
     });
-    await p3.route('**/api/updates',route=>route.fulfill({json:{ok:true,available:'2.0.5',newer:false,differentBuild:true,mainUpdate:true,mainAheadBy:3,mainRevision:fixSha}}));
+    let published=false;
+    await p3.route('**/api/updates',route=>route.fulfill({json:{ok:true,available:'2.0.5',newer:false,differentBuild:published,installable:published,mainUpdate:true,mainAheadBy:3,mainRevision:fixSha}}));
     await p3.goto(base);
     await p3.getByRole('button',{name:'Check for updates'}).click();
-    await p3.getByText(/3 minor fix commits pushed on main/).waitFor();
-    const viewCommits=p3.getByRole('link',{name:/View commits/});
+    await p3.getByText(/No newer release/).waitFor();
+    assert.equal(await p3.getByRole('button',{name:/Install latest fix|Install published build|Update now/}).count(),0);
+    published=true;
+    await p3.getByRole('button',{name:'Check for updates'}).click();
+    await p3.getByText(/Published archive differs/).waitFor();
+    const viewCommits=p3.getByRole('link',{name:/View unreleased commits/});
     await viewCommits.waitFor();
     assert.equal(await viewCommits.getAttribute('href'),'https://github.com/helloSayanDeb/latex-editor/commits/main');
-    assert.equal(await p3.getByRole('button',{name:'Install published build'}).count(),0);
-    const installFix=p3.getByRole('button',{name:'Install latest fix'});
+    assert.equal(await p3.getByRole('button',{name:'Install latest fix'}).count(),0);
+    const installFix=p3.getByRole('button',{name:'Install published build'});
     await installFix.waitFor();
     // Verify Cancel works cleanly on styled AppDialog before confirming Install & restart
     await installFix.click();
@@ -156,7 +161,7 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     void reloaded3;
     assert.equal(mainPayloads.length,1);
     assert.equal(mainPayloads[0].version,'2.0.5');
-    assert.equal(mainPayloads[0].targetRevision,fixSha);
+    assert.equal(mainPayloads[0].targetRevision,undefined);
     assert.equal(mainPayloads[0].confirmStop,true);
     await p3.close();
 

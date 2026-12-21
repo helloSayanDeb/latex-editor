@@ -287,7 +287,7 @@ async function maintain(root, version, targetRevision = null, prepare = undefine
         extra = {releaseDigest: staged.releaseDigest};
       } else {
         if (process.env.VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE !== '1') {
-          throw Error('Target revision does not match a SHA-256 verified release asset. Set VEZQUILL_ALLOW_UNVERIFIED_COMMIT_UPDATE=1 to allow unverified commit tarball updates.');
+          throw Error('Target revision does not match a SHA-256 verified release asset. Check for a published release instead.');
         }
         const cache = ledger.assertOwned(root, receipt.components.find(c => c.id === 'npm-cache'));
         const archive = path.join(cache, 'vezquill-' + targetRevision.slice(0, 12) + '.tar.gz');

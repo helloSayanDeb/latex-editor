@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
-  outputFileTracingExcludes: { '/*': ['./projects/**/*', './docs/**/*', './tests/**/*', './tools/**/*', './scripts/**/*', './.git/**/*', './.tools/**/*', './tmp/**/*', './temp/**/*', './.venv-research/**/*', './vezquill-settings.json', './.vezquill-install.json', './.env', './.env.*'] },
+  outputFileTracingExcludes: { '/*': ['./projects/**/*', './chat-history/**/*', './toolchains/**/*', './Vezquill.app/**/*', './docs/**/*', './tests/**/*', './tools/**/*', './scripts/**/*', './.git/**/*', './.tools/**/*', './tmp/**/*', './temp/**/*', './.venv-research/**/*', './vezquill-settings.json', './.vezquill-install.json', './.env', './.env.*'] },
   reactStrictMode: false,
   typescript: {
     ignoreBuildErrors: false,

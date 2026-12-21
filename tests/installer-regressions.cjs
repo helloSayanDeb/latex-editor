@@ -31,8 +31,28 @@ const {frame}=require('../scripts/setup-terminal.cjs'),ledger=require('../script
    const oldTools=path.join(root,'.local','share','Vezquill','toolchains',record.id);
    fs.mkdirSync(oldTools,{recursive:true});
    assert.equal(plan().tools,oldTools);
-   fs.mkdirSync(path.join(mac,'toolchains',record.id),{recursive:true});
+   const tiny=path.join(oldTools,'tiny'),binDirectory=path.join(tiny,'bin');
+   fs.mkdirSync(binDirectory,{recursive:true});
+   fs.writeFileSync(path.join(oldTools,'.vezquill-root'),mac);
+   ledger.record(mac,{kind:'directory',id:'tiny',path:tiny,binDirectory,status:'installed'});
+   require('../scripts/install-settings.cjs').write(mac,mac,{binDirectory,defaultEngine:'xelatex'});
+   assert.throws(()=>ledger.consolidateMacTools(mac,root),/ownership/);
+   fs.writeFileSync(path.join(tiny,'.vezquill-owner'),record.id);
+   const dest=path.join(mac,'toolchains',record.id);
+   fs.mkdirSync(path.dirname(dest),{recursive:true});
+   // Simulate a shutdown between the atomic move and the receipt update.
+   fs.renameSync(oldTools,dest);
+   assert.equal(ledger.consolidateMacTools(mac,root),true);
+   assert.equal(ledger.consolidateMacTools(mac,root),false);
+   const bin=path.join(dest,'tiny','bin');
+   assert.equal(ledger.read(mac).components[0].binDirectory,bin);
+   assert.equal(JSON.parse(fs.readFileSync(path.join(mac,'vezquill-settings.json'))).binDirectory,bin);
    assert.equal(plan().local,mac);
+   fs.mkdirSync(path.dirname(oldTools),{recursive:true});
+   fs.renameSync(dest,oldTools);
+   ledger.record(mac,{id:'tiny',path:tiny,binDirectory});
+   assert.equal(ledger.consolidateMacTools(mac,root),true);
+   assert.equal(fs.existsSync(bin),true);
   }
   ledger.save(root,ledger.read(root));
   assert(fs.existsSync(path.join(root,'.vezquill-install.json')));

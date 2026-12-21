@@ -141,6 +141,8 @@ export async function POST() {
       ok: true,
       available,
       newer: diff > 0,
+      installable: Boolean(assetDigest && suffix && asset?.browser_download_url ===
+        'https://github.com/helloSayanDeb/latex-editor/releases/download/'+tag+'/'+asset.name),
       differentBuild,
       mainUpdate,
       ...(mainUpdate && compareAheadBy > 0 ? { mainAheadBy: compareAheadBy } : {}),

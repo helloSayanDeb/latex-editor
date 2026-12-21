@@ -12,6 +12,16 @@ async function main(){
  const original=global.fetch;
  process.env.LOCALAPPDATA=process.env.HOME=process.env.USERPROFILE=tmp;
  try{
+  const mirrors=[];
+  const response=async url=>({url,ok:true});
+  await miktex.withRepository(response,async url=>{
+   mirrors.push(url);
+   if(mirrors.length===1)throw Error('Simulated stalled mirror');
+  });
+  assert.equal(new Set(mirrors).size,2);
+  let attempts=0;
+  await assert.rejects(miktex.withRepository(response,async()=>{attempts++;throw Error('Setup cancelled');}),/cancelled/);
+  assert.equal(attempts,1);
   for(const platform of ['linux','darwin','win32']){
    for(const arch of ['arm64','x64']){
     const ids=core.distributions(platform,arch).map(d=>d.value);

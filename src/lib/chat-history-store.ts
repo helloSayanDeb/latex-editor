@@ -162,7 +162,7 @@ function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
   migratingLegacyHistory = true;
   try {
     const entries = fs.readdirSync(legacySessionsDir, { withFileTypes: true });
-    let migratedAny = false;
+    const imported = new Map<string, Buffer>();
     const targetSessionsDir = path.join(targetBaseDir, 'sessions');
     const targetIndexPath = path.join(targetBaseDir, 'index.json');
 
@@ -181,44 +181,33 @@ function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
       if (!fs.existsSync(targetBaseDir)) fs.mkdirSync(targetBaseDir, { recursive: true, mode: 0o700 });
       if (!fs.existsSync(targetSessionsDir)) fs.mkdirSync(targetSessionsDir, { recursive: true, mode: 0o700 });
 
-      const destFile = path.join(targetSessionsDir, `${stem.toLowerCase()}.json`);
+      const bytes = fs.readFileSync(srcFile);
+      let raw;
+      try { raw = JSON.parse(bytes.toString('utf8')); } catch { continue; }
+      if (!parseSessionObject(raw, stem)) continue;
+      let destFile = path.join(targetSessionsDir, stem.toLowerCase() + '.json');
       assertNotSymlink(destFile, 'chat history session file');
-      if (fs.existsSync(destFile)) continue;
-
-      try {
-        fs.renameSync(srcFile, destFile);
-        migratedAny = true;
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException)?.code;
-        if (code === 'EXDEV') {
-          const content = fs.readFileSync(srcFile);
-          const tmpDest = `${destFile}.tmp-${process.pid}-${crypto.randomUUID()}`;
-          try {
-            fs.writeFileSync(tmpDest, content, { mode: 0o600, flag: 'wx' });
-            fs.renameSync(tmpDest, destFile);
-            fs.rmSync(srcFile, { force: true });
-            migratedAny = true;
-          } catch (copyErr) {
-            try { if (fs.existsSync(tmpDest)) fs.rmSync(tmpDest, { force: true }); } catch {}
-            throw copyErr;
-          }
-        }
+      let content = bytes;
+      if (fs.existsSync(destFile) && !fs.readFileSync(destFile).equals(bytes)) {
+        // A distinct chat can have the same ID after restoring a backup.
+        // Give that copy a stable ID so interrupted imports remain idempotent.
+        const hex = crypto.createHash('sha256').update(bytes).digest('hex');
+        const id = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
+        destFile = path.join(targetSessionsDir, id + '.json');
+        assertNotSymlink(destFile, 'chat history session file');
+        content = Buffer.from(JSON.stringify({...raw,id}));
       }
+      if (!fs.existsSync(destFile)) {
+        const tmp = destFile + '.tmp-' + crypto.randomUUID();
+        try {
+          fs.writeFileSync(tmp, content, {mode:0o600, flag:'wx', flush:true});
+          fs.linkSync(tmp, destFile);
+        } finally { fs.rmSync(tmp, {force:true}); }
+      }
+      if (fs.readFileSync(destFile).equals(content)) imported.set(srcFile, bytes);
     }
 
-    if (fs.readdirSync(legacySessionsDir).length === 0) {
-      try { fs.rmdirSync(legacySessionsDir); } catch {}
-      const legacyIndexPath = path.join(legacyBaseDir, 'index.json');
-      const legacyIndexStat = fs.lstatSync(legacyIndexPath, { throwIfNoEntry: false });
-      if (legacyIndexStat && !legacyIndexStat.isSymbolicLink() && legacyIndexStat.isFile()) {
-        try { fs.rmSync(legacyIndexPath, { force: true }); } catch {}
-      }
-      if (fs.existsSync(legacyBaseDir) && fs.readdirSync(legacyBaseDir).length === 0) {
-        try { fs.rmdirSync(legacyBaseDir); } catch {}
-      }
-    }
-
-    if (migratedAny) {
+    if (imported.size) {
       assertNotSymlink(targetIndexPath, 'chat history index');
       const summaries: ChatHistorySummary[] = [];
       for (const entry of fs.readdirSync(targetSessionsDir, { withFileTypes: true })) {
@@ -238,6 +227,23 @@ function migrateLegacyChatHistoryIfNeeded(targetBaseDir: string): void {
         sessions: sortSummaries(summaries),
       } satisfies ChatHistoryIndex);
     }
+    // Keep originals until both session files and the rebuilt index are durable.
+    for (const [file, original] of imported) {
+      if (fs.lstatSync(file,{throwIfNoEntry:false})?.isFile() && fs.readFileSync(file).equals(original))
+        fs.unlinkSync(file);
+    }
+    if (fs.readdirSync(legacySessionsDir).length === 0) {
+      try { fs.rmdirSync(legacySessionsDir); } catch {}
+      const legacyIndexPath = path.join(legacyBaseDir, 'index.json');
+      const legacyIndexStat = fs.lstatSync(legacyIndexPath, { throwIfNoEntry: false });
+      if (legacyIndexStat && !legacyIndexStat.isSymbolicLink() && legacyIndexStat.isFile()) {
+        try { fs.rmSync(legacyIndexPath, { force: true }); } catch {}
+      }
+      if (fs.existsSync(legacyBaseDir) && fs.readdirSync(legacyBaseDir).length === 0) {
+        try { fs.rmdirSync(legacyBaseDir); } catch {}
+      }
+    }
+
   } finally {
     migratingLegacyHistory = false;
   }

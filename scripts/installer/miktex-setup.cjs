@@ -23,6 +23,29 @@ function checkPortable(report,root){
     }))throw Error('MiKTeX did not confirm private portable storage. Setup stopped.');
 }
 
+const repositories=[
+ 'https://ctan.math.illinois.edu/systems/win32/miktex/tm/packages/',
+ 'https://mirrors.mit.edu/CTAN/systems/win32/miktex/tm/packages/',
+ 'https://mirrors.ctan.org/systems/win32/miktex/tm/packages/',
+];
+async function withRepository(fetchHttps,task){
+ let last;
+ for(const url of repositories){
+  try{
+   const response=await fetchHttps(url+'miktex-zzdb1-2.9.tar.lzma',{signal:AbortSignal.timeout(15000)});
+   await response.body?.cancel();
+   if(!response.ok)throw Error('Repository returned HTTP '+response.status);
+   await task(new URL('.',response.url).href);
+   return;
+  }catch(error){
+   if(error.clackCancelled||/cancelled/i.test(error.message))throw error;
+   last=error;
+   console.warn('MiKTeX repository '+new URL(url).hostname+' failed: '+error.message);
+  }
+ }
+ throw Error('MiKTeX could not finish downloading from CTAN. Check your connection and retry setup. '+last.message);
+}
+
 async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerOptions}){
  const zip=path.join(dir,filename);
  await download('https://mirrors.ctan.org/systems/win32/miktex/setup/windows-x64/'+filename,zip,16*1024*1024);
@@ -36,12 +59,7 @@ async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerO
  const repo=path.join(dir,'repository');
  const flags=['--verbose','--package-set=essential','--shared=no','--modify-path=no','--use-registry=no',
   '--portable='+root,'--local-package-repository='+repo];
- const response=await fetchHttps('https://mirrors.ctan.org/systems/win32/miktex/tm/packages/miktex-zzdb1-2.9.tar.lzma',
-  {signal:AbortSignal.timeout(30000)});
- await response.body?.cancel();
- if(!response.ok)throw Error('No MiKTeX repository available. Retry setup.');
- const mirror=new URL('.',response.url).href;
- await runWithTaskLog('Downloading MiKTeX Essentials',setup,[...flags,'--remote-package-repository='+mirror,'download'],options);
+ await withRepository(fetchHttps,mirror=>runWithTaskLog('Downloading MiKTeX Essentials',setup,[...flags,'--remote-package-repository='+mirror,'download'],{...options,timeout:600000}));
  await runWithTaskLog('Installing portable MiKTeX',setup,[...flags,'install'],options);
  const bin=path.join(root,'texmfs','install','miktex','bin','x64');
  options.env.PATH=bin+path.delimiter+process.env.PATH;
@@ -55,11 +73,11 @@ async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerO
  }
  const list=path.join(dir,'packages.txt');
  fs.writeFileSync(list,packages.join('\n')+'\n');
- await runWithTaskLog('Installing LaTeX base packages',cli,['packages','install','--package-id-file='+list,'--repository='+mirror],options);
+ await withRepository(fetchHttps,mirror=>runWithTaskLog('Installing LaTeX base packages',cli,['packages','install','--package-id-file='+list,'--repository='+mirror],{...options,timeout:600000}));
  for(const arg of ['--update-fndb','--mklinks'])await runWithTaskLog('Preparing MiKTeX engines',init,[arg],options);
  // The vendor's package removal can leave a second executable hard link.
  fs.rmSync(path.join(bin,'texworks.exe'),{force:true});
  if(fs.existsSync(path.join(bin,'miktex-texworks.exe')))throw Error('Could not remove bundled TeXworks.');
  return bin;
 }
-module.exports={install,checkPortable};
+module.exports={install,checkPortable,withRepository};

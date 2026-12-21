@@ -217,6 +217,7 @@ export async function POST(req: NextRequest) {
       const targetRevision=body.targetRevision ?? null;
       if(targetRevision!==null && (typeof targetRevision!=='string'||!/^[a-f0-9]{40}$/.test(targetRevision)))
         return NextResponse.json({error:'Invalid target revision.'},{status:400});
+      if(targetRevision!==null) return NextResponse.json({error:'This change has no published installer. Check for a stable release. Your server is still running.'},{status:409});
       process.send({action:'maintain',version,targetRevision});
       return NextResponse.json({ok:true});
     }

@@ -128,6 +128,21 @@ function restoreEnv(key, val) {
   assert.equal(migratedList.sessions.some((s) => s.id === legacyId), true, 'Legacy session should auto-migrate');
   assert.equal(fs.existsSync(path.join(resolvedProdDir, 'sessions', `${legacyId}.json`)), true);
   assert.equal(fs.existsSync(path.join(legacySessionsDir, `${legacyId}.json`)), false);
+  const migratedFile = path.join(resolvedProdDir,'sessions',legacyId+'.json');
+  const originalBytes = fs.readFileSync(migratedFile);
+  fs.mkdirSync(legacySessionsDir,{recursive:true});
+  const incoming = path.join(legacySessionsDir,legacyId+'.json');
+  fs.writeFileSync(incoming,originalBytes);
+  const beforeRetry = migratedList.sessions.length;
+  assert.equal(store.listSessions().sessions.length,beforeRetry);
+  fs.mkdirSync(legacySessionsDir,{recursive:true});
+  const other = JSON.stringify({...JSON.parse(originalBytes),title:'Recovered second conversation'});
+  fs.writeFileSync(incoming,other);
+  assert.equal(store.listSessions().sessions.length,beforeRetry+1);
+  fs.mkdirSync(legacySessionsDir,{recursive:true});
+  fs.writeFileSync(incoming,other);
+  assert.equal(store.listSessions().sessions.length,beforeRetry+1);
+  assert.deepEqual(fs.readFileSync(migratedFile),originalBytes);
   const migratedLoaded = store.getSession(legacyId);
   assert.ok(migratedLoaded && migratedLoaded.messages[0].content.includes('legacy source/chat-history'));
 

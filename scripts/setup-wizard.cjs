@@ -87,6 +87,11 @@ async function main(){
  if(process.platform==='win32'&&!['x64','arm64'].includes(core.hostArch()))throw new Error('Automatic setup requires Windows x64 or ARM64.');
  const updater=require('./update-source.cjs');
  updater.recoverUpdate(root);
+ if(process.platform==='darwin' && root===path.resolve(data) && await core.isPortAvailable(Number(process.env.VEZQUILL_PORT||2303))
+    && ledger.consolidateMacTools(root)){
+  // Restart through setup.sh so Node and npm use their new absolute paths.
+  return runChildWizard([__filename,...process.argv.slice(2)],root);
+ }
 
  const standardRoot=ledger.standardInstallDir();
  const isStandardRoot=path.resolve(root).toLowerCase()===path.resolve(standardRoot).toLowerCase();
@@ -96,7 +101,10 @@ async function main(){
  const preInstalled=preBuilt && preWorkspace?.status==='installed';
  const preInterrupted=!preInstalled && Boolean(preReceipt?.components.some(item=>item.id!=='node'||item.status!=='installed'));
 
- if(flags.has('--run')&&preInstalled)return launch(root,data,{desktop:true});
+ if(flags.has('--run')&&preInstalled){
+  if(process.platform==='darwin'&&!fs.existsSync(path.join(root,'Vezquill.app')))await installLauncher(root);
+  return launch(root,data,{desktop:true});
+ }
  if(!process.stdin.isTTY)throw new Error('Run setup in an interactive terminal, or use --check.');
 
  const bundleInfo=!isStandardRoot&&!preInstalled&&!preInterrupted?updater.parseBundleInfo(root):null;

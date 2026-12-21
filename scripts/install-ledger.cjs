@@ -36,6 +36,50 @@ function macToolDirectory(root,id,home=os.homedir()) {
  }
  return base;
 }
+// Only move the standard installation's recorded components, on the same volume.
+// The receipt's old paths also serve as a restart journal if the move is interrupted.
+function consolidateMacTools(root,home=os.homedir()){
+ if(root!==path.join(home,'Applications','Vezquill')||fs.existsSync(path.join(root,'.git')))return false;
+ const receipt=read(root);
+ if(!receipt.sourceManifestHash)return false;
+ const from=path.join(home,'.local','share','Vezquill','toolchains',receipt.id);
+ const to=path.join(root,'toolchains',receipt.id);
+ const items=receipt.components.filter(item=>item.kind==='directory');
+ if(!items.some(item=>item.path===path.join(from,item.id)))return false;
+ const stat=file=>fs.lstatSync(file,{throwIfNoEntry:false});
+ const here=stat(from)?from:to;
+ if(here===from&&stat(to))throw Error('Both Mac tool directories exist. No files were moved.');
+ if(!stat(here)?.isDirectory()||fs.realpathSync(here)!==here||fs.realpathSync(root)!==root)throw Error('Unexpected Mac tool location.');
+ const owned=(file,value)=>stat(file)?.isFile()&&fs.readFileSync(file,'utf8').trim()===value;
+ if(!owned(path.join(here,'.vezquill-root'),root))throw Error('Cannot verify Mac tool ownership.');
+ for(const item of items){
+  if(item.path!==path.join(from,item.id)||!stat(path.join(here,item.id))?.isDirectory()||
+     !owned(path.join(here,item.id,'.vezquill-owner'),receipt.id))throw Error('Cannot verify '+item.id+' ownership.');
+ }
+ if(fs.readdirSync(here).some(name=>!['.DS_Store','.vezquill-root'].includes(name)&&!items.some(item=>item.id===name)))
+  throw Error('Unexpected files in the old Mac tool directory. No files were moved.');
+ const relocate=value=>typeof value==='string'&&value.startsWith(from+path.sep)?to+value.slice(from.length):value;
+ const settings=path.join(root,'vezquill-settings.json');
+ if(stat(settings)&&!stat(settings).isFile())throw Error('Unexpected Mac settings file.');
+ const bin=stat(settings)&&JSON.parse(fs.readFileSync(settings,'utf8').replace(/^\uFEFF/,'')).binDirectory;
+ if(here===from){
+  const parent=path.dirname(to);
+  fs.mkdirSync(parent,{recursive:true});
+  if(fs.realpathSync(parent)!==parent)throw Error('Linked Mac tool directory.');
+  fs.renameSync(from,to);
+ }
+ if(bin!==relocate(bin))require('./install-settings.cjs').write(root,root,{binDirectory:relocate(bin)});
+ const updated=read(root);
+ for(const item of updated.components.filter(item=>item.kind==='directory')){
+  item.path=relocate(item.path);
+  if(item.binDirectory)item.binDirectory=relocate(item.binDirectory);
+ }
+ save(root,updated);
+ for(const folder of [path.dirname(from),path.dirname(path.dirname(from))]){
+  try{fs.rmdirSync(folder);}catch{/* Other installations may still use this folder. */}
+ }
+ return true;
+}
 function toolBase(root) {
  const data = read(root);
  save(root, data);
@@ -209,4 +253,4 @@ function removeOrphanToolchain(targetPath,excludeRoots=[]){
  return match;
 }
 
-module.exports={macToolDirectory,read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase,standardInstallDir,findOrphanToolchains,removeOrphanToolchain,formatBytes,readValidReceipt};
+module.exports={consolidateMacTools,macToolDirectory,read,save,record,claim,compilerAttempt,assertOwned,complete,forget,toolBase,standardInstallDir,findOrphanToolchains,removeOrphanToolchain,formatBytes,readValidReceipt};

@@ -1,6 +1,14 @@
 # Vezquill verification
 
-## Private installer checks after 2.0.9
+## 2.0.10 - Windows x64 - 21 December 2026
+
+All 30 automated groups passed, including update rollback, runtime recovery, package manager selection and saved conversation imports. In Chromium, dashboard checks covered offline behavior, unpublished commits, release installation requests and reconnecting after a simulated restart.
+
+A Git Bash fixture restored the application beside preserved papers and chats twice and rejected a folder containing unrelated files. Filesystem fixtures exercised Mac tool relocation, including recovery after a move interrupted before the installation record was updated. These checks simulate the layout without launching macOS.
+
+All three distributions below found a missing `geometry.sty`, resolved the package through the application package manager, installed it on approval and produced a PDF. A Windows MiKTeX trial stalled on a CTAN mirror. The revised installer passed with an alternative CTAN mirror. Automated tests simulate mirror failure and cancellation.
+
+### Private compiler installations
 
 On 21 December 2026, separate Windows x64 test directories were used for three fresh installations. The installer verified the downloads, compiled PDFs and removed the recorded compiler directories through Vezquill's uninstall code.
 

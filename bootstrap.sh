@@ -46,7 +46,24 @@ destination="${VEZQUILL_INSTALL_DIRECTORY:-$parent/Vezquill}"
 while [[ "$destination" == */ ]]; do destination="${destination%/}"; done
 if [ "$(uname -s)" != Darwin ] && ! command -v node >/dev/null; then echo "Install Node.js 22.13+ and npm first." >&2; exit 1; fi
 case "$destination" in "$HOME"|/|"") echo 'Choose a dedicated installation folder';exit 1 ;; esac
-if [ -e "$destination" ] || [ -L "$destination" ]; then
+# An uninstall can leave only personal data. Do not merge with arbitrary folders.
+preserved_only() {
+  local entry
+  [ -d "$destination" ] && [ ! -L "$destination" ] || return 1
+  for entry in "$destination"/* "$destination"/.[!.]* "$destination"/..?*; do
+    [ ! -L "$entry" ] || return 1
+    [ -e "$entry" ] || continue
+    case "${entry##*/}" in
+      projects|chat-history) [ -d "$entry" ] || return 1 ;;
+      .DS_Store|vezquill-settings.json) [ -f "$entry" ] || return 1 ;;
+      *) return 1 ;;
+    esac
+  done
+}
+reuse=no
+if [ "$action" = install ] && preserved_only; then
+  reuse=yes
+elif [ -e "$destination" ] || [ -L "$destination" ]; then
   if [ -L "$destination" ] || [ ! -f "$destination/scripts/setup-wizard.cjs" ] || [ ! -f "$destination/package-lock.json" ] || [ ! -f "$destination/setup.sh" ]; then
     printf 'Choose a different installation directory. This path is occupied: %s\n' "$destination" >&2
     exit 1
@@ -261,7 +278,16 @@ if [ "$(uname -s)" = Darwin ]; then
 else
  node -e 'const [source,root,revision,sourceManifestHash,releaseDigest]=process.argv.slice(1);require("fs").writeFileSync(require("path").join(source,".vezquill-install.json"),JSON.stringify({schema:1,id:require("crypto").randomUUID(),root,revision,releaseDigest,sourceManifestHash,components:[]}),{flag:"wx"})' "$source" "$destination" "$revision" "$manifest_hash" "$release_digest"
 fi
-mv -- "$source" "$destination"
+if [ "$reuse" = yes ]; then
+  preserved_only || { echo 'Installation folder changed. Your work was kept.' >&2; exit 1; }
+  for item in "$source"/* "$source"/.[!.]* "$source"/..?*; do
+    [ -e "$item" ] || continue
+    case "${item##*/}" in projects|chat-history|vezquill-settings.json|.DS_Store) echo 'Unexpected data in release.' >&2; exit 1 ;; esac
+  done
+  cp -Rn "$source/." "$destination/"
+else
+  mv -- "$source" "$destination"
+fi
 vq_step "◇" "Staged Vezquill source to $destination" ok
 cd -- "$destination"
 rm -rf -- "$work"

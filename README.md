@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.9"><img alt="Release 2.0.9" src="https://img.shields.io/badge/release-v2.0.9-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.10"><img alt="Release 2.0.10" src="https://img.shields.io/badge/release-v2.0.10-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -26,23 +26,22 @@ For everyday use, choose a platform download below or use the terminal installer
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/Vezquill-2.0.9-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.9/SHA256SUMS.txt) · [Upgrading from 2.0.8](docs/RELEASE_NOTES.md#upgrading-from-208)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/SHA256SUMS.txt) · [Upgrading from 2.0.9](docs/RELEASE_NOTES.md#upgrading-from-209)
 
-## What's new in 2.0.9
+## What's new in 2.0.10
 
-- **Resume setup.** Rerun the installer after an interruption. Windows setup can resume partial Node.js downloads, verify the completed archive, and recover a missing setup file without discarding saved papers.
-- **Safer updates.** Managed installations check recorded source files before launch. The updater tests the new server on a temporary loopback port and restores the previous build if that check fails.
-- **Clearer runtime selection.** Windows setup reports multiple Node installations and looks for a compatible runtime with npm.
-- **Workspace safeguards.** Template imports enforce expanded file size limits. ZIP exports reject duplicate filenames. Compiler logs have a read limit, and Git operations protect project metadata.
-- **Editor fixes.** Assist retains per-provider timeouts, the Problems panel follows the selected filter, and PDF preview disables XFA forms.
+- **Windows compiler setup.** MiKTeX now uses its official portable installer. Vezquill verifies the installer, removes bundled TeXworks and keeps the compiler private. TinyTeX and TeX Live also use official downloads.
+- **Mac installation.** The standard installation keeps the launcher, papers, chats and private tools under `~/Applications/Vezquill/`. Opening the updated setup moves verified legacy tools into that folder. Open the uninstaller from dashboard settings or Finder.
+- **Reinstallation.** The macOS and Linux terminal installer recognizes papers and chats kept by the uninstaller. It refuses to merge with unrelated files.
+- **Chat recovery.** Repeating an interrupted import preserves distinct conversations that share an ID and skips identical copies.
 
 ## Setup guide
 
@@ -76,7 +75,7 @@ If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manag
 Paste this command into PowerShell. It starts a fresh installer process with a temporary execution policy. If a school or work policy blocks setup, ask your device administrator.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.ps1 | iex"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.ps1 | iex"
 ```
 
 It downloads Vezquill, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Vezquill; closing it stops the local app.
@@ -85,7 +84,7 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using a managed installation?** Dashboard **Check for updates** compares version numbers, published release digests, and bugfix commits pushed to `main`. When a newer release, refreshed build, or same-version fix update is available, save work in every tab and select **Update now**, **Install published build**, or **Install latest fix** — Vezquill rebuilds, swaps in the updated build and automatically restarts the local workstation. You can also run setup with an extracted release ZIP to update or downgrade cleanly while reusing existing Node and TeX runtimes, or choose **Reinstall latest** to rebuild from `main`.
+**Already using a managed installation?** Save your work in every tab. Choose **Check for updates** and select **Update now** for a newer release or **Install published build** for a refreshed archive. The dashboard offers only published downloads with a SHA-256 digest for your platform. Unreleased commits are available to read on GitHub.
 
 On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
 
@@ -93,7 +92,7 @@ Save your work and stop the local server. Open setup and choose **Reinstall late
 
 Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
-The website command and 2.0.9 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
+The website command and 2.0.10 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
 ### Choosing a TeX engine
 
@@ -111,7 +110,7 @@ Papers, snapshots and reviews are ordinary files for compatibility with TeX and 
 
 ### Reopen Vezquill on macOS
 
-Open **Vezquill** in Spotlight or open `~/Applications/Vezquill/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. The standard macOS installer keeps the launcher, papers, saved chats and private tools under `~/Applications/Vezquill/`. Older installations can continue using existing tools under `~/.local/share/Vezquill/toolchains/`. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
+Open **Vezquill** in Spotlight or open `~/Applications/Vezquill/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. The standard macOS installer keeps the launcher, papers, saved chats and private tools under `~/Applications/Vezquill/`. After upgrading, quit Vezquill and reopen setup to move recorded tools from `~/.local/share/Vezquill/toolchains/`. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
 
 To uninstall on macOS, select **Open Mac uninstaller** in dashboard settings or double-click **Vezquill Uninstall.command** in Finder. Choose **Uninstall and keep my work** to preserve papers and chats, or **Remove everything** and type `DELETE` to erase them on a standard installation.
 
@@ -126,13 +125,13 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.ps1'))) -Uninstall
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.ps1'))) -Uninstall
 ```
 
 **macOS Terminal**
 
 ```sh
-curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.9/bootstrap.sh | bash -s -- --uninstall
+curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.sh | bash -s -- --uninstall
 ```
 
 **Windows, macOS and Linux**

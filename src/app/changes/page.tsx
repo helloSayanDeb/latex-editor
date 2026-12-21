@@ -4,6 +4,9 @@ export default function Page(){
   return <main className="guide-page">
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
+    <h2>2.0.10 · Private compilers and recovery</h2>
+    <p>Install portable compilers from official sources, manage the Mac installation in one folder and reinstall while keeping papers and chats. Chat imports preserve conflicting conversations and skip identical copies.</p>
+    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.10">Download Vezquill 2.0.10</a></p>
     <h2>2.0.9 · Installation and workspace safeguards</h2>
     <p>Improves runtime setup and recovery, handles internal TeX links, limits template expansion and compiler logs, and protects local project metadata during Git operations.</p>
     <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.9">Download Vezquill 2.0.9</a></p>

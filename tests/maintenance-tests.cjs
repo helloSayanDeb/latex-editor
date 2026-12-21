@@ -85,6 +85,11 @@ async function test(){
   assert.equal(diffRes.ok,true);
   assert.equal(diffRes.newer,false);
   assert.equal(diffRes.differentBuild,true);
+  assert.equal(diffRes.installable,true);
+  const originalFetch=global.fetch;
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,assets:[{name:assetName,browser_download_url:assetUrl}]});
+  assert.equal((await (await checkUpdates()).json()).installable,false);
+  global.fetch=originalFetch;
   assert.equal(diffRes.mainUpdate,false);
 
   process.env.VEZQUILL_REVISION='b'.repeat(40);
@@ -407,8 +412,10 @@ async function test(){
     });
     assert.equal((await systemPost(makeSysReq({targetRevision:'not-a-sha'}))).status,400);
     assert.equal((await systemPost(makeSysReq({targetRevision:'A'.repeat(40)}))).status,400);
-    assert.equal((await systemPost(makeSysReq({targetRevision:mainFixSha}))).status,200);
-    assert.deepEqual(sent.at(-1),{action:'maintain',version:pkgVersion,targetRevision:mainFixSha});
+    assert.equal((await systemPost(makeSysReq({targetRevision:mainFixSha}))).status,409);
+    assert.equal(sent.length,0);
+    assert.equal((await systemPost(makeSysReq({}))).status,200);
+    assert.deepEqual(sent.at(-1),{action:'maintain',version:pkgVersion,targetRevision:null});
   }finally{
     if(savedSend===undefined)delete process.send;else process.send=savedSend;
     if(savedConn)Object.defineProperty(process,'connected',savedConn);else delete process.connected;
