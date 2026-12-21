@@ -218,19 +218,30 @@ async function verifiedArchive(file, expected) {
  return digest.digest('hex')===expected;
 }
 
-async function fetchArchive(cache,name,expected,hooks={}){
+function miktexSnapshot(lock) {
+ const sorted=Object.fromEntries(Object.keys(lock).sort().map(name=>[name,lock[name]]));
+ return 'miktex-'+crypto.createHash('sha256').update(JSON.stringify(sorted)).digest('hex').slice(0,20);
+}
+
+async function fetchArchive(cache,name,expected,hooks={},transfer=download){
  const file=path.join(cache,name);
  if(await verifiedArchive(file,expected))return false;
  const mirrors=['https://mirrors.ctan.org','https://ctan.math.illinois.edu','https://mirrors.mit.edu/CTAN'];
- for(const [index,mirror] of mirrors.entries()){
+ const urls=mirrors.map(mirror=>mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name));
+ const tag=miktexSnapshot(require('./installer/miktex-archives.cjs').windowsPackageLock());
+ urls.push('https://github.com/helloSayanDeb/vezquill-toolchains/releases/download/'+tag+'/'+encodeURIComponent(name));
+ let lastMirrorError;
+ for(const [index,url] of urls.entries()){
   const temporary=path.join(cache,crypto.randomUUID()+'.part');
   try{
-   await download(mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name),temporary,100*1024*1024,name,{silent:true,...hooks});
+   if(index===mirrors.length)hooks.onBackup?.(name);
+   await transfer(url,temporary,100*1024*1024,name,{silent:true,...hooks});
    if(!await verifiedArchive(temporary,expected))throw new Error('MiKTeX archive checksum mismatch');
    fs.renameSync(temporary,file);
    return true;
   }catch(error){
-   if(index===mirrors.length-1)throw new Error(`Could not download ${name}: ${error.message}. Choose MiKTeX again to reuse verified downloads.`);
+   if(index===mirrors.length)throw new Error(`Could not download ${name}. Last CTAN error: ${lastMirrorError}. Vezquill backup: ${error.message}. Retry MiKTeX to reuse verified files or choose another distribution.`);
+   lastMirrorError=error.message;
    hooks.onRetry?.(name,error.message);
   }finally{
    fs.rmSync(temporary,{force:true});
@@ -287,7 +298,10 @@ async function install(id,root,settingsRoot=root,size){
   await term.progressTask(`Downloading & verifying ${names.length} MiKTeX archives`,names.length,async prog=>{
    for(const [index,name] of names.entries()){
     prog.message(`[${index+1}/${names.length}] ${name}`);
-    await fetchArchive(cache,name,lock[name],{onRetry:(_n,err)=>prog.message(`[${index+1}/${names.length}] Retrying ${name} (${err})`)});
+    await fetchArchive(cache,name,lock[name],{
+     onRetry:(_n,err)=>prog.message(`[${index+1}/${names.length}] Retrying ${name} (${err})`),
+     onBackup:()=>prog.message(`[${index+1}/${names.length}] Checking Vezquill backup for ${name}`),
+    });
     prog.advance(1,`[${index+1}/${names.length}] ${name}`);
    }
   },{stopMessage:`Verified all ${names.length} MiKTeX archives`});
@@ -483,4 +497,4 @@ async function isPortAvailable(port,host='127.0.0.1'){
   if(server.listening)await new Promise(resolve=>server.close(()=>resolve()));
  }
 }
-module.exports={fetchHttps,inspectTarArchive,texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};
+module.exports={fetchArchive,miktexSnapshot,fetchHttps,inspectTarArchive,texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};

@@ -2,7 +2,9 @@
 
 ## Windows MiKTeX download errors
 
-If setup reports a checksum mismatch, it discarded a download that differed from the file expected by this version. Mirrors can serve different revisions under the same filename. Retry MiKTeX to reuse verified downloads. If the error persists, choose TinyTeX, TeX Live or an existing compiler directory. Leave checksum verification enabled.
+Mirrors can serve different revisions under the same filename. After trying CTAN, Windows setup checks the [Vezquill backup](https://github.com/helloSayanDeb/vezquill-toolchains) for the missing archive. Each installer selects a snapshot using its own package list. It accepts a backup file only if it matches the original SHA-256 checksum. This fallback applies to initial setup. The MiKTeX package manager still handles additional packages.
+
+The public backup covers [selected files](https://github.com/helloSayanDeb/vezquill-toolchains/blob/main/public-files.json). If a file is unavailable or fails verification, retry MiKTeX to reuse verified downloads, or choose TinyTeX, TeX Live or an existing compiler directory. Leave checksum verification enabled.
 
 ## Compilation and supporting tools
 

@@ -1,5 +1,11 @@
 # Vezquill verification
 
+## Windows compiler backup checks after 2.0.9
+
+On 21 December 2026 a disposable installation verified all 155 pinned archives and generated PDFs with pdfLaTeX, XeLaTeX and LuaLaTeX. With CTAN unavailable in the test, setup downloaded and verified the original MiKTeX configuration archive, package catalog and LaTeX3 kernel from GitHub. The regression suite also checked cache reuse and rejection of corrupt backup files. All 30 local QA groups passed.
+
+Run `node tests/miktex-backup.cjs --live` to repeat the three public download checks. The default QA suite uses local fixtures.
+
 ## 2.0.9 - Windows x64 - 21 December 2026
 
 Node.js 24.24.0 passed the production build, TypeScript checks and all 30 QA groups. ESLint reported zero errors and warnings. Both npm audits reported zero known vulnerabilities in the lockfile.
