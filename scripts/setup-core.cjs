@@ -95,20 +95,16 @@ async function verifyAll(root,{initial=false}={}){
 function hostArch(){if(process.platform==='win32'&&/ARM64/i.test((process.env.PROCESSOR_ARCHITEW6432||'')+' '+(process.env.PROCESSOR_ARCHITECTURE||'')))return 'arm64';if(process.platform==='darwin'){try{if(cp.execFileSync('/usr/sbin/sysctl',['-n','hw.optional.arm64'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()==='1')return 'arm64';}catch{}}return process.arch;}
 function distributions(platform=process.platform,arch=hostArch()){
  const tiny={value:'tiny',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
+ const texLive={value:'texlive',summary:'Choose minimal or full installation',label:'TeX Live'+(platform==='win32'&&arch==='arm64'?' (x64 emulation)':''),detail:'Choose a private portable installation size on the next screen.'};
+ if(!['x64','arm64'].includes(arch)||!['win32','darwin','linux'].includes(platform))return [];
  if(platform==='win32'){
   tiny.label='TinyTeX';
   tiny.summary='~57 MB \u00b7 Lightweight';
   tiny.detail='Private TinyTeX with three engines and SyncTeX. About 57 MB plus repository metadata.';
-  const texLive={value:'texlive',summary:'Choose minimal or full installation',label:'TeX Live'+(arch==='arm64'?' (x64 emulation)':''),detail:'Choose a private portable installation size on the next screen.'};
-  const miktex={value:'miktex',label:'MiKTeX',summary:'~70 MB \u00b7 On-demand packages',detail:'Private compiler tools with package management. Excludes TeXworks.'};
+  const miktex={value:'miktex',label:'MiKTeX',summary:'Portable setup',detail:'Private installation. The official setup bundle includes TeXworks temporarily. Setup removes it before finishing.'};
   return arch==='arm64'?[texLive]:[miktex,tiny,texLive];
  }
- if(platform==='darwin')return [
-  tiny,
-  {value:'basictex',label:'BasicTeX — small native Mac installation',detail:'Download roughly 150 MB; allow 1–2 GB. System package changes may require administrator approval in TeX Live Utility.'},
-  {value:'mactex',label:'MacTeX — full native distribution',detail:'Download roughly 6–7 GB; allow 12–16 GB plus temporary files. Includes companion applications.'},
- ];
- return [tiny];
+ return [tiny,texLive];
 }
 async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file),hooks={}){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
@@ -208,48 +204,44 @@ function inspectTarArchive(archive,{allowInternalSymlinks=false}={}){
   if(/^[lhcbps]/i.test(line))throw new Error('Refusing archive containing links or special files.');
  }
 }
-async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer',PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args],{},{successMessage:'TeX Live installer completed'});}
-async function verifiedArchive(file, expected) {
- const stat=fs.lstatSync(file,{throwIfNoEntry:false});
- if(!stat)return false;
- if(!stat.isFile())throw new Error('Unexpected MiKTeX cache entry: '+file);
- const digest=crypto.createHash('sha256');
- for await(const chunk of fs.createReadStream(file))digest.update(chunk);
- return digest.digest('hex')===expected;
+async function powershell(script,args,dir){const file=path.join(dir,'install.ps1');fs.writeFileSync(file,script);await runWithTaskLog('Running TeX Live installer',PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',file,...args],installerOptions(dir),{successMessage:'TeX Live installer completed'});}
+async function downloadTeXLiveInstaller(dir,windows){
+ const name=windows?'install-tl.zip':'install-tl-unx.tar.gz';
+ const url='https://mirrors.ctan.org/systems/texlive/tlnet/'+name;
+ const response=await fetchHttps(url+'.sha512',{signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error('Could not obtain TeX Live SHA-512 checksum.');
+ const [expected,archive]= (await readBoundedText(response,4096)).trim().split(/\s+/);
+ if(!/^[a-f0-9]{128}$/i.test(expected)||archive?.replace(/^\*/,'')!==name)throw Error('Invalid TeX Live SHA-512 checksum.');
+ const file=path.join(dir,name);
+ // The redirector can select different mirrors serving different daily builds.
+ await download(new URL(name,response.url).href,file);
+ const hash=crypto.createHash('sha512');
+ for await(const chunk of fs.createReadStream(file))hash.update(chunk);
+ if(hash.digest('hex')!==expected.toLowerCase())throw Error('TeX Live installer SHA-512 checksum mismatch.');
+ return file;
 }
-
-function miktexSnapshot(lock) {
- const sorted=Object.fromEntries(Object.keys(lock).sort().map(name=>[name,lock[name]]));
- return 'miktex-'+crypto.createHash('sha256').update(JSON.stringify(sorted)).digest('hex').slice(0,20);
+function installerOptions(dir){
+ return {cwd:dir,env:{...process.env,TEMP:dir,TMP:dir,TMPDIR:dir}};
 }
-
-async function fetchArchive(cache,name,expected,hooks={},transfer=download){
- const file=path.join(cache,name);
- if(await verifiedArchive(file,expected))return false;
- const mirrors=['https://mirrors.ctan.org','https://ctan.math.illinois.edu','https://mirrors.mit.edu/CTAN'];
- const urls=mirrors.map(mirror=>mirror+'/systems/win32/miktex/tm/packages/'+encodeURIComponent(name));
- const tag=miktexSnapshot(require('./installer/miktex-archives.cjs').windowsPackageLock());
- urls.push('https://github.com/helloSayanDeb/vezquill-toolchains/releases/download/'+tag+'/'+encodeURIComponent(name));
- let lastMirrorError;
- for(const [index,url] of urls.entries()){
-  const temporary=path.join(cache,crypto.randomUUID()+'.part');
-  try{
-   if(index===mirrors.length)hooks.onBackup?.(name);
-   await transfer(url,temporary,100*1024*1024,name,{silent:true,...hooks});
-   if(!await verifiedArchive(temporary,expected))throw new Error('MiKTeX archive checksum mismatch');
-   fs.renameSync(temporary,file);
-   return true;
-  }catch(error){
-   if(index===mirrors.length)throw new Error(`Could not download ${name}. Last CTAN error: ${lastMirrorError}. Vezquill backup: ${error.message}. Retry MiKTeX to reuse verified files or choose another distribution.`);
-   lastMirrorError=error.message;
-   hooks.onRetry?.(name,error.message);
-  }finally{
-   fs.rmSync(temporary,{force:true});
-  }
+async function installUnixTeXLive(file,dir,destination,size){
+ inspectTarArchive(file,{allowInternalSymlinks:true});
+ const options=installerOptions(dir);
+ await run(TAR_BIN,['-xzf',file,'-C',dir],options);
+ const folder=fs.readdirSync(dir).find(name=>/^install-tl-\d+$/.test(name));
+ if(!folder)throw Error('TeX Live installer folder missing.');
+ const profile=path.join(dir,'install.profile');
+ fs.writeFileSync(profile,texLiveProfile(destination,size));
+ await runWithTaskLog('Installing portable TeX Live','perl',[path.join(dir,folder,'install-tl'),'-no-gui','-portable','-profile',profile],options);
+ const platform=process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux';
+ const bin=path.join(destination,'bin',platform);
+ if(size==='minimal'){
+  options.env.PATH=bin+path.delimiter+process.env.PATH;
+  await runWithTaskLog('Adding TeX Live base packages',path.join(bin,'tlmgr'),['install',...basePackages],options);
  }
- return true;
+ for(const name of [...engines,'synctex','tlmgr'])if(!resolve(name,[bin]))throw Error('Missing TeX Live tool: '+name);
+ return bin;
 }
-
+const basePackages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
 const texLiveSizes=[
  {value:'minimal',label:'Minimal',summary:'Essential compilers and on-demand packages',detail:'Install three engines, basic fonts and SyncTeX. Add packages as papers need them.'},
  {value:'full',label:'Full',summary:'Comprehensive offline package collection',detail:'Download roughly 5-7 GB. Allow 10-15 GB plus temporary files.'}
@@ -267,15 +259,16 @@ function texLiveProfile(destination,size){
   ...(size==='minimal'?['tlpdbopt_install_docfiles 0','tlpdbopt_install_srcfiles 0']:[]),
   'instopt_adjustpath 0','instopt_letter 0','instopt_portable 1',''].join('\n');
 }
-async function prepareWindowsTeX(bin,distribution,minimal){
+async function prepareWindowsTeX(bin,distribution,minimal,dir){
    const tree=path.resolve(bin,'../..');
    const perl=path.join(tree,'tlpkg','tlperl','bin','perl.exe');
    const manager=path.join(tree,'texmf-dist','scripts','texlive','tlmgr.pl');
    if(minimal){
-    const packages=['latex-bin','xetex','luaotfload','synctex','bibtex','makeindex','lm','amsfonts','iftex'];
     // TeX Live post-install scripts invoke perl by name, even when tlmgr was launched directly.
-    const options={cwd:tree,env:{...process.env,PATH:[bin,path.dirname(perl),process.env.PATH].join(path.delimiter)}};
-    await runWithTaskLog(`Installing ${distribution} base packages`,perl,[manager,'install',...packages],options,{successMessage:`Installed ${distribution} base packages`});
+    const options=installerOptions(dir);
+    options.cwd=tree;
+    options.env.PATH=[bin,path.dirname(perl),process.env.PATH].join(path.delimiter);
+    await runWithTaskLog(`Installing ${distribution} base packages`,perl,[manager,'install',...basePackages],options,{successMessage:`Installed ${distribution} base packages`});
    }
    fs.mkdirSync(path.join(tree,'texmf-var','fonts','cache'),{recursive:true});
    if(!resolve('synctex',[bin]))throw new Error(distribution+' setup is missing SyncTeX.');
@@ -285,33 +278,12 @@ async function prepareWindowsTeX(bin,distribution,minimal){
 }
 async function install(id,root,settingsRoot=root,size){
  if(id==='texlive'&&!texLiveSizes.some(option=>option.value===size))throw new Error('Choose a valid TeX Live installation size.');
- if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-download-'));try{
+ if(!distributions().some(item=>item.value===id))throw new Error('Distribution unavailable on this platform/architecture.');
+ const target=ledger.compilerAttempt(root,id);
+ const dir=fs.mkdtempSync(path.join(target,'installer-'));
+ try{
  if(id==='miktex'){
-  const audit=require('./installer/miktex-archives.cjs');
-  const lock=audit.windowsPackageLock();
-  const target=ledger.compilerAttempt(root,id);
-  const names=Object.keys(lock);
-  const cache=path.join(path.dirname(target),'archives');
-  fs.mkdirSync(cache,{recursive:true});
-  if(!fs.lstatSync(cache).isDirectory())throw new Error('Unexpected MiKTeX cache directory.');
-  await term.logInfo(`MiKTeX archive cache: ${cache}`);
-  await term.progressTask(`Downloading & verifying ${names.length} MiKTeX archives`,names.length,async prog=>{
-   for(const [index,name] of names.entries()){
-    prog.message(`[${index+1}/${names.length}] ${name}`);
-    await fetchArchive(cache,name,lock[name],{
-     onRetry:(_n,err)=>prog.message(`[${index+1}/${names.length}] Retrying ${name} (${err})`),
-     onBackup:()=>prog.message(`[${index+1}/${names.length}] Checking Vezquill backup for ${name}`),
-    });
-    prog.advance(1,`[${index+1}/${names.length}] ${name}`);
-   }
-  },{stopMessage:`Verified all ${names.length} MiKTeX archives`});
-  const bin=await term.logTask('Extracting MiKTeX & configuring portable root',async task=>{
-   return audit.extractWindowsBinaries(cache,path.join(target,'distribution'),{
-    onPhase:msg=>task.message(msg),
-    onVerify:(i,total,name)=>{if(i===1||i%15===0||i===total)task.message(`Verified checksum ${i}/${total}: ${name}`);},
-    onExtract:(i,total,name)=>{if(i===1||i%10===0||i===total)task.message(`Extracted ${i}/${total}: ${name}`);},
-   });
-  },{limit:6,successMessage:'MiKTeX binaries extracted and initialized'});
+  const bin=await require('./installer/miktex-setup.cjs').install(target,dir,{download,fetchHttps,runWithTaskLog,installerOptions});
   for(const engine of engines){
    if(!resolve(engine,[bin]))throw new Error('Private MiKTeX setup is missing '+engine+'.');
   }
@@ -320,7 +292,6 @@ async function install(id,root,settingsRoot=root,size){
   return;
  }
  if(id==='tiny'){
-  const target=ledger.compilerAttempt(root,'tiny');
   const assetName=process.platform==='win32'?'TinyTeX-0-windows.exe':process.platform==='darwin'?'TinyTeX-1-darwin.tar.xz':`TinyTeX-1-linux-${hostArch()==='arm64'?'arm64':'x86_64'}.tar.xz`;
   const headers={'User-Agent':'Vezquill-setup'};
   if(process.env.GITHUB_ACTIONS==='true'&&process.env.VEZQUILL_RELEASE_TOKEN)headers.Authorization='Bearer '+process.env.VEZQUILL_RELEASE_TOKEN;
@@ -336,61 +307,32 @@ async function install(id,root,settingsRoot=root,size){
    const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(archive))hash.update(chunk);
    if('sha256:'+hash.digest('hex')!==asset.digest)throw new Error('TinyTeX archive checksum mismatch.');
   },{successMessage:'TinyTeX checksum verified'});
-  if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{cwd:target},{successMessage:'Extracted TinyTeX distribution'});
+  if(process.platform==='win32')await runWithTaskLog('Extracting TinyTeX distribution',archive,['-y'],{...installerOptions(dir),cwd:target},{successMessage:'Extracted TinyTeX distribution'});
   else{inspectTarArchive(archive,{allowInternalSymlinks:true});await runWithTaskLog('Extracting TinyTeX archive',TAR_BIN,['-xJf',archive,'-C',target],{},{successMessage:'Extracted TinyTeX archive'});}
   const bin=[path.join(target,'TinyTeX','bin',process.platform==='win32'?'windows':process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux'),path.join(target,'.TinyTeX','bin',process.platform==='darwin'?'universal-darwin':hostArch()==='arm64'?'aarch64-linux':'x86_64-linux')].find(folder=>fs.existsSync(folder));
   if(!bin)throw new Error('Extracted archive has no expected compiler directory.');
   if(process.platform==='win32'){
-   await prepareWindowsTeX(bin,'TinyTeX',true);
+   await prepareWindowsTeX(bin,'TinyTeX',true,dir);
   }
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});ledger.complete(root,'tiny',{binDirectory:bin});return;
  }
- if(id==='basictex'||id==='mactex'){
-  const macPackage=require('./installer/mac-package-state.cjs');
-  macPackage.checkInstallLocation();
-  const meta=await term.spinTask(`Fetching ${id} package metadata...`,async()=>{
-   const response=await fetch(`https://formulae.brew.sh/api/cask/${id}.json`,{redirect:'error',signal:AbortSignal.timeout(30000)});
-   if(!response.ok)throw new Error('Could not obtain official package metadata.');
-   const parsed=await readBoundedJson(response,512*1024);
-   if(!/^[a-f0-9]{64}$/.test(parsed.sha256)||!/^https:\/\//.test(parsed.url))throw new Error('Missing package checksum.');
-   return parsed;
-  },{successMessage:`Resolved ${id} installer`});
-  const file=path.join(dir,'distribution.pkg');await download(meta.url,file,8*1024**3,`${id}.pkg`);
-  await term.spinTask('Verifying package SHA-256 checksum...',async()=>{
-   const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);
-   if(hash.digest('hex')!==meta.sha256)throw new Error('Package checksum mismatch.');
-  },{successMessage:'Checksum verified. macOS may ask for your administrator password.'});
-  await macPackage.installRecorded(root,id,()=>run('/usr/bin/sudo',['--','/usr/sbin/installer','-pkg',file,'-target','/']));
-  require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:'/Library/TeX/texbin'});
-  return;
- }
  if(id==='texlive'){
-  const newTree=()=>path.join(ledger.compilerAttempt(root,'texlive'),'distribution');
+  const newTree=()=>path.join(fs.mkdtempSync(path.join(target,'tree-')),'distribution');
   const profile=path.join(dir,'install.profile');
 
-  const file=path.join(dir,'texlive.zip');
-  await download('https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip',file,100*1024*1024,'install-tl.zip');
-  await term.spinTask('Verifying TeX Live installer SHA-512 checksum...',async()=>{
-   const shaResp=await fetch('https://tug.org/texlive/tlnet/install-tl.zip.sha512',{redirect:'error',signal:AbortSignal.timeout(30000)});
-   if(!shaResp.ok)throw new Error('Could not obtain TeX Live SHA-512 checksum.');
-   const shaText=(await readBoundedText(shaResp,4096)).trim();
-   const match=/^([a-f0-9]{128})(?:\s+\*?(?:install-tl\.zip))?$/i.exec(shaText);
-   if(!match)throw new Error('Invalid TeX Live SHA-512 checksum format.');
-   const expected=match[1].toLowerCase();
-   const hash=crypto.createHash('sha512');
-   for await(const chunk of fs.createReadStream(file))hash.update(chunk);
-   const actual=hash.digest('hex');
-   if(actual!==expected){
-    fs.rmSync(file,{force:true});
-    throw new Error('TeX Live installer SHA-512 checksum mismatch.');
-   }
-  },{successMessage:'TeX Live installer SHA-512 verified'});
+  const file=await downloadTeXLiveInstaller(dir,process.platform==='win32');
+  if(process.platform!=='win32'){
+   const bin=await installUnixTeXLive(file,dir,newTree(),size);
+   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
+   ledger.complete(root,id,{binDirectory:bin,size});
+   return;
+  }
   let destination;
   for(let attempt=0;attempt<2;attempt++){
    destination=newTree();
    fs.writeFileSync(profile,texLiveProfile(destination,size));
    try{
-    await powershell(`param([string]$Archive,[string]$Destination,[string]$Profile)
+    await powershell(String.raw`param([string]$Archive,[string]$Destination,[string]$Profile)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 function Expand-SafeArchive {
@@ -432,7 +374,7 @@ function Expand-SafeArchive {
 Expand-SafeArchive -ArchivePath $Archive -TargetDir $Destination
 $entry=Get-ChildItem -LiteralPath $Destination -Recurse -Filter install-tl-windows.bat | Select-Object -First 1
 if(-not $entry){throw "Installer entry point missing"}
-& $entry.FullName --no-gui --profile $Profile
+& $entry.FullName --no-gui --portable --profile $Profile
 exit $LASTEXITCODE`,['-Archive',file,'-Destination',path.join(dir,'unpacked-'+attempt),'-Profile',profile],dir);
     // The Windows batch launcher can return success after a failed download.
     if(!fs.existsSync(path.join(destination,'tlpkg','texlive.profile')) ||
@@ -446,11 +388,11 @@ exit $LASTEXITCODE`,['-Archive',file,'-Destination',path.join(dir,'unpacked-'+at
    }
   }
   const bin=path.join(destination,'bin','windows');
-  await prepareWindowsTeX(bin,'TeX Live',size==='minimal');
+  await prepareWindowsTeX(bin,'TeX Live',size==='minimal',dir);
   require('./install-settings.cjs').write(root,settingsRoot,{binDirectory:bin});
   ledger.complete(root,'texlive',{binDirectory:bin,size});
  }
- }finally{if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('vezquill-download-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
+ }finally{if(path.dirname(dir)===target&&path.basename(dir).startsWith('installer-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});}}
 function existingVezquillTexBins(dataRoot){
  const seen=new Set(candidates(dataRoot).map(dir=>path.resolve(dir).toLowerCase()));
  const found=[];
@@ -497,4 +439,4 @@ async function isPortAvailable(port,host='127.0.0.1'){
   if(server.listening)await new Promise(resolve=>server.close(()=>resolve()));
  }
 }
-module.exports={fetchArchive,miktexSnapshot,fetchHttps,inspectTarArchive,texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};
+module.exports={downloadTeXLiveInstaller,fetchHttps,inspectTarArchive,texLiveSizes,texLiveProfile,hostArch,engines,readSettings,saveSettings,candidates,resolve,verifyEngine,verifyAll,distributions,download,install,run,runWithTaskLog,existingVezquillTexBins,isPortAvailable};

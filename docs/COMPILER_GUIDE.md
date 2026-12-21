@@ -1,10 +1,18 @@
 # How Vezquill compiles a paper
 
-## Windows MiKTeX download errors
+## Private compiler setup
 
-Mirrors can serve different revisions under the same filename. After trying CTAN, Windows setup checks the [Vezquill backup](https://github.com/helloSayanDeb/vezquill-toolchains) for the missing archive. Each installer selects a snapshot using its own package list. It accepts a backup file only if it matches the original SHA-256 checksum. This fallback applies to initial setup. The MiKTeX package manager still handles additional packages.
+Vezquill downloads installers inside the recorded compiler directory and clears staging files after setup. Both uninstall options remove the recorded compiler tree. Existing distributions selected by path are outside this process.
 
-The public backup covers [selected files](https://github.com/helloSayanDeb/vezquill-toolchains/blob/main/public-files.json). If a file is unavailable or fails verification, retry MiKTeX to reuse verified downloads, or choose TinyTeX, TeX Live or an existing compiler directory. Leave checksum verification enabled.
+| Platform | Private downloads |
+| --- | --- |
+| Windows x64 | MiKTeX Portable, TinyTeX, TeX Live |
+| Windows ARM64 | TeX Live under x64 emulation |
+| macOS and Linux | TinyTeX, TeX Live |
+
+Setup verifies the Windows MiKTeX utility against its pinned SHA-256, TinyTeX against the official release asset digest and TeX Live against the CTAN SHA-512 file. Package managers handle subsequent downloads. A checksum failure stops setup before execution. No Vezquill package mirror is required.
+
+The MiKTeX Essentials bundle includes TeXworks during staging. Vezquill removes the editor and its launcher. Choose TinyTeX if you want to avoid that download entirely.
 
 ## Compilation and supporting tools
 

@@ -265,7 +265,7 @@ export default function Showcase() {
           <span>A few practical details.</span>
         </div>
         {[
-          ['What do I need installed?', 'Use an installed TeX distribution: MiKTeX or TeX Live on Windows, or MacTeX/BasicTeX on macOS. The workspace setup screen detects and verifies its engines. Source users also need the documented Node.js environment.'],
+          ['What do I need installed?', 'Use an existing TeX distribution or choose a private one in setup. The workspace setup screen detects and verifies its engines. Source users also need the documented Node.js environment.'],
           ['Can I work offline?', 'Editing and compilation work offline once the required TeX packages and fonts are installed. A configured local model can provide offline AI. Cloud providers, remote Git operations and fresh web research require network access.'],
           ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Set up Vezquill" to view 1-line setup instructions.'],
           ['Does AI change my paper automatically?', 'Ask mode explains. Edit mode proposes focused source changes for inline review. Compile accepts pending edits by design; saved proposals can also be reviewed later. Always inspect model-generated content.'],

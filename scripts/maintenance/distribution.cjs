@@ -13,10 +13,9 @@ const common = new Set([
 const unix = ['bootstrap.sh','setup.sh','scripts/uninstall-unix.sh'];
 const installers = {
   win32: new Set([
-    'Vezquill Setup.cmd','bootstrap.ps1','scripts/installer/miktex-archives.cjs',
-    'scripts/installer/setup-shortcut.cjs','scripts/miktex-portable.cjs',
-    'scripts/miktex-windows-binaries.lock.json','scripts/miktex-windows-config.lock.json',
-    'scripts/miktex-windows-latex.lock.json','scripts/setup-node.ps1','scripts/setup-shortcut.ps1',
+    'Vezquill Setup.cmd','bootstrap.ps1','scripts/installer/miktex-setup.cjs',
+    'scripts/installer/setup-shortcut.cjs',
+    'scripts/setup-node.ps1','scripts/setup-shortcut.ps1',
     'scripts/setup-windows.ps1','scripts/uninstall-runtime.ps1','scripts/uninstall-windows.ps1',
   ]),
   darwin: new Set([

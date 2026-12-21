@@ -3,11 +3,11 @@ const core=require('../scripts/setup-core.cjs');
 (async()=>{
  assert.deepEqual(core.distributions('win32','arm64').map(item=>item.value),['texlive']);
  assert.deepEqual(core.distributions('win32','x64').map(item=>item.value),['miktex','tiny','texlive']);
- assert.deepEqual(core.distributions('darwin','arm64').map(item=>item.value),['tiny','basictex','mactex']);
+ assert.deepEqual(core.distributions('darwin','arm64').map(item=>item.value),['tiny','texlive']);
  const {frame}=require('../scripts/setup-terminal.cjs');
  const options=[...core.distributions('win32','x64'),{label:'Use an existing compiler directory'},{label:'Check again'},{label:'Continue with editing only'}];
  const menu=frame('Choose a TeX distribution',options,0).join('\n');
- for(const text of ['~70 MB','~57 MB','Choose minimal or full installation','6. Continue with editing only','Ctrl+C'])assert(menu.includes(text));
+ for(const text of ['Portable setup','~57 MB','Choose minimal or full installation','6. Continue with editing only','Ctrl+C'])assert(menu.includes(text));
  for(const [cols,rows] of [[35,10],[56,20],[80,24],[120,40]]){
   for(let index=0;index<options.length;index++){
    const lines=frame('Choose a TeX distribution',options,index,cols,rows);

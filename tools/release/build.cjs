@@ -76,8 +76,7 @@ for (const [platform,label,format,launcher,instruction] of targets) {
   ]) assert(info.files.has(name),'Missing '+name);
   assert(!names.some(name=>/^(tools|tests|docs|\.github)\//.test(name)));
   if (platform==='win32') {
-    const packages = require(path.join(folder,'scripts/installer/miktex-archives.cjs')).windowsPackageLock();
-    assert(Object.keys(packages).length>0);
+    assert(info.files.has('scripts/installer/miktex-setup.cjs'));
   } else {
     for (const name of new Set([launcher,'setup.sh'])) {
       assert.match(tar('-tvf',archive,root+'/'+name),/^-..x/);

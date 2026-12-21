@@ -10,7 +10,7 @@ if(process.platform==='win32')checks.push(['tests/removal-menu-tests.cjs']);
 checks.push(['tests/bootstrap-regression.cjs'],['tests/windows-runtime-regression.cjs']);
 checks.push(['tests/installer-regressions.cjs'],['tests/update-source-tests.cjs'],['tests/maintenance-tests.cjs'],['tests/server-lifecycle-tests.cjs'],['tests/project-save-regression.cjs']);
 checks.push(['tests/package-regressions.cjs']);
-checks.push(['tests/miktex-backup.cjs']);
+checks.push(['tests/private-compiler-setup.cjs']);
 checks.push(['tests/compiler-foundation-regressions.cjs']);
 checks.push(['tests/chat-history-regressions.cjs'],['tests/context-menu-policy-tests.cjs'],['tests/editor-productivity-tests.cjs']);
 checks.push([path.join(path.dirname(require.resolve('typescript/package.json')),'bin','tsc'),'--noEmit']);

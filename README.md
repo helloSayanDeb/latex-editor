@@ -55,13 +55,13 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
-On Windows x64, choose **MiKTeX** for private pdfLaTeX, XeLaTeX and LuaLaTeX with package lookup in the editor. Setup verifies the package archives, excludes TeXworks, and checks all three engines by compiling a document. The smaller Windows MiKTeX base uses 155 archives. TinyTeX starts with TinyTeX-0 and adds the essentials for all three engines. Select **TeX Live** and choose **Minimal** for three engines, SyncTeX and on-demand packages, or **Full** for a larger offline collection (roughly 5 to 7 GB to download). Both use a private portable installation. You can also reuse an existing distribution.
+On Windows x64, choose **MiKTeX**, **TinyTeX** or **TeX Live**. Windows ARM64 offers portable TeX Live under x64 emulation. The official MiKTeX Essentials download temporarily includes TeXworks. Setup removes it before finishing. TinyTeX starts with TinyTeX-0 and adds the packages needed for all three engines. TeX Live offers **Minimal** and **Full** profiles.
 
 ### macOS
 
 1. Double-click the macOS archive to extract it.
 2. Open Terminal in the extracted folder and run `bash ./setup.sh`. This source installation uses Terminal and works without an executable bit on the script.
-3. Follow the setup steps, then choose your default engine. Choose **TinyTeX** if you want Vezquill to install LaTeX packages from the editor. BasicTeX and MacTeX can require administrator approval in TeX Live Utility.
+3. Choose private TinyTeX or portable TeX Live, or use a distribution you already have. Vezquill does not install system-wide BasicTeX or MacTeX.
 
 If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manager for your installed release in TeX Live Utility, then search again. For a writable installation, `tlmgr update --self` updates the manager. If the repository targets a different TeX Live year, upgrade the distribution or select a repository for your installed year.
 
@@ -69,7 +69,7 @@ If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manag
 
 1. Install [Node.js](https://nodejs.org/) with npm. Node.js 24 LTS is recommended. Check with `node --version` and `npm --version`.
 2. Extract the Linux archive, open Terminal in the extracted folder and run `bash ./setup.sh`.
-3. Use an existing TeX distribution, choose TinyTeX, or continue in editing-only mode.
+3. Use an existing TeX distribution, choose TinyTeX or portable TeX Live, or continue in editing-only mode.
 
 ### One-line Windows install
 
@@ -141,14 +141,14 @@ curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent
 
 Cleanup removes empty installation folders. Browser data, external backups, unrelated files and independently installed programs stay in place. Custom installations and developer checkouts have no bulk deletion of personal data.
 
-On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For BasicTeX and MacTeX, cleanup may request administrator approval and reports shared resources that still require attention.
+On Windows, cleanup removes the private MiKTeX installation directly. Older installations recorded through winget open the MiKTeX vendor uninstaller. For legacy BasicTeX and MacTeX installations recorded by older versions, cleanup may request administrator approval and reports shared resources that still require attention.
 
 For a bootstrap download, cleanup verifies the source manifest before removing downloaded source files. A development checkout stays in place. Papers, snapshots and reviews have a separate deletion option with their own confirmation.
 
 <details>
 <summary>Advanced setup details</summary>
 
-Vezquill can reuse an existing TeX installation. Windows setup offers TinyTeX, MiKTeX and TeX Live. macOS setup offers TinyTeX, BasicTeX and MacTeX.
+Vezquill can reuse an existing TeX installation. New downloads use a private toolchain folder. Setup deletes temporary installers when it exits. Uninstall removes the recorded distribution, its package manager and packages installed in that tree. Existing external distributions remain separate.
 
 To use MiKTeX on a Mac, finish the per-user setup in MiKTeX Console, then run Vezquill’s engine check. Vezquill checks `~/bin` for MiKTeX. If you installed it elsewhere, choose **Use an existing compiler directory** and enter its absolute bin path. Homebrew’s MiKTeX Console package uses Rosetta 2 on Apple Silicon. Vezquill preserves externally installed MiKTeX during uninstall. [MiKTeX macOS setup](https://miktex.org/howto/install-miktex-mac) · [Homebrew package requirements](https://formulae.brew.sh/cask/miktex-console)
 
