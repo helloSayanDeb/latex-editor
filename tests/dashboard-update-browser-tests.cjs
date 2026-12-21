@@ -179,6 +179,26 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     assert.equal(await settingsDialog.getByRole('tab').count(), 5, 'Settings modal keeps all 5 tabs including TeX Engines');
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
 
-    console.log('PASS offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, 90s refresh guard, separate Engine Check modal, editor/showcase isolation and preset round trip');
+    const uninstall=await browser.newPage({viewport:{width:390,height:844}});
+    const fallback="& 'C:\\Example User\\Vezquill Setup.cmd' --uninstall";
+    let requested=false;
+    await uninstall.route('**/api/system',route=>{
+      const req=route.request();
+      if(req.method()==='GET')return route.fulfill({json:{ok:true,managed:true,engines:{},settings:{},runId:'test',canOpenUninstaller:true,platform:'win32',uninstallCommand:fallback}});
+      if(req.method()==='POST' && req.postDataJSON()?.action==='open-uninstaller')requested=true;
+      return route.fulfill({json:{ok:true}});
+    });
+    uninstall.setDefaultTimeout(8000);
+    await uninstall.goto(base);
+    await uninstall.getByText('Uninstall Vezquill',{exact:true}).click();
+    await uninstall.getByRole('button',{name:'Open Windows uninstaller'}).click();
+    await uninstall.getByRole('button',{name:'Stop and open uninstaller'}).click();
+    await uninstall.getByRole('heading',{name:'Uninstall requested'}).waitFor();
+    assert(requested);
+    await uninstall.getByRole('button',{name:'Copy command'}).waitFor();
+    assert.equal(await uninstall.locator('.uninstall-area code').textContent(),fallback);
+    assert(await uninstall.locator('.uninstall-area code').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await uninstall.close();
+    console.log('PASS dashboard uninstall fallback and offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, 90s refresh guard, separate Engine Check modal, editor/showcase isolation and preset round trip');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

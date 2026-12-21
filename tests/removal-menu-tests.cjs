@@ -9,6 +9,41 @@ const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 if (process.platform !== 'win32') process.exit(0);
 const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-menu-')));
 try {
+  // Exercise real .lnk files without touching the user's Desktop or Start Menu.
+  const sandbox=path.join(temp,"Shortcut fixture's folder");
+  for(const name of ['DesktopDirectory','Programs']) fs.mkdirSync(path.join(sandbox,name),{recursive:true});
+  // Intercept the console launch, then execute its command against a harmless fixture.
+  require('../scripts/installer/setup-shortcut.cjs').openUninstaller(sandbox,(ps,args,options)=>{
+    const open=Buffer.from(args.at(-1),'base64').toString('utf16le');
+    const mock='function Start-Process {param($WindowStyle,$WorkingDirectory,$FilePath,$ArgumentList) if($WindowStyle -ne "Normal"){throw "Expected visible terminal"}; Write-Output $ArgumentList }\n'+open;
+    const r=spawnSync(ps,[...args.slice(0,-1),Buffer.from(mock,'utf16le').toString('base64')],{...options,encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    const interactive=r.stdout.trim().split(' ').at(-1);
+    assert.equal(options.env.VQ_UNINSTALL,path.join(sandbox,'scripts','uninstall-windows.ps1'));
+    fs.mkdirSync(path.join(sandbox,'scripts'));
+    fs.writeFileSync(options.env.VQ_UNINSTALL,"Write-Output 'TEST-MENU'");
+    const call=spawnSync(ps,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',interactive],{...options,encoding:'utf8'});
+    assert.equal(call.status,0,call.stderr);
+    assert.match(call.stdout,/TEST-MENU/);
+  });
+  const shortcutScript=fs.readFileSync(path.resolve(__dirname,'../scripts/setup-shortcut.ps1'),'utf8');
+  const isolated=shortcutScript.replace('[Environment]::GetFolderPath($place)','Join-Path $Root $place');
+  assert.notEqual(isolated,shortcutScript);
+  const psFile=path.join(sandbox,'shortcut.ps1');
+  fs.writeFileSync(psFile,isolated);
+  const invoke=(...args)=>{
+   const result=spawnSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',psFile,'-Root',sandbox,...args],{windowsHide:true,encoding:'utf8'});
+   assert.equal(result.status,0,result.stderr);
+  };
+  const desktop=path.join(sandbox,'DesktopDirectory','Vezquill.lnk');
+  const start=path.join(sandbox,'Programs','Vezquill.lnk');
+  fs.writeFileSync(path.join(sandbox,'Vezquill Setup.cmd'),'@echo off');
+  invoke();
+  assert(fs.existsSync(desktop)&&fs.existsSync(start));
+  fs.unlinkSync(path.join(sandbox,'.vezquill-shortcuts.json'));
+  invoke('-Remove');
+  assert(!fs.existsSync(desktop)&&!fs.existsSync(start));
+  console.log('PASS Windows generated shortcuts without manifest');
   for (const mode of ['cancel','wrong','keep','erase','unrelated','locked']) {
     const local = path.join(temp, mode);
     const app = path.join(local,'Vezquill');
@@ -22,7 +57,7 @@ try {
     for (const folder of [projects,chats,old,path.join(root,'cache'),path.join(runtime,'runtime')]) {
       fs.mkdirSync(folder,{recursive:true});
     }
-    const files = ['Vezquill Setup.cmd','package-lock.json','scripts/setup-windows.ps1',
+    const files = ['Vezquill Setup.cmd','package-lock.json','scripts/setup-windows.ps1','scripts/setup-shortcut.ps1',
       'scripts/uninstall-windows.ps1','scripts/uninstall-wizard.cjs','scripts/install-ledger.cjs',
       'scripts/install-settings.cjs','scripts/maintenance/removal-menu.cjs',
       'scripts/maintenance/bootstrap-source.cjs','scripts/setup-wizard.cjs','scripts/setup-core.cjs',
@@ -31,6 +66,9 @@ try {
       fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
       fs.copyFileSync(path.resolve(__dirname,'..',file),path.join(root,file));
     }
+    for(const name of ['.github/workflows','scripts/fixtures','docs','public/vendor/tex-demo'])
+      fs.mkdirSync(path.join(root,name),{recursive:true});
+    if(mode==='unrelated')fs.writeFileSync(path.join(root,'public/vendor/tex-demo/LICENSE'),'user content');
     // Substitute terminal input only. Run the actual CMD, PowerShell and Node removal chain.
     fs.appendFileSync(path.join(root,'scripts/setup-terminal.cjs'),String.raw`
       const mode=process.env.TEST_MODE;
@@ -71,6 +109,7 @@ try {
       for(let i=0;i<40 && fs.existsSync(app);i++)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200);
       assert(!fs.existsSync(app),'Locked folder remained after terminal exit: '+result.stdout+result.stderr);
     }
+    if(mode==='unrelated')assert.equal(fs.readFileSync(path.join(root,'public/vendor/tex-demo/LICENSE'),'utf8'),'user content');
     if(mode==='unrelated')assert.equal(fs.readFileSync(path.join(root,'notes.txt'),'utf8'),'untouched');
     console.log('PASS Windows uninstall',mode);
   }

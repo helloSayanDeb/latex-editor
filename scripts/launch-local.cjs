@@ -237,16 +237,12 @@ async function launch() {
         return;
       }
       if (isSupervisor && process.platform === 'win32') {
-        const uninstallScript = path.join(root, 'scripts', 'uninstall-windows.ps1');
-        const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
         try {
-          const launcher = spawn(psExe, [
-            '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
-            "$quoted = '\"' + $env:VQ_UNINSTALL.Replace('\"','') + '\"'; Start-Process -FilePath $env:VQ_PS -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$quoted)"
-          ], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, VQ_UNINSTALL: uninstallScript, VQ_PS: psExe } });
-          launcher.unref();
-        } catch (error) { console.error('Could not open uninstaller window:', error.message); }
-        process.exitCode = 0;
+          require('./installer/setup-shortcut.cjs').openUninstaller(root);
+        } catch (error) {
+          console.error('Could not open uninstaller window:',error.message);
+          process.exitCode = 1;
+        }
         return;
       }
       process.exitCode = 42;

@@ -28,6 +28,13 @@ try{
   execFileSync(ps,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',launcher,'-InstallDirectory',target],{stdio:'pipe',cwd:temp,env:{...process.env,LOCALAPPDATA:path.join(temp,'Local'),PATH:path.dirname(process.execPath)+';'+process.env.PATH},windowsHide:true,timeout:30000});
   assert.equal(fs.readFileSync(path.join(target,'ran.txt'),'utf8'),version);
  }
+ for(const name of ['.github/workflows','scripts/fixtures','docs','public/vendor/tex-demo'])
+  fs.mkdirSync(path.join(target,name),{recursive:true});
+ const demo=path.join(target,'public/vendor/tex-demo/LICENSE');
+ fs.writeFileSync(demo,'user content');
+ assert.throws(()=>run('unexpected'));
+ assert.equal(fs.readFileSync(demo,'utf8'),'user content');
+ fs.unlinkSync(demo);
  run('first');
  const record=()=>JSON.parse(fs.readFileSync(path.join(target,'.vezquill-install.json'),'utf8').replace(/^\uFEFF/,''));
  const id=record().id;

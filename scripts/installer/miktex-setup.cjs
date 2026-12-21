@@ -28,22 +28,83 @@ const repositories=[
  'https://mirrors.mit.edu/CTAN/systems/win32/miktex/tm/packages/',
  'https://mirrors.ctan.org/systems/win32/miktex/tm/packages/',
 ];
-async function withRepository(fetchHttps,task){
+function packageProgress(repo,root){
+ const log=path.join(root,'texmfs','data','miktex','log','miktex.log');
+ return ()=>{
+  try{
+   const files=fs.readdirSync(repo);
+   let bytes=0;
+   for(const file of files)bytes+=fs.lstatSync(path.join(repo,file),{throwIfNoEntry:false})?.size||0;
+   let status=files.length+' files in cache ('+Math.ceil(bytes/1024)+' KiB)';
+   if(fs.lstatSync(log,{throwIfNoEntry:false})?.isFile()){
+    const fd=fs.openSync(log,'r');
+    try{
+     const tail=Buffer.alloc(4096);
+     const n=fs.readSync(fd,tail,0,tail.length,Math.max(0,fs.fstatSync(fd).size-tail.length));
+     const last=Array.from(tail.toString('utf8',0,n).matchAll(/(?:packages\/|Installing package )([\w.+-]+)/g)).at(-1);
+     if(last)status='Package '+last[1].slice(0,70);
+    }finally{fs.closeSync(fd);}
+   }
+   // During package installation MiKTeX writes the archive beside the cache.
+   const staging=path.dirname(repo);
+   let partial=0;
+   for(const file of fs.readdirSync(staging)){
+    if(!/^mik[0-9a-f]+\.tmp$/i.test(file))continue;
+    const stat=fs.lstatSync(path.join(staging,file),{throwIfNoEntry:false});
+    if(stat?.isFile())partial+=stat.size;
+   }
+   return partial?status+' - '+Math.ceil(partial/1024)+' KiB downloading':status;
+  }catch{return '';}
+ };
+}
+
+// Race a small sample from the two fixed CTAN mirrors. Keep the redirector
+// as a fallback. A slow sample alone never disqualifies a working mirror.
+async function selectMirror(fetchHttps){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  return await Promise.any(repositories.slice(0,2).map(async url=>{
+   const res=await fetchHttps(url+'miktex-zzdb1-2.9.tar.lzma',{
+    headers:{Range:'bytes=0-65535'},signal:controller.signal
+   });
+   if(!res.ok||!res.body)throw Error('Mirror unavailable');
+   let received=0;
+   for await(const chunk of res.body){
+    received+=chunk.length;
+    if(received>=65536)return url;
+   }
+   throw Error('Incomplete sample');
+  }));
+ }catch{return undefined;}
+ finally{clearTimeout(timer);controller.abort();}
+}
+async function withRepository(fetchHttps,task,session={failed:new Set()}){
  let last;
- for(const url of repositories){
+ const order=[...new Set([session.preferred,...repositories].filter(Boolean))];
+ const tried=new Set();
+ for(const url of order){
+  if(session.failed.has(url))continue;
+  let mirror=url;
   try{
    const response=await fetchHttps(url+'miktex-zzdb1-2.9.tar.lzma',{signal:AbortSignal.timeout(15000)});
    await response.body?.cancel();
    if(!response.ok)throw Error('Repository returned HTTP '+response.status);
-   await task(new URL('.',response.url).href);
+   mirror=new URL('.',response.url).href;
+   if(session.failed.has(mirror)||tried.has(mirror))continue;
+   tried.add(mirror);
+   if(last)console.log('Retrying with '+new URL(mirror).hostname+' ...');
+   await task(mirror);
+   session.preferred=mirror;
    return;
   }catch(error){
    if(error.clackCancelled||/cancelled/i.test(error.message))throw error;
+   session.failed.add(url);session.failed.add(mirror);
    last=error;
-   console.warn('MiKTeX repository '+new URL(url).hostname+' failed: '+error.message);
+   console.warn('MiKTeX repository '+new URL(mirror).hostname+' failed: '+error.message);
   }
  }
- throw Error('MiKTeX could not finish downloading from CTAN. Check your connection and retry setup. '+last.message);
+ throw Error('MiKTeX could not finish downloading from CTAN. Check your connection and retry setup. '+(last?.message||'No other mirror is available.'));
 }
 
 async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerOptions}){
@@ -59,7 +120,9 @@ async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerO
  const repo=path.join(dir,'repository');
  const flags=['--verbose','--package-set=essential','--shared=no','--modify-path=no','--use-registry=no',
   '--portable='+root,'--local-package-repository='+repo];
- await withRepository(fetchHttps,mirror=>runWithTaskLog('Downloading MiKTeX Essentials',setup,[...flags,'--remote-package-repository='+mirror,'download'],{...options,timeout:600000}));
+ const session={failed:new Set(),preferred:await selectMirror(fetchHttps)};
+ const monitor={idleMs:90000,progress:packageProgress(repo,root)};
+ await withRepository(fetchHttps,mirror=>runWithTaskLog('Downloading MiKTeX Essentials from '+new URL(mirror).hostname,setup,[...flags,'--remote-package-repository='+mirror,'download'],options,monitor),session);
  await runWithTaskLog('Installing portable MiKTeX',setup,[...flags,'install'],options);
  const bin=path.join(root,'texmfs','install','miktex','bin','x64');
  options.env.PATH=bin+path.delimiter+process.env.PATH;
@@ -73,11 +136,11 @@ async function install(target,dir,{download,fetchHttps,runWithTaskLog,installerO
  }
  const list=path.join(dir,'packages.txt');
  fs.writeFileSync(list,packages.join('\n')+'\n');
- await withRepository(fetchHttps,mirror=>runWithTaskLog('Installing LaTeX base packages',cli,['packages','install','--package-id-file='+list,'--repository='+mirror],{...options,timeout:600000}));
+ await withRepository(fetchHttps,mirror=>runWithTaskLog('Installing LaTeX base packages from '+new URL(mirror).hostname,cli,['packages','install','--package-id-file='+list,'--repository='+mirror],options,monitor),session);
  for(const arg of ['--update-fndb','--mklinks'])await runWithTaskLog('Preparing MiKTeX engines',init,[arg],options);
  // The vendor's package removal can leave a second executable hard link.
  fs.rmSync(path.join(bin,'texworks.exe'),{force:true});
  if(fs.existsSync(path.join(bin,'miktex-texworks.exe')))throw Error('Could not remove bundled TeXworks.');
  return bin;
 }
-module.exports={install,checkPortable,withRepository};
+module.exports={install,checkPortable,withRepository,selectMirror,packageProgress};

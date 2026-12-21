@@ -81,6 +81,32 @@ function removeMarkers(plan, erase) {
   removeEmpty(parent);
 }
 
+// Legacy builds generated these demo assets outside the download manifest.
+// Preserve edited files and never walk through linked folders.
+function cleanLegacyBuild(root) {
+  const hashes = {
+    "article.gz": "8a4dd57dd0abc99a7c20338868bf7b5edc00b81709fef25b18a0f7558d2079e4",
+    "LICENSE": "504eabd132c7cba321079c6dfba9bef2a9bd6ec688dcfa123172291e81ec88f7",
+    "pdftex-worker.js": "878beb1420343ee26d26da37bfbcf2e38870288ccc031f18223e696f4cc2a812"
+};
+  function prune(relative) {
+    const dir = path.join(root, relative);
+    const stat = fs.lstatSync(dir,{throwIfNoEntry:false});
+    if (!stat?.isDirectory() || fs.realpathSync(dir) !== dir) return;
+    if (relative === 'public/vendor/tex-demo') {
+      for (const [name,digest] of Object.entries(hashes)) {
+        const file = path.join(dir,name);
+        const info = fs.lstatSync(file,{throwIfNoEntry:false});
+        if (info?.isFile() && info.size < 5000000 &&
+            require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex') === digest)
+          fs.unlinkSync(file);
+      }
+    }
+    removeEmpty(dir);
+  }
+  for (const dir of ['public/vendor/tex-demo','.github/workflows','.github','docs','scripts/fixtures','scripts']) prune(dir);
+}
+
 function finishRemoval(plan, erase) {
   validate(plan,erase);
   const {root,personal,local,chatBase} = plan;
@@ -93,6 +119,7 @@ function finishRemoval(plan, erase) {
     if (chatBase !== root && chatBase !== local) removeEmpty(chatBase);
   }
   if (downloaded) {
+    cleanLegacyBuild(root);
     removeEmpty(path.join(root,'cache'));
     removeEmpty(path.join(root,'public','vendor'));
     removeEmpty(path.join(root,'public'));

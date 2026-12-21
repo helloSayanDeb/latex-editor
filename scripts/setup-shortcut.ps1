@@ -14,8 +14,15 @@ foreach($place in @('DesktopDirectory','Programs')){
  if(!$folder){continue}
  $file=Join-Path $folder 'Vezquill.lnk'
  if(Test-Path -LiteralPath $file){
+  if((Get-Item -LiteralPath $file -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
   $existing=$shell.CreateShortcut($file)
-  if($existing.TargetPath -ne $launcher -or $record -notcontains $place){continue}
+  if($existing.TargetPath -ne $launcher -or $existing.Arguments -ne '--run'){continue}
+  # Old updates could lose the shortcut record. Require the full generated signature.
+  if($record -notcontains $place){
+   $icon=(Join-Path $Root 'public\vezquill.ico')+',0'
+   if($existing.WorkingDirectory -ne $Root -or ($existing.IconLocation -replace ',\s*0$',',0') -ne $icon){continue}
+   $record+=$place
+  }
  }
  if($Remove){
   if($record -contains $place -and (Test-Path -LiteralPath $file)){Remove-Item -LiteralPath $file}

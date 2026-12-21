@@ -155,7 +155,8 @@ async function removeInstallation(root,data,options={}){
  if(process.platform==='darwin'){
   await attempt('Mac application',()=>require('./installer/mac-launcher.cjs').removeMacLauncher(root));
  }
- if(process.platform==='win32'&&fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))){
+ if(process.platform==='win32'&&(fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))||
+    (ledger.read(root).sourceManifestHash && fs.existsSync(path.join(root,'Vezquill Setup.cmd'))))){
   await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
  }
  for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache'||item.id==='crawl4ai')){

@@ -12,13 +12,32 @@ async function main(){
  const original=global.fetch;
  process.env.LOCALAPPDATA=process.env.HOME=process.env.USERPROFILE=tmp;
  try{
+  const cache=path.join(tmp,'repository');
+  fs.mkdirSync(cache);
+  const partial=path.join(tmp,'mik65A4.tmp');
+  const monitor=miktex.packageProgress(cache,tmp);
+  fs.writeFileSync(partial,Buffer.alloc(2048));
+  assert.match(monitor(),/2 KiB downloading/);
+  fs.appendFileSync(partial,Buffer.alloc(1024));
+  assert.match(monitor(),/3 KiB downloading/);
+  fs.unlinkSync(partial);
+  fs.rmdirSync(cache);
+  const fastest=await miktex.selectMirror(async url=>new Response(new Uint8Array(url.includes('mit.edu')?65536:2)));
+  assert.equal(new URL(fastest).hostname,'mirrors.mit.edu');
+  const session={failed:new Set()};
   const mirrors=[];
+  await assert.rejects(core.runWithTaskLog('No progress',process.execPath,
+   ['-e','setInterval(()=>console.log("waiting"),50)'],{},{idleMs:300,progress:()=> '0 bytes'}),/stopped making progress/);
   const response=async url=>({url,ok:true});
   await miktex.withRepository(response,async url=>{
    mirrors.push(url);
    if(mirrors.length===1)throw Error('Simulated stalled mirror');
-  });
+  },session);
   assert.equal(new Set(mirrors).size,2);
+  await miktex.withRepository(response,async url=>assert.equal(url,mirrors[1]),session);
+  const run=(code,idleMs)=>core.runWithTaskLog('Activity test',process.execPath,['-e',code],{},{idleMs});
+  await run('let i=0;setInterval(()=>{console.log(++i);if(i===9)process.exit(0)},100)',600);
+  await assert.rejects(run('setInterval(()=>{},1000)',300),/stopped making progress/);
   let attempts=0;
   await assert.rejects(miktex.withRepository(response,async()=>{attempts++;throw Error('Setup cancelled');}),/cancelled/);
   assert.equal(attempts,1);

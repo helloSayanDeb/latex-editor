@@ -10,4 +10,22 @@ async function createShortcut(root){
  await require('../setup-core.cjs').runWithTaskLog('Creating Desktop and Start Menu shortcuts',psExe,['-NoProfile','-ExecutionPolicy','Bypass','-File',script,'-Root',root],{},{successMessage:'Created Desktop and Start Menu shortcuts'});
  await logInfo('To pin Vezquill, find it in Start and choose Pin to taskbar.');
 }
-module.exports={createShortcut};
+
+function openUninstaller(root,execute=require('node:child_process').execFileSync){
+  const uninstallScript = path.join(root, 'scripts', 'uninstall-windows.ps1');
+  const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  // Start the interactive console outside the directory being removed.
+  // EncodedCommand preserves quoting through both PowerShell processes.
+  const interactive = [
+    "$ErrorActionPreference='Stop'",
+    "try { & $env:VQ_UNINSTALL; if ($LASTEXITCODE) { throw 'Uninstall did not finish.' } }",
+    "catch { Write-Host $_.Exception.Message; Read-Host 'Press Enter to close' }",
+  ].join('\n');
+  const encoded = Buffer.from(interactive,'utf16le').toString('base64');
+  const open = "$ErrorActionPreference='Stop'; Start-Process -WindowStyle Normal -WorkingDirectory $env:SystemRoot -FilePath $env:VQ_PS -ArgumentList '-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded + "'";
+  execute(psExe, [
+    '-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(open,'utf16le').toString('base64')
+  ], { cwd:path.dirname(psExe), windowsHide:true, timeout:15000,
+    env:{...process.env,VQ_UNINSTALL:uninstallScript,VQ_PS:psExe} });
+}
+module.exports={createShortcut,openUninstaller};

@@ -121,3 +121,5 @@ html[data-palette] .workspace .file-chip button[aria-pressed=true] {background:n
 .journal-panel textarea.input-dark {width:100%;max-width:100%;box-sizing:border-box;resize:vertical;max-height:32vh;min-height:84px}
 .local-home .paper-row span {min-width:0;overflow-wrap:anywhere}
 .local-home .paper-row time {white-space:nowrap}
+
+.local-home .uninstall-area code {display:block; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0;}

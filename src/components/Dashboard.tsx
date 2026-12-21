@@ -363,13 +363,22 @@ export default function Dashboard() {
     finally{setMeasuring(false);}
   }
   const command = system?.uninstallCommand;
+  const manualUninstall = command && <div className="uninstall-area">
+          <code>{command}</code>
+          <button className="btn-secondary" onClick={async () => {
+            try { await navigator.clipboard.writeText(command); setFeedback('Copied'); }
+            catch { setFeedback('Select the command and copy it manually.'); }
+          }}><Copy size={14}/> Copy command</button>
+  </div>;
   return <main className="local-home">
     <RestoreAccent/>{feedback&&<div className="workspace-toast" role="status">{feedback}</div>}<div className="home-frame">
       <header><Logo />{!stopped && !serverStopped && <div className="home-actions">{(system?.managed || system?.canStopServer) && <button className="btn-secondary" disabled={stoppingServer} onClick={stopServer}><Power size={16}/> {stoppingServer ? 'Stopping…' : 'Stop server'}</button>}<button className="btn-secondary" onClick={() => setSettings(true)}><Settings size={16}/> Settings</button></div>}</header>
       {serverStopped ? <section className="server-stopped-card" role="status"><h1>Vezquill server stopped</h1>
         <p>Vezquill server stopped. You can close this tab or reopen anytime from the Desktop icon.</p>
-      </section> : stopped ? <section role="status"><h1>Continue in the Vezquill terminal</h1>
-        <p>Review the removal list and enter Y to confirm or N to cancel. If you cancel, reopen Vezquill to restart the server.</p>
+      </section> : stopped ? <section className="server-stopped-card" role="status"><h1>Uninstall requested</h1>
+        <p>In the setup window, choose <strong>Uninstall and keep my work</strong>, <strong>Remove everything</strong> or <strong>Cancel</strong>. Permanent removal requires typing <code>DELETE</code>.</p>
+        <p>If no window opens, run this command in {system?.platform==='win32'?'PowerShell':'Terminal'} after the server stops. The command opens the menu. It does not confirm removal.</p>
+        {manualUninstall}
       </section> : <>
         <UpdateCheck system={system} stopHeartbeat={stopHeartbeat}/>
         {system?.lastUpdateError && <p role="alert">Last update attempt failed (previous build kept running): {system.lastUpdateError}</p>}
@@ -452,11 +461,7 @@ export default function Dashboard() {
           <p>Save your work first. Uninstall keeps your papers by default. On a standard installation, choose Remove everything and type DELETE to permanently erase papers, the recycle bin and saved chats.</p>
           {system.canOpenUninstaller && <button className="btn-secondary" onClick={uninstall}>{system.platform === 'darwin' ? 'Open Mac uninstaller' : 'Open Windows uninstaller'}</button>}
           <p>{system?.idleShutdown || system?.canStopServer ? 'For manual removal, click Stop server first, then run this in ' : 'For manual removal, stop the server with Ctrl+C in the Vezquill terminal, then run this in '}{system?.platform==='win32'?'PowerShell':'Terminal'}.</p>
-          <code>{command}</code>
-          <button className="btn-secondary" onClick={async () => {
-            try { await navigator.clipboard.writeText(command); setFeedback('Copied'); }
-            catch { setFeedback('Select the command and copy it manually.'); }
-          }}><Copy size={14}/> Copy command</button>
+          {manualUninstall}
         </details>}
       </>}
     </div>

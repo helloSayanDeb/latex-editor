@@ -139,6 +139,30 @@ function Start-VezquillSetup {
  if($Uninstall){& $launcher --uninstall}else{& $launcher}
  if($LASTEXITCODE -ne 0){throw "Setup did not complete ($LASTEXITCODE). Fix the error above, then rerun the same bootstrap to resume from $destination."}
 }
+# Only recognize known, unmodified generated files from pre-2.0.11 installs.
+function Get-LegacyBuildItems([string]$Root){
+ $hashes=@{
+  'public\vendor\tex-demo\article.gz'='8a4dd57dd0abc99a7c20338868bf7b5edc00b81709fef25b18a0f7558d2079e4'
+  'public\vendor\tex-demo\LICENSE'='504eabd132c7cba321079c6dfba9bef2a9bd6ec688dcfa123172291e81ec88f7'
+  'public\vendor\tex-demo\pdftex-worker.js'='878beb1420343ee26d26da37bfbcf2e38870288ccc031f18223e696f4cc2a812'
+ }
+ $dirs=@('public','public\vendor','public\vendor\tex-demo','.github','.github\workflows','scripts','scripts\fixtures','docs')
+ $items=@()
+ foreach($rel in @('')+$dirs){
+  $dir=if($rel){Join-Path $Root $rel}else{$Root}
+  if(!(Test-Path -LiteralPath $dir)){continue}
+  foreach($entry in Get-ChildItem -LiteralPath $dir -Force){
+   $name=$entry.FullName.Substring($Root.Length+1)
+   if($entry.Attributes -band [IO.FileAttributes]::ReparsePoint){return}
+   if(!$rel -and $entry.PSIsContainer -and $name -in @('projects','chat-history')){continue}
+   if($entry.PSIsContainer){if($name -notin $dirs){return}}
+   elseif(!$hashes.ContainsKey($name) -or $entry.Length -gt 5000000 -or (Get-FileHash -LiteralPath $entry.FullName -Algorithm SHA256).Hash -ne $hashes[$name]){return}
+   $items+=$entry
+  }
+ }
+ $items | Sort-Object { $_.FullName.Length } -Descending
+}
+$legacyBuild=$false
 $preserveWorkspace=$false
 $refreshInterrupted=$false
 $ghHeaders=@{'User-Agent'='Vezquill-bootstrap';'Accept'='application/vnd.github+json'}
@@ -212,6 +236,10 @@ if(Test-Path -LiteralPath $destination){
     }
    }
   }
+ }
+ if($destination -eq (Join-Path $env:LOCALAPPDATA 'Vezquill\source')){
+  $legacyBuild=@(Get-LegacyBuildItems $destination).Count -gt 0
+  if($legacyBuild){$preserveWorkspace=$true}
  }
  if(!$preserveWorkspace -and @(Get-ChildItem -LiteralPath $destination -Force).Count){
   throw "The destination is occupied by an unrecognized folder or file: $destination. Choose a different InstallDirectory."
@@ -388,6 +416,12 @@ try{
   $receipt | Add-Member -NotePropertyName sourceManifestHash -NotePropertyValue (Get-SourceHash $manifest)
   Save-VqRecord (Join-Path $resolved '.vezquill-install.json') $receipt
   if($preserveWorkspace){
+   if($legacyBuild){
+    foreach($item in @(Get-LegacyBuildItems $destination)){
+     if($item.PSIsContainer){[IO.Directory]::Delete($item.FullName,$false)}
+     else{Remove-Item -LiteralPath $item.FullName}
+    }
+   }
    $entries=@(Get-ChildItem -LiteralPath $resolved -Force)
    foreach($entry in $entries){
     if(Test-Path -LiteralPath (Join-Path $destination $entry.Name)){throw "Setup found an existing item named $($entry.Name). Your files were kept."}

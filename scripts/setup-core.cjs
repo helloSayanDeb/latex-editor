@@ -41,15 +41,35 @@ async function runWithTaskLog(title,file,args,options={},logOptions={}){
  return term.logTask(title,async task=>{
   await new Promise((resolve,reject)=>{
    const child=cp.spawn(file,args,{stdio:['ignore','pipe','pipe'],windowsHide:true,...options});
-   const cleanup=()=>{process.removeListener('SIGINT',cancel);process.removeListener('SIGTERM',cancel);};
+   let watchdog,stalled=false,lastProgress=Date.now(),previous='';
+   const {idleMs,progress}=logOptions;
+   if(idleMs){
+    watchdog=setInterval(()=>{
+     const status=progress?.();
+     if(status && status!==previous){
+      lastProgress=Date.now();
+      previous=status;
+      task.message(status);
+      if(!process.stdout.isTTY)console.log('  '+status);
+     }
+     if(Date.now()-lastProgress>=idleMs){
+      stalled=true;
+      clearInterval(watchdog);
+      child.kill();
+     }
+    },Math.min(2000,idleMs));
+   }
+   const cleanup=()=>{clearInterval(watchdog);process.removeListener('SIGINT',cancel);process.removeListener('SIGTERM',cancel);};
    const cancel=()=>{child.kill();cleanup();reject(new Error('Setup cancelled. The vendor may have partially installed files; retry or use its repair tools.'));};
    process.once('SIGINT',cancel);process.once('SIGTERM',cancel);
    let carry='';
    const pushChunk=chunk=>{
+    // Some installers print a heartbeat while downloading zero bytes.
+    if(!progress)lastProgress=Date.now();
     const text=(carry+chunk.toString('utf8')).replace(/\r/g,'\n');
     const parts=text.split('\n');
     carry=parts.pop()||'';
-    for(const line of parts){const cleanLine=line.trim();if(cleanLine){lines.push(cleanLine);task.message(cleanLine);}}
+    for(const line of parts){const cleanLine=line.trim();if(cleanLine){lines.push(cleanLine);if(!progress)task.message(cleanLine);}}
    };
    child.stdout?.on('data',pushChunk);
    child.stderr?.on('data',pushChunk);
@@ -57,7 +77,9 @@ async function runWithTaskLog(title,file,args,options={},logOptions={}){
    child.once('exit',(code,signal)=>{
     if(carry.trim()){lines.push(carry.trim());task.message(carry.trim());}
     cleanup();
-    if(code===0)resolve();
+    if(stalled)reject(new Error('Download stopped making progress. The connection may have stalled.'));
+    else if(code===0)resolve();
+    else if(idleMs)reject(new Error('The package manager could not finish the download.'));
     else reject(new Error(`${path.basename(file)} failed (${signal||code}).`));
    });
   });
@@ -94,21 +116,24 @@ async function verifyAll(root,{initial=false}={}){
 }
 function hostArch(){if(process.platform==='win32'&&/ARM64/i.test((process.env.PROCESSOR_ARCHITEW6432||'')+' '+(process.env.PROCESSOR_ARCHITECTURE||'')))return 'arm64';if(process.platform==='darwin'){try{if(cp.execFileSync('/usr/sbin/sysctl',['-n','hw.optional.arm64'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()==='1')return 'arm64';}catch{}}return process.arch;}
 function distributions(platform=process.platform,arch=hostArch()){
- const tiny={value:'tiny',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
- const texLive={value:'texlive',summary:'Choose minimal or full installation',label:'TeX Live'+(platform==='win32'&&arch==='arm64'?' (x64 emulation)':''),detail:'Choose a private portable installation size on the next screen.'};
+ const tiny={value:'tiny',summary:'Private installation - Lightweight',label:'TinyTeX — recommended',detail:'Compact user-local installation without TeXworks. Download roughly 100–300 MB; allow 1–2 GB. Add packages as needed.'};
+ const texLive={value:'texlive',summary:'Private installation - Minimal or full',label:'TeX Live'+(platform==='win32'&&arch==='arm64'?' (x64 emulation)':''),detail:'Choose a private portable installation size on the next screen.'};
  if(!['x64','arm64'].includes(arch)||!['win32','darwin','linux'].includes(platform))return [];
  if(platform==='win32'){
   tiny.label='TinyTeX';
-  tiny.summary='~57 MB \u00b7 Lightweight';
+  tiny.summary='Private installation - Lightweight (~57 MB)';
   tiny.detail='Private TinyTeX with three engines and SyncTeX. About 57 MB plus repository metadata.';
-  const miktex={value:'miktex',label:'MiKTeX',summary:'Portable setup',detail:'Private installation. The official setup bundle includes TeXworks temporarily. Setup removes it before finishing.'};
+  const miktex={value:'miktex',label:'MiKTeX',summary:'Private installation',detail:'Private installation. The official setup bundle includes TeXworks temporarily. Setup removes it before finishing.'};
   return arch==='arm64'?[texLive]:[miktex,tiny,texLive];
  }
  return [tiny,texLive];
 }
 async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file),hooks={}){
  if(new URL(url).protocol!=='https:')throw new Error('Installer downloads require HTTPS.');
- const response=await fetchHttps(url,{signal:AbortSignal.timeout(maxBytes>1024**3?2*60*60*1000:120000)});
+ const controller=new AbortController();
+ const idle=setTimeout(()=>controller.abort(),hooks.idleMs??120000);
+ try{
+ const response=await fetchHttps(url,{signal:controller.signal});
  if(new URL(response.url).protocol!=='https:')throw new Error('Refusing a non-HTTPS download redirect.');
  if(!response.ok)throw new Error(`Download failed: HTTP ${response.status}`);
  const total=Number(response.headers.get('content-length')||0);if(total>maxBytes)throw new Error('Download exceeds expected size.');
@@ -116,6 +141,7 @@ async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file
  const size=bytes=>bytes<1024?bytes+' B':bytes<1024**2?Math.ceil(bytes/1024)+' KiB':(bytes/1024**2).toFixed(1)+' MiB';
  const runTransfer=async onChunk=>{
   const progressStream=new (require('node:stream').Transform)({transform(chunk,encoding,done){
+   idle.refresh();
    received+=chunk.length;
    if(received>maxBytes){done(new Error('Download exceeds expected size.'));return;}
    onChunk(received,total);
@@ -155,6 +181,10 @@ async function download(url,file,maxBytes=100*1024*1024,label=path.basename(file
  if(process.stdout.isTTY)require('node:readline').clearLine(process.stdout,0);
  console.log(`${process.stdout.isTTY?'\r':''}  Downloaded ${label} (${size(received)})`);
  return received;
+ }catch(error){
+  if(controller.signal.aborted)throw Error('Download stalled. Check your connection and retry setup.');
+  throw error;
+ }finally{clearTimeout(idle);}
 }
 async function readBoundedText(response,maxBytes=1024*1024){
  const declared=Number(response.headers.get('content-length')||0);
