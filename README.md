@@ -12,7 +12,7 @@
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
 
-  <p><a href="#install-vezquill"><strong>Install Vezquill</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#vezquill-assist">Vezquill Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="docs/FEATURE_AUDIT.md">Workspace guide</a></p>
+  <p><a href="#install-vezquill"><strong>Install Vezquill</strong></a> · <a href="#developer-setup">Developer setup</a> · <a href="#vezquill-assist">Vezquill Assist</a> · <a href="#architecture-and-privacy">Privacy</a> · <a href="https://github.com/helloSayanDeb/latex-editor/blob/main/docs/WORKSPACE_GUIDE.md">Workspace guide</a></p>
 
 </div>
 
@@ -188,7 +188,7 @@ On the local dashboard, expand **Backups and packages** to check style names or 
 
 **Storage and privacy** controls cleanup of recorded PDF and SyncTeX caches on dashboard visits. Clearing these requires recompilation for navigation. Source files and project snapshots are retained. The editor warns about saves in another tab and checks disk revisions before writing.
 
-See the [compiler guide](docs/COMPILER_FOUNDATION_PLAN.md) for package catalogs, custom style files and installation permissions.
+See the [compiler guide](docs/COMPILER_GUIDE.md) for package catalogs, custom style files and installation permissions.
 
 ### Try LaTeX in the browser
 
@@ -277,7 +277,11 @@ Open `http://localhost:2303` for the local dashboard, or `http://localhost:2303/
 
 Windows users can run **Vezquill Setup.cmd**. On macOS/Linux run `bash ./setup.sh`. These scripts install dependencies, build the application, run environment checks and launch it. Distribution installation may require administrator access and internet connectivity.
 
-See the [development guide](docs/DEVELOPMENT.md) for test commands and the [compiler guide](docs/COMPILER_FOUNDATION_PLAN.md) for build behavior.
+See the [development guide](docs/DEVELOPMENT.md) for test commands and the [compiler guide](docs/COMPILER_GUIDE.md) for build behavior.
+
+## Contributing
+
+See the [contribution guide](https://github.com/helloSayanDeb/latex-editor/blob/main/CONTRIBUTING.md) for local setup, tests and pull requests. For sensitive reports, follow the [security policy](https://github.com/helloSayanDeb/latex-editor/blob/main/SECURITY.md).
 
 ## License
 

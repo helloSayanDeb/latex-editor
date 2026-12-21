@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement to a writing, review or setup workflow.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe where the current workflow gets in the way. Use a fictional example for private work.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+      description: Describe the steps and the result you would expect.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround or alternatives
+      description: Mention any platform, compiler or offline requirements.

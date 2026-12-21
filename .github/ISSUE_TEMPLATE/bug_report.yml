@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a reproducible problem with Vezquill.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "Public issue. Remove credentials, private documents and personal paths. For security concerns, read the [security policy](https://github.com/helloSayanDeb/latex-editor/security/policy)."
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "Dashboard version, commit hash or public website"
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: How are you using Vezquill?
+      options:
+        - Terminal installer
+        - Release archive
+        - Git clone or source ZIP
+        - Public website
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and browser
+      description: Include the TeX distribution and engine for compilation issues.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a new project if possible. Include a minimal example for LaTeX issues.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+      description: Include the exact error message with sensitive details removed.
+    validations:
+      required: true

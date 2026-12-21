@@ -33,7 +33,9 @@ Run `node tests/landing-demo-browser-tests.cjs` with Playwright and `VEZQUILL_TE
 
 ## Windows release testing
 
-Run **Actions → Windows installer round trip → Run workflow** on GitHub before a Windows release. This manual workflow checks installation, launch, removal and reinstallation on disposable Windows runners. The published bootstrap case downloads from `main` even when you select another branch.
+On a disposable Windows account, run `node tests/removal-menu-tests.cjs` alongside the runtime and wizard checks above. Test the Windows release archive and the published PowerShell installer separately. Record the selected Node.js runtime and TeX distribution.
+
+Launch Vezquill from Start, compile a sample paper and save it. Choose **Uninstall and keep my work**, reinstall and reopen the paper. Test **Remove everything** only with disposable data. Verify that the shortcuts are removed and independently installed tools remain available.
 
 ## Source layout
 
@@ -67,7 +69,7 @@ npm run qa -- --api --browser
 
 The last command requires an isolated running server, Playwright/Chromium, Git and the required TeX engines/packages. Use `VEZQUILL_TEST_URL`, `VEZQUILL_TEST_DATA_DIR`, `VEZQUILL_TEST_TEX_BIN` and `VEZQUILL_PLAYWRIGHT_PATH` to point at those prerequisites. Ordinary tests do not make paid AI calls; live model/crawler checks are opt-in.
 
-See [QA results](QA_REPORT.md), [workspace guide](FEATURE_AUDIT.md), [paper-review setup](PAPER_REVIEW_GUIDE.md).
+See [QA results](QA_REPORT.md), [workspace guide](WORKSPACE_GUIDE.md), [paper-review setup](PAPER_REVIEW_GUIDE.md).
 
 ## Release archives
 

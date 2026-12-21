@@ -1,0 +1,14 @@
+name: Request a private security contact
+description: Ask for a private reporting channel without disclosing the issue.
+title: "Request for a private security contact"
+body:
+  - type: markdown
+    attributes:
+      value: "This issue is public. Leave the title unchanged and do not include technical details, links or attachments."
+  - type: checkboxes
+    id: contact
+    attributes:
+      label: Private contact
+      options:
+        - label: Please provide a private channel for a security report.
+          required: true
