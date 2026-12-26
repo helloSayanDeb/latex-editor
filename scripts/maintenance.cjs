@@ -210,7 +210,9 @@ async function stageReleaseFromAsset(release, expectedVersion, receipt, root, te
     throw Error('Missing platform release.');
   }
   const resolvedCommit = await resolveReleaseCommit(release);
-  const installed = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  const installedPackage = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const installed = installedPackage.version;
+  const publishedBuild = Number(/\(Build ([1-9]\d{0,7})\)$/.exec(asset.label || '')?.[1] || 1);
   const diff = compareVersions(expectedVersion, installed);
   const alreadyInstalled = !diff && (
     receipt.releaseDigest
@@ -240,6 +242,9 @@ async function stageReleaseFromAsset(release, expectedVersion, receipt, root, te
   if (!fresh.files.has('package.json') || JSON.parse(fs.readFileSync(path.join(stage, 'package.json'), 'utf8')).version !== expectedVersion) {
     throw Error('Unexpected release version.');
   }
+  const build = JSON.parse(fs.readFileSync(path.join(stage, 'package.json'), 'utf8')).vezquillBuild ?? 1;
+  if (build !== publishedBuild) throw Error('Release build number does not match the verified archive.');
+  if (!diff && build <= (installedPackage.vezquillBuild ?? 1)) throw Error('Choose a newer build.');
   const startText = fs.existsSync(path.join(stage, 'START-HERE.txt')) ? fs.readFileSync(path.join(stage, 'START-HERE.txt'), 'utf8') : '';
   const startRev = /^Source revision ([a-f0-9]{40})$/m.exec(startText)?.[1] || null;
   const bundle = parseBundleInfo(stage);

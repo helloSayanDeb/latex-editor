@@ -1,4 +1,10 @@
-Vezquill 2.0.10 updates private compiler setup and makes it easier to reinstall without losing papers or conversations.
+Vezquill 2.0.10 Build 2 adds numbered updates and improves Windows setup and removal.
+
+## Build 2
+
+- **Updates.** Compare the installed and published build numbers on the dashboard. For the same version, the updater accepts only a higher build and checks that the verified archive matches its published build number.
+- **Windows setup.** Slow MiKTeX downloads get more time while files are still growing. The dashboard opens a visible uninstall window and the uninstaller cleans up Vezquill shortcuts and installation files.
+- **Original release.** The [first 2.0.10 build](https://github.com/helloSayanDeb/latex-editor/commit/c7cb375da89debcd5f4ddfb062959d93231391b8) counts as Build 1.
 
 ## What's new
 
@@ -20,9 +26,9 @@ Extract the entire archive, including hidden files, to a writable folder. Setup 
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/SHA256SUMS.txt) · [Installation guide](https://github.com/helloSayanDeb/latex-editor/blob/v2.0.10/README.md#install-vezquill)
 
-## Upgrading from 2.0.9
+## Upgrading
 
-Save open papers and back up your projects. In the local dashboard, select **Check for updates**, then **Update now**. If Windows setup stopped before the dashboard opened, rerun the Windows bootstrap from the installation guide.
+Save open papers and back up your projects. In the local dashboard, select **Check for updates**. Choose **Install published build** on the original 2.0.10 dashboard or **Update now** on 2.0.9. Keep the tab open during the restart. Future builds appear under **Install latest fixes**.
 
 ## Verification
 

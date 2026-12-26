@@ -4,6 +4,8 @@ export default function Page(){
   return <main className="guide-page">
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
+    <h2>2.0.10 · Build 2</h2>
+    <p>The dashboard compares build numbers within the same version. Windows setup handles slow MiKTeX downloads and opens the uninstall menu in a visible terminal. Uninstall also cleans up shortcuts and private installation files.</p>
     <h2>2.0.10 · Private compilers and recovery</h2>
     <p>Install portable compilers from official sources, manage the Mac installation in one folder and reinstall while keeping papers and chats. Chat imports preserve conflicting conversations and skip identical copies.</p>
     <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.10">Download Vezquill 2.0.10</a></p>

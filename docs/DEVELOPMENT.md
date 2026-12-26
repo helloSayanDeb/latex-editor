@@ -31,6 +31,12 @@ Use `npm ci` with development dependencies and `npm run build` or `npm run dev` 
 
 Run `node tests/landing-demo-browser-tests.cjs` with Playwright and `VEZQUILL_TEST_URL` pointing to a running test instance. The test reads the downloaded PDF to verify edits and checks the missing-package prompt, setup handoff and syntax-error recovery.
 
+## Release numbering
+
+For small UI corrections, increment `vezquillBuild` in `package.json` and replace the platform archives and checksums together. Keep the filenames stable. Set each GitHub archive label to the filename followed by ` (Build N)`, where N matches the packaged build. Unnumbered archives count as build 1. Record the revision in the release history and keep the version tag aligned with the published source.
+
+For significant fixes and security changes, increment the patch version. For new features, increment the minor version. Reset the build to 1 with each new version.
+
 ## Windows release testing
 
 On a disposable Windows account, run `node tests/removal-menu-tests.cjs` alongside the runtime and wizard checks above. Test the Windows release archive and the published PowerShell installer separately. Record the selected Node.js runtime and TeX distribution.

@@ -1,5 +1,9 @@
 # Vezquill verification
 
+## 2.0.10 Build 2 - Windows x64 - 26 December 2026
+
+Chromium checks covered the same-version update prompt, offline behavior, unreleased commits and automatic reconnection after a simulated restart. The maintenance tests exercise build ordering and reject a mismatch between the published label and the archive.
+
 ## 2.0.10 - Windows x64 - 21 December 2026
 
 All 30 automated groups passed, including update rollback, runtime recovery, package manager selection and saved conversation imports. In Chromium, dashboard checks covered offline behavior, unpublished commits, release installation requests and reconnecting after a simulated restart.

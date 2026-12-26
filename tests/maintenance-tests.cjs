@@ -4,7 +4,7 @@ const {outputs}=require('../scripts/workspace-install.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),zlib=require('node:zlib'),Module=require('node:module'),ts=require('typescript');
 const {execFileSync}=require('node:child_process');
-const {version:pkgVersion}=require('../package.json');
+const {version:pkgVersion,vezquillBuild}=require('../package.json');
 
 function loadTS(file){
   const filename=path.resolve(file),m=new Module(filename,module);
@@ -78,11 +78,19 @@ async function test(){
   const {POST:checkUpdates}=loadTS('src/app/api/updates/route.ts');
   const suffix={win32:'Windows.zip',darwin:'macOS.tar.gz',linux:'Linux.tar.gz'}[process.platform];
   const assetName='Vezquill-'+pkgVersion+'-'+suffix;
+  const nextLabel='Archive (Build '+(vezquillBuild+1)+')';
   const newerDigest='sha256:'+'b'.repeat(64);
   const assetUrl='https://github.com/helloSayanDeb/latex-editor/releases/download/v'+pkgVersion+'/'+assetName;
-  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,body:'Release notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
+  const higherBuild=global.fetch;
+  for(const label of [undefined,'Archive (Build 1)','Archive (Build '+vezquillBuild+')','Archive (Build -1)']){
+    global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,assets:[{name:assetName,label,digest:newerDigest,browser_download_url:assetUrl}]});
+    assert.equal((await (await checkUpdates()).json()).differentBuild,false);
+  }
+  global.fetch=higherBuild;
   const diffRes=await (await checkUpdates()).json();
   assert.equal(diffRes.ok,true);
+  assert.equal(diffRes.availableBuild,vezquillBuild+1);
   assert.equal(diffRes.newer,false);
   assert.equal(diffRes.differentBuild,true);
   assert.equal(diffRes.installable,true);
@@ -98,12 +106,12 @@ async function test(){
 
   // Verify bundle/bootstrap commit SHA (target_commitish) matches or differs accurately
   const commitSha='c'.repeat(40);
-  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:commitSha,body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:commitSha,body:'Release notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
   process.env.VEZQUILL_REVISION=commitSha;
   assert.equal((await (await checkUpdates()).json()).differentBuild,false);
   process.env.VEZQUILL_REVISION='d'.repeat(40);
   assert.equal((await (await checkUpdates()).json()).differentBuild,true);
-  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Release notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
   assert.equal((await (await checkUpdates()).json()).differentBuild,true);
 
   // Verify /git/ref/tags peel + /compare/{rev}...main + Release preference + /commits/main fallback
@@ -114,7 +122,7 @@ async function test(){
   process.env.VEZQUILL_REVISION=peeledSha;
   process.env.VEZQUILL_ASSET_DIGEST=newerDigest;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'tag',sha:tagObjSha}});
     if(url.endsWith('/git/tags/'+tagObjSha))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'+peeledSha+'...main'))return Response.json({status:'ahead',ahead_by:2,commits:[{sha:'4'.repeat(40)},{sha:mainFixSha}]});
@@ -131,7 +139,7 @@ async function test(){
   process.env.VEZQUILL_REVISION=peeledSha;
   process.env.VEZQUILL_ASSET_DIGEST=newerDigest;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Notes',assets:[{name:assetName,digest:altDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:'main',body:'Notes',assets:[{name:assetName,label:nextLabel,digest:altDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:mainFixSha}});
     if(url.includes('/compare/'+peeledSha+'...main'))return Response.json({status:'ahead',ahead_by:1,commits:[{sha:mainFixSha}]});
     return new Response(null,{status:404});
@@ -144,7 +152,7 @@ async function test(){
   process.env.VEZQUILL_REVISION='b'.repeat(40);
   delete process.env.VEZQUILL_ASSET_DIGEST;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'))return new Response(null,{status:404});
     if(url.endsWith('/commits/main'))return Response.json({sha:peeledSha});
@@ -156,7 +164,7 @@ async function test(){
 
   // When /compare fails and mainSha !== releaseCommitSha, fallback detects mainUpdate cleanly
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'))return new Response(null,{status:404});
     if(url.endsWith('/commits/main'))return Response.json({sha:mainFixSha});
@@ -170,7 +178,7 @@ async function test(){
   process.env.VEZQUILL_REVISION=mainFixSha;
   delete process.env.VEZQUILL_ASSET_DIGEST;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'))return new Response(null,{status:503});
     if(url.endsWith('/commits/main'))return Response.json({sha:mainFixSha});
@@ -183,7 +191,7 @@ async function test(){
   process.env.VEZQUILL_REVISION=peeledSha;
   process.env.VEZQUILL_ASSET_DIGEST=newerDigest;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'+peeledSha+'...main'))return Response.json({status:'ahead',ahead_by:300,commits:[{sha:'4'.repeat(40)}]});
     if(url.endsWith('/commits/main'))return Response.json({sha:mainFixSha});
@@ -198,7 +206,7 @@ async function test(){
   process.env.VEZQUILL_REVISION=mainFixSha;
   delete process.env.VEZQUILL_ASSET_DIGEST;
   global.fetch=async url=>{
-    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+    if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v'+pkgVersion,target_commitish:peeledSha,body:'Notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:peeledSha}});
     if(url.includes('/compare/'+mainFixSha+'...main'))return Response.json({status:'identical',ahead_by:0,commits:[]});
     return new Response(null,{status:404});
@@ -221,7 +229,7 @@ async function test(){
   ledger.save(instRoot,{...ledger.read(instRoot),revision:'b'.repeat(40),sourceManifestHash:hash(manifestText),outputs:outputs.map(name=>({name})),components:[{id:'workspace',status:'installed'}]});
   const cacheDir=ledger.claim(instRoot,'npm-cache');
   const major=Number(pkgVersion.split('.')[0]);
-  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,body:'Release notes',assets:[{name:assetName,digest:newerDigest,browser_download_url:assetUrl}]});
+  global.fetch=async()=>Response.json({tag_name:'v'+pkgVersion,body:'Release notes',assets:[{name:assetName,label:nextLabel,digest:newerDigest,browser_download_url:assetUrl}]});
   await assert.rejects(maintain(instRoot,(major-1)+'.0.0'),/Choose the current release or a newer version/);
   await assert.rejects(maintain(instRoot,pkgVersion),/already installed/);
 
@@ -317,7 +325,7 @@ async function test(){
   const relDir=path.join(dir,'rel-src');
   const relSha='5'.repeat(40);
   const relFiles={
-    'package.json':JSON.stringify({version:pkgVersion}),
+    'package.json':JSON.stringify({version:pkgVersion,vezquillBuild:2}),
     'package-lock.json':'{}',
     'scripts/setup-wizard.cjs':'// rel-v3',
     'scripts/update-source.cjs':'// rel-upd',
@@ -331,16 +339,19 @@ async function test(){
   const relArchivePath=path.join(dir,'release-bundle.tar.gz');
   execFileSync('tar',['-czf',relArchivePath,'-C',relDir,'.'],{windowsHide:true});
   const relBytes=fs.readFileSync(relArchivePath);
+  let relLabel='Archive (Build 3)';
   const relDigest='sha256:'+hash(relBytes);
   global.fetch=async url=>{
     if(url.endsWith('/releases/latest'))return Response.json({
       tag_name:'v'+pkgVersion,target_commitish:'main',
-      assets:[{name:assetName,size:relBytes.length,digest:relDigest,browser_download_url:assetUrl}],
+      assets:[{name:assetName,label:relLabel,size:relBytes.length,digest:relDigest,browser_download_url:assetUrl}],
     });
     if(url.endsWith('/git/ref/tags/v'+pkgVersion))return Response.json({object:{type:'commit',sha:relSha}});
     if(url===assetUrl){const r=new Response(relBytes,{status:200});Object.defineProperty(r,'url',{value:url});return r;}
     return new Response(null,{status:404});
   };
+  await assert.rejects(maintain(instRoot,pkgVersion,null,fakeBuild),/build number does not match/);
+  relLabel='Archive (Build 2)';
   await maintain(instRoot,pkgVersion,null,fakeBuild);
   const afterRelRec=ledger.read(instRoot);
   assert.equal(afterRelRec.revision,relSha);

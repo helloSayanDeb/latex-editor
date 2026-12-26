@@ -8,7 +8,7 @@ import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { version } from '../../package.json';
+import { version, vezquillBuild } from '../../package.json';
 import Link from 'next/link';
 import { ArrowUpRight, Copy, Loader2, Plus, Power, RefreshCw, Settings } from 'lucide-react';
 import { Logo } from '@/components/Logo';
@@ -70,7 +70,7 @@ function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:
   const [manualStatus,setManualStatus]=useState('');
   const [reloading,setReloading]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [result,setResult]=useState<{available:string;newer:boolean;differentBuild?:boolean;mainUpdate?:boolean;mainAheadBy?:number;installable?:boolean;notes?:string} | null>(null);
+  const [result,setResult]=useState<{available:string;availableBuild?:number;newer:boolean;differentBuild?:boolean;mainUpdate?:boolean;mainAheadBy?:number;installable?:boolean;notes?:string} | null>(null);
   const [error,setError]=useState('');
   useEffect(()=>{
     if(!notice)return;
@@ -159,13 +159,14 @@ function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:
     }
   }
   async function maintain(target:string|null){
-    const actionLabel=target ? 'install v'+target : 'rebuild this installation';
+    const releaseName='v'+target+(result?.availableBuild?' Build '+result.availableBuild:'');
+    const actionLabel=target ? 'install '+releaseName : 'rebuild this installation';
     const keepCopy=system?.idleShutdown
       ? 'Keep this tab open — rebuilding typically takes 45–120 seconds, and Vezquill will restart and reload automatically.'
       : 'Keep this tab and the terminal open — rebuilding typically takes 45–120 seconds, and Vezquill will restart automatically.';
     if(!system?.managed||busy)return;
     const confirmed=await askUpdate({
-      title: target ? `Install v${target}?` : 'Repair installation?',
+      title: target ? `Install ${releaseName}?` : 'Repair installation?',
       message: `Save your work in every tab first. Stop Vezquill and ${actionLabel}? ${keepCopy}`,
       confirmLabel: target ? 'Install & restart' : 'Repair & restart',
       cancelLabel: 'Cancel',
@@ -239,15 +240,15 @@ function UpdateCheck({system, stopHeartbeat}:{system:System|null; stopHeartbeat:
     </div>;
   }
   return <div className="home-actions dashboard-updates" aria-live="polite">
-    <span>Installed v{version}</span>
+    <span>Installed v{version} · Build {vezquillBuild}</span>
     <button className="btn-secondary" disabled={!online || busy} onClick={check}>
       {busy?'Checking GitHub…':'Check for updates'}
     </button>
     {last && <small>Last checked {last}</small>}
     {system?.managed && <button className="btn-secondary" disabled={!online||busy} onClick={()=>maintain(null)} title="Rebuild the current files without downloading a release">Repair installation</button>}
     {!online?'Offline — connect to check releases.':error || (result && <>
-      <span>Latest release v{result.available} · {(result.newer||result.differentBuild)&&!result.installable?'Verified download unavailable':result.newer?'Update available':result.differentBuild?'Published archive differs from this installation':'No newer release'}</span>
-      {!result.newer && result.installable===true && result.differentBuild && system?.managed && <button className="btn-secondary" disabled={busy} onClick={()=>maintain(result.available)}>Install published build</button>}
+      <span>Latest release v{result.available} · Build {result.availableBuild ?? 1} · {(result.newer||result.differentBuild)&&!result.installable?'Verified download unavailable':result.newer?'Update available':result.differentBuild?'New fixes available':'No newer release'}</span>
+      {!result.newer && result.installable===true && result.differentBuild && system?.managed && <button className="btn-secondary" disabled={busy} onClick={()=>maintain(result.available)}>Install latest fixes</button>}
       {!result.newer && result.mainUpdate && <a href="https://github.com/helloSayanDeb/latex-editor/commits/main" target="_blank" rel="noopener noreferrer">View unreleased commits ↗</a>}
       {result.notes && <ReleaseNotes notes={result.notes} version={result.available}/>}
       {result.newer && result.installable===true && system?.managed && <button className="btn-primary" disabled={busy} onClick={()=>maintain(result.available)}>Update now</button>}

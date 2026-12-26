@@ -1,5 +1,5 @@
 import {readRequestText,acquireJob} from '@/lib/request-limits';
-import { version } from '../../../../package.json';
+import { version, vezquillBuild } from '../../../../package.json';
 
 const GITHUB_HEADERS = {
   Accept: 'application/vnd.github+json',
@@ -77,6 +77,8 @@ export async function POST() {
       ? release.assets.find((item: { name: string; digest?: string }) => item.name === 'Vezquill-' + available + '-' + suffix)
       : undefined;
 
+    // The label belongs to the individual platform archive. Unnumbered releases are build 1.
+    const availableBuild = Number(/\(Build ([1-9]\d{0,7})\)$/.exec(asset?.label || '')?.[1] || 1);
     const rev = process.env.VEZQUILL_REVISION || '';
     const isCommitRev = SHA_RE.test(rev);
     const installedDigest = process.env.VEZQUILL_ASSET_DIGEST || '';
@@ -126,7 +128,7 @@ export async function POST() {
     const legacyDigestMatch = Boolean(assetHash && assetHash === rev);
     const commitMatch = Boolean(releaseCommitSha && releaseCommitSha === rev);
     const differentBuild =
-      diff === 0 &&
+      diff === 0 && availableBuild > vezquillBuild &&
       process.env.VEZQUILL_MANAGED === '1' &&
       !sameDigest &&
       !isIdenticalToMain &&
@@ -139,7 +141,7 @@ export async function POST() {
 
     return Response.json({
       ok: true,
-      available,
+      available, availableBuild,
       newer: diff > 0,
       installable: Boolean(assetDigest && suffix && asset?.browser_download_url ===
         'https://github.com/helloSayanDeb/latex-editor/releases/download/'+tag+'/'+asset.name),

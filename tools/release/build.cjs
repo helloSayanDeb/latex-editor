@@ -13,7 +13,8 @@ const tar = (...args) => execFileSync('tar', args, {encoding:'utf8'});
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 assert(!git('status','--porcelain').trim(), 'Commit changes before packaging.');
 const revision = git('rev-parse','HEAD').trim();
-const version = JSON.parse(git('show',revision+':package.json')).version;
+const {version,vezquillBuild} = JSON.parse(git('show',revision+':package.json'));
+assert(Number.isSafeInteger(vezquillBuild) && vezquillBuild>0 && vezquillBuild<1e8);
 assert.match(version,/^\d+\.\d+\.\d+$/);
 fs.mkdirSync('tmp',{recursive:true});
 const dir = fs.mkdtempSync('tmp/release-');
@@ -45,7 +46,7 @@ for (const [platform,label,format,launcher,instruction] of targets) {
   const archive = output+'/'+file;
   const paths = tracked.filter(name => included(name,platform) && !generated.includes(name));
   fs.writeFileSync(source+'/START-HERE.txt',[
-    'Vezquill '+version,'Source revision '+revision,'',
+    'Vezquill '+version,'Source revision '+revision,'Build '+vezquillBuild,'',
     'Extract the entire archive, including hidden files, to a writable folder.',
     instruction,'Choose Install and run. Setup requires internet access.',
     'See README.md for updates, storage and uninstallation.','',

@@ -84,9 +84,9 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 ### Updating a managed installation
 
-**Already using a managed installation?** Save your work in every tab. Choose **Check for updates** and select **Update now** for a newer release or **Install published build** for a refreshed archive. The dashboard offers only published downloads with a SHA-256 digest for your platform. Unreleased commits are available to read on GitHub.
+**Already using a managed installation?** Save your work in every tab and choose **Check for updates**. Select **Update now** for a newer version or **Install latest fixes** for a higher build of the same version. The original 2.0.10 dashboard calls this **Install published build**. The dashboard offers only published downloads with a SHA-256 digest for your platform.
 
-On the dashboard, choose **Check for updates** while online. **Repair installation** rebuilds the installed version without needing a new archive.
+**Repair installation** rebuilds the installed version without needing a new archive.
 
 Save your work and stop the local server. Open setup and choose **Reinstall latest**. On older installations, rerun the website installation command once and answer **Y** when asked to download the latest Vezquill. Answer **N** to open the old setup menu instead.
 
