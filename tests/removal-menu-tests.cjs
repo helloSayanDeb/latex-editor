@@ -51,6 +51,15 @@ try {
     const id = crypto.randomUUID();
     const base = path.join(app,'toolchains',id);
     const runtime = path.join(base,'node');
+    const owned = ['tiny','miktex','texlive','npm-cache','node'].map(id=>({id,kind:'directory',path:path.join(base,id),status:'installed'}));
+    const external = path.join(local,'Independent TeX','pdflatex.exe');
+    fs.mkdirSync(path.dirname(external),{recursive:true});
+    fs.writeFileSync(external,'independent');
+    for (const tool of owned) {
+      fs.mkdirSync(tool.path,{recursive:true});
+      fs.writeFileSync(path.join(tool.path,'.vezquill-owner'),id);
+      fs.writeFileSync(path.join(tool.path,'fixture'),'owned');
+    }
     const old = path.join(app,'toolchains',crypto.randomUUID());
     const projects = path.join(root,'projects');
     const chats = path.join(app,'chat-history');
@@ -72,6 +81,7 @@ try {
     // Substitute terminal input only. Run the actual CMD, PowerShell and Node removal chain.
     fs.appendFileSync(path.join(root,'scripts/setup-terminal.cjs'),String.raw`
       const mode=process.env.TEST_MODE;
+      if(mode==='keep')Object.defineProperty(process.stdout,'isTTY',{value:true});
       module.exports.choose=async (_,choices)=>{
         require('node:assert/strict').deepEqual(choices.map(item=>item.value),['keep','erase','cancel']);
         return ['cancel','keep'].includes(mode)?mode:'erase';
@@ -85,7 +95,7 @@ try {
     fs.writeFileSync(path.join(root,'.vezquill-source.sha256'),manifest);
     fs.writeFileSync(path.join(root,'.vezquill-install.json'),JSON.stringify({
       id,root,schema:1,sourceManifestHash:hash(manifest),
-      components:[{id:'node',kind:'directory',path:runtime,status:'installed'}],
+      components:owned,
     }));
     for(const folder of [old,base])fs.writeFileSync(path.join(folder,'.vezquill-root'),root);
     fs.writeFileSync(path.join(runtime,'.vezquill-owner'),id);
@@ -93,14 +103,18 @@ try {
     fs.writeFileSync(path.join(projects,'saved.tex'),'paper');
     fs.writeFileSync(path.join(chats,'saved.json'),'chat');
     if(mode==='unrelated')fs.writeFileSync(path.join(root,'notes.txt'),'untouched');
+    const started=Date.now();
     const result=spawnSync(process.env.ComSpec,['/d','/s','/c','""'+path.join(root,'Vezquill Setup.cmd')+'" --uninstall"'],{
       cwd:mode==='locked'?root:local,windowsVerbatimArguments:true,encoding:'utf8',timeout:30000,windowsHide:true,
       env:{...process.env,LOCALAPPDATA:local,VEZQUILL_DATA_DIR:'',VEZQUILL_CHAT_HISTORY_DIR:'',
         VEZQUILL_PORT:'28547',TEMP:temp,TMP:temp,TEST_MODE:mode},
     });
     assert.equal(result.status,0,result.stdout+result.stderr);
+    if(mode==='keep')assert(Date.now()-started>=5000,'interactive summary closed too early');
     const cancelled=['cancel','wrong'].includes(mode);
-    assert.equal(fs.existsSync(runtime),cancelled,mode);
+    for(const tool of owned) assert.equal(fs.existsSync(tool.path),cancelled,mode+' '+tool.id);
+    assert.equal(fs.readFileSync(external,'utf8'),'independent');
+    assert.deepEqual(fs.readdirSync(temp).filter(name=>name.startsWith('vezquill-uninstall-')),[]);
     assert.equal(fs.existsSync(path.join(root,'Vezquill Setup.cmd')),cancelled,mode);
     for(const saved of [path.join(projects,'saved.tex'),path.join(chats,'saved.json')])
       assert.equal(fs.existsSync(saved),cancelled||mode==='keep',mode);

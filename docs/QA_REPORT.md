@@ -1,5 +1,16 @@
 # Vezquill verification
 
+## 2.0.10 Build 4 - Windows x64 - 26 December 2026
+
+Production build and 30 QA groups passed. TypeScript and lint passed. npm audit reported zero known vulnerabilities after the parse5 update.
+
+- Windows fixtures exercised interrupted bootstrap recovery, reinstall with a retained paper, failed-update rollback and temporary helper cleanup.
+- The uninstall tests used temporary toolchain directories for Node, npm cache, MiKTeX, TinyTeX and TeX Live. They checked cancellation, invalid confirmation, preservation, full removal, locked folders, independent software and the five-second interactive summary.
+- Node read and wrote a 422-character path on a Windows system with long paths enabled. This test covers Node file access only.
+- An isolated TinyTeX catalog query reported GPG unavailable. The package tests reproduce that diagnostic and verify the warning. The distribution still controls repository verification.
+
+Native macOS and Linux installations were not tested in this run.
+
 ## 2.0.10 Build 3 - Windows x64 - 26 December 2026
 
 All 30 QA groups passed. Chromium tests used simulated package responses to check cancellation, timed installation, retry, ambiguous matches and background alerts. Shutdown tests checked centering and tab isolation.

@@ -157,6 +157,8 @@ async function uninstallManaged(root,data,removeInstallation) {
   await showOutro('Vezquill uninstalled.' + (result==='retry'
     ? ' Close terminals in the installation folder. Windows will retry removing empty folders for one minute.'
     : fs.existsSync(folder) ? ' Remaining files kept in ' + folder : ' Installation folder removed.'));
+  // Keep the result readable in a terminal opened by the dashboard.
+  if (process.stdout.isTTY) await new Promise(resolve => setTimeout(resolve, 5000));
   return true;
 }
 

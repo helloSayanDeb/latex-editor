@@ -44,7 +44,7 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
   if(fail)return callback(Object.assign(new Error('permission denied'),{stderr:'permission denied'}));
   if(updateRequired)return callback(Object.assign(new Error('failed'),{stdout:'tlmgr itself needs to be updated',stderr:'operation stopped'}));
   if(silentFailure && args.includes('install'))return callback(null,{stdout:'',stderr:'texmf-dist is not writable'});
-  callback(null,{stdout:args.includes('list')?catalog:args.includes('search')?'pgf:\n texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty\n':'installed',stderr:''});
+  callback(null,{stdout:args.includes('list')?catalog:args.includes('search')?'pgf:\n texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty\n':'installed',stderr:args.includes('search')?'tlmgr.pl: package repository https://example.org (not verified: gpg unavailable)':''});
  }}});
  // A callback mock must expose the same promisified shape as native execFile.
  // The shim above returns a single object, which promisify preserves.
@@ -82,7 +82,7 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  assert(!calls.some(c=>c.args.includes('search')));
  assert.equal(manager.packageProgress('[2/3, 00:10/00:20] install: pgf [200k]').current,2);
  assert.equal(manager.packageProgress('Installing package amsfonts...').package,'amsfonts');
- const tl=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.equal(tl.distribution,'TeX Live');assert.deepEqual(tl.packages,['pgf']);assert(calls.some(call=>call.args.includes('/tikz\\.sty$')));await manager.installPackages(tl.token,['pgf']);
+ const tl=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.match(tl.note,/GPG was unavailable/);assert.equal(tl.distribution,'TeX Live');assert.deepEqual(tl.packages,['pgf']);assert(calls.some(call=>call.args.includes('/tikz\\.sty$')));await manager.installPackages(tl.token,['pgf']);
  const beforeSearch=calls.length;
  const batch=await manager.lookupPackages("pdflatex",["tikz.sty","not-here.sty"]);
  assert.deepEqual(batch.matches,{"tikz.sty":["pgf"],"not-here.sty":[]});

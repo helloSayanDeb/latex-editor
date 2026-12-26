@@ -48,7 +48,7 @@ export function packageProgress(line:string):Progress|undefined{
   const id=mi?.[2].replace(/\.+$|\.tar\.(?:xz|lzma|bz2)$/i,'');
   if(mi&&id&&PACKAGE_ID.test(id))return {message:mi[1]+' '+id,package:id};
 }
-async function run(manager: Manager, args: string[], install = false, report?:Report, signal?:AbortSignal): Promise<string> {
+async function run(manager: Manager, args: string[], install = false, report?:Report, signal?:AbortSignal, onUnsigned?:()=>void): Promise<string> {
   let result: { stdout: string; stderr: string };
   try {
     const job = execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:5*60_000, maxBuffer:32*1024*1024, signal });
@@ -73,6 +73,7 @@ async function run(manager: Manager, args: string[], install = false, report?:Re
   }
   const log = result.stdout + '\n' + result.stderr;
   if (permissionError.test(log) || updateRequired.test(log) || unsupportedPackageCommand.test(log)) throw packageError(log);
+  if (/not verified:\s*gpg unavailable/i.test(log)) onUnsigned?.();
   return result.stdout;
 }
 function packageError(log: string, timedOut?: boolean): Error {
@@ -111,7 +112,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   }
   const dependencies:Record<string,string[]>={};
   const present:string[]=[];
-  let online=false;
+  let online=false, unsigned=false;
   let matches: Record<string,string[]>;
   const sizes:Record<string,number>={};
   let legacy = false;
@@ -163,7 +164,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
       online=true;
       const names = unresolved.map(file => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
       const pattern = names.length === 1 ? names[0] : '(?:'+names.join('|')+')';
-      const catalog = await run(manager, ['search','--global','--file','/'+pattern+'$'],false,undefined,signal);
+      const catalog = await run(manager, ['search','--global','--file','/'+pattern+'$'],false,undefined,signal,()=>{unsigned=true;});
       for(const file of unresolved){
         const ids=texliveFilePackages(catalog,file);
         matches[file]=ids;
@@ -178,7 +179,7 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
   const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
-  return { token, dependencies, present, distribution:manager.kind, matches, packages, sizes:Object.fromEntries(packages.filter(id=>sizes[id]>0).map(id=>[id,sizes[id]])), note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':online?'Checked the configured repository with tlmgr.':'Checked locally without contacting a repository.', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  return { token, dependencies, present, distribution:manager.kind, matches, packages, sizes:Object.fromEntries(packages.filter(id=>sizes[id]>0).map(id=>[id,sizes[id]])), note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':unsigned?'TeX Live Manager reported that GPG was unavailable. It could not verify the repository signature.':online?'Checked the configured repository with tlmgr.':'Checked locally without contacting a repository.', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
 export async function installPackages(token: unknown, input: unknown, report?:Report) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;

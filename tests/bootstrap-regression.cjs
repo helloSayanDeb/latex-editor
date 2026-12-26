@@ -35,12 +35,14 @@ try{
  assert.throws(()=>run('unexpected'));
  assert.equal(fs.readFileSync(demo,'utf8'),'user content');
  fs.unlinkSync(demo);
- run('first');
- const record=()=>JSON.parse(fs.readFileSync(path.join(target,'.vezquill-install.json'),'utf8').replace(/^\uFEFF/,''));
- const id=record().id;
+ // Reinstall into the remaining projects tree after "keep my work".
  const paper=path.join(target,'projects','paper','main.tex');
  fs.mkdirSync(path.dirname(paper),{recursive:true});
  fs.writeFileSync(paper,'preserve');
+ run('first');
+ assert.equal(fs.readFileSync(paper,'utf8'),'preserve');
+ const record=()=>JSON.parse(fs.readFileSync(path.join(target,'.vezquill-install.json'),'utf8').replace(/^\uFEFF/,''));
+ const id=record().id;
  const point='Write-VqAtomic $oldManifest ([IO.File]::ReadAllBytes($manifest))';
  assert(script.includes(point));
  const abandoned=path.join(path.dirname(target),'.vq-1234abcd');

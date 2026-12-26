@@ -1,4 +1,10 @@
-Vezquill 2.0.10 Build 3 improves package discovery and recovery.
+Vezquill 2.0.10 Build 4 updates the HTML parser and improves package and uninstall feedback.
+
+## Build 4
+
+- Updated parse5 to 8.1.1 to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
+- Online package searches now report when TeX Live Manager cannot verify the repository signature because GPG is unavailable.
+- The interactive uninstaller keeps its completion summary visible for five seconds.
 
 ## Build 3
 

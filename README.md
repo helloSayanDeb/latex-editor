@@ -52,6 +52,8 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 3. Choose whether to install into or update the standard Vezquill location (`%LOCALAPPDATA%\Vezquill\source`, preserving papers, settings and compilers while reusing verified Node and TeX runtimes), run portably in the extracted folder, or manage/uninstall existing installations and orphaned toolchains.
 4. Choose the TeX option that suits your work and select a default engine after the check completes. Vezquill opens at `http://127.0.0.1:2303/`.
 
+If Windows reports a path length error, use a short writable extraction path for the ZIP. Long path support depends on both Windows and the tools handling each file. See [download verification](docs/COMPILER_GUIDE.md#download-verification) for installer checks and package signature warnings.
+
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
 On Windows x64, choose **MiKTeX**, **TinyTeX** or **TeX Live**. Windows ARM64 offers portable TeX Live under x64 emulation. The official MiKTeX Essentials download temporarily includes TeXworks. Setup removes it before finishing. TinyTeX starts with TinyTeX-0 and adds the packages needed for all three engines. TeX Live offers **Minimal** and **Full** profiles.

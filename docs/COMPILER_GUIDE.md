@@ -1,5 +1,17 @@
 # How Vezquill compiles a paper
 
+## Download verification
+
+| Download | Integrity check |
+| --- | --- |
+| Vezquill desktop archives | SHA-256 from GitHub release metadata |
+| Windows private Node.js | SHA-256 from the Node.js distribution checksums |
+| Windows MiKTeX setup utility | Pinned SHA-256 from the [MiKTeX download page](https://miktex.org/download) |
+| TinyTeX | SHA-256 from the TinyTeX GitHub release |
+| TeX Live installer | SHA-512 from CTAN |
+
+A checksum from the same download service detects corruption but cannot independently authenticate that service. Subsequent package downloads use the selected distribution's package manager. TeX Live and TinyTeX use `tlmgr`. If a search reports that GPG is unavailable, the repository signature could not be verified. Vezquill does not install a system GPG executable. For manual review before installation, disable automatic package installation in Settings.
+
 ## Private compiler setup
 
 Vezquill downloads installers inside the recorded compiler directory and clears staging files after setup. Both uninstall options remove the recorded compiler tree. Existing distributions selected by path are outside this process.
