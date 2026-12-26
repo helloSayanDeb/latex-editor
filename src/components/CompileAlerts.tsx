@@ -1,9 +1,9 @@
 'use client';
-import {useEffect, useState} from 'react';
-import {version, vezquillBuild} from '../../package.json';
+import {useEffect, useRef, useState} from 'react';
+import {Bell, BellOff, MousePointer2, SlidersHorizontal} from 'lucide-react';
 
 const key = 'vezquill-compile-alerts';
-const build = version + '-' + vezquillBuild;
+
 
 export function StoppedTab() {
   const [remaining,setRemaining] = useState(5);
@@ -25,31 +25,103 @@ export function StoppedTab() {
 export function notifyCompile(message:string) {
   if (!document.hidden && document.hasFocus()) return;
   try {
-    if (localStorage.getItem(key)!=='on' || Notification.permission!=='granted') return;
+    if (localStorage.getItem(key)==='off' || Notification.permission!=='granted') return;
     const alert = new Notification('Vezquill', {body:message, icon:'/favicon.svg'});
     alert.onclick = () => { window.focus(); alert.close(); };
     window.addEventListener('focus', () => alert.close(), {once:true});
   } catch { /* Desktop alerts are optional. */ }
 }
 
-export function CompileAlerts({intro=false}:{intro?:boolean}) {
-  const [visible,show] = useState(!intro);
+
+export function NotificationGuide() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [permission,setPermission] = useState<NotificationPermission>('default');
+  const [remaining,setRemaining] = useState(10);
+  const [guide,setGuide] = useState(false);
+  const [host,setHost] = useState('');
+
+  useEffect(()=>{
+    const panel=dialog.current;
+    if(!panel || location.port!=='2303' || !('Notification' in window) || Notification.permission==='granted')return;
+    let interval:number|undefined;
+    const start=window.setTimeout(()=>{
+      if(Notification.permission==='granted')return;
+      setHost(location.host);
+      setPermission(Notification.permission);
+      panel.showModal();
+      const end=Date.now()+10000;
+      interval=window.setInterval(()=>{
+        const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+        setRemaining(left);
+        setPermission(Notification.permission);
+        if(!left || Notification.permission==='granted'){
+          window.clearInterval(interval);
+          panel.close();
+        }
+      },150);
+      // Only attempt an unsolicited browser prompt once per local origin.
+      // The guide can return on reload even if Chrome suppressed the request.
+      if(Notification.permission==='default'){
+        try {
+          if(!localStorage.getItem(key+'-requested')){
+            localStorage.setItem(key+'-requested','1');
+            void Notification.requestPermission().catch(()=>{});
+          }
+        } catch { /* The button below can still request permission. */ }
+      }
+    },0);
+    return ()=>{
+      window.clearTimeout(start);
+      window.clearInterval(interval);
+      panel.close();
+    };
+  },[]);
+
+  const blocked=permission==='denied';
+  const settings=blocked || guide;
+  const quiet=!settings && remaining<=5;
+  async function enable(){
+    try {
+      const result=await Notification.requestPermission();
+      if(result==='granted')localStorage.setItem(key,'on');
+      else setGuide(true);
+    } catch { setGuide(true); }
+  }
+  return <dialog className="notification-guide" ref={dialog} aria-labelledby="alerts-heading" aria-describedby="alerts-help" onCancel={e=>e.preventDefault()}>
+    <section>
+      <header><span><Bell size={16}/> Compilation alerts</span><span>Dashboard in {remaining}s</span></header>
+      <h2 id="alerts-heading">{blocked?'Notifications are blocked':'Know when your PDF is ready'}</h2>
+      <p>Get a desktop alert when a background compile finishes, fails or needs you to choose a package.</p>
+      <div className="alert-example" aria-hidden="true" key={settings?'settings':quiet?'quiet':'prompt'}>
+        <div className="alert-bar">{settings?<SlidersHorizontal size={17}/>:quiet?<BellOff size={17}/>:<Bell size={17}/>}
+          {settings?'Site controls':quiet?'Notifications blocked':'Notifications'} <small>· {host}</small>
+        </div>
+        <div className="alert-step">{settings?'Notifications':quiet?'Hidden request':'Show notifications?'}
+          <strong>{settings?'Allow':quiet?'Allow for this site':'Allow'}<MousePointer2 size={21}/></strong>
+        </div>
+      </div>
+      <p id="alerts-help">{settings?'Open site controls to the left of the address. Set Notifications to Allow, then reload if prompted.':quiet?'If Chrome shows “Notifications blocked” in the address bar, click it and choose “Allow for this site”.':'Choose Allow in the browser prompt. If no prompt appears, use the button below.'}</p>
+      {blocked?<button className="btn-primary" onClick={()=>window.location.reload()}>Reload after enabling</button>:
+        <button className="btn-primary" onClick={enable}>Enable notifications</button>}
+      {!blocked && <button className="alert-help" onClick={()=>setGuide(!guide)}>{guide?'Show prompt guide':'Show site settings guide'}</button>}
+    </section>
+  </dialog>;
+}
+
+export function CompileAlerts() {
   const [status,setStatus] = useState('');
   useEffect(()=>{
-    const start=window.setTimeout(()=>{
+    function sync(){
       if (!('Notification' in window)) return setStatus('Unavailable');
       try {
-        const enabled=Notification.permission==='granted' && localStorage.getItem(key)==='on';
+        const enabled=Notification.permission==='granted' && localStorage.getItem(key)!=='off';
         setStatus(enabled?'Enabled':Notification.permission==='denied'?'Blocked':'Off');
-        if (intro && !enabled && localStorage.getItem(key+'-seen')!==build) {
-          localStorage.setItem(key+'-seen',build);
-          show(true);
-        }
       } catch { setStatus('Unavailable'); }
-    },0);
-    const end=intro?window.setTimeout(()=>show(false),5000):undefined;
-    return ()=>{window.clearTimeout(start);window.clearTimeout(end);};
-  },[intro]);
+    }
+    const start=window.setTimeout(sync,0);
+    window.addEventListener('focus',sync);
+    return ()=>{window.clearTimeout(start);window.removeEventListener('focus',sync);};
+  },[]);
   async function toggle(){
     try {
       const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
@@ -58,8 +130,8 @@ export function CompileAlerts({intro=false}:{intro?:boolean}) {
       setStatus(enable?'Enabled':permission==='denied'?'Blocked':'Off');
     } catch { setStatus('Unavailable'); }
   }
-  if(!visible || !status)return null;
-  return <aside className={intro?'compile-intro':'control-row'} aria-label="Compilation notifications">
+  if(!status)return null;
+  return <aside className="control-row" aria-label="Compilation notifications">
     <span>Get alerts when a background compile finishes, fails or needs input.</span>
     {status==='Blocked'?<span>Notifications are blocked in browser settings.</span>:status==='Unavailable'?<span>Notifications unavailable.</span>:
       <button className="btn-secondary" onClick={toggle}>{status==='Enabled'?'Disable notifications':'Enable notifications'}</button>}

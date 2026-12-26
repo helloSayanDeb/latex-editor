@@ -8,7 +8,7 @@ import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { CompileAlerts, StoppedTab } from './CompileAlerts';
+import { NotificationGuide, StoppedTab } from './CompileAlerts';
 import { version, vezquillBuild } from '../../package.json';
 import Link from 'next/link';
 import { ArrowUpRight, Copy, Loader2, Plus, Power, RefreshCw, Settings } from 'lucide-react';
@@ -380,7 +380,7 @@ export default function Dashboard() {
         <p>If no window opens, run this command in {system?.platform==='win32'?'PowerShell':'Terminal'} after the server stops. The command opens the menu. It does not confirm removal.</p>
         {manualUninstall}
       </section> : <>
-        <CompileAlerts intro/>
+        <NotificationGuide/>
         <UpdateCheck system={system} stopHeartbeat={stopHeartbeat}/>
         {system?.lastUpdateError && <p role="alert">Last update attempt failed (previous build kept running): {system.lastUpdateError}</p>}
         <section className="home-heading">

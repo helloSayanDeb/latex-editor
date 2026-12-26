@@ -11,7 +11,32 @@
 .home-frame:has(> .server-stopped-card) > header {align-self:start}
 .home-frame > .server-stopped-card {width:min(100%,560px); max-width:100%; margin:20px auto; box-sizing:border-box; overflow-wrap:anywhere}
 .home-frame > .server-stopped-card h1 {font-size:clamp(24px,3vw,34px)}
-.compile-intro {position:fixed; bottom:24px; left:50%; transform:translateX(-50%); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; padding:16px; width:min(92vw,660px); z-index:35; background:#1b1c1d; color:#fafafa; border:1px solid var(--accent-text); box-shadow:0 8px 32px #0006; border-radius:14px}
+
+.notification-guide {
+  margin:auto; padding:0; width:min(530px,94vw); max-height:94dvh; overflow:auto;
+  border:1px solid #ffffff24; border-radius:20px; color:#faf7f2; background:#1b1c1e;
+  box-shadow:0 24px 100px #0009; font:15px/1.5 var(--font-ui);
+}
+.notification-guide::backdrop {background:#090a0bec;backdrop-filter:blur(9px)}
+.local-home:has(.notification-guide[open]) {overflow:hidden}
+.notification-guide section {padding:clamp(18px,4vw,32px)}
+.notification-guide header,.alert-step,.alert-bar,.notification-guide header span {display:flex;align-items:center;gap:9px}
+.notification-guide header,.alert-step {justify-content:space-between}
+.home-frame .notification-guide header {padding:0;border:0;color:var(--accent-text);font:12px/1.4 monospace}
+.home-frame .notification-guide h2 {font-size:clamp(24px,4vw,32px);line-height:1.12;letter-spacing:-.04em;margin:24px 0 10px}
+.home-frame .notification-guide p {color:#c4c4c5;margin:0 0 20px}
+.alert-example {border:1px solid #ffffff20;border-radius:12px;background:#111214;margin-bottom:18px;overflow:hidden;animation:guide-in .3s ease-out}
+.alert-bar {color:var(--accent-text);padding:12px 16px;border-bottom:1px solid #ffffff16;font-size:14px;flex-wrap:wrap}
+.alert-bar small {color:#aaa}
+.alert-step {padding:20px 16px;font-size:14px}
+.alert-step strong {position:relative;border:1px solid currentColor;color:var(--accent-text);padding:6px 14px;border-radius:20px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.alert-step svg {position:absolute;right:5px;bottom:-10px;fill:white;color:#111;animation:guide-pointer 2.4s ease-in-out infinite}
+.alert-help {color:var(--accent-text);padding:10px;background:none;border:0;cursor:pointer;font:inherit;font-size:14px}
+.alert-help:hover {text-decoration:underline}
+@keyframes guide-in {from {opacity:0;transform:translateY(5px)}}
+@keyframes guide-pointer {0%,100% {transform:translate(-62px,6px)} 45%,70% {transform:translate(-6px,-3px)} 56% {transform:translate(-6px,-3px) scale(.75)}}
+@media(prefers-reduced-motion:reduce){.alert-example,.alert-step svg{animation:none}}
+
 .home-frame header, .home-heading, .engine-line, .paper-row {
   display: flex;
   align-items: center;
