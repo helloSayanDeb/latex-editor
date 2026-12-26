@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import crypto from 'node:crypto';
 import { resolveCompanionTool, resolveTool } from './vezquill-environment';
 import { compilerEnvironment } from './compile-policy';
-import { PACKAGE_FILE, PACKAGE_ID, manifestFilePackages, miktexFilePackages, texliveFilePackages } from './package-catalog';
+import { PACKAGE_BATCH_SIZE, PACKAGE_FILE, PACKAGE_ID, manifestFilePackages, miktexFilePackages, texliveFilePackages } from './package-catalog';
 const execute = promisify(execFile);
 type Manager = { kind: 'MiKTeX' | 'TeX Live'; enginePath: string; file: string; prefix: string[] };
 type Ticket = { manager: Manager; legacy: boolean; engine: string; packages: string[]; matches: Record<string, string[]>; expires: number };
@@ -92,7 +92,7 @@ async function probe(file: string, query: string): Promise<string> {
   return stdout.trim();
 }
 export async function missingStyles(engine:string,input:unknown){
-  if(!Array.isArray(input)||!input.length||input.length>8||input.some(f=>typeof f!=='string'||!PACKAGE_FILE.test(f)))throw Error('Enter one to eight support filenames.');
+  if(!Array.isArray(input)||!input.length||input.length>PACKAGE_BATCH_SIZE||input.some(f=>typeof f!=='string'||!PACKAGE_FILE.test(f)))throw Error(`Enter one to ${PACKAGE_BATCH_SIZE} support filenames.`);
   const manager=await selectedManager(engine);
   const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
   if(!tool)throw Error('Package checks require kpsewhich.');
@@ -105,7 +105,7 @@ export async function missingStyles(engine:string,input:unknown){
 }
 
 export async function lookupPackages(engine: string, input: unknown, refresh = false, signal?:AbortSignal) {
-  if (!Array.isArray(input) || input.length < 1 || input.length > 8 || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
+  if (!Array.isArray(input) || input.length < 1 || input.length > PACKAGE_BATCH_SIZE || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
   const requested = [...new Set(input as string[])], manager = await selectedManager(engine);
   if (refresh) {
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');

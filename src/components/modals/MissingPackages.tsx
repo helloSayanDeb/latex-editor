@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PACKAGE_BATCH_SIZE } from '@/lib/package-catalog';
 import { Check, Download, PackageSearch, RefreshCw, X } from 'lucide-react';
 import { notifyCompile } from '../CompileAlerts';
 import { Dropdown } from '../Dropdown';
@@ -13,7 +14,27 @@ function formatElapsed(seconds: number): string {
   const s = seconds % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
-export function MissingPackages({ files, engine, timed=false, onClose, onUpload, onInstalled, onSkip, dashboard=false }: {files:string[];engine:string;timed?:boolean;dashboard?:boolean;onSkip?:()=>void;onClose:()=>void;onUpload:()=>void;onInstalled:(files:string[])=>void}) {
+type RecoveryProps = {files:string[];engine:string;timed?:boolean;dashboard?:boolean;onSkip?:()=>void;onClose:()=>void;onUpload:()=>void;onInstalled:(files:string[])=>void};
+
+export function MissingPackages(props:RecoveryProps) {
+  const [offset,setOffset]=useState(0);
+  const verified=useRef(new Set<string>());
+  const {files}=props;
+  const batch=useMemo(()=>files.slice(offset,offset+PACKAGE_BATCH_SIZE),[files,offset]);
+  const total=Math.ceil(files.length/PACKAGE_BATCH_SIZE);
+  const number=offset/PACKAGE_BATCH_SIZE+1;
+  // Each batch gets fresh lookup state, an independent ticket and its own countdown.
+  // Lookup checks the disk again because earlier installs can supply later files.
+  return <PackageBatch {...props} key={offset} files={batch} number={number} total={total}
+    onSkip={props.onSkip && (()=>verified.current.size ? props.onInstalled([...verified.current]) : props.onSkip?.())}
+    onInstalled={installed=>{
+      for(const file of installed)verified.current.add(file);
+      if(number<total)setOffset(offset+PACKAGE_BATCH_SIZE);
+      else props.onInstalled([...verified.current]);
+    }}/>;
+}
+
+function PackageBatch({ files, engine, timed=false, onClose, onUpload, onInstalled, onSkip, dashboard=false,number,total }: RecoveryProps & {number:number;total:number}) {
   const [lookup,setLookup]=useState<Lookup|null>(null), [selected,setSelected]=useState<Record<string,string>>({});
   const [busyState,setBusyState]=useState<BusyState|null>(null),[error,setError]=useState('');
   const [deadline,setDeadline]=useState(0);
@@ -180,7 +201,7 @@ export function MissingPackages({ files, engine, timed=false, onClose, onUpload,
     setError('');
     try {
       await request({action:'install',token:lookup.token,packages,approved:true,stream:true});
-      if(mounted.current)installed.current(Object.keys(selected).filter(file=>packages.includes(selected[file])));
+      if(mounted.current)installed.current(files.filter(file=>lookup.present?.includes(file)||packages.includes(selected[file])));
     } catch(problem){
       if(mounted.current){
         setError('Packages requested: '+packages.join(', ')+'\n\n'+(problem as Error).message);
@@ -263,19 +284,20 @@ export function MissingPackages({ files, engine, timed=false, onClose, onUpload,
           </div>
         </section>}
         {busyState?.phase==='lookup'&&<button className="btn-secondary" onClick={()=>{searchAbort.current?.abort();onClose();}}>Cancel search</button>}
+        {total>1&&<p role="status">Package batch {number} of {total}</p>}
         <p>The compiler is installed. These LaTeX support files are missing:</p>
         <ul>{files.map(file=><li key={file}><code>{file}</code></li>)}</ul>
         <p>Vezquill searches the package catalog for <strong>{engine}</strong>. Lookup may contact the configured repository.</p>
         {deadline>0&&<p className="package-trust">Automatic installation starts in {seconds}s. Cancel to review these packages first.</p>}
         {lookup&&<><p>{lookup.distribution} · {lookup.note}</p>{!!lookup.present?.length&&<p>Already available: {lookup.present.join(', ')}</p>}{!!dependencies.length&&<p>Additional dependencies listed in the catalog: {dependencies.join(', ')}</p>}{Object.entries(lookup.matches).map(([file,options])=><div className="package-recovery-file" key={file}>
           {options.length?<Dropdown label={file} value={selected[file]||''} onChange={value=>setSelected(current=>({...current,[file]:value}))} options={options.map(id=>({value:id,label:id}))} placeholder="Choose the package to install" disabled={isBusy}/>:<p><code>{file}</code> has no catalog match. Check the spelling or upload the original file from your template, then compile again.</p>}
-        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.map(id=>(lookup.packageArgumentPrefix??'')+id).join(' ')}</code><br/>{size>0&&packages.every(id=>lookup.sizes?.[id])&&<>Estimated archive size {(size/1024).toFixed(0)} KiB before dependencies. Download size may differ.<br/></>}The package manager may also install dependencies. {!dashboard&&'A successful install will recompile the current source.'}</p>}
+        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.map(id=>(lookup.packageArgumentPrefix??'')+id).join(' ')}</code><br/>{size>0&&packages.every(id=>lookup.sizes?.[id])&&<>Estimated archive size {(size/1024).toFixed(0)} KiB before dependencies. Download size may differ.<br/></>}The package manager may also install dependencies. {number<total?'The next batch will be checked after installation.':!dashboard&&'A successful install will recompile the current source.'}</p>}
         {!dashboard&&Object.values(lookup.matches).some(ids => !ids.length) && <button className="btn-secondary" disabled={isBusy} onClick={onUpload}>Add a project file</button>}
         {lookup.distribution==='MiKTeX'&&<button className="btn-secondary" disabled={isBusy} onClick={()=>void find(true)}>Refresh MiKTeX database and search again</button>}</>}
         {error&&<pre className="package-recovery-error" role="alert">{error}</pre>}
         <p className="package-recovery-hint">Internet access and writable distribution folders are needed. Administrator-only installations may require the vendor package manager. System fonts and project images may need separate installation or upload.</p>
       </div>
-      <footer>{deadline>0&&!isBusy?<button className="btn-secondary" onClick={()=>setDeadline(0)}>Cancel countdown</button>:onSkip&&<button className="btn-secondary" disabled={isBusy} onClick={onSkip}>Compile without installing</button>}<button className="btn-secondary" disabled={isBusy} onClick={onClose}>{dashboard?'Back to dashboard':'Back to editor'}</button>{lookup && !lookup.packages.length ? null : lookup?<button className="btn-primary" disabled={isBusy||!packages.length||Object.entries(lookup.matches).some(([file,ids])=>ids.length>1&&!selected[file])} onClick={()=>void install()}><Download size={15}/>{dashboard?'Install packages':deadline?'Install now':'Install packages & retry'}</button>:<button className="btn-primary" disabled={isBusy} onClick={()=>void find()}><PackageSearch size={15}/>{error?'Search again':'Find packages'}</button>}</footer>
+      <footer>{deadline>0&&!isBusy?<button className="btn-secondary" onClick={()=>setDeadline(0)}>Cancel countdown</button>:onSkip&&<button className="btn-secondary" disabled={isBusy} onClick={onSkip}>Compile without installing</button>}<button className="btn-secondary" disabled={isBusy} onClick={onClose}>{dashboard?'Back to dashboard':'Back to editor'}</button>{lookup && !lookup.packages.length ? null : lookup?<button className="btn-primary" disabled={isBusy||!packages.length||Object.entries(lookup.matches).some(([file,ids])=>ids.length>1&&!selected[file])} onClick={()=>void install()}><Download size={15}/>{deadline?'Install now':number<total?'Install & continue':dashboard?'Install packages':'Install packages & retry'}</button>:<button className="btn-primary" disabled={isBusy} onClick={()=>void find()}><PackageSearch size={15}/>{error?'Search again':'Find packages'}</button>}</footer>
     </div>
   </div>;
 }

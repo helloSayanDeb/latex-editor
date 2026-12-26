@@ -1,6 +1,6 @@
 export const PACKAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,120}\.(?:sty|cls|def|clo|bbx|cbx|lbx|bst|ldf|fd|cfg|tfm|pfb|enc|code\.tex)$/i;
 
-const batchLimit = 8;
+export const PACKAGE_BATCH_SIZE = 10;
 
 // Only diagnostic forms with a known resource type may start a catalog lookup.
 // Keep the original log for display. TeX hard-wraps even in the middle of words.
@@ -8,7 +8,7 @@ export function missingPackageFiles(log: string, projectFiles: string[] = []): s
   const supplied = new Set(projectFiles.map(name => pathBasename(name).toLowerCase()));
   const files = new Set<string>();
   function add(file: string) {
-    if (files.size < batchLimit && PACKAGE_FILE.test(file) && !supplied.has(file.toLowerCase())) files.add(file);
+    if (PACKAGE_FILE.test(file) && !supplied.has(file.toLowerCase())) files.add(file);
   }
 
   const joined = log.replace(/\r?\n/g, '');

@@ -123,7 +123,7 @@ function distributions(platform=process.platform,arch=hostArch()){
   tiny.label='TinyTeX';
   tiny.summary='Private installation - Lightweight (~57 MB)';
   tiny.detail='Private TinyTeX with three engines and SyncTeX. About 57 MB plus repository metadata.';
-  const miktex={value:'miktex',label:'MiKTeX',summary:'Private installation',detail:'Private installation. The official setup bundle includes TeXworks temporarily. Setup removes it before finishing.'};
+  const miktex={value:'miktex',label:'MiKTeX — recommended',summary:'Private installation',detail:'Private installation. The official setup bundle includes TeXworks temporarily. Setup removes it before finishing.'};
   return arch==='arm64'?[texLive]:[miktex,tiny,texLive];
  }
  return [tiny,texLive];

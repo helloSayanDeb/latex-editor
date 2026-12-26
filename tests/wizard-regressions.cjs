@@ -7,6 +7,10 @@ const core=require('../scripts/setup-core.cjs');
  const {frame}=require('../scripts/setup-terminal.cjs');
  const options=[...core.distributions('win32','x64'),{label:'Use an existing compiler directory'},{label:'Check again'},{label:'Continue with editing only'}];
  const menu=frame('Choose a TeX distribution',options,0).join('\n');
+ assert.match(menu,/MiKTeX.*recommended/i);
+ for(const platform of ['darwin','linux'])for(const arch of ['x64','arm64']){
+   assert.match(core.distributions(platform,arch)[0].label,/TinyTeX.*recommended/i);
+ }
  for(const text of ['Private installation','~57 MB','Minimal or full','6. Continue with editing only','Ctrl+C'])assert(menu.includes(text));
  for(const [cols,rows] of [[35,10],[56,20],[80,24],[120,40]]){
   for(let index=0;index<options.length;index++){

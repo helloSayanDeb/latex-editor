@@ -2,6 +2,10 @@ Vezquill 2.0.10 Build 5 improves local AI model selection, cancellation and time
 
 ## Build 5
 
+- Windows x64 setup marks MiKTeX as recommended. Initial package selections remain unchanged.
+- Vezquill checks the full list of declared styles in the main preamble in batches of ten. Background alerts distinguish multiple package matches from missing catalog entries.
+- The local dashboard shows a ten-second browser notification guide until permission is granted.
+
 - The package countdown now lasts 10 seconds. Automatic recovery recognizes missing font encoding files such as `8r.enc`.
 
 - Assist, Settings and Paper Review keep a valid selection, prefer a running model when available and otherwise wait for a choice.

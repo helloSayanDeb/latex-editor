@@ -37,7 +37,7 @@ The MiKTeX Essentials bundle includes TeXworks during staging. Vezquill removes 
 
 ## Package lookup
 
-Before compilation, Vezquill checks up to 24 distinct styles declared in the main preamble, in batches of eight. During compilation it also reads errors for indirect dependencies, including font metrics, Type 1 fonts, encoding files and BibTeX styles. Project files with matching names stay out of catalog searches. Recovery pauses if the same file is still missing after verification or another batch would exceed 24 files in one compile cycle.
+Vezquill checks all distinct literal styles declared with `\usepackage` and `\RequirePackage` in the main preamble. Checks and missing-file searches run in batches of ten. Each installation batch has its own countdown when enabled. Later searches skip files supplied by earlier batches. During compilation it also reads errors for indirect dependencies, including font metrics, Type 1 fonts, encoding files and BibTeX styles. Project files with matching names stay out of catalog searches. Recovery pauses if the same file is still missing after verification. The compiler can discover additional dependencies in later passes.
 
 On port 2303 the local dashboard asks for browser notification permission on first visit. A ten-second guide appears on each dashboard load until permission is granted. If Chrome hides the request, click **Notifications blocked** in the address bar and choose **Allow for this site**. For a blocked site, open site controls and allow notifications. The editor never shows the guide. Turn alerts off in **Settings > TeX Engines & Appearance > Packages & notifications** without revoking browser permission. Background alerts omit document names and source text.
 

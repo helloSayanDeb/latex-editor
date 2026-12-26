@@ -56,7 +56,7 @@ If Windows reports a path length error, use a short writable extraction path for
 
 On first launch choose **Install** or **Install and run**. After installation, open **Vezquill** from Start or the desktop to launch the editor directly. Open **Vezquill Setup.cmd** to run, reinstall or uninstall it. To pin Vezquill to the Windows taskbar, right-click its Start entry and select **Pin to taskbar**.
 
-On Windows x64, choose **MiKTeX**, **TinyTeX** or **TeX Live**. Windows ARM64 offers portable TeX Live under x64 emulation. The official MiKTeX Essentials download temporarily includes TeXworks. Setup removes it before finishing. TinyTeX starts with TinyTeX-0 and adds the packages needed for all three engines. TeX Live offers **Minimal** and **Full** profiles.
+On Windows x64, choose **MiKTeX** (recommended), **TinyTeX** or **TeX Live**. Windows ARM64 offers portable TeX Live under x64 emulation. The official MiKTeX Essentials download temporarily includes TeXworks. Setup removes it before finishing. TinyTeX starts with TinyTeX-0 and adds the packages needed for all three engines. TeX Live offers **Minimal** and **Full** profiles.
 
 ### macOS
 

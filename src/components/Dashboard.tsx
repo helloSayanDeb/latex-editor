@@ -4,6 +4,7 @@ import {Dropdown} from './Dropdown';
 import {RestoreAccent} from './AccentPicker';
 import {Diagnostics,ReleaseNotes,type DiagnosticData} from './DashboardReports';
 import { MissingPackages } from './modals/MissingPackages';
+import { checkStyles } from '@/lib/package-preflight';
 import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -340,12 +341,13 @@ export default function Dashboard() {
   const [packageStatus,setPackageStatus]=useState('');
   const packageEngine=system?.settings.defaultEngine||'pdflatex';
   async function checkPackages(){
-    if(!files.length||files.length>8)return;
+    if(!files.length)return;
     setPackageStatus('Checking...');
     try{
-      const result=await api('/api/packages',{action:'check',engine:packageEngine,files});
-      setMissing(result.missing);
-      setPackageStatus(result.missing.length?'':'All requested files are available.');
+      const absent=await checkStyles([...new Set(files)],async batch=>
+        (await api('/api/packages',{action:'check',engine:packageEngine,files:batch})).missing);
+      setMissing(absent);
+      setPackageStatus(absent.length?'':'All requested files are available.');
     }catch(e){setPackageStatus((e as Error).message);}
   }
   const [diagnostics,setDiagnostics]=useState<DiagnosticData|null>(null);
@@ -413,10 +415,9 @@ export default function Dashboard() {
             options={[1,5,15,30].map(n=>({value:String(n),label:n+' min'}))}/>
           {papers.map(p=><p key={p.id}><Link className="action-link" href={'/vezquill?tool=history&project='+encodeURIComponent(p.id)}>Snapshot history / {p.name}</Link></p>)}
           <h3>Manage packages / {packageEngine}</h3>
-          <p>Enter up to eight style names or filenames. Missing files trigger a catalog search that may use the internet. Installation requires approval.</p>
+          <p>Enter style names or filenames separated by commas or spaces. Missing files trigger a catalog search that may use the internet. Installation requires approval.</p>
           <div className="control-row"><label>Support files <input className="input-dark" placeholder="geometry, booktabs.sty" value={support} onChange={e=>{setSupport(e.target.value);setPackageStatus("")}}/></label>
-          <button className="btn-secondary" disabled={!files.length||files.length>8||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button></div>
-          {files.length>8&&<p role="alert">Enter up to eight files per search.</p>}
+          <button className="btn-secondary" disabled={!files.length||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button></div>
           <p role="status">{packageStatus}</p>
           <button className="btn-secondary" onClick={()=>setEngineCheckOpen(true)}>Engine and package checks</button>
         </details>

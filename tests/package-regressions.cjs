@@ -7,15 +7,16 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
 (async()=>{try{
  const parsed=load('src/lib/package-catalog.ts');
  const {declaredStyles,checkStyles}=load('src/lib/package-preflight.ts',{'./package-catalog':parsed});
- const many=declaredStyles('\\usepackage{'+Array.from({length:30},(_,i)=>'pkg'+i).join(',')+'}',{});
- assert.equal(many.length,24);
+ const many=declaredStyles('%'+'x'.repeat(66000)+'\n\\usepackage{'+Array.from({length:127},(_,i)=>'pkg'+i).join(',')+'}\n\\RequirePackage{pkg0}',{});
+ assert.equal(many.length,127);
  const batches=[];
  assert.deepEqual(await checkStyles(many,async files=>{
    batches.push(files.length);
-   return files.filter(f=>f==='pkg9.sty'||f==='pkg23.sty');
- }),['pkg9.sty','pkg23.sty']);
- assert.deepEqual(batches,[8,8,8]);
- assert.deepEqual(await checkStyles(many,async files=>files),many.slice(0,8));
+   return files.filter(f=>f==='pkg9.sty'||f==='pkg23.sty'||f==='pkg126.sty');
+ }),['pkg9.sty','pkg23.sty','pkg126.sty']);
+ assert.deepEqual(batches,[...Array(12).fill(10),7]);
+ assert.deepEqual(await checkStyles(many,async files=>files),many);
+ assert.deepEqual(parsed.missingPackageFiles(many.map(f=>"File '"+f+"' not found.").join('\n')),many);
  await assert.rejects(checkStyles(many,async()=>{throw Error('probe failed');}),/probe failed/);
  for(const [message,file] of [
    ["! LaTeX Error: File 'verylongpack\r\nage.sty' not found.",'verylongpackage.sty'],
@@ -71,6 +72,10 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  // A callback mock must expose the same promisified shape as native execFile.
  // The shim above returns a single object, which promisify preserves.
  await assert.rejects(manager.lookupPackages('pdftex',['tikz.sty']),/supported/);
+ await assert.rejects(manager.lookupPackages('pdflatex',many.slice(0,11)),/valid/);
+ await assert.rejects(manager.missingStyles('pdflatex',many.slice(0,11)),/10/);
+ assert.deepEqual(await manager.missingStyles('pdflatex',many.slice(0,10)),many.slice(0,10));
+ assert.deepEqual(Object.keys((await manager.lookupPackages('pdflatex',many.slice(0,10))).matches),many.slice(0,10));
  await assert.rejects(manager.lookupPackages('pdflatex',['../evil.sty']),/valid/);
  legacyMiKTeX=true;
  await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/Open MiKTeX Console, check for updates/);

@@ -38,7 +38,7 @@ import { notifyCompile, StoppedTab } from '@/components/CompileAlerts';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
-import { checkStyles, declaredStyles, recoveryLimit } from '@/lib/package-preflight';
+import { checkStyles, declaredStyles } from '@/lib/package-preflight';
 import {PaperTools} from '@/components/modals/PaperTools';
 import { WorkbenchTools } from '@/components/editor/WorkbenchTools';
 import { definitions,environmentPair,targetAt } from '@/lib/workbench-tools';
@@ -380,11 +380,12 @@ export default function WorkspacePage() {
       if (revision !== compileRevision.current) return;
       const controller = new AbortController();
       compileAbort.current = controller;
-      const styles=declaredStyles(targetFiles[mainFile]||'',targetFiles);
+      const styles=packageRetry?[]:declaredStyles(targetFiles[mainFile]||'',targetFiles);
       const signature=JSON.stringify([targetEngine,styles]);
       if(!packageRetry && styles.length>0 && preflightSuccess.current!==signature){
         // Local probes only. If the distribution lacks kpsewhich, defer to the compiler.
         const missing=await checkStyles(styles,async files=>{
+          if(revision!==compileRevision.current)throw Error('Compilation superseded');
           const response=await fetch('/api/packages',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',engine:targetEngine,files})});
           if(!response.ok)throw Error('Local package check unavailable');
           return (await response.json()).missing;
@@ -456,13 +457,12 @@ export default function WorkspacePage() {
         setCompileStatus('error');
         setCompileLog(errData.log || 'Compilation failed.');
         const repeated=errData.missingPackages?.find((file:string)=>packageAttempts.current.has(file));
-        const limitReached=packageAttempts.current.size+(errData.missingPackages?.length??0)>recoveryLimit;
-        if(repeated||limitReached){
-          setWorkspaceError(repeated ? `The compiler still reports ${repeated} missing after verification. Check the selected engine and project paths.` : 'Package recovery reached its limit. Review the log before compiling again.');
+        if(repeated){
+          setWorkspaceError(`The compiler still reports ${repeated} missing after verification. Check the selected engine and project paths.`);
         }else if(errData.missingPackages?.length) setPackageRecovery({timed,files:errData.missingPackages,engine:targetEngine,project:projId});
         setCompilerProblems(errData.diagnostics || parseCompileLog(errData.log || 'Compilation failed.', Object.keys(targetFiles), mainFile));
         setDiagnosticSource({ ...targetFiles });
-        if(repeated||limitReached||!errData.missingPackages?.length){
+        if(repeated||!errData.missingPackages?.length){
           notifyCompile('Compilation stopped. Review the Problems panel.');
           setProblemFilter('all');
           setProblemsOpen(true);

@@ -1,5 +1,13 @@
 # Vezquill verification
 
+## 2.0.10 Build 5 - Windows x64 - 27 December 2026
+
+Production build and all 30 QA groups passed. Lint reported no errors or warnings.
+
+- A preamble longer than 65,536 characters yielded all 127 unique style names in 13 checks. Package API tests accepted ten filenames and rejected eleven in one request.
+- Chromium used simulated package responses for 127 declarations and 31 missing files. Four lookup batches led to three installs because dependencies supplied the second batch. The editor compiled once and paused when a verified file appeared again.
+- Chromium also checked countdown cancellation, ambiguous matches and background alerts. Installer menu tests checked the Windows x64 MiKTeX recommendation and the macOS and Linux TinyTeX recommendations.
+
 ## 2.0.10 Build 5 - Windows x64 - 26 December 2026
 
 Production build and 30 QA groups passed. TypeScript and lint passed. Chromium verified the ten-second countdown, cancellation, retry and manual selection for ambiguous files. A loopback HTTP test confirmed that closing Assist disconnects the provider during discovery.
