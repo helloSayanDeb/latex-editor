@@ -1,5 +1,14 @@
 # Vezquill verification
 
+## 2.0.10 Build 5 - Windows x64 - 26 December 2026
+
+Production build and 30 QA groups passed. TypeScript and lint passed. Chromium verified the ten-second countdown, cancellation, retry and manual selection for ambiguous files. A loopback HTTP test confirmed that closing Assist disconnects the provider during discovery.
+
+- Fresh private MiKTeX, TinyTeX and TeX Live Minimal installations detected and installed geometry, booktabs, enumitem and multirow. All three generated PDFs in two passes with pdfLaTeX, XeLaTeX and LuaLaTeX. Tests removed the temporary toolchains afterward.
+- An isolated TinyTeX copy reproduced a missing 8r.enc error. Package recovery identified dvips and verified the file. Two pdfLaTeX runs then produced a ten-page report without source edits.
+- Chromium tests covered model preference, manual selection, timeout feedback, chat recovery, editor navigation, settings, offline dashboard controls and simulated update reconnection.
+- Provider tests used simulated LM Studio and Ollama responses. Native Windows ARM64, macOS and Linux were unavailable. The compilation tests used local packages with HTTP proxy settings pointed at a closed loopback port. They did not disconnect Windows from the network.
+
 ## 2.0.10 Build 4 - Windows x64 - 26 December 2026
 
 Production build and 30 QA groups passed. TypeScript and lint passed. npm audit reported zero known vulnerabilities after the parse5 update.

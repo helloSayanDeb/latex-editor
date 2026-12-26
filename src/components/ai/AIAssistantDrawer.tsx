@@ -38,7 +38,7 @@ import { PromptCarousel } from './PromptCarousel';
 import { ChatMarkdown } from './ChatMarkdown';
 import { PaperReviewPanel } from './PaperReviewPanel';
 import { AIChatHistoryModal } from './AIChatHistoryModal';
-import { cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
+import { preferredLocalModel, cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
 import { Mascot } from '../Mascot';
 import { sharedSource, conversationScope, type SourceSharing } from '@/lib/ai-privacy';
 import { safeExternalUrl } from '@/lib/security';
@@ -751,6 +751,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       providerRef.current = nextProvider;
       setProvider(nextProvider);
       setBaseUrl(nextBaseUrl);
+      const restoredTimeout=normalizeAITimeout(profile.timeoutSeconds);
+      setTimeoutSeconds(restoredTimeout);
+      setTimeoutInput(String(restoredTimeout));
       apiKeyRef.current = nextApiKey;
       setApiKey(nextApiKey);
       encryptedKeyRef.current = nextEncKey;
@@ -1145,6 +1148,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setApiKey(nextApiKey);
     encryptedKeyRef.current = nextEncKey;
     setEncryptedKey(nextEncKey);
+    const nextTimeout = normalizeAITimeout(profile.timeoutSeconds);
+    setTimeoutSeconds(nextTimeout);
+    setTimeoutInput(String(nextTimeout));
     setBaseUrl(profile.baseUrl || '');
     modelNameRef.current = nextModel;
     setModelName(nextModel);
@@ -1167,7 +1173,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if (controller.signal.aborted) return;
         setModels(data.models);
         setModelDetails(data.modelDetails || []);
-        setModelName(current => (data.models.includes(current) ? current : data.models[0] || ''));
+        setModelName(current => preferredLocalModel(current, data.models, data.modelDetails));
         if (!data.models.length) {
           setModelsError('Server connected, but no chat models are available. Load a model and refresh.');
         }
@@ -1498,6 +1504,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           stoppedByUserRef.current,
           activeProvider === 'lmstudio' ? 'LM Studio' : activeProvider === 'ollama' ? 'Ollama' : activeProvider
         );
+        if (classified.kind === 'timeout' && isLocal) {
+          classified.hint = partialContent || partialReasoning
+            ? 'Generation started. Increase Request timeout or try a shorter selection.'
+            : 'No output arrived. Check whether the model has finished loading before retrying.';
+        }
         if (classified.kind === 'stopped') {
           const stoppedMsg: Message = {
             stopped: true,
@@ -1523,7 +1534,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             error: true,
             id: (Date.now() + 1).toString(),
             sender: 'assistant',
-            content: `⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
+            content: `${partialContent ? partialContent + '\n\n---\n' : ''}⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
             reasoning: partialReasoning || undefined,
             isAcademic: false,
             elapsedSeconds,
@@ -1970,7 +1981,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   if (!isOpen) return null;
 
   const stageLabel =
-    streaming?.stage === 'reasoning'
+    streaming?.stage === 'connecting' && isLocal
+      ? modelDetails.find(item => item.id === modelName)?.loaded === false
+        ? 'Waiting for model load and first response...'
+        : 'Waiting for first response...'
+      : streaming?.stage === 'reasoning'
       ? 'Reasoning…'
       : streaming?.stage === 'generating'
       ? 'Generating…'
@@ -2278,7 +2293,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 })}
                 onChange={setModelName}
                 disabled={modelsLoading || !models.length}
-                placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'}
+                placeholder={modelsLoading ? 'Detecting models…' : models.length ? 'Choose a model' : 'No models detected'}
               />
               <div className="local-model-status">
                 <span role="status">

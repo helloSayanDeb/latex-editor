@@ -69,11 +69,15 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  const stale=await manager.lookupPackages('pdflatex',['tikz.sty']);const oldPath=enginePath;enginePath=path.join(root,'other','pdflatex.exe');fs.mkdirSync(path.dirname(enginePath),{recursive:true});fs.writeFileSync(path.join(path.dirname(enginePath),process.platform==='win32'?'miktex.exe':'miktex'),'x');await assert.rejects(manager.installPackages(stale.token,['pgf']),/changed/);enginePath=oldPath;
  version='pdfTeX (TeX Live 2026)';
  fs.writeFileSync(path.join(root,'tlpkg','texlive.tlpdb'),'depend release/2026\ndepend opt_location:https://example.org\n');
+ assert.deepEqual(parsed.missingPackageFiles('!pdfTeX error: pdflatex.exe (file 8r.enc): cannot open encoding file for reading'),['8r.enc']);
+ assert.deepEqual(parsed.missingPackageFiles('(file ../8r.enc): cannot open encoding file for reading'),[]);
+ assert.deepEqual(parsed.texliveFilePackages('dvips:\n texmf-dist/fonts/enc/dvips/base/8r.enc\npdftex:\n texmf-dist/doc/pdftex/tests/8r.enc','8r.enc'),['dvips']);
  const localDb=path.join(root,'tlpkg','texlive.tlpdb');
  const config=fs.readFileSync(localDb,'utf8');
  for(const repo of ['https://tlnet.yihui.org','https://mirror.ctan.org/systems/texlive/tlnet/']){
    fs.writeFileSync(localDb,config.replace('https://example.org',repo));
    const start=calls.length;
+   assert.deepEqual((await manager.lookupPackages('pdflatex',['8r.enc'])).packages,['dvips']);
    const quick=await manager.lookupPackages('pdflatex',['avant.sty','geometry.sty','microtype.sty']);
    assert.deepEqual(quick.packages,['psnfss','geometry','microtype']);
    assert.equal((await manager.lookupPackages('pdflatex',['graphicx.sty'])).matches['graphicx.sty'].length,2);

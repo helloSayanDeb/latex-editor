@@ -102,7 +102,7 @@ The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one,
 
 If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
-At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. When you click **Compile**, unique package matches install after 15 seconds by default. Choose **Install now** or **Cancel countdown** to intervene. Disable timed installation under **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
+At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. When you click **Compile**, unique package matches install after 10 seconds by default. Choose **Install now** or **Cancel countdown** to intervene. Disable timed installation under **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
 
 ### Storage and privacy
 
@@ -218,6 +218,8 @@ Supports Google Gemini, OpenAI, LM Studio and Ollama. Configure the provider and
 **Ask + No source is the default.** Expand the compact Sharing row to choose Selection or Active document and preview the source before sending. Other project files are never automatically attached. **Web research** in the Assist composer defaults to **OFF** and can be toggled on per session to use native search grounding (Gemini / OpenAI) or your loopback Crawl4AI bridge (`/search`, up to 20 public HTTPS URLs) for LM Studio / Ollama, with an interactive **Crawl4AI setup guide** in Global Settings. Include recent chat can be switched off; prior replies may contain source you previously shared. Saved Assist chats persist locally as JSON inside your personal OS app-data `chat-history` folder (`%LOCALAPPDATA%\Vezquill\chat-history` on Windows, resolved independently of `source/` with automatic migration from legacy folders and secret scrubbing), or switch the chat header toggle to **Temporary** when you want an ephemeral session.
 
 Attach one **PNG, JPEG or WebP reference image** to transcribe an equation, explain a diagram or help write LaTeX. Use the upload button or paste a copied screenshot into chat with Ctrl/Cmd + V. PDFs and other attachments are unsupported. Images must be at most 8 MB and 16 megapixels; they are resized to a maximum 2048-pixel side and re-encoded as PNG to remove metadata. The prepared payload must be at most 4 MB. Original filenames are not sent. Images remain in chat memory, are sent only with their current request, and are not automatically resent with follow-ups.
+
+Vezquill keeps your selected model when it is available. Otherwise it prefers a running model. If none is running, select one manually. Refresh reads the server's model list without loading a model. Closing Assist cancels discovery. A chat request can load a selected model according to the server's settings.
 
 Local model menus retain text models and show **Text, Vision or Unverified** capability badges. Upload is enabled only for verified vision support. LM Studio's native model metadata and Ollama's model capabilities determine support; older servers without this metadata can still chat, but cannot attach images. Cloud vision support uses a conservative model-name registry at the official endpoint; availability still depends on your account and chosen model. Unknown/custom models keep text chat with upload disabled.
 

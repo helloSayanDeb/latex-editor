@@ -1,6 +1,12 @@
 export type AIImage = { name: string; mimeType: 'image/png'; data: string; width: number; height: number };
 export type VisionSupport = 'vision' | 'text' | 'unknown';
-export type AIModel = { id: string; label: string; vision: VisionSupport; loaded?: boolean };
+export type AIModel = { id: string; label: string; vision: VisionSupport; loaded?: boolean; key?: string };
+
+export function preferredLocalModel(current:string, ids:string[], details:AIModel[]=[]):string {
+  if (current && ids.includes(current)) return current;
+  const running = details.filter(item => item.loaded && ids.includes(item.id));
+  return running.find(item => item.key === current)?.id ?? running[0]?.id ?? '';
+}
 export const MAX_IMAGE_FILE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 16 * 1024 * 1024;

@@ -4,6 +4,7 @@ import { Check, Download, PackageSearch, RefreshCw, X } from 'lucide-react';
 import { notifyCompile } from '../CompileAlerts';
 import { Dropdown } from '../Dropdown';
 import { useBackdropDismiss } from './usePanelFocus';
+const countdownSeconds = 10;
 type Lookup = { present?:string[]; dependencies?:Record<string,string[]>; sizes?:Record<string,number>; token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string; packageArgumentPrefix?:string };
 type BusyPhase = 'lookup' | 'refresh' | 'install';
 type BusyState = { current?:number;total?:number;package?:string; phase: BusyPhase; message: string; startedAt: number; elapsed: number };
@@ -16,7 +17,7 @@ export function MissingPackages({ files, engine, timed=false, onClose, onUpload,
   const [lookup,setLookup]=useState<Lookup|null>(null), [selected,setSelected]=useState<Record<string,string>>({});
   const [busyState,setBusyState]=useState<BusyState|null>(null),[error,setError]=useState('');
   const [deadline,setDeadline]=useState(0);
-  const [seconds,setSeconds]=useState(15);
+  const [seconds,setSeconds]=useState(countdownSeconds);
   const installing=useRef(false);
   const searchAbort=useRef<AbortController|null>(null);
   const unambiguous=lookup && files.every(file=>lookup.present?.includes(file)||lookup.matches[file]?.length===1);
@@ -136,8 +137,8 @@ export function MissingPackages({ files, engine, timed=false, onClose, onUpload,
         let enabled=false;
         try{enabled=timed && localStorage.getItem('vezquill-timed-install')!=='off' && localStorage.getItem('vezquill-manual-packages')!=='1';}catch{}
         if(enabled && files.every(file=>result.present?.includes(file)||result.matches[file]?.length===1) && navigator.onLine){
-          setSeconds(15);
-          setDeadline(Date.now()+15000);
+          setSeconds(countdownSeconds);
+          setDeadline(Date.now()+countdownSeconds*1000);
         }else notifyCompile('Package selection or approval needed. Open the editor to continue.');
       }
       setSelected(Object.fromEntries(Object.entries(result.matches).map(([file, ids]) =>

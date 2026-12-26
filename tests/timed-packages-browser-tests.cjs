@@ -47,6 +47,7 @@ assert(process.env.VEZQUILL_TEST_DISPOSABLE==='yes' && /^http:\/\/127\.0\.0\.1:\
     const button=name=>p.getByRole('button',{name,exact:true}).first();
     if(await button('Continue editing only').isVisible())await button('Continue editing only').click();
     await button('Compile document').click();
+    await p.getByText(/Automatic installation starts in 10s/).waitFor();
     await button('Cancel countdown').click();
     await button('Install packages & retry').waitFor();
     assert.equal(installs,0);

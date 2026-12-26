@@ -5,7 +5,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
  const browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1651,height:1000}});
  const page=await context.newPage(),requests=[];
- let scenario='json';
+ let scenario='json',running='text-fixture';
  let crawlInstalled=false;
  try{
   await page.route('**/api/crawl4ai',async route=>route.fulfill({json:{
@@ -15,7 +15,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
    docker:{installed:false,daemonRunning:false,containerExists:false,healthy:false},
   }}));
   await page.route('**/api/ai/local**',async route=>{
-   if(route.request().method()==='GET')return route.fulfill({json:{models:['vision-fixture','text-fixture'],modelDetails:[{id:'vision-fixture',label:'Vision fixture',vision:'vision',loaded:true},{id:'text-fixture',label:'Text fixture',vision:'text',loaded:true}]}});
+   if(route.request().method()==='GET')return route.fulfill({json:{models:['vision-fixture','text-fixture'],modelDetails:[{id:'vision-fixture',label:'Vision fixture',vision:'vision',loaded:running==='vision-fixture'},{id:'text-fixture',label:'Text fixture',vision:'text',loaded:running==='text-fixture'}]}});
    const body=route.request().postDataJSON();
    requests.push(body);
    if(scenario==='sse'){
@@ -48,8 +48,22 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
   await page.getByRole('menuitem',{name:'Assistant settings'}).click();
   await page.getByRole('button',{name:'Provider',exact:true}).click();
   await page.getByRole('option',{name:/LM Studio/}).click();
-  await page.getByRole('button',{name:'Local model',exact:true}).click();
+  const pick=page.getByRole('button',{name:'Local model',exact:true});
+  const refresh=page.locator('#vezquill-assist-panel').getByRole('button',{name:'Refresh',exact:true});
+  await pick.filter({hasText:'Text fixture'}).waitFor();
+  await page.getByRole('button',{name:'Provider',exact:true}).click();
+  running='';
+  await page.getByRole('option',{name:/Ollama/}).click();
+  await pick.filter({hasText:'Choose a model'}).waitFor();
+  await page.getByRole('button',{name:'Provider',exact:true}).click();
+  running='text-fixture';
+  await page.getByRole('option',{name:/LM Studio/}).click();
+  await pick.click();
   await page.getByRole('option',{name:/Vision fixture/}).click();
+  const refreshed=page.waitForResponse(r=>r.url().includes('/api/ai/local?'));
+  await refresh.click();
+  await refreshed;
+  await pick.filter({hasText:'Vision fixture'}).waitFor();
   // Configure timeout in Assistant settings (default 600 -> clear input without jumping to 0 -> custom 900)
   const timeoutBox=page.getByLabel('Request timeout in seconds');
   assert.equal(await timeoutBox.inputValue(),'600');
@@ -144,6 +158,27 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
   await page.getByRole('option',{name:/Text fixture/}).click();
   await page.getByRole('button',{name:'Save Provider Configuration'}).click();
   assert.equal(await page.getByRole('button',{name:'Attach reference image'}).isDisabled(),true);
+  // Use a real loopback HTTP connection so aborting only the browser fetch cannot pass.
+  await page.getByRole('button',{name:'Assistant menu'}).click();
+  await page.getByRole('menuitem',{name:'Assistant settings'}).click();
+  await page.unroute('**/api/ai/local**');
+  const endpoint=require('node:http').createServer();
+  try {
+    await new Promise(resolve=>endpoint.listen(0,'127.0.0.1',resolve));
+    let closed=false,requests=0;
+    endpoint.on('request',(_req,res)=>{requests++;res.on('close',()=>{closed=true;});});
+    const waitFor=async condition=>{
+      for(let i=0;i<100&&!condition();i++)await new Promise(resolve=>setTimeout(resolve,30));
+      assert(condition(),'Timed out waiting for local model connection');
+    };
+    await page.getByLabel('Base URL / Endpoint').fill('http://127.0.0.1:'+endpoint.address().port+'/v1');
+    await waitFor(()=>requests>0);
+    await page.getByRole('button',{name:'Back to chat'}).click();
+    await page.getByRole('button',{name:'Close Drawer'}).click();
+    await waitFor(()=>closed);
+    assert.equal(requests,1);
+    console.log('PASS closing Assist disconnects the local provider during discovery');
+  } finally { endpoint.closeAllConnections();endpoint.close(); }
   console.log('PASS timeout config, SSE streaming with reasoning, Stop/Retry without duplicate prompts, paste normalization, capability-gated images and Ask/Edit separation');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -4,10 +4,12 @@ export default function Page(){
   return <main className="guide-page">
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
+    <h2>2.0.10 &middot; Build 5</h2>
+    <p>Unique packages install after 10 seconds. Missing font encoding files now trigger package recovery. Assist remembers local model choices, detects running models and stops discovery when closed. Separate messages explain delays before a reply and interruptions during generation.</p>
     <h2>2.0.10 &middot; Build 4</h2>
     <p>TinyTeX and TeX Live check files in parallel and can find common packages before the first catalog download. This build updates the HTML parser, shows a warning when an online search reports missing GPG and keeps the uninstall summary visible for five seconds.</p>
     <h2>2.0.10 &middot; Build 3</h2>
-    <p>TeX Live and TinyTeX check cached catalogs and group outstanding searches. Compile starts a 15-second countdown for unique matches. Turn off automatic installation in Settings or enable background alerts for results and package choices.</p>
+    <p>TeX Live and TinyTeX check cached catalogs and group outstanding searches. Compile starts a countdown for unique matches. Turn off automatic installation in Settings or enable background alerts for results and package choices.</p>
     <h2>2.0.10 · Build 2</h2>
     <p>The dashboard compares build numbers within the same version. Windows setup handles slow MiKTeX downloads and opens the uninstall menu in a visible terminal. Uninstall also cleans up shortcuts and private installation files.</p>
     <h2>2.0.10 · Private compilers and recovery</h2>

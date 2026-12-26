@@ -1,4 +1,12 @@
-Vezquill 2.0.10 Build 4 speeds up package searches for TinyTeX and TeX Live, updates the HTML parser and improves uninstall feedback.
+Vezquill 2.0.10 Build 5 improves local AI model selection, cancellation and timeout feedback.
+
+## Build 5
+
+- The package countdown now lasts 10 seconds. Automatic recovery recognizes missing font encoding files such as `8r.enc`.
+
+- Assist, Settings and Paper Review keep a valid selection, prefer a running model when available and otherwise wait for a choice.
+- Closing the assistant cancels model discovery on the local server. Ollama now reports running models alongside installed ones.
+- Assist distinguishes waiting for the first response from generation. Interrupted replies retain partial text. Switching providers restores their saved timeouts.
 
 ## Build 4
 
@@ -10,7 +18,7 @@ Vezquill 2.0.10 Build 4 speeds up package searches for TinyTeX and TeX Live, upd
 ## Build 3
 
 - TeX Live and TinyTeX reuse recent local catalogs and combine unresolved filenames into one search. Wrapped font metric errors now trigger package recovery.
-- When you click **Compile**, unique package matches install after 15 seconds by default. Choose **Install now** or **Cancel countdown**. Disable automatic installation in **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
+- When you click **Compile**, unique package matches install after a countdown by default. Choose **Install now** or **Cancel countdown**. Disable automatic installation in **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
 - Enable background notifications for compilation results and package choices. Stop server tries to close only the current tab after five seconds where the browser allows it.
 
 ## Build 2

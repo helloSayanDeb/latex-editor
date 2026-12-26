@@ -6,6 +6,7 @@ import {PACKAGE_FILE, PACKAGE_ID} from './package-catalog';
 // A small fallback for fresh installations. Names are from TeX Live 2026
 // runfiles. Preserve alternate owners so ambiguous files still need a choice.
 const commonFiles:Record<string,string[]>={
+  '8r.enc': ['dvips'],
   'IEEEtran.cls': ['ieeetran'],
   'adjustbox.sty': ['adjustbox'],
   'algorithm.sty': ['algorithms'],

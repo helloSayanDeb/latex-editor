@@ -26,7 +26,7 @@ import { NumberStepper } from '@/components/NumberStepper';
 import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
-import type { AIModel } from '@/lib/ai-images';
+import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
 import type { SourceSharing } from '@/lib/ai-privacy';
 import {
   type AIConfig,
@@ -91,7 +91,7 @@ function PackageSettings() {
     <div className="gs-zone-grid">
       <div className="gs-zone-card">
         <Checkbox checked={mode==='timed'} onChange={on=>change(on?'timed':'review')}>Auto-install missing packages</Checkbox>
-        <small>After you click Compile, unique matches install after 15 seconds. Multiple matches always need your choice.</small>
+        <small>After you click Compile, unique matches install after 10 seconds. Multiple matches always need your choice.</small>
       </div>
       <div className="gs-zone-card">
         <Checkbox checked={mode==='ask'} onChange={on=>change(on?'ask':'review')}>Ask before searching package catalogs</Checkbox>
@@ -466,7 +466,7 @@ export function GlobalSettingsModal({
         const nextModels = data.models || [];
         setLocalModelsList(nextModels);
         setLocalModelDetails(data.modelDetails || []);
-        setModelName(current => (nextModels.includes(current) ? current : nextModels[0] || ''));
+        setModelName(current => preferredLocalModel(current, nextModels, data.modelDetails));
         if (!nextModels.length) {
           setModelsError('Server connected, but no chat models are available. Load a model and refresh.');
         }
@@ -638,11 +638,9 @@ export function GlobalSettingsModal({
         ? defaultModelFor(next)
         : profile.modelName || defaultModelFor(next)
     );
-    if (profile.timeoutSeconds !== undefined) {
-      const normalized = normalizeAITimeout(profile.timeoutSeconds);
-      setTimeoutSeconds(normalized);
-      setTimeoutInput(String(normalized));
-    }
+    const normalized = normalizeAITimeout(profile.timeoutSeconds);
+    setTimeoutSeconds(normalized);
+    setTimeoutInput(String(normalized));
     setLocalModelsList([]);
     setModelsError('');
     setAiDirty(true);
@@ -992,7 +990,7 @@ export function GlobalSettingsModal({
                             })}
                             onChange={val => { setModelName(val); setAiDirty(true); }}
                             disabled={modelsLoading || !localModelsList.length}
-                            placeholder={modelsLoading ? 'Detecting models…' : 'No models detected'}
+                            placeholder={modelsLoading ? 'Detecting models…' : localModelsList.length ? 'Choose a model' : 'No models detected'}
                           />
                           <div className="local-model-status">
                             <span role="status">

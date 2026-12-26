@@ -1,4 +1,4 @@
-export const PACKAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,120}\.(?:sty|cls|def|clo|bbx|cbx|lbx|bst|ldf|fd|cfg|tfm|pfb|code\.tex)$/i;
+export const PACKAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,120}\.(?:sty|cls|def|clo|bbx|cbx|lbx|bst|ldf|fd|cfg|tfm|pfb|enc|code\.tex)$/i;
 export function missingPackageFiles(log: string): string[] {
   const files = new Set<string>();
   // A missing bitmap at a specific resolution can be supplied by a Type 1 font.
@@ -7,6 +7,10 @@ export function missingPackageFiles(log: string): string[] {
   }
   // TeX wraps diagnostics even inside the font size and metric name.
   const fontLog = log.replace(/\r?\n/g, '');
+  // pdfTeX can fail at page output, after all LaTeX packages loaded.
+  for (const match of fontLog.matchAll(/\(file ([\w.+-]{1,121}\.enc)\):\s*cannot open encoding file for reading/gi)) {
+    if (PACKAGE_FILE.test(match[1])) files.add(match[1]);
+  }
   for (const match of fontLog.matchAll(/\bFont [^=]{1,180}=([A-Za-z0-9][\w.+-]{0,110})(?: at [\d.]+pt)? not loadable:\s*Metric \(TFM\) file not found/gi)) {
     files.add(match[1] + '.tfm');
   }
@@ -60,7 +64,7 @@ export function texliveFilePackages(catalog: string, file: string): string[] {
   for (const line of catalog.split(/\r?\n/)) {
     const header = line.match(/^([A-Za-z0-9][A-Za-z0-9_.+-]{0,100}):\s*$/);
     if (header) id = header[1];
-    else if (id && line.trim().replace(/\\/g, '/').split('/').pop() === file) found.add(id);
+    else if (id && !/(?:^|[\\/])(?:doc|source)[\\/]/.test(line.trim()) && line.trim().replace(/\\/g, '/').split('/').pop() === file) found.add(id);
   }
   return [...found].slice(0, 12);
 }

@@ -2,7 +2,7 @@ import { boundedHistory, contextualPrompt, type AIChatTurn, type AIContext } fro
 /**
  * AI Provider abstraction, academic filtering, streaming, timeout control, and client-side key encryption
  */
-import { localAIBase, localModels } from './local-ai';
+import { localAIBase } from './local-ai';
 import { validateAIImages, type AIImage } from './ai-images';
 import { isBlockedPrivateHost, safeExternalUrl } from './security';
 
@@ -207,7 +207,9 @@ export function classifyAIError(
       : 'Check your network connection and Base URL in Settings.';
     return {
       kind: 'connection',
-      message: rawMessage,
+      message: isLocal && !rawMessage.includes(hint)
+        ? 'Lost connection to ' + (providerLabel || 'the local model server') + '.'
+        : rawMessage,
       hint: rawMessage.includes(hint) ? '' : hint,
     };
   }
@@ -335,7 +337,13 @@ export async function streamAIPrompt(
     }
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('text/event-stream') && response.body) {
-      return readLocalSSEStream(response.body, onEvent, externalSignal);
+      try {
+        return await readLocalSSEStream(response.body, onEvent, externalSignal);
+      } catch (error) {
+        // A fetch body can report AbortError even when the deadline fired.
+        if (signal?.aborted && !externalSignal?.aborted) throw signal.reason;
+        throw error;
+      }
     }
     const result = await response.json();
     if (!result?.text) throw new Error(result?.error || 'Local AI returned no response text.');
@@ -837,8 +845,8 @@ async function streamOpenAI(
 
 async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const baseUrl = localAIBase('ollama', config.baseUrl);
-  const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
-  if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
+  const model = config.model?.trim();
+  if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
   const res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
@@ -870,8 +878,8 @@ async function streamOllama(
   externalSignal?: AbortSignal
 ): Promise<string> {
   const baseUrl = localAIBase('ollama', config.baseUrl);
-  const model = config.model?.trim() || (await localModels('ollama', baseUrl))[0];
-  if (!model) throw new Error('No Ollama chat models are available. Load a model and refresh Settings.');
+  const model = config.model?.trim();
+  if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
   const res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
@@ -936,11 +944,8 @@ async function streamOllama(
 
 async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
   const baseUrl = localAIBase('lmstudio', config.baseUrl);
-  let model = config.model?.trim();
-  if (!model) {
-    model = (await localModels('lmstudio', baseUrl))[0];
-    if (!model) throw new Error('No chat model is available in LM Studio. Load a model and refresh Settings.');
-  }
+  const model = config.model?.trim();
+  if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
   const res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,
@@ -976,11 +981,8 @@ async function streamLMStudio(
   externalSignal?: AbortSignal
 ): Promise<string> {
   const baseUrl = localAIBase('lmstudio', config.baseUrl);
-  let model = config.model?.trim();
-  if (!model) {
-    model = (await localModels('lmstudio', baseUrl))[0];
-    if (!model) throw new Error('No chat model is available in LM Studio. Load a model and refresh Settings.');
-  }
+  const model = config.model?.trim();
+  if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
   const res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,

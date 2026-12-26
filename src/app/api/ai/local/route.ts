@@ -23,9 +23,10 @@ export async function GET(request: NextRequest) {
   const release = acquireJob('local-model-discovery', 2);
   if (!release) return NextResponse.json({ error: 'Model discovery is already busy. Please try again shortly.' }, { status: 429 });
   try {
-    const modelDetails = await localModelDetails(provider, request.nextUrl.searchParams.get('baseUrl') || undefined);
+    const modelDetails = await localModelDetails(provider, request.nextUrl.searchParams.get('baseUrl') || undefined, request.signal);
     return NextResponse.json({ models: modelDetails.map(model => model.id), modelDetails });
   } catch (error) {
+    if (request.signal.aborted) return new Response(null, {status:499});
     return NextResponse.json({ error: publicErrorMessage(error, 'Could not query local models.') }, { status: 502 });
   } finally { release(); }
 }
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
     try { images = validateAIImages(body.images); }
     catch (error) { return NextResponse.json({ error: publicErrorMessage(error,'Invalid request.') }, { status: 400 }); }
     if (images.length) {
-      const model = (await localModelDetails(provider, baseUrl)).find(item => item.id === config.model);
+      const model = (await localModelDetails(provider, baseUrl, request.signal)).find(item => item.id === config.model);
       if (model?.vision !== 'vision') return NextResponse.json({ error: 'Select a model with verified vision support before attaching an image.' }, { status: 400 });
     }
 

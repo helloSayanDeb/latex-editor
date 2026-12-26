@@ -13,7 +13,9 @@ function load(file){
 const {ACADEMIC_SYSTEM_PROMPT,sendAIPrompt,streamAIPrompt,normalizeAITimeout,aiTimeoutSignal,classifyAIError,DEFAULT_AI_TIMEOUT_SECONDS}=load('src/lib/ai-providers.ts');
 const {localAIBase,localModels}=load('src/lib/local-ai.ts');
 const {resolveAIConfig}=load('src/lib/ai-config.ts');
-const {POST:localAI}=load('src/app/api/ai/local/route.ts');
+const {preferredLocalModel}=load('src/lib/ai-images.ts');
+const {localModelDetails}=load('src/lib/local-ai.ts');
+const {GET:discover,POST:localAI}=load('src/app/api/ai/local/route.ts');
 const {POST:reviewPost}=load('src/app/api/review/route.ts');
 const {NextRequest}=require('next/server');
 
@@ -47,7 +49,12 @@ function sseResponse(lines){
     global.fetch=async(url)=> {assert.match(url,/\/api\/tags$/);return {ok:true,json:async()=>({models:[{name:'llama-test:latest'},{model:'qwen-test:latest'}]})}};
     assert.deepEqual(await localModels('ollama'),['llama-test:latest','qwen-test:latest']);
     global.fetch=async(url,opts)=>{if(url.endsWith('/models'))return {ok:true,json:async()=>({data:[{id:'embed-test'},{id:'chat-test'}]})}; const body=JSON.parse(opts.body); assert.equal(body.model,'chat-test');assert.match(body.messages[1].content,/selected equation/);return {ok:true,json:async()=>({choices:[{message:{content:'valid latex'}}]})}};
-    assert.equal(await sendAIPrompt({provider:'lmstudio'},'fix equation',{selectedText:'selected equation'}),'valid latex'); console.log('PASS: LM Studio discovery excludes embeddings and sends discovered model');
+    assert.deepEqual(await localModels('lmstudio'),['chat-test']);
+    for(const provider of ['lmstudio','ollama']){
+      await assert.rejects(sendAIPrompt({provider},'hello'),/Choose a local model/);
+      await assert.rejects(streamAIPrompt({provider},'hello'),/Choose a local model/);
+    }
+    assert.equal(await sendAIPrompt({provider:'lmstudio',model:'chat-test'},'fix equation',{selectedText:'selected equation'}),'valid latex'); console.log('PASS: local chat requires a selected model and excludes embeddings');
     global.fetch=async(url,opts)=>{ const body=JSON.parse(opts.body); assert.match(url,/\/api\/chat$/);assert.equal(body.stream,false);assert.equal(body.model,'installed-model');assert.match(body.messages[1].content,/selected equation/);return {ok:true,json:async()=>({message:{content:'valid latex'}})}};
     assert.equal(await sendAIPrompt({provider:'ollama',model:'installed-model'},'fix equation',{selectedText:'selected equation'}),'valid latex'); console.log('PASS: Ollama non-streaming request and response contract');
     global.fetch=async(url,opts)=>{const body=JSON.parse(opts.body);assert.equal(opts.headers.Authorization,'Bearer test-key');assert.match(url,/\/chat\/completions$/);assert.equal(body.temperature,undefined);return {ok:true,json:async()=>({choices:[{message:{content:'valid latex'}}]})}};
@@ -80,8 +87,33 @@ function sseResponse(lines){
     assert.equal(await streamAIPrompt({provider:'gemini',apiKey:'test-key'},'hi',{},[], [], ev=>gemEvents.push(ev)),'Final');
     assert(gemEvents.some(e=>e.type==='reasoning'&&e.text==='Thought'));
 
+    const ids=['cold','hot','instance'];
+    const details=[{id:'cold',loaded:false},{id:'hot',loaded:true},{id:'instance',key:'base',loaded:true}];
+    assert.equal(preferredLocalModel('cold',ids,details),'cold');
+    assert.equal(preferredLocalModel('base',ids,details),'instance');
+    assert.equal(preferredLocalModel('',ids,details),'hot');
+    assert.equal(preferredLocalModel('removed',ids,[]),'');
+    global.fetch=async url=>Response.json(url.endsWith('/api/tags')?{models:[{name:'cold'},{name:'hot'}]}:
+      url.endsWith('/api/ps')?{models:[{name:'hot'}]}:{capabilities:['completion']});
+    assert.deepEqual((await localModelDetails('ollama')).map(m=>m.loaded),[false,true]);
+    for (const provider of ['lmstudio','ollama','lmstudio']){
+      const cancel=new AbortController();
+      let count=0,active=0;
+      global.fetch=async(url,{signal})=>{
+        if(url.endsWith('/api/tags'))return Response.json({models:Array.from({length:10},(_,i)=>({name:'test'+i}))});
+        count++;active++;
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>{active--;reject(signal.reason);},{once:true}));
+      };
+      const pendingDiscovery=discover(new NextRequest('http://localhost/api/ai/local?provider='+provider,{signal:cancel.signal}));
+      await new Promise(resolve=>setImmediate(resolve));
+      cancel.abort();
+      assert.equal((await pendingDiscovery).status,499);
+      assert.equal(active,0);
+      assert.equal(count,provider==='ollama'?5:1);
+    }
+    console.log('PASS saved, loaded, alias and manual selection, Ollama running state and cancellation through the route');
     const ac=new AbortController();
-    global.fetch=async(_u,opts)=>new Promise((_,rej)=>{opts.signal.addEventListener('abort',()=>rej(Object.assign(new Error('Aborted'),{name:'AbortError'})));});
+    global.fetch=async(_u,opts)=>new Promise((_,rej)=>{if(opts.signal.aborted)return rej(new Error('Aborted'));opts.signal.addEventListener('abort',()=>rej(Object.assign(new Error('Aborted'),{name:'AbortError'})));});
     const pending=streamAIPrompt({provider:'lmstudio',model:'m',timeoutSeconds:600},'slow',{},[], [], undefined, ac.signal);
     ac.abort();
     await assert.rejects(pending,/Aborted/);
