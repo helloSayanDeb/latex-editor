@@ -106,17 +106,23 @@ export async function missingStyles(engine:string,input:unknown){
 
 export async function lookupPackages(engine: string, input: unknown, refresh = false, signal?:AbortSignal) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 8 || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
-  const files = [...new Set(input as string[])], manager = await selectedManager(engine);
+  const requested = [...new Set(input as string[])], manager = await selectedManager(engine);
   if (refresh) {
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');
   }
   const dependencies:Record<string,string[]>={};
-  const present:string[]=[];
+  // A dependency installed in the preceding round may already supply this file.
+  const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
+  const available=await Promise.all(requested.map(async file=>tool && Boolean(await probe(tool,file).catch(()=>''))));
+  signal?.throwIfAborted();
+  const present=requested.filter((_,i)=>available[i]);
+  const files=requested.filter((_,i)=>!available[i]);
   let online=false, unsigned=false;
   let matches: Record<string,string[]>;
   const sizes:Record<string,number>={};
   let legacy = false;
-  if (manager.kind === 'MiKTeX') {
+  if (!files.length) matches={};
+  else if (manager.kind === 'MiKTeX') {
     try {
       if (refresh) await run(manager, ['update-package-database']);
       const catalog=await run(manager,['list','--template','{id}|{size}|{runFiles}\n'],false,undefined,signal).catch(error=>{
@@ -145,24 +151,17 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
     }
   }
   else {
-    const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
     // Resolve directory aliases such as /Library/TeX/texbin before walking up.
     const bin=path.dirname(manager.enginePath);
-    const [index,available]=await Promise.all([
-      fs.promises.realpath(bin).then(dir=>texliveIndex(path.resolve(dir,'../..'))).catch(()=>null),
-      Promise.all(files.map(async file=>tool && Boolean(await probe(tool,file).catch(()=>'')))),
-    ]);
+    const index=await fs.promises.realpath(bin).then(dir=>texliveIndex(path.resolve(dir,'../..'))).catch(()=>null);
     signal?.throwIfAborted();
     matches={};
     const unresolved:string[]=[];
-    files.forEach((file,i)=>{
-      if(available[i])present.push(file);
-      else {
-        const ids=index?.owners.get(file);
-        if(ids?.length)matches[file]=ids;
-        else unresolved.push(file);
-      }
-    });
+    for(const file of files){
+      const ids=index?.owners.get(file);
+      if(ids?.length)matches[file]=ids;
+      else unresolved.push(file);
+    }
     if(unresolved.length){
       online=true;
       const names = unresolved.map(file => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

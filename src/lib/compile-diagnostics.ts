@@ -1,7 +1,7 @@
 import { missingPackageFiles } from './package-catalog';
 export type CompileDiagnostic = { severity: 'error' | 'warning' | 'info'; message: string; file?: string; line?: number; column?: number };
 
-export function explainCompileFailure(log: string): string {
+export function explainCompileFailure(log: string, missing = missingPackageFiles(log)): string {
   // TeX wraps long error lines and repeats "(package)" on continuations.
   const flat=log.replace(/\r?\n\s*\([A-Za-z][\w.-]*\)\s*/g,' ').replace(/\s+/g,' ');
   let guidance='';
@@ -10,7 +10,7 @@ export function explainCompileFailure(log: string): string {
   else if(/fontspec.{0,300}cannot be found|font-not-found/i.test(flat)) guidance='A requested font could not be resolved. Check the family name and your TeX/system font installation or font cache. An installed TeX font can also be selected by its exact .otf filename. This is a font-availability problem, not evidence that the selected engine is missing.';
   else if(/TeX capacity exceeded|input stack size|recursion depth/i.test(flat)) guidance='Check for a recursive command or a file that includes itself. Try a quick preview after removing the cycle.';
   else if(/Command .*already defined/i.test(flat)) guidance='Two definitions conflict. Check your package order and custom commands. When using esint, load it after amsmath.';
-  else if(missingPackageFiles(log).length) guidance='A required TeX package or library is missing. Use Find packages in the recovery dialog to locate them, then approve installation and retry.';
+  else if(missing.length) guidance='A required TeX package or library is missing. Review package matches for '+missing.join(', ')+'.';
   else if(/File [^\r\n]{1,260}\.(?:sty|cls)[^\r\n]{0,260} not found|could not be found|not installed/i.test(log)) guidance='A required TeX package or class is missing. Open your distribution package manager (MiKTeX Console or TeX Live Utility/tlmgr), install the named package, then use Tools → Vezquill setup → Check again.';
   return guidance?guidance+'\n\n'+log:log;
 }

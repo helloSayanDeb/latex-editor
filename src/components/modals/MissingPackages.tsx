@@ -139,7 +139,11 @@ export function MissingPackages({ files, engine, timed=false, onClose, onUpload,
         if(enabled && files.every(file=>result.present?.includes(file)||result.matches[file]?.length===1) && navigator.onLine){
           setSeconds(countdownSeconds);
           setDeadline(Date.now()+countdownSeconds*1000);
-        }else notifyCompile('Package selection or approval needed. Open the editor to continue.');
+        }else if(Object.values(result.matches).some(ids=>ids.length>1)){
+          notifyCompile('Multiple packages match. Choose a package in the editor to resume compilation.');
+        }else if(Object.values(result.matches).some(ids=>!ids.length)){
+          notifyCompile('No package match for a required file. Review the missing files in the editor.');
+        }else notifyCompile('Package approval needed. Open the editor to continue.');
       }
       setSelected(Object.fromEntries(Object.entries(result.matches).map(([file, ids]) =>
         [file, ids.length === 1 ? ids[0] : ''])));

@@ -95,10 +95,11 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       const detail = err as Error & {stdout?:string;stderr?:string};
       let log = [compilerFailure(err, failedStage, failedExecutable), detail.message, detail.stderr, detail.stdout, buildLog()].filter(Boolean).join('\n');
-      log = explainCompileFailure(log);
+      const missingPackages = missingPackageFiles(log, Object.keys(files));
+      log = explainCompileFailure(log, missingPackages);
       if ((err as { killed?: boolean; code?: string }).killed && (err as { code?: string }).code !== 'CANCELLED') log = 'The compiler exceeded its execution or output limit. First-time package downloads or format initialization may still be needed. Complete setup in the TeX distribution manager, then retry.\n\n' + log;
       logAuditEvent({action:'compile',project:projectId,engine,success:false,durationMs:Date.now()-start});
-      return NextResponse.json({success:false,log,missingPackages:missingPackageFiles(log),diagnostics:parseCompileLog(log,Object.keys(files),mainFile,tmpDir),durationMs:Date.now()-start},{status:400});
+      return NextResponse.json({success:false,log,missingPackages,diagnostics:parseCompileLog(log,Object.keys(files),mainFile,tmpDir),durationMs:Date.now()-start},{status:400});
     }
     const pdfPath = path.join(tmpDir,baseName+'.pdf');
     if (!fs.existsSync(pdfPath)) throw new Error('Compiler finished without a PDF.');

@@ -63,6 +63,7 @@ assert(process.env.VEZQUILL_TEST_DISPOSABLE==='yes' && /^http:\/\/127\.0\.0\.1:\
     assert.equal(builds,2);
     assert(await button('Install packages & retry').isDisabled());
     assert.equal(await p.evaluate(()=>window.alerts.length),1);
+    assert.match(await p.evaluate(()=>window.alerts[0]),/Multiple packages match/);
     console.log('PASS cancel, timed install, retry, pause for multiple matches and background-only alert');
     const neighbor=await p.context().newPage();
     const opened=context.waitForEvent('page');

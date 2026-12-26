@@ -37,6 +37,10 @@ The MiKTeX Essentials bundle includes TeXworks during staging. Vezquill removes 
 
 ## Package lookup
 
+Before compilation, Vezquill checks up to 24 distinct styles declared in the main preamble, in batches of eight. During compilation it also reads errors for indirect dependencies, including font metrics, Type 1 fonts, encoding files and BibTeX styles. Project files with matching names stay out of catalog searches. Recovery pauses if the same file is still missing after verification or another batch would exceed 24 files in one compile cycle.
+
+Enable notifications in Settings to hear when a background compile needs a package choice, stops or finishes. The browser must grant notification permission. Alerts omit document names and source text.
+
 A working compiler can still need extra `.sty`, `.cls`, TikZ/PGF `.code.tex` libraries or other LaTeX support files. When compilation reports one missing, Vezquill opens a recovery prompt with the exact filename. Clicking **Compile** starts a 10-second countdown after all missing files have a single catalog match. Choose **Install now** to skip the wait or **Cancel countdown** to review manually. Each retry can find another group. Dashboard package searches and automatic previews always require manual approval. Disable timed installs in **Settings > TeX Engines & Appearance > Packages & notifications**. Ambiguous matches require a selection; missing custom journal files may have no catalog match and must be supplied with the template.
 
 TeX Live and TinyTeX check installed files and the configured repository snapshot first. Vezquill uses a snapshot for up to 24 hours. Without a current snapshot, TeX Live 2026 installations using the CTAN redirector or TinyTeX's tlnet.yihui.org can resolve 123 common filenames from a bundled index. Other years and custom repositories skip that fallback. Vezquill groups unresolved names into one online query. Changing the local package database or repository invalidates cached matches. Cancel a search or countdown before installation. Once the manager starts writing files, let it finish. Reported package counts track installation steps, not downloaded bytes.

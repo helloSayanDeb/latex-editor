@@ -6,7 +6,29 @@ const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
  const parsed=load('src/lib/package-catalog.ts');
- const {declaredStyles}=load('src/lib/package-preflight.ts',{'./package-catalog':parsed});
+ const {declaredStyles,checkStyles}=load('src/lib/package-preflight.ts',{'./package-catalog':parsed});
+ const many=declaredStyles('\\usepackage{'+Array.from({length:30},(_,i)=>'pkg'+i).join(',')+'}',{});
+ assert.equal(many.length,24);
+ const batches=[];
+ assert.deepEqual(await checkStyles(many,async files=>{
+   batches.push(files.length);
+   return files.filter(f=>f==='pkg9.sty'||f==='pkg23.sty');
+ }),['pkg9.sty','pkg23.sty']);
+ assert.deepEqual(batches,[8,8,8]);
+ assert.deepEqual(await checkStyles(many,async files=>files),many.slice(0,8));
+ await assert.rejects(checkStyles(many,async()=>{throw Error('probe failed');}),/probe failed/);
+ for(const [message,file] of [
+   ["! LaTeX Error: File 'verylongpack\r\nage.sty' not found.",'verylongpackage.sty'],
+   ["!pdfTeX error: pdflatex (file uagd8a.pfb): cannot open Type 1 font file for reading",'uagd8a.pfb'],
+   ["(file texnan\nsi.enc): cannot open enco\nding file for reading",'texnansi.enc'],
+   ["I couldn't open style file ieeetr.bst\n---line 2 of file main.aux",'ieeetr.bst'],
+   ["I can't find file `tcbsk\nins.code.tex'.",'tcbskins.code.tex'],
+   ["Font pag\nk8t at 600 not found",'pagk8t.pfb'],
+ ]){
+   assert.deepEqual(parsed.missingPackageFiles(message+'\n'+message),[file]);
+   assert.deepEqual(parsed.missingPackageFiles(message,['template/'+file]),[]);
+ }
+ assert.deepEqual(parsed.missingPackageFiles("I couldn't open database file refs.bib\nI couldn't open style file ../personal.bst\n(file ../bad.pfb): cannot open Type 1 font file for reading\nFile 'photo.pdf' not found."),[]);
  assert.deepEqual(declaredStyles('% \\usepackage{ignored}\n\\usepackage[a4paper]{geometry, booktabs,custom}\n\\RequirePackage{booktabs}\n\\begin{document}\\usepackage{later}',{'custom.sty':'local'}),['geometry.sty','booktabs.sty']);
  const {purgePreviews}=load('src/lib/preview-retention.ts');
  const cache=path.join(root,'paper','.synctex_cache');fs.mkdirSync(cache,{recursive:true});
@@ -61,6 +83,11 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
   assert.deepEqual(legacy.packages,['pgf']);
  }
  legacyMiKTeX=false;
+ available=true;
+ const before=calls.length;
+ assert.deepEqual((await manager.lookupPackages('pdflatex',['tikz.sty'])).present,['tikz.sty']);
+ assert(!calls.slice(before).some(call=>call.args.includes('list')));
+ available=false;
  const lookup=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.deepEqual(lookup.packages,['pgf']);
  assert(!calls.some(call=>call.args.includes('install')),'lookup never installs');
  await assert.rejects(manager.installPackages(lookup.token,['shell-escape']),/approved/);
