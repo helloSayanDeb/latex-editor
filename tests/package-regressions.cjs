@@ -69,6 +69,20 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  const stale=await manager.lookupPackages('pdflatex',['tikz.sty']);const oldPath=enginePath;enginePath=path.join(root,'other','pdflatex.exe');fs.mkdirSync(path.dirname(enginePath),{recursive:true});fs.writeFileSync(path.join(path.dirname(enginePath),process.platform==='win32'?'miktex.exe':'miktex'),'x');await assert.rejects(manager.installPackages(stale.token,['pgf']),/changed/);enginePath=oldPath;
  version='pdfTeX (TeX Live 2026)';
  fs.writeFileSync(path.join(root,'tlpkg','texlive.tlpdb'),'depend release/2026\ndepend opt_location:https://example.org\n');
+ const localDb=path.join(root,'tlpkg','texlive.tlpdb');
+ const config=fs.readFileSync(localDb,'utf8');
+ for(const repo of ['https://tlnet.yihui.org','https://mirror.ctan.org/systems/texlive/tlnet/']){
+   fs.writeFileSync(localDb,config.replace('https://example.org',repo));
+   const start=calls.length;
+   const quick=await manager.lookupPackages('pdflatex',['avant.sty','geometry.sty','microtype.sty']);
+   assert.deepEqual(quick.packages,['psnfss','geometry','microtype']);
+   assert.equal((await manager.lookupPackages('pdflatex',['graphicx.sty'])).matches['graphicx.sty'].length,2);
+   assert(!calls.slice(start).some(c=>c.args.includes('search')));
+   fs.writeFileSync(localDb,config.replace('https://example.org',repo).replace('2026','2025'));
+   assert(!(await index.texliveIndex(root)).owners.has('avant.sty'));
+ }
+ fs.writeFileSync(localDb,config);
+ assert(!(await index.texliveIndex(root)).owners.has('avant.sty'));
  const snapshot=path.join(root,'tlpkg','texlive.tlpdb.main.'+require('crypto').createHash('md5').update('https://example.org').digest('hex'));
  fs.writeFileSync(snapshot,'depend release/2026\nname avantgar\ncontainersize 241568\ndepend fonts\nrunfiles size=1\n RELOC/fonts/pagk8t.tfm\n');
  available=true;

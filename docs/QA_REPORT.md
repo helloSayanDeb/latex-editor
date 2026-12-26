@@ -4,6 +4,7 @@
 
 Production build and 30 QA groups passed. TypeScript and lint passed. npm audit reported zero known vulnerabilities after the parse5 update.
 
+- Windows TinyTeX probes used an empty TeX input path to simulate missing avant.sty, geometry.sty and microtype.sty. Three lookups without a repository snapshot took 60-76 ms each. With the snapshot they took 59-134 ms. These timings exclude installation and the browser.
 - Windows fixtures exercised interrupted bootstrap recovery, reinstall with a retained paper, failed-update rollback and temporary helper cleanup.
 - The uninstall tests used temporary toolchain directories for Node, npm cache, MiKTeX, TinyTeX and TeX Live. They checked cancellation, invalid confirmation, preservation, full removal, locked folders, independent software and the five-second interactive summary.
 - Node read and wrote a 422-character path on a Windows system with long paths enabled. This test covers Node file access only.

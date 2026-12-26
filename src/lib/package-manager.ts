@@ -96,12 +96,12 @@ export async function missingStyles(engine:string,input:unknown){
   const manager=await selectedManager(engine);
   const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
   if(!tool)throw Error('Package checks require kpsewhich.');
-  const missing:string[]=[];
-  for(const file of new Set(input as string[])){
-    try{if(!await probe(tool,file))missing.push(file);}
-    catch(error){if((error as {code?:number}).code===1)missing.push(file);else throw error;}
-  }
-  return missing;
+  const files=[...new Set(input as string[])];
+  const found=await Promise.all(files.map(async file=>{
+    try{return await probe(tool,file);}
+    catch(error){if((error as {code?:number}).code===1)return '';throw error;}
+  }));
+  return files.filter((_,i)=>!found[i]);
 }
 
 export async function lookupPackages(engine: string, input: unknown, refresh = false, signal?:AbortSignal) {
@@ -146,10 +146,13 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
   }
   else {
     const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
-    const root=path.resolve(path.dirname(manager.enginePath),'../..');
-    const index=await texliveIndex(root).catch(()=>null);
+    // Resolve directory aliases such as /Library/TeX/texbin before walking up.
+    const bin=path.dirname(manager.enginePath);
+    const [index,available]=await Promise.all([
+      fs.promises.realpath(bin).then(dir=>texliveIndex(path.resolve(dir,'../..'))).catch(()=>null),
+      Promise.all(files.map(async file=>tool && Boolean(await probe(tool,file).catch(()=>'')))),
+    ]);
     signal?.throwIfAborted();
-    const available=await Promise.all(files.map(async file=>tool && Boolean(await probe(tool,file).catch(()=>''))));
     matches={};
     const unresolved:string[]=[];
     files.forEach((file,i)=>{

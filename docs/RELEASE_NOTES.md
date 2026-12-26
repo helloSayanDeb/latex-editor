@@ -1,7 +1,8 @@
-Vezquill 2.0.10 Build 4 updates the HTML parser and improves package and uninstall feedback.
+Vezquill 2.0.10 Build 4 speeds up package searches for TinyTeX and TeX Live, updates the HTML parser and improves uninstall feedback.
 
 ## Build 4
 
+- Faster TinyTeX and TeX Live searches on Windows, macOS and Linux. File checks run in parallel. A bundled index covers 122 common filenames when the standard 2026 catalog is unavailable locally.
 - Updated parse5 to 8.1.1 to address [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
 - Online package searches now report when TeX Live Manager cannot verify the repository signature because GPG is unavailable.
 - The interactive uninstaller keeps its completion summary visible for five seconds.
