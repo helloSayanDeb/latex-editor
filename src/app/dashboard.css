@@ -7,6 +7,11 @@
   font: 14px/1.5 var(--font-ui);
 }
 .home-frame { width: min(1060px, 92%); margin: auto; padding-bottom: 48px; }
+.home-frame:has(> .server-stopped-card) {display:grid; min-height:100dvh; grid-template-rows:1fr auto 1fr; padding-bottom:0}
+.home-frame:has(> .server-stopped-card) > header {align-self:start}
+.home-frame > .server-stopped-card {width:min(100%,560px); max-width:100%; margin:20px auto; box-sizing:border-box; overflow-wrap:anywhere}
+.home-frame > .server-stopped-card h1 {font-size:clamp(24px,3vw,34px)}
+.compile-intro {position:fixed; bottom:24px; left:50%; transform:translateX(-50%); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; padding:16px; width:min(92vw,660px); z-index:35; background:#1b1c1d; color:#fafafa; border:1px solid var(--accent-text); box-shadow:0 8px 32px #0006; border-radius:14px}
 .home-frame header, .home-heading, .engine-line, .paper-row {
   display: flex;
   align-items: center;

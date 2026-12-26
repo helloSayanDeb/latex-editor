@@ -100,7 +100,7 @@ The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one,
 
 If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
-At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. If a retry reveals another missing package, you can review and approve the next group.
+At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. When you click **Compile**, unique package matches install after 15 seconds by default. Choose **Install now** or **Cancel countdown** to intervene. Disable timed installation under **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
 
 ### Storage and privacy
 

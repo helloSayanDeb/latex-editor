@@ -1,3 +1,4 @@
+import {texliveIndex,invalidateIndex} from './texlive-index';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -32,14 +33,39 @@ export async function selectedManager(engine: string): Promise<Manager> {
   }
   throw new Error('tlmgr was not found in the selected distribution. Use TeX Live Utility or your operating system package manager.');
 }
-const permissionHelp = 'This distribution requires administrator permissions. Use TeX Live Utility for BasicTeX/MacTeX or MiKTeX Console for MiKTeX, then recompile in Vezquill.';
+const permissionHelp = 'This distribution requires administrator permissions. Use the selected distribution manager, then recompile in Vezquill.';
 const permissionError = /permission denied|not writable|access.{0,20}denied|insufficient privileges|administrator permissions/i;
 const unsupportedPackageCommand = /packages:\s*unknown topic/i;
 const updateRequired = /tlmgr (?:itself )?needs to be updated|update --self.*(?:before|first)/i;
-async function run(manager: Manager, args: string[], install = false): Promise<string> {
+export type Progress={message:string;current?:number;total?:number;package?:string};
+type Report=(progress:Progress)=>void;
+export function packageProgress(line:string):Progress|undefined{
+  const tl=/\[\s*(\d+)\/(\d+)[^\]]*\]\s+(?:re)?install:\s+([\w.+-]+)(?:.*?\[(\d+)k\])?/i.exec(line);
+  if(tl && +tl[1]>0 && +tl[1]<=+tl[2] && PACKAGE_ID.test(tl[3])){
+    return {message:'Installing '+tl[3]+' ('+tl[1]+' of '+tl[2]+')'+(tl[4]?' - '+tl[4]+' KiB':''),current:+tl[1],total:+tl[2],package:tl[3]};
+  }
+  const mi=/\b(downloading|installing)\s+(?:package\s+)?(?:https?:\/\/\S+\/)?([\w.+-]+)/i.exec(line);
+  const id=mi?.[2].replace(/\.+$|\.tar\.(?:xz|lzma|bz2)$/i,'');
+  if(mi&&id&&PACKAGE_ID.test(id))return {message:mi[1]+' '+id,package:id};
+}
+async function run(manager: Manager, args: string[], install = false, report?:Report, signal?:AbortSignal): Promise<string> {
   let result: { stdout: string; stderr: string };
   try {
-    result = await execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:5*60_000, maxBuffer:32*1024*1024 });
+    const job = execute(manager.file, [...manager.prefix, ...args], { env: compilerEnvironment(process.env, os.tmpdir()), cwd:os.tmpdir(), windowsHide:true, timeout:install?480000:5*60_000, maxBuffer:32*1024*1024, signal });
+    if(report){
+      for(const stream of [job.child?.stdout,job.child?.stderr]){
+        let pending='';
+        stream?.on('data',chunk=>{
+          const lines=(pending+chunk.toString()).split(/[\r\n]+/);
+          pending=(lines.pop()||'').slice(-2048);
+          for(const line of lines){
+            const progress=packageProgress(line);
+            if(progress)report(progress);
+          }
+        });
+      }
+    }
+    result=await job;
   } catch (error) {
     const detail=error as Error & {stderr?:string;stdout?:string;killed?:boolean};
     const log = [detail.stdout, detail.stderr].filter(Boolean).join('\n') || detail.message;
@@ -51,7 +77,8 @@ async function run(manager: Manager, args: string[], install = false): Promise<s
 }
 function packageError(log: string, timedOut?: boolean): Error {
   let help = 'Check your connection, repository and distribution package database, then retry.';
-  if (timedOut) help = 'Package manager timed out. Check connectivity and its console before retrying.';
+  if (timedOut || /timed? out|ETIMEDOUT/i.test(log)) help = 'Package manager timed out. Check the repository connection or choose another mirror and retry.';
+  else if (/could not resolve|connection refused|ENOTFOUND|ECONNRESET|network is unreachable|cannot initialize from/i.test(log)) help='Cannot reach the package repository. Check internet access and the configured mirror, then retry.';
   else if (permissionError.test(log)) help = permissionHelp;
   else if (unsupportedPackageCommand.test(log)) help = 'This MiKTeX version lacks the package command used by Vezquill. Open MiKTeX Console, check for updates, then choose Find packages again. You can also install the missing package in MiKTeX Console and recompile.';
   else if (/older than remote|cross.release|different release/i.test(log)) help = 'The installed TeX Live year differs from the repository. Upgrade the distribution or select a repository for the installed year.';
@@ -76,21 +103,24 @@ export async function missingStyles(engine:string,input:unknown){
   return missing;
 }
 
-export async function lookupPackages(engine: string, input: unknown, refresh = false) {
+export async function lookupPackages(engine: string, input: unknown, refresh = false, signal?:AbortSignal) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 8 || input.some(file => typeof file !== 'string' || !PACKAGE_FILE.test(file))) throw new Error('Choose valid missing package filenames.');
   const files = [...new Set(input as string[])], manager = await selectedManager(engine);
   if (refresh) {
     if (manager.kind !== 'MiKTeX') throw new Error('Database refresh is offered for MiKTeX only. TeX Live searches the configured online repository.');
   }
+  const dependencies:Record<string,string[]>={};
+  const present:string[]=[];
+  let online=false;
   let matches: Record<string,string[]>;
   const sizes:Record<string,number>={};
   let legacy = false;
   if (manager.kind === 'MiKTeX') {
     try {
       if (refresh) await run(manager, ['update-package-database']);
-      const catalog=await run(manager,['list','--template','{id}|{size}|{runFiles}\n']).catch(error=>{
+      const catalog=await run(manager,['list','--template','{id}|{size}|{runFiles}\n'],false,undefined,signal).catch(error=>{
         if(!/argument not found|invalid template|unknown field/i.test(error.message))throw error;
-        return run(manager,['list','--template','{id}|{runFiles}\n']);
+        return run(manager,['list','--template','{id}|{runFiles}\n'],false,undefined,signal);
       });
       const normalized=catalog.replace(/^([^|\r\n]+)\|(\d+)\|/gm,(_,id,bytes)=>{
         if(PACKAGE_ID.test(id))sizes[id]=Number(bytes);
@@ -114,18 +144,43 @@ export async function lookupPackages(engine: string, input: unknown, refresh = f
     }
   }
   else {
-    matches = {};
-    for (const file of files) {
-      const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      matches[file] = texliveFilePackages(await run(manager, ['search','--global','--file',`/${escaped}$`]), file);
+    const tool=resolveCompanionTool(manager.enginePath,'kpsewhich');
+    const root=path.resolve(path.dirname(manager.enginePath),'../..');
+    const index=await texliveIndex(root).catch(()=>null);
+    signal?.throwIfAborted();
+    const available=await Promise.all(files.map(async file=>tool && Boolean(await probe(tool,file).catch(()=>''))));
+    matches={};
+    const unresolved:string[]=[];
+    files.forEach((file,i)=>{
+      if(available[i])present.push(file);
+      else {
+        const ids=index?.owners.get(file);
+        if(ids?.length)matches[file]=ids;
+        else unresolved.push(file);
+      }
+    });
+    if(unresolved.length){
+      online=true;
+      const names = unresolved.map(file => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      const pattern = names.length === 1 ? names[0] : '(?:'+names.join('|')+')';
+      const catalog = await run(manager, ['search','--global','--file','/'+pattern+'$'],false,undefined,signal);
+      for(const file of unresolved){
+        const ids=texliveFilePackages(catalog,file);
+        matches[file]=ids;
+        if(ids.length && index && index.owners.size<200000)index.owners.set(file,ids);
+      }
+    }
+    for(const id of Object.values(matches).flat()){
+      sizes[id]=index?.sizes.get(id)??0;
+      dependencies[id]=index?.dependencies.get(id)??[];
     }
   }
   const packages = [...new Set(Object.values(matches).flat())];
   cleanTickets(); if (tickets.size >= 32) tickets.delete(tickets.keys().next().value!);
   const token = crypto.randomUUID(); tickets.set(token, { manager, legacy, engine, packages, matches, expires:Date.now()+10*60*1000 });
-  return { token, distribution:manager.kind, matches, packages, sizes:Object.fromEntries(packages.filter(id=>sizes[id]>0).map(id=>[id,sizes[id]])), note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':'Using the configured TeX Live repository (TinyTeX, BasicTeX and MacTeX use tlmgr).', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
+  return { token, dependencies, present, distribution:manager.kind, matches, packages, sizes:Object.fromEntries(packages.filter(id=>sizes[id]>0).map(id=>[id,sizes[id]])), note:manager.kind==='MiKTeX'?'Using the local MiKTeX package catalog. Refresh it if a package is not found.':online?'Checked the configured repository with tlmgr.':'Checked locally without contacting a repository.', packageArgumentPrefix:legacy?'--install=':'', command:legacy?'mpm':manager.kind==='MiKTeX'?'miktex packages install':'tlmgr install' };
 }
-export async function installPackages(token: unknown, input: unknown) {
+export async function installPackages(token: unknown, input: unknown, report?:Report) {
   cleanTickets(); const ticket=typeof token==='string'?tickets.get(token):undefined;
   if (!ticket) throw new Error('Package lookup expired or server restarted. Find the packages again.');
   if (!Array.isArray(input) || input.length < 1 || input.length > 16 || input.some(id=>typeof id!=='string'||!PACKAGE_ID.test(id)||!ticket.packages.includes(id))) throw new Error('Install only packages from the approved lookup.');
@@ -151,19 +206,22 @@ export async function installPackages(token: unknown, input: unknown) {
   try {
     if (ticket.legacy) {
       const mpm = {...manager,file:path.join(path.dirname(manager.enginePath),'mpm'),prefix:[]};
-      await run(mpm,packages.map(id=>'--install='+id),true);
-    } else await run(manager, ['install', ...packages], true);
+      await run(mpm,packages.map(id=>'--install='+id),true,report);
+    } else await run(manager, ['install', ...packages], true,report);
   } catch (error) {
+    if(manager.kind==='TeX Live')invalidateIndex();
     if (error instanceof Error && error.message.startsWith(permissionHelp)) {
       throw new Error(error.message + '\n\nPackages to install: ' + packages.join(', '));
     }
     throw error;
   }
+  report?.({message:'Verifying installed files...'});
   const missing = [];
   for (const [file, ids] of Object.entries(ticket.matches)) {
     if (!ids.some(id => packages.includes(id))) continue;
     if (!await probe(kpsewhich, file).catch(() => '')) missing.push(file);
   }
+  if(missing.length)invalidateIndex();
   if (missing.length) throw new Error('The selected compiler still cannot find: ' + missing.join(', ') + '. Check the installation in your distribution’s package manager, then recompile manually.');
   return { installed:packages, distribution:manager.kind };
 }

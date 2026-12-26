@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),ts=require('typescript');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'vezquill-package-test-'));
 let version='MiKTeX-pdfTeX 25.12',enginePath=path.join(root,'bin','windows',process.platform==='win32'?'pdflatex.exe':'pdflatex');
-const calls=[];let fail=false, updateRequired=false, discovered=true, silentFailure=false, legacyMiKTeX=false;
+const calls=[];let available=false,fail=false, updateRequired=false, discovered=true, silentFailure=false, legacyMiKTeX=false;
 const catalog='pgf|texmf/tex/latex/pgf/frontendlayer/tikz.sty;texmf/tex/generic/pgf/pgfcore.tex\ncircuitikz|texmf/tex/latex/circuitikz/circuitikz.sty\n';
 function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(filename,module);mod.filename=filename;mod.paths=module.paths;const req=mod.require.bind(mod);mod.require=name=>name in stubs?stubs[name]:req(name);mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 (async()=>{try{
@@ -32,10 +32,11 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  fs.mkdirSync(path.join(root,'tlpkg'),{recursive:true});fs.mkdirSync(path.join(root,'texmf-dist'),{recursive:true});
  if(process.platform==='win32'){fs.mkdirSync(path.join(root,'tlpkg','tlperl','bin'),{recursive:true});fs.writeFileSync(path.join(root,'tlpkg','tlperl','bin','perl.exe'),'fixture');fs.mkdirSync(path.join(root,'texmf-dist','scripts','texlive'),{recursive:true});fs.writeFileSync(path.join(root,'texmf-dist','scripts','texlive','tlmgr.pl'),'fixture');}else fs.writeFileSync(path.join(path.dirname(enginePath),'tlmgr'),'fixture');
  const kpsewhich=path.join(root,'kpsewhich');
- const manager=load('src/lib/package-manager.ts',{'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./vezquill-environment':{resolveTool:()=>enginePath,resolveCompanionTool:()=>kpsewhich},'node:child_process':{execFile:(file,args,options,callback)=>{
+ const index=load('src/lib/texlive-index.ts',{'./package-catalog':parsed});
+ const manager=load('src/lib/package-manager.ts',{'./texlive-index':index,'./package-catalog':parsed,'./compile-policy':{compilerEnvironment:()=>({PATH:process.env.PATH})},'./vezquill-environment':{resolveTool:()=>enginePath,resolveCompanionTool:()=>kpsewhich},'node:child_process':{execFile:(file,args,options,callback)=>{
   calls.push({file,args,options});
   if(args[0]==='--version')return callback(null,{stdout:version,stderr:''});
-  if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:discovered?path.join(root,'tikz.sty'):'',stderr:''});
+  if(file===kpsewhich)return callback(null,{stdout:args[0]==='-var-value=TEXMFROOT'?root:available || (discovered && calls.at(-2)?.args.includes('install'))?path.join(root,'tikz.sty'):'',stderr:''});
   if(legacyMiKTeX && path.basename(file)==='initexmf' && args[0]==='--report'){
    return callback(null,{stdout:`UserInstall: ${path.join(root,'empty')}\nRoot1: ${root}\n`,stderr:''});
   }
@@ -66,13 +67,38 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  await manager.installPackages(lookup.token,['pgf']);assert(calls.some(call=>call.args.join(' ')==='--disable-installer packages install pgf'));
  await assert.rejects(manager.installPackages(lookup.token,['pgf']),/expired/);
  const stale=await manager.lookupPackages('pdflatex',['tikz.sty']);const oldPath=enginePath;enginePath=path.join(root,'other','pdflatex.exe');fs.mkdirSync(path.dirname(enginePath),{recursive:true});fs.writeFileSync(path.join(path.dirname(enginePath),process.platform==='win32'?'miktex.exe':'miktex'),'x');await assert.rejects(manager.installPackages(stale.token,['pgf']),/changed/);enginePath=oldPath;
- version='pdfTeX (TeX Live 2026)';const tl=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.equal(tl.distribution,'TeX Live');assert.deepEqual(tl.packages,['pgf']);assert(calls.some(call=>call.args.includes('/tikz\\.sty$')));await manager.installPackages(tl.token,['pgf']);
+ version='pdfTeX (TeX Live 2026)';
+ fs.writeFileSync(path.join(root,'tlpkg','texlive.tlpdb'),'depend release/2026\ndepend opt_location:https://example.org\n');
+ const snapshot=path.join(root,'tlpkg','texlive.tlpdb.main.'+require('crypto').createHash('md5').update('https://example.org').digest('hex'));
+ fs.writeFileSync(snapshot,'depend release/2026\nname avantgar\ncontainersize 241568\ndepend fonts\nrunfiles size=1\n RELOC/fonts/pagk8t.tfm\n');
+ available=true;
+ const found=await manager.lookupPackages('pdflatex',['already.sty']);
+ assert.deepEqual(found.present,['already.sty']);assert.equal(found.packages.length,0);
+ available=false;
+ const local=await manager.lookupPackages('pdflatex',['pagk8t.tfm']);
+ assert.deepEqual(local.packages,['avantgar']);
+ assert.equal(local.sizes.avantgar,241568);
+ assert.deepEqual(local.dependencies.avantgar,['fonts']);
+ assert(!calls.some(c=>c.args.includes('search')));
+ assert.equal(manager.packageProgress('[2/3, 00:10/00:20] install: pgf [200k]').current,2);
+ assert.equal(manager.packageProgress('Installing package amsfonts...').package,'amsfonts');
+ const tl=await manager.lookupPackages('pdflatex',['tikz.sty']);assert.equal(tl.distribution,'TeX Live');assert.deepEqual(tl.packages,['pgf']);assert(calls.some(call=>call.args.includes('/tikz\\.sty$')));await manager.installPackages(tl.token,['pgf']);
+ const beforeSearch=calls.length;
+ const batch=await manager.lookupPackages("pdflatex",["tikz.sty","not-here.sty"]);
+ assert.deepEqual(batch.matches,{"tikz.sty":["pgf"],"not-here.sty":[]});
+ assert.equal(calls.slice(beforeSearch).filter(c=>c.args.includes("search")).length,1);
+ assert.deepEqual(parsed.missingPackageFiles("main.tex:114: Font T1/pag/m/n/\r\n10.95=pagk8t at 10.95pt not loadable: Metric (TFM) file not found."),["pagk8t.tfm"]);
+ const n=calls.length;
+ await manager.lookupPackages('pdflatex',['tikz.sty']);
+ assert(!calls.slice(n).some(c=>c.args.includes('search')));
+ fs.utimesSync(snapshot,1,1);
+ assert.deepEqual((await manager.lookupPackages('pdflatex',['pagk8t.tfm'])).packages,[]);
  const silent=await manager.lookupPackages('pdflatex',['tikz.sty']);
  silentFailure=true;await assert.rejects(manager.installPackages(silent.token,['pgf']),/administrator permissions[\s\S]+Packages to install: pgf/);silentFailure=false;
  const invisible=await manager.lookupPackages('pdflatex',['tikz.sty']);
  discovered=false;await assert.rejects(manager.installPackages(invisible.token,['pgf']),/still cannot find: tikz.sty/);discovered=true;
  updateRequired=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/tlmgr update --self/);updateRequired=false;
- fail=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/administrator permissions/);
+ index.invalidateIndex();fail=true;await assert.rejects(manager.lookupPackages('pdflatex',['tikz.sty']),/administrator permissions/);
  assert(calls.every(call=>!call.options.shell),'never use shell interpolation');
  console.log('PASS missing-file classification; real filename/package mapping; both vendor contracts; lookup-only behavior; approved tickets; replay, injection, switched distribution and permission handling');
  }finally{if(path.dirname(root)===os.tmpdir()&&path.basename(root).startsWith('vezquill-package-test-'))fs.rmSync(root,{recursive:true,force:true});}

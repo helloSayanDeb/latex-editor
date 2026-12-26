@@ -28,7 +28,7 @@ const source=String.raw`\documentclass{article}
  let id;
  try{
    await p.goto(base);
-   await p.getByText('Backups and packages').click();
+   await p.getByRole('button',{name:'Settings',exact:true}).click();
    await p.getByLabel(/Ask before searching/).check();
    id=(await (await p.request.post(base+'/api/projects',{data:{name:'Flux '+Date.now(),files:{'main.tex':source}}})).json()).id;
    assert(id);

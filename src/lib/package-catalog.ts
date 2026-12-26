@@ -5,7 +5,9 @@ export function missingPackageFiles(log: string): string[] {
   for (const match of log.matchAll(/\bFont ([A-Za-z0-9][\w.+-]{0,110}) at \d+ not found/gi)) {
     files.add(match[1] + '.pfb');
   }
-  for (const match of log.matchAll(/\bFont [^\r\n=]+=([A-Za-z0-9][\w.+-]{0,110})(?: at [\d.]+pt)? not loadable:\s*Metric \(TFM\) file not found/gi)) {
+  // TeX wraps diagnostics even inside the font size and metric name.
+  const fontLog = log.replace(/\r?\n/g, '');
+  for (const match of fontLog.matchAll(/\bFont [^=]{1,180}=([A-Za-z0-9][\w.+-]{0,110})(?: at [\d.]+pt)? not loadable:\s*Metric \(TFM\) file not found/gi)) {
     files.add(match[1] + '.tfm');
   }
   for (const match of log.matchAll(/(?:LaTeX Error:\s*)?File\s+[`'"\u2018\u2019]([^`'"\r\n\u2018\u2019]+)[`'"\u2018\u2019]\s+not found/gi)) {

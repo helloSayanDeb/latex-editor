@@ -1,4 +1,10 @@
-Vezquill 2.0.10 Build 2 adds numbered updates and improves Windows setup and removal.
+Vezquill 2.0.10 Build 3 improves package discovery and recovery.
+
+## Build 3
+
+- TeX Live and TinyTeX reuse recent local catalogs and combine unresolved filenames into one search. Wrapped font metric errors now trigger package recovery.
+- When you click **Compile**, unique package matches install after 15 seconds by default. Choose **Install now** or **Cancel countdown**. Disable automatic installation in **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
+- Enable background notifications for compilation results and package choices. Stop server tries to close only the current tab after five seconds where the browser allows it.
 
 ## Build 2
 

@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CompileAlerts } from '@/components/CompileAlerts';
 import { AccentPicker } from '@/components/AccentPicker';
 import { useAppDialog } from '@/components/AppDialog';
 import { Checkbox } from '@/components/Checkbox';
@@ -65,6 +66,42 @@ import {
   writeEditorProductivityPreferences,
 } from '@/lib/workspace-preferences';
 import './GlobalSettings.css';
+
+function PackageSettings() {
+  const [mode,setMode]=useState(()=>{
+    try {
+      if(localStorage.getItem('vezquill-manual-packages')==='1')return 'ask';
+      return localStorage.getItem('vezquill-timed-install')==='off'?'review':'timed';
+    } catch { return 'ask'; }
+  });
+  const [error,setError]=useState(false);
+  function change(next:string){
+    try {
+      localStorage.setItem('vezquill-timed-install',next==='timed'?'on':'off');
+      localStorage.setItem('vezquill-manual-packages',next==='ask'?'1':'0');
+      setMode(next);
+      setError(false);
+    } catch { setError(true); }
+  }
+  return <div className="gs-section">
+    <div className="gs-section-head"><div>
+      <h3>Packages &amp; notifications</h3>
+      <p>Only compile trusted documents. Changes apply immediately in this browser.</p>
+    </div></div>
+    <div className="gs-zone-grid">
+      <div className="gs-zone-card">
+        <Checkbox checked={mode==='timed'} onChange={on=>change(on?'timed':'review')}>Auto-install missing packages</Checkbox>
+        <small>After you click Compile, unique matches install after 15 seconds. Multiple matches always need your choice.</small>
+      </div>
+      <div className="gs-zone-card">
+        <Checkbox checked={mode==='ask'} onChange={on=>change(on?'ask':'review')}>Ask before searching package catalogs</Checkbox>
+        <small>Disables automatic installation. Turn both options off to search automatically and review each installation.</small>
+      </div>
+    </div>
+    {error&&<p role="alert">Browser storage is unavailable. Could not save this preference.</p>}
+    <CompileAlerts/>
+  </div>;
+}
 
 export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' | 'storage';
 
@@ -866,6 +903,8 @@ export function GlobalSettingsModal({
                   </div>
                   <AccentPicker />
                 </div>
+
+                <PackageSettings/>
 
                 <div className="gs-section">
                   <div className="gs-section-head">

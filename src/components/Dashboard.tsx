@@ -8,6 +8,7 @@ import {ProjectLibrary} from './ProjectLibrary';
 import { PaperStudy } from '@/components/PaperStudy';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
+import { CompileAlerts, StoppedTab } from './CompileAlerts';
 import { version, vezquillBuild } from '../../package.json';
 import Link from 'next/link';
 import { ArrowUpRight, Copy, Loader2, Plus, Power, RefreshCw, Settings } from 'lucide-react';
@@ -337,8 +338,6 @@ export default function Dashboard() {
   const [support,setSupport]=useState('');
   const [missing,setMissing]=useState<string[]>([]);
   const [packageStatus,setPackageStatus]=useState('');
-  const [manual,setManual]=useState(false);
-  useEffect(()=>{queueMicrotask(()=>{try{setManual(localStorage.getItem('vezquill-manual-packages')==='1');}catch{}});},[]);
   const packageEngine=system?.settings.defaultEngine||'pdflatex';
   async function checkPackages(){
     if(!files.length||files.length>8)return;
@@ -375,12 +374,13 @@ export default function Dashboard() {
     <RestoreAccent/>{feedback&&<div className="workspace-toast" role="status">{feedback}</div>}<div className="home-frame">
       <header><Logo />{!stopped && !serverStopped && <div className="home-actions">{(system?.managed || system?.canStopServer) && <button className="btn-secondary" disabled={stoppingServer} onClick={stopServer}><Power size={16}/> {stoppingServer ? 'Stopping…' : 'Stop server'}</button>}<button className="btn-secondary" onClick={() => setSettings(true)}><Settings size={16}/> Settings</button></div>}</header>
       {serverStopped ? <section className="server-stopped-card" role="status"><h1>Vezquill server stopped</h1>
-        <p>Vezquill server stopped. You can close this tab or reopen anytime from the Desktop icon.</p>
+        <StoppedTab/>
       </section> : stopped ? <section className="server-stopped-card" role="status"><h1>Uninstall requested</h1>
         <p>In the setup window, choose <strong>Uninstall and keep my work</strong>, <strong>Remove everything</strong> or <strong>Cancel</strong>. Permanent removal requires typing <code>DELETE</code>.</p>
         <p>If no window opens, run this command in {system?.platform==='win32'?'PowerShell':'Terminal'} after the server stops. The command opens the menu. It does not confirm removal.</p>
         {manualUninstall}
       </section> : <>
+        <CompileAlerts intro/>
         <UpdateCheck system={system} stopHeartbeat={stopHeartbeat}/>
         {system?.lastUpdateError && <p role="alert">Last update attempt failed (previous build kept running): {system.lastUpdateError}</p>}
         <section className="home-heading">
@@ -418,8 +418,6 @@ export default function Dashboard() {
           <button className="btn-secondary" disabled={!files.length||files.length>8||packageStatus==='Checking...'} onClick={checkPackages}>Find packages</button></div>
           {files.length>8&&<p role="alert">Enter up to eight files per search.</p>}
           <p role="status">{packageStatus}</p>
-          <label><input type="checkbox" checked={manual} onChange={e=>{setManual(e.target.checked);try{localStorage.setItem('vezquill-manual-packages',e.target.checked?'1':'0');}catch{}}}/> Ask before searching package catalogs in the editor</label>
-          <p>Open engine setup to check welcome packages. Compiling a paper finds missing packages and asks before installation.</p>
           <button className="btn-secondary" onClick={()=>setEngineCheckOpen(true)}>Engine and package checks</button>
         </details>
         <details className="storage-note"><summary>Diagnostics and storage</summary>

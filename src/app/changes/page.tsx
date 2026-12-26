@@ -4,6 +4,8 @@ export default function Page(){
   return <main className="guide-page">
     <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
     <h1>Release history</h1>
+    <h2>2.0.10 &middot; Build 3</h2>
+    <p>TeX Live and TinyTeX check cached catalogs and group outstanding searches. Compile starts a 15-second countdown for unique matches. Turn off automatic installation in Settings or enable background alerts for results and package choices.</p>
     <h2>2.0.10 · Build 2</h2>
     <p>The dashboard compares build numbers within the same version. Windows setup handles slow MiKTeX downloads and opens the uninstall menu in a visible terminal. Uninstall also cleans up shortcuts and private installation files.</p>
     <h2>2.0.10 · Private compilers and recovery</h2>

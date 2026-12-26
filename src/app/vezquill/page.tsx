@@ -34,6 +34,7 @@ import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { WorkspaceNavigator, type NavigatorMode, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
 import { GlobalSettingsModal, type GlobalSettingsTab } from '@/components/modals/GlobalSettingsModal';
 import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
+import { notifyCompile, StoppedTab } from '@/components/CompileAlerts';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
@@ -187,7 +188,7 @@ export default function WorkspacePage() {
   const [compileStatus, setCompileStatus] = useState<'idle' | 'compiling' | 'success' | 'error'>('idle');
   const [compileDurationMs, setCompileDurationMs] = useState<number>(0);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
-  const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string;preflight?:boolean}|null>(null);
+  const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string;timed:boolean;preflight?:boolean}|null>(null);
   const [compileLog, setCompileLog] = useState<string>('');
   const [compilerProblems, setCompilerProblems] = useState<CompileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
@@ -300,7 +301,7 @@ export default function WorkspacePage() {
   const compileRevision = useRef(0);
   const compileRequest = useRef<Promise<Response> | null>(null);
   const preflightSuccess=useRef('');
-  const retryBuild=useRef<[Record<string,string>,string,'pdflatex'|'xelatex'|'lualatex',string,BuildRecipe,boolean,boolean]|null>(null);
+  const retryBuild=useRef<[Record<string,string>,string,'pdflatex'|'xelatex'|'lualatex',string,BuildRecipe,boolean,boolean,boolean]|null>(null);
   const [partialPreview,setPartialPreview]=useState(false);
   const packageAttempts=useRef(new Set<string>());
   const compileAbort = useRef<AbortController | null>(null);
@@ -361,10 +362,10 @@ export default function WorkspacePage() {
     targetEngine: 'pdflatex' | 'xelatex' | 'lualatex',
     projId: string,
     recipe: BuildRecipe = currentProject?.buildRecipe || 'standard',
-    packageRetry=false, chapterPreview=false
+    packageRetry=false, chapterPreview=false, timed=false
   ) => {
     if(!packageRetry)packageAttempts.current.clear();
-    retryBuild.current=[targetFiles,mainFile,targetEngine,projId,recipe,true,chapterPreview];
+    retryBuild.current=[targetFiles,mainFile,targetEngine,projId,recipe,true,chapterPreview,timed];
     const revision = ++compileRevision.current;
     
     setIsCompiling(true);
@@ -389,7 +390,7 @@ export default function WorkspacePage() {
         if(check?.missing?.length===0)preflightSuccess.current=signature;
         if(check?.missing?.length){
           setCompileStatus('idle');
-          setPackageRecovery({preflight:true,files:check.missing,engine:targetEngine,project:projId});
+          setPackageRecovery({timed,preflight:true,files:check.missing,engine:targetEngine,project:projId});
           return;
         }
       }
@@ -425,6 +426,7 @@ export default function WorkspacePage() {
         setCompiledEngine(res.headers.get('X-Compile-Engine') || targetEngine);
         setCompilerBanner(res.headers.get('X-Compile-Compiler') || '');
         setCompileStatus('success');
+        notifyCompile('Compilation complete. Your PDF is ready.');
         setCompileLog('');
         const encoded = res.headers.get('X-Compile-Diagnostics');
         try {
@@ -453,10 +455,11 @@ export default function WorkspacePage() {
         const repeated=errData.missingPackages?.some((file:string)=>packageAttempts.current.has(file));
         if(repeated||(errData.missingPackages?.length&&packageAttempts.current.size>=24)){
           setWorkspaceError('Package retry paused. Check the selected engine and local support files before compiling again.');
-        }else if(errData.missingPackages?.length) setPackageRecovery({files:errData.missingPackages,engine:targetEngine,project:projId});
+        }else if(errData.missingPackages?.length) setPackageRecovery({timed,files:errData.missingPackages,engine:targetEngine,project:projId});
         setCompilerProblems(errData.diagnostics || parseCompileLog(errData.log || 'Compilation failed.', Object.keys(targetFiles), mainFile));
         setDiagnosticSource({ ...targetFiles });
-        if(repeated||!errData.missingPackages?.length){
+        if(repeated||packageAttempts.current.size>=24||!errData.missingPackages?.length){
+          notifyCompile('Compilation stopped. Review the Problems panel.');
           setProblemFilter('all');
           setProblemsOpen(true);
         }
@@ -464,6 +467,7 @@ export default function WorkspacePage() {
     } catch (err) {
       if (revision !== compileRevision.current) return;
       setCompileStatus('error');
+      notifyCompile('Compilation failed. Check the editor for details.');
       setCompileLog((err as Error).message);
       setCompilerProblems([{ severity: 'error', message: (err as Error).message }]); setProblemsOpen(true);
     } finally {
@@ -709,7 +713,8 @@ export default function WorkspacePage() {
       latestFiles,
       main,
       engineRef.current,
-      currentProject?.id || 'default'
+      currentProject?.id || 'default',
+      currentProject?.buildRecipe || 'standard', false, false, true
     );
   };
 
@@ -1183,7 +1188,7 @@ export default function WorkspacePage() {
         <Logo />
         <section className="server-stopped-card" role="status">
           <h1>Vezquill server stopped</h1>
-          <p>Vezquill server stopped. You can close this tab or reopen anytime from the Desktop icon.</p>
+          <StoppedTab/>
         </section>
       </div>
     );
@@ -1621,7 +1626,7 @@ export default function WorkspacePage() {
         onRestoreSnapshot={handleRestoreSnapshot}
       />
 
-      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages onSkip={packageRecovery.preflight?retryCompilation:undefined} onUpload={()=>{setPackageRecovery(null);setNewFileOpen(true);}} files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={installed=>{
+      {packageRecovery && packageRecovery.project===(currentProject?.id||'default') && packageRecovery.engine===engine && <MissingPackages key={JSON.stringify([packageRecovery.project,packageRecovery.engine,packageRecovery.files])} timed={packageRecovery.timed} onSkip={packageRecovery.preflight?retryCompilation:undefined} onUpload={()=>{setPackageRecovery(null);setNewFileOpen(true);}} files={packageRecovery.files} engine={packageRecovery.engine} onClose={()=>setPackageRecovery(null)} onInstalled={installed=>{
         for(const file of installed)packageAttempts.current.add(file);
         setPackageRecovery(null);
         retryCompilation();

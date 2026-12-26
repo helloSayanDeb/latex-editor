@@ -6,6 +6,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
  try {
   const setup=page.getByRole('button',{name:'Continue editing only'});
   const startup=page.waitForResponse(r=>r.url()===base+'/api/system');
+  await page.addInitScript(()=>localStorage.setItem('vezquill-timed-install','off'));
   await page.goto(base+'/vezquill');
   if(!(await(await startup).json()).setupAcknowledged)await setup.click();
   await page.locator('.cm-content').waitFor();

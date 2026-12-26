@@ -1,19 +1,25 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, PackageSearch, RefreshCw, X } from 'lucide-react';
+import { notifyCompile } from '../CompileAlerts';
 import { Dropdown } from '../Dropdown';
 import { useBackdropDismiss } from './usePanelFocus';
-type Lookup = { sizes?:Record<string,number>; token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string; packageArgumentPrefix?:string };
+type Lookup = { present?:string[]; dependencies?:Record<string,string[]>; sizes?:Record<string,number>; token:string; distribution:string; matches:Record<string,string[]>; packages:string[]; note:string; command:string; packageArgumentPrefix?:string };
 type BusyPhase = 'lookup' | 'refresh' | 'install';
-type BusyState = { phase: BusyPhase; message: string; startedAt: number; elapsed: number };
+type BusyState = { current?:number;total?:number;package?:string; phase: BusyPhase; message: string; startedAt: number; elapsed: number };
 function formatElapsed(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
-export function MissingPackages({ files, engine, onClose, onUpload, onInstalled, onSkip, dashboard=false }: {files:string[];engine:string;dashboard?:boolean;onSkip?:()=>void;onClose:()=>void;onUpload:()=>void;onInstalled:(files:string[])=>void}) {
+export function MissingPackages({ files, engine, timed=false, onClose, onUpload, onInstalled, onSkip, dashboard=false }: {files:string[];engine:string;timed?:boolean;dashboard?:boolean;onSkip?:()=>void;onClose:()=>void;onUpload:()=>void;onInstalled:(files:string[])=>void}) {
   const [lookup,setLookup]=useState<Lookup|null>(null), [selected,setSelected]=useState<Record<string,string>>({});
   const [busyState,setBusyState]=useState<BusyState|null>(null),[error,setError]=useState('');
+  const [deadline,setDeadline]=useState(0);
+  const [seconds,setSeconds]=useState(15);
+  const installing=useRef(false);
+  const searchAbort=useRef<AbortController|null>(null);
+  const unambiguous=lookup && files.every(file=>lookup.present?.includes(file)||lookup.matches[file]?.length===1);
   const root=useRef<HTMLDivElement>(null);
   const progressRef=useRef<HTMLDivElement>(null);
   const mounted=useRef(false);
@@ -25,7 +31,7 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
   useEffect(()=>{busyRef.current=isBusy;},[isBusy]);
   useEffect(()=>{installed.current=onInstalled;},[onInstalled]);
   useEffect(()=>{closeRef.current=onClose;},[onClose]);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;searchAbort.current?.abort();};},[]);
   useEffect(()=>{
     const previous=document.activeElement as HTMLElement|null;
     const initialTarget=root.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')||root.current;
@@ -67,11 +73,28 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
     },500);
     return()=>window.clearInterval(timer);
   },[busyStartedAt]);
-  async function request(body:Record<string,unknown>) {
-    const response=await fetch('/api/packages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  async function request(body:Record<string,unknown>, signal?:AbortSignal) {
+    const response=await fetch('/api/packages',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(response.body&&response.headers.get('content-type')?.includes('application/x-ndjson')){
+      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending='';
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)throw Error('The connection closed before verification. Check the installed files before retrying.');
+        const lines=(pending+value).split('\n');
+        pending=lines.pop()||'';
+        for(const line of lines){
+          const event=JSON.parse(line);
+          if(event.error)throw Error(event.error);
+          if(event.result)return event.result;
+          if(event.progress&&mounted.current)setBusyState(old=>old?{phase:old.phase,elapsed:old.elapsed,startedAt:old.startedAt,...event.progress}:old);
+        }
+      }
+    }
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Package operation failed.');return result;
   }
   const find = useCallback(async (refresh = false) => {
+    setDeadline(0);
     if(refresh&&!navigator.onLine){setError('Connect to the internet to refresh the package catalog.');return;}
     setBusyState({
       phase: refresh ? 'refresh' : 'lookup',
@@ -82,9 +105,11 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
     setError('');
     setLookup(null);
     setSelected({});
+    const controller=new AbortController();
+    searchAbort.current=controller;
     try {
       const search = (update: boolean): Promise<Lookup> =>
-        request({action:'lookup', engine, files, refresh:update});
+        request({action:'lookup', engine, files, refresh:update},controller.signal);
       let result = await search(refresh);
       if (navigator.onLine && !refresh && mounted.current && result.distribution === 'MiKTeX' &&
           Object.values(result.matches).some(ids => !ids.length)) {
@@ -101,7 +126,20 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
         }
       }
       if (!mounted.current) return;
+      if(controller.signal.aborted)return;
+      if(files.every(file=>result.present?.includes(file))){
+        installed.current(files);
+        return;
+      }
       setLookup(result);
+      if(!dashboard){
+        let enabled=false;
+        try{enabled=timed && localStorage.getItem('vezquill-timed-install')!=='off' && localStorage.getItem('vezquill-manual-packages')!=='1';}catch{}
+        if(enabled && files.every(file=>result.present?.includes(file)||result.matches[file]?.length===1) && navigator.onLine){
+          setSeconds(15);
+          setDeadline(Date.now()+15000);
+        }else notifyCompile('Package selection or approval needed. Open the editor to continue.');
+      }
       setSelected(Object.fromEntries(Object.entries(result.matches).map(([file, ids]) =>
         [file, ids.length === 1 ? ids[0] : ''])));
     } catch (problem) {
@@ -109,19 +147,25 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
     } finally {
       if (mounted.current) setBusyState(null);
     }
-  }, [engine, files]);
+  }, [engine, files, dashboard, timed]);
 
   useEffect(() => {
-    try{if(localStorage.getItem('vezquill-manual-packages')==='1'&&!dashboard)return;}catch{}
+    try{if(localStorage.getItem('vezquill-manual-packages')==='1'&&!dashboard){
+      const notice=window.setTimeout(()=>notifyCompile('Approve the package search in the editor.'),0);
+      return ()=>window.clearTimeout(notice);
+    }}catch{}
     const timer = window.setTimeout(() => void find(), 0);
     return () => window.clearTimeout(timer);
   }, [find,dashboard]);
 
   const packages=[...new Set(Object.values(selected).filter(Boolean))];
+  const dependencies=[...new Set(packages.flatMap(id=>lookup?.dependencies?.[id]??[]))].filter(id=>!packages.includes(id));
   const size=packages.reduce((sum,id)=>sum+(lookup?.sizes?.[id]||0),0);
   async function install() {
-    if(!lookup||!packages.length||isBusy)return;
+    if(!lookup||!packages.length||isBusy||installing.current)return;
+    setDeadline(0);
     if(!navigator.onLine){setError('Reconnect to download packages.');return;}
+    installing.current=true;
     setBusyState({
       phase: 'install',
       message: 'Installing packages and their dependencies. This may take a few minutes…',
@@ -130,7 +174,7 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
     });
     setError('');
     try {
-      await request({action:'install',token:lookup.token,packages,approved:true});
+      await request({action:'install',token:lookup.token,packages,approved:true,stream:true});
       if(mounted.current)installed.current(Object.keys(selected).filter(file=>packages.includes(selected[file])));
     } catch(problem){
       if(mounted.current){
@@ -138,9 +182,26 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
         setLookup(null);
       }
     } finally {
+      installing.current=false;
       if(mounted.current)setBusyState(null);
     }
   }
+  const timedInstall=useRef(install);
+  useEffect(()=>{timedInstall.current=install;});
+  useEffect(()=>{
+    if(!deadline||isBusy||!unambiguous||!timed||dashboard)return;
+    const timer=window.setInterval(()=>{
+      const left=Math.ceil((deadline-Date.now())/1000);
+      if(left>0){setSeconds(left);return;}
+      window.clearInterval(timer);
+      void timedInstall.current();
+    },250);
+    return ()=>window.clearInterval(timer);
+  },[deadline,isBusy,unambiguous,timed,dashboard]);
+  useEffect(()=>{
+    if(error&&!dashboard)notifyCompile('Package recovery stopped. Check the editor for details.');
+  },[error,dashboard]);
+  const position=busyState?.current && busyState.total?Math.round(100*(busyState.current-1)/busyState.total):undefined;
   const phaseTitle = busyState?.phase === 'install'
     ? `Installing packages · ${lookup?.distribution || engine}`
     : busyState?.phase === 'refresh'
@@ -179,9 +240,9 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
             </div>
             <time className="package-recovery-elapsed" aria-label={`Elapsed time ${formatElapsed(busyState.elapsed)}`}>{formatElapsed(busyState.elapsed)}</time>
           </div>
-          <div className="package-recovery-meter" role="progressbar" aria-label={busyState.message} aria-valuetext={busyState.message} aria-describedby="package-recovery-progress-status">
-            <span className="package-recovery-meter-beam" aria-hidden="true"/>
-            <span className="package-recovery-meter-glow" aria-hidden="true"/>
+          <div className="package-recovery-meter" role="progressbar" aria-valuenow={position} aria-label={busyState.message} aria-valuetext={busyState.message} aria-describedby="package-recovery-progress-status">
+            {position===undefined?<><span className="package-recovery-meter-beam" aria-hidden="true"/>
+            <span className="package-recovery-meter-glow" aria-hidden="true"/></>:<span style={{display:'block',height:'100%',width:position+'%',background:'var(--accent)'}}/>}
           </div>
           <div className="package-recovery-progress-foot">
             <ol className="package-recovery-steps" aria-hidden="true">
@@ -196,18 +257,20 @@ export function MissingPackages({ files, engine, onClose, onUpload, onInstalled,
             </div>:<small className="package-recovery-progress-meta">{files.length} {files.length===1?'file':'files'} · {engine}</small>}
           </div>
         </section>}
+        {busyState?.phase==='lookup'&&<button className="btn-secondary" onClick={()=>{searchAbort.current?.abort();onClose();}}>Cancel search</button>}
         <p>The compiler is installed. These LaTeX support files are missing:</p>
         <ul>{files.map(file=><li key={file}><code>{file}</code></li>)}</ul>
-        <p>Vezquill searches the package catalog for <strong>{engine}</strong>. Lookup may access its configured repository; installation only starts after you approve it.</p>
-        {lookup&&<><p>{lookup.distribution} · {lookup.note}</p>{Object.entries(lookup.matches).map(([file,options])=><div className="package-recovery-file" key={file}>
+        <p>Vezquill searches the package catalog for <strong>{engine}</strong>. Lookup may contact the configured repository.</p>
+        {deadline>0&&<p className="package-trust">Automatic installation starts in {seconds}s. Cancel to review these packages first.</p>}
+        {lookup&&<><p>{lookup.distribution} · {lookup.note}</p>{!!lookup.present?.length&&<p>Already available: {lookup.present.join(', ')}</p>}{!!dependencies.length&&<p>Additional dependencies listed in the catalog: {dependencies.join(', ')}</p>}{Object.entries(lookup.matches).map(([file,options])=><div className="package-recovery-file" key={file}>
           {options.length?<Dropdown label={file} value={selected[file]||''} onChange={value=>setSelected(current=>({...current,[file]:value}))} options={options.map(id=>({value:id,label:id}))} placeholder="Choose the package to install" disabled={isBusy}/>:<p><code>{file}</code> has no catalog match. Check the spelling or upload the original file from your template, then compile again.</p>}
-        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.map(id=>(lookup.packageArgumentPrefix??'')+id).join(' ')}</code><br/>{size>0&&packages.every(id=>lookup.sizes?.[id])&&<>Catalog size {(size/1024).toFixed(0)} KiB before dependencies. Download size may differ.<br/></>}The package manager may also install dependencies. {!dashboard&&'A successful install will recompile the current source.'}</p>}
+        </div>)}{packages.length>0&&<p className="package-recovery-command"><code>{lookup.command} {packages.map(id=>(lookup.packageArgumentPrefix??'')+id).join(' ')}</code><br/>{size>0&&packages.every(id=>lookup.sizes?.[id])&&<>Estimated archive size {(size/1024).toFixed(0)} KiB before dependencies. Download size may differ.<br/></>}The package manager may also install dependencies. {!dashboard&&'A successful install will recompile the current source.'}</p>}
         {!dashboard&&Object.values(lookup.matches).some(ids => !ids.length) && <button className="btn-secondary" disabled={isBusy} onClick={onUpload}>Add a project file</button>}
         {lookup.distribution==='MiKTeX'&&<button className="btn-secondary" disabled={isBusy} onClick={()=>void find(true)}>Refresh MiKTeX database and search again</button>}</>}
         {error&&<pre className="package-recovery-error" role="alert">{error}</pre>}
-        <p className="package-recovery-hint">Internet access and writable distribution folders are needed. Administrator-only installations may require the vendor package manager. Fonts and missing project images need separate installation or upload.</p>
+        <p className="package-recovery-hint">Internet access and writable distribution folders are needed. Administrator-only installations may require the vendor package manager. System fonts and project images may need separate installation or upload.</p>
       </div>
-      <footer>{onSkip&&<button className="btn-secondary" disabled={isBusy} onClick={onSkip}>Compile without installing</button>}<button className="btn-secondary" disabled={isBusy} onClick={onClose}>{dashboard?'Back to dashboard':'Back to editor'}</button>{lookup && !lookup.packages.length ? null : lookup?<button className="btn-primary" disabled={isBusy||!packages.length} onClick={()=>void install()}><Download size={15}/>{dashboard?'Install packages':'Install packages & retry'}</button>:<button className="btn-primary" disabled={isBusy} onClick={()=>void find()}><PackageSearch size={15}/>{error?'Search again':'Find packages'}</button>}</footer>
+      <footer>{deadline>0&&!isBusy?<button className="btn-secondary" onClick={()=>setDeadline(0)}>Cancel countdown</button>:onSkip&&<button className="btn-secondary" disabled={isBusy} onClick={onSkip}>Compile without installing</button>}<button className="btn-secondary" disabled={isBusy} onClick={onClose}>{dashboard?'Back to dashboard':'Back to editor'}</button>{lookup && !lookup.packages.length ? null : lookup?<button className="btn-primary" disabled={isBusy||!packages.length||Object.entries(lookup.matches).some(([file,ids])=>ids.length>1&&!selected[file])} onClick={()=>void install()}><Download size={15}/>{dashboard?'Install packages':deadline?'Install now':'Install packages & retry'}</button>:<button className="btn-primary" disabled={isBusy} onClick={()=>void find()}><PackageSearch size={15}/>{error?'Search again':'Find packages'}</button>}</footer>
     </div>
   </div>;
 }
