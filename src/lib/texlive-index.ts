@@ -155,7 +155,9 @@ export async function texliveIndex(root:string){
   const key=createHash('md5').update(location).digest('hex');
   const remote=local+'.main.'+key;
   const snapshot=await stamp(remote);
-  const fresh=snapshot && snapshot.time<=Date.now() && Date.now()-snapshot.time<lifetime;
+  // Windows file timestamps can be slightly ahead of the millisecond JS clock.
+  const age=snapshot ? Date.now()-snapshot.time : Infinity;
+  const fresh=snapshot && age>=-1000 && age<lifetime;
   const signature=[meta.key,year,location].join('|')+'|'+(fresh?snapshot.key:'online');
   if(cached?.stamp===signature&&cached.until>Date.now())return cached.index;
   const db=fresh?await fs.promises.readFile(remote,'utf8'):'';

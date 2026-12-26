@@ -85,6 +85,8 @@ function load(file,stubs={}){const filename=path.resolve(file),mod=new Module(fi
  assert(!(await index.texliveIndex(root)).owners.has('avant.sty'));
  const snapshot=path.join(root,'tlpkg','texlive.tlpdb.main.'+require('crypto').createHash('md5').update('https://example.org').digest('hex'));
  fs.writeFileSync(snapshot,'depend release/2026\nname avantgar\ncontainersize 241568\ndepend fonts\nrunfiles size=1\n RELOC/fonts/pagk8t.tfm\n');
+ const justWritten=(Date.now()+500)/1000;
+ fs.utimesSync(snapshot,justWritten,justWritten);
  available=true;
  const found=await manager.lookupPackages('pdflatex',['already.sty']);
  assert.deepEqual(found.present,['already.sty']);assert.equal(found.packages.length,0);
