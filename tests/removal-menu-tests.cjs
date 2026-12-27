@@ -44,7 +44,7 @@ try {
   invoke('-Remove');
   assert(!fs.existsSync(desktop)&&!fs.existsSync(start));
   console.log('PASS Windows generated shortcuts without manifest');
-  for (const mode of ['cancel','wrong','keep','erase','unrelated','locked']) {
+  for (const mode of ['cancel','wrong','wrong-retry','keep','erase','unrelated','locked']) {
     const local = path.join(temp, mode);
     const app = path.join(local,'Vezquill');
     const root = path.join(app,'source');
@@ -86,7 +86,26 @@ try {
         require('node:assert/strict').deepEqual(choices.map(item=>item.value),['keep','erase','cancel']);
         return ['cancel','keep'].includes(mode)?mode:'erase';
       };
-      module.exports.question=async()=>mode==='wrong'?'delete':'DELETE';
+      let promptCalls=0;
+      const warnings=[];
+      module.exports.logWarn=async(msg)=>{warnings.push(msg);console.log('WARN:'+msg);};
+      module.exports.question=async(label,opts)=>{
+        promptCalls++;
+        if(mode==='wrong'){
+          if(promptCalls===1){
+            if(typeof opts?.validate==='function')require('node:assert/strict').match(opts.validate('delete'),/DELETE in uppercase/);
+            return 'delete';
+          }
+          const err=new Error('Setup cancelled.');
+          err.clackCancelled=true;
+          throw err;
+        }
+        if(mode==='wrong-retry'){
+          if(promptCalls<=2)return promptCalls===1?'delete':'Delete';
+          return 'DELETE';
+        }
+        return 'DELETE';
+      };
       module.exports.confirmChoice=async()=>true;
       for(const key of ['showNote','showOutro','renderHeader','logInfo'])module.exports[key]=async()=>{};
       module.exports.spinTask=async(_,action)=>action();
@@ -110,6 +129,8 @@ try {
         VEZQUILL_PORT:'28547',TEMP:temp,TMP:temp,TEST_MODE:mode},
     });
     assert.equal(result.status,0,result.stdout+result.stderr);
+    if(mode==='wrong')assert.match(result.stdout,/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./);
+    if(mode==='wrong-retry')assert.equal((result.stdout.match(/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./g)||[]).length,2,result.stdout);
     if(mode==='keep')assert(Date.now()-started>=5000,'interactive summary closed too early');
     const cancelled=['cancel','wrong'].includes(mode);
     for(const tool of owned) assert.equal(fs.existsSync(tool.path),cancelled,mode+' '+tool.id);
@@ -118,7 +139,7 @@ try {
     assert.equal(fs.existsSync(path.join(root,'Vezquill Setup.cmd')),cancelled,mode);
     for(const saved of [path.join(projects,'saved.tex'),path.join(chats,'saved.json')])
       assert.equal(fs.existsSync(saved),cancelled||mode==='keep',mode);
-    if(mode==='erase')assert(!fs.existsSync(app),result.stdout+result.stderr);
+    if(mode==='erase'||mode==='wrong-retry')assert(!fs.existsSync(app),result.stdout+result.stderr);
     if(mode==='locked') {
       for(let i=0;i<40 && fs.existsSync(app);i++)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200);
       assert(!fs.existsSync(app),'Locked folder remained after terminal exit: '+result.stdout+result.stderr);

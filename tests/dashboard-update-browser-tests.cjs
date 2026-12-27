@@ -209,6 +209,8 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await uninstall.getByRole('button',{name:'Copy command'}).waitFor();
     assert.equal(await uninstall.locator('.uninstall-area code').textContent(),fallback);
     assert(await uninstall.locator('.uninstall-area code').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await uninstall.getByText(/This tab will try to close in 1[345] seconds\./).waitFor();
+    await uninstall.getByText(/Other browser tabs and the uninstall window stay open\./).waitFor();
     await uninstall.close();
     console.log('PASS dashboard uninstall fallback and offline/manual checks, same-version differentBuild + mainUpdate refresh, X-Vezquill-Run auto-reconnect, 90s refresh guard, separate Engine Check modal, editor/showcase isolation and preset round trip');
   } finally {await browser.close();}

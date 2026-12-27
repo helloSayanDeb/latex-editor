@@ -3,7 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 const ledger = require('../install-ledger.cjs');
 const {removeSource} = require('./bootstrap-source.cjs');
-const {choose,question,confirmChoice,showNote,showOutro} = require('../setup-terminal.cjs');
+const {choose,question,confirmChoice,showNote,showOutro,logWarn} = require('../setup-terminal.cjs');
 
 function directoryExists(folder) {
   const stat = fs.lstatSync(folder, {throwIfNoEntry:false});
@@ -130,6 +130,26 @@ function finishRemoval(plan, erase) {
   if (local !== root) removeEmpty(local);
 }
 
+async function confirmExactPhrase(label, phrase) {
+  const validate = value => {
+    if (String(value ?? '').trim() === phrase) return undefined;
+    return `Incorrect confirmation. Please type ${phrase} in uppercase. Press Esc to cancel.`;
+  };
+  for (;;) {
+    let answer;
+    try {
+      answer = await question(label, { placeholder: phrase, silentCancel: true, validate });
+    } catch (error) {
+      if (error?.clackCancelled) return false;
+      throw error;
+    }
+    if (answer === null) return false;
+    const problem = validate(answer);
+    if (!problem) return true;
+    await logWarn(problem);
+  }
+}
+
 async function uninstallManaged(root,data,removeInstallation) {
   const plan = planRemoval(root,data);
   const choice = await choose('What would you like to remove?', [
@@ -145,7 +165,7 @@ async function uninstallManaged(root,data,removeInstallation) {
     : 'Keep your papers in ' + path.resolve(data,'projects') + ' and keep saved chats.';
   await showNote('Uninstall from ' + root + '\nRemove tools installed by Vezquill. Keep independently installed software, browser data and unrelated files.\n' + details,'Review removal');
   const confirmed = erase
-    ? await question('Type DELETE to permanently remove this work. This cannot be undone.') === 'DELETE'
+    ? await confirmExactPhrase('Type DELETE to permanently remove this work. This cannot be undone.', 'DELETE')
     : await confirmChoice('Uninstall and keep my work?',{initialValue:false});
   if (!confirmed) return showOutro('Nothing was removed.');
   process.chdir(plan.windows && plan.canErase ? path.dirname(plan.local) : path.dirname(root));

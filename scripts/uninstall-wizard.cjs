@@ -221,7 +221,18 @@ async function main(){const root=path.resolve(__dirname,'..'),data=process.env.V
   }
   else if(choice==='settings'||choice==='papers'){
    const phrase=choice==='papers'?'DELETE PAPERS':'RESET SETTINGS';
-   if(await question('Type '+phrase+' to confirm:')!==phrase)continue;
+   const validate=value=>String(value??'').trim()===phrase?undefined:`Incorrect confirmation. Please type ${phrase} in uppercase. Press Esc to cancel.`;
+   let confirmed=false;
+   for(;;){
+    let answer;
+    try{answer=await question('Type '+phrase+' to confirm:',{placeholder:phrase,silentCancel:true,validate});}
+    catch(error){if(error?.clackCancelled)break;throw error;}
+    if(answer===null)break;
+    const problem=validate(answer);
+    if(!problem){confirmed=true;break;}
+    await logWarn(problem);
+   }
+   if(!confirmed)continue;
    removeLocal(data,choice==='papers'?'projects':'vezquill-settings.json');
    if(choice==='settings'){
     const rec=ledger.read(root);

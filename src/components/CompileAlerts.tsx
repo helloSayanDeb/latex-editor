@@ -5,10 +5,16 @@ import {Bell, BellOff, MousePointer2, SlidersHorizontal} from 'lucide-react';
 const key = 'vezquill-compile-alerts';
 
 
-export function StoppedTab() {
-  const [remaining,setRemaining] = useState(5);
+export function StoppedTab({
+  seconds = 5,
+  afterText = 'Reopen Vezquill from its shortcut.',
+}: {
+  seconds?: number;
+  afterText?: string;
+} = {}) {
+  const [remaining,setRemaining] = useState(seconds);
   useEffect(()=>{
-    const end = Date.now()+5000;
+    const end = Date.now()+seconds*1000;
     const timer = window.setInterval(()=>{
       const left=Math.max(0,Math.ceil((end-Date.now())/1000));
       setRemaining(left);
@@ -18,8 +24,15 @@ export function StoppedTab() {
       }
     },250);
     return ()=>window.clearInterval(timer);
-  },[]);
-  return <p>{remaining?'This tab will try to close in '+remaining+' seconds.':'Your browser kept this tab open. You can close it now.'} Reopen Vezquill from its shortcut.</p>;
+  },[seconds]);
+  return (
+    <p className="stopped-tab-countdown">
+      {remaining
+        ? `This tab will try to close in ${remaining} ${remaining === 1 ? 'second' : 'seconds'}.`
+        : 'Your browser kept this tab open. You can close it now.'}
+      {afterText ? ` ${afterText}` : ''}
+    </p>
+  );
 }
 
 export function notifyCompile(message:string) {

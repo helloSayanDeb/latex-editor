@@ -1270,6 +1270,9 @@
   margin: 10px 0;
   color: var(--ink-2);
 }
+.dash-stopped-wrap .server-stopped-card .stopped-tab-countdown {
+  margin-top: 16px;
+}
 .local-home .uninstall-area code {
   display: block;
   max-width: 100%;

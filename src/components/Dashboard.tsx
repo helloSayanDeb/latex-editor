@@ -695,6 +695,10 @@ export default function Dashboard() {
               the server stops. The command opens the menu. It does not confirm removal.
             </p>
             {manualUninstall}
+            <StoppedTab
+              seconds={15}
+              afterText="Other browser tabs and the uninstall window stay open. If no window opened, copy the command above before closing this tab."
+            />
           </section>
         </main>
       ) : (

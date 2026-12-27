@@ -305,6 +305,7 @@ async function choose(title,options){
 }
 
 async function question(label,opts={}){
+ const cancelErr=()=>{const err=new Error('Setup cancelled.');err.clackCancelled=true;return err;};
  const clack=await loadClack();
  if(clack&&process.stdin.isTTY&&process.stdout.isTTY){
   const value=await clack.prompts.text({
@@ -313,15 +314,67 @@ async function question(label,opts={}){
    defaultValue:opts.defaultValue,
    validate:opts.validate,
   });
-  if(clack.prompts.isCancel(value)){clack.prompts.cancel('Setup cancelled.');const err=new Error('Setup cancelled.');err.clackCancelled=true;throw err;}
+  if(clack.prompts.isCancel(value)){
+   if(!opts.silentCancel)clack.prompts.cancel('Setup cancelled.');
+   throw cancelErr();
+  }
   return String(value??'').trim();
  }
  const terminal=createInterface({input:process.stdin,output:process.stdout});
  const mark=sym('◆','*'),bar=sym('│','|');
+ let escaped=false,interrupted=false;
+ const onKey=(_,key={})=>{
+  if(key?.name==='escape'){
+   escaped=true;
+   terminal.close();
+  }
+ };
+ const onSigint=()=>{
+  interrupted=true;
+  terminal.close();
+ };
+ if(process.stdin.isTTY){
+  readline.emitKeypressEvents(process.stdin);
+  process.stdin.on('keypress',onKey);
+ }
+ terminal.on('SIGINT',onSigint);
  try{
   console.log(`${amber(mark)}  ${clean(label)}`);
-  return(await terminal.question(`${muted(bar)}  `)).trim();
- }finally{terminal.close();}
+  if(!process.stdin.isTTY){
+   for await (const raw of terminal){
+    const answer=String(raw??'').trim();
+    const problem=typeof opts.validate==='function'?opts.validate(answer):undefined;
+    if(problem){
+     console.log(`${warnText(sym('▲','!'))}  ${clean(problem)}`);
+     continue;
+    }
+    return answer;
+   }
+   if(typeof opts.validate==='function')throw cancelErr();
+   return '';
+  }
+  for(;;){
+   let raw;
+   try{
+    raw=await terminal.question(`${muted(bar)}  `);
+   }catch(error){
+    if(escaped||interrupted||error?.code==='ERR_USE_AFTER_CLOSE'||error?.name==='AbortError')throw cancelErr();
+    throw error;
+   }
+   if(escaped||interrupted)throw cancelErr();
+   const answer=String(raw??'').trim();
+   const problem=typeof opts.validate==='function'?opts.validate(answer):undefined;
+   if(problem){
+    console.log(`${warnText(sym('▲','!'))}  ${clean(problem)}`);
+    continue;
+   }
+   return answer;
+  }
+ }finally{
+  if(process.stdin.isTTY)process.stdin.removeListener('keypress',onKey);
+  terminal.removeListener('SIGINT',onSigint);
+  terminal.close();
+ }
 }
 
 async function pressEnter(message,promptText='Press Enter to continue.'){
