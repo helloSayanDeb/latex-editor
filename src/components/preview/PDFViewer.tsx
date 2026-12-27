@@ -15,16 +15,19 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { loadPDFJS } from '@/lib/pdfjs-loader';
-import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist';
 import { PDFPageRenderer } from '@/lib/pdf-page-renderer';
 import { capturePDFPosition } from '@/lib/pdf-position';
 import { syncTexPoint } from '@/lib/pdf-coordinates';
 import { useContextMenuZone, type ContextMenuItem } from '@/components/ContextMenuProvider';
 import { Mascot } from '../Mascot';
 
+const capturedThumbnailBlobs = new WeakSet<Blob>();
+
 interface PDFViewerProps {
   jump?:{page:number;x:number;y:number}|null;
   sessionKey?:string;
+  projectId?: string;
   problemControls?: React.ReactNode;
   pdfBlob: Blob | null;
   isCompiling: boolean;
@@ -34,6 +37,7 @@ interface PDFViewerProps {
 
 export const PDFViewer: React.FC<PDFViewerProps> = ({
   sessionKey,jump,
+  projectId,
   problemControls,
   pdfBlob,
   isCompiling,
@@ -51,6 +55,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const zoomWrapRef = useRef<HTMLDivElement | null>(null);
   const [darkPaper, setDarkPaper] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [docBlob, setDocBlob] = useState<Blob | null>(null);
   const [fitMode, setFitMode] = useState<'width' | 'page' | null>('width');
   const [renderError, setRenderError] = useState('');
   const syncCallback = useRef(onSyncTexJump);
@@ -82,7 +87,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
     };
   }, [zoomOpen]);
 
-  if(!pdfBlob && pdfDoc){setPdfDoc(null);setNumPages(0);setRenderError('');}
+  if(!pdfBlob && pdfDoc){setPdfDoc(null);setDocBlob(null);setNumPages(0);setRenderError('');}
 
   // Load PDF Document when blob changes
   useEffect(() => {
@@ -95,19 +100,21 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
 
     let active = true;
     let loadingTask: PDFDocumentLoadingTask | undefined;
+    const currentBlob = pdfBlob;
 
     async function loadDocument() {
       try {
         const pdfjs = await loadPDFJS();
         if(active)setRenderError('');
         if (!pdfjs || !active) return;
-        const arrayBuffer = await pdfBlob!.arrayBuffer();
+        const arrayBuffer = await currentBlob.arrayBuffer();
         if (!active) return;
         loadingTask = pdfjs.getDocument({ data: arrayBuffer, enableXfa: false, isEvalSupported: false, cMapUrl: '/vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs/standard_fonts/' });
         const doc = await loadingTask.promise;
 
         if (active) {
           setPdfDoc(doc);
+          setDocBlob(currentBlob);
           setNumPages(doc.numPages);
           setCurrentPage(page => Math.min(page, doc.numPages));
         }
@@ -123,6 +130,76 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
       loadingTask?.destroy();
     };
   }, [pdfBlob]);
+
+  // Capture Page-1 thumbnail snapshot for dashboard preview cards
+  useEffect(() => {
+    if (!pdfDoc || !docBlob || docBlob !== pdfBlob || !projectId || capturedThumbnailBlobs.has(docBlob)) {
+      return;
+    }
+
+    let active = true;
+    let renderTask: RenderTask | undefined;
+    const targetBlob = docBlob;
+    const targetProjectId = projectId;
+
+    const captureThumbnail = async () => {
+      let canvas: HTMLCanvasElement | null = null;
+      try {
+        const page = await pdfDoc.getPage(1);
+        if (!active) return;
+        const viewport1 = page.getViewport({ scale: 1 });
+        if (!viewport1.width || !viewport1.height) return;
+        const thumbScale = Math.min(2, 480 / viewport1.width);
+        const viewport = page.getViewport({ scale: thumbScale });
+
+        canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) return;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        renderTask = page.render({ canvasContext: ctx, viewport });
+        await renderTask.promise;
+        if (!active) return;
+
+        const encodeBlob = (type: string, quality?: number) =>
+          new Promise<Blob | null>(resolve => {
+            canvas?.toBlob(blob => resolve(blob), type, quality);
+          });
+
+        let thumbBlob = await encodeBlob('image/webp', 0.86);
+        if (!active) return;
+        if (!thumbBlob || thumbBlob.type !== 'image/webp') {
+          thumbBlob = await encodeBlob('image/png');
+        }
+        if (!active || !thumbBlob || thumbBlob.size === 0 || thumbBlob.size > 262144) return;
+
+        capturedThumbnailBlobs.add(targetBlob);
+        await fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/thumbnail`, {
+          method: 'POST',
+          headers: { 'Content-Type': thumbBlob.type || 'image/png' },
+          body: thumbBlob,
+        });
+      } catch {
+        // Ignore thumbnail capture/upload failures silently.
+      } finally {
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+      }
+    };
+
+    void captureThumbnail();
+
+    return () => {
+      active = false;
+      renderTask?.cancel();
+    };
+  }, [pdfDoc, docBlob, pdfBlob, projectId]);
 
   useEffect(() => {
     if (!pdfDoc || !pagesContainerRef.current || !containerRef.current) return;

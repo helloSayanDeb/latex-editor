@@ -1,7 +1,7 @@
 {
   "name": "vezquill",
   "version": "2.0.10",
-  "vezquillBuild": 5,
+  "vezquillBuild": 6,
   "private": true,
   "description": "High-performance personal LaTeX workstation with offline vector PDF preview and local AI assistant",
   "scripts": {

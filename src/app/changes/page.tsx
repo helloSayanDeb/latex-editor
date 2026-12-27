@@ -1,38 +1,5 @@
-import Link from 'next/link';
-export const metadata={title:'Release history | Vezquill'};
-export default function Page(){
-  return <main className="guide-page">
-    <nav><Link href="/">Vezquill</Link><Link href="/guide">Guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link></nav>
-    <h1>Release history</h1>
-    <h2>2.0.10 &middot; Build 5</h2>
-    <p>Unique packages install after 10 seconds. Missing font encoding files now trigger package recovery. Assist remembers local model choices, detects running models and stops discovery when closed. Separate messages explain delays before a reply and interruptions during generation.</p>
-    <h2>2.0.10 &middot; Build 4</h2>
-    <p>TinyTeX and TeX Live check files in parallel and can find common packages before the first catalog download. This build updates the HTML parser, shows a warning when an online search reports missing GPG and keeps the uninstall summary visible for five seconds.</p>
-    <h2>2.0.10 &middot; Build 3</h2>
-    <p>TeX Live and TinyTeX check cached catalogs and group outstanding searches. Compile starts a countdown for unique matches. Turn off automatic installation in Settings or enable background alerts for results and package choices.</p>
-    <h2>2.0.10 · Build 2</h2>
-    <p>The dashboard compares build numbers within the same version. Windows setup handles slow MiKTeX downloads and opens the uninstall menu in a visible terminal. Uninstall also cleans up shortcuts and private installation files.</p>
-    <h2>2.0.10 · Private compilers and recovery</h2>
-    <p>Install portable compilers from official sources, manage the Mac installation in one folder and reinstall while keeping papers and chats. Chat imports preserve conflicting conversations and skip identical copies.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.10">Download Vezquill 2.0.10</a></p>
-    <h2>2.0.9 · Installation and workspace safeguards</h2>
-    <p>Improves runtime setup and recovery, handles internal TeX links, limits template expansion and compiler logs, and protects local project metadata during Git operations.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.9">Download Vezquill 2.0.9</a></p>
-    <h2>2.0.8 · Security hardening &amp; clean Vezquill rebranding</h2>
-    <p>Completes comprehensive defense-in-depth hardening across the local workstation, installers, and AI/research bridges (<code>SEC-01</code>–<code>SEC-32</code>) alongside 100% clean Vezquill rebranding. Pins <code>/usr/bin/sudo --</code> and explicit system binaries across setup/maintenance/uninstallers, enforces pre-extraction symlink &amp; Zip Slip inspection across all bootstrappers and updater archives, verifies SHA-512 checksums on TeX Live net installs and SHA-256 release digests on bootstrap downloads, prevents OpenAI SSRF/HTTP bearer leakage, moves <code>CRAWL4AI_API_TOKEN</code> out of Docker CLI arguments and pins the official Crawl4AI Docker image digest, eliminates inline-math and diagnostics ReDoS, fail-closes local <code>/api/system</code> and <code>/api/crawl4ai</code> mutation boundaries, enforces <code>sanitizedChildEnv()</code> secret allowlisting across subprocesses, adds per-request CSP nonces (<code>&apos;strict-dynamic&apos;</code>) with IPv6 loopback handling, and removes all legacy <code>Lemmata</code>, <code>brand-path.cjs</code>, and <code>v2</code> static-salt fallback traces.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.8">Download Vezquill 2.0.8</a></p>
-    <h2>2.0.7 · Crawl4AI web research setup, Finder &amp; workspace UX refinements</h2>
-    <p>Adds optional Web research in Vezquill Assist and Local Paper Review via Vezquill&apos;s loopback Crawl4AI bridge or official Crawl4AI Docker container (/health + /md), complete with OS-aware setup guide and graphical installers for isolated AppData Python/uv/Chromium or Docker Desktop, readiness-gated token generation with reveal/copy controls, and strict prompt confidentiality hardening. Refines Desktop Finder Documents with List view as default, rounded Folders on top toggle button, inline Move to dropdown alignment, square/circle FolderColorPicker with HEX/RGB/HSL formats, fixed 20.5% (320–360px) docked Vezquill Assist panel (removing duplicate composer settings and moving the Saved/Temporary/History off status pill cleanly out of the header), server-run-scoped 50/50 Code/PDF split persistence, custom PDF zoom percentage popover and styled environment rename dialogs, a dedicated TeX Engine Check modal, and a 90-second self-update refresh countdown guard.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.7">Download Vezquill 2.0.7</a></p>
-    <h2>2.0.6 · AI chat history, Strict Desktop menus, Global Settings &amp; Editor QoL</h2>
-    <p>Persist local and cloud Vezquill Assist conversations in your personal OS app-data chat-history folder outside source and projects so uninstalls, upgrades, and paper deletions never erase threads, with Saved/Temporary toggles, + New chat, auto-titling/auto-restore, and a two-pane AI Chat History modal (This paper / All papers, search, provider filters, pin, inline rename, per-message copy, and resume). Suppress native browser context menus across all routes with themed Strict Desktop right-click menus across seven configurable zones and keyboard navigation. Consolidate TeX Engines &amp; Appearance, AI Assistant &amp; History, Editor &amp; Productivity, Right-Click Controls, and Backups &amp; Storage into a unified Global Settings modal with live preference synchronization. Add the Editor QoL suite with Auto/On-demand/Off controls: live inline KaTeX math preview, multi-file editor tabs, spreadsheet/CSV/HTML table paste to LaTeX tabular/booktabs, Zen writing mode (Alt+Shift+Z) with optional per-paper word goals, floating Quick-AI selection pill, one-click Problems &quot;Fix with Assist&quot;, and Workspace Navigator (Ctrl+K) Outline and AI Chats tabs.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.6">Download Vezquill 2.0.6</a></p>
-    <h2>2.0.5 · Documents, Finder folders &amp; streaming Assist</h2>
-    <p>Organize papers and Finder-style folders in list and grid views with right-click menus, folder colors, full Recycle bin folder/paper recovery, live-streaming AI responses with configurable timeout (10-minute default) and Stop/Retry, automatic server restart after updates, managed ZIP installation with toolchain reuse, a Clack-styled CLI across bootstrap/setup/uninstall with pre-flight modified-settings protection, headless Desktop launcher with heartbeat-aware 25-minute idle auto-shutdown and Web UI Stop server controls, a redesigned package recovery progress card, single-click clear buttons in Find &amp; Replace, and overflow-safe Paper Review &amp; Persistent Notes inputs.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.5">Download Vezquill 2.0.5</a></p>
-    <h2>2.0.4 · Project library and paper tools</h2>
-    <p>Organize papers with folders and tags, restore deleted projects and schedule ZIP backups. Check references, import BibTeX by DOI and update managed installations from the dashboard.</p>
-    <p><a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.4">Download Vezquill 2.0.4 and read the release notes</a></p>
-    <h2>2.0.3</h2><p>Platform archives for Windows, macOS and Linux, local workspace setup and a browser LaTeX demo.</p><p><a href="https://github.com/helloSayanDeb/latex-editor/releases">Published releases and checksums</a></p>
-  </main>;
+import { permanentRedirect } from 'next/navigation';
+
+export default function ChangesRedirectPage() {
+  permanentRedirect('/changelog');
 }

@@ -1,6 +1,6 @@
 'use client';
 import { read, archive, Backups } from './BackupSession';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -25,17 +25,20 @@ import {
 import type { ProjectMetadata } from '@/lib/project-store';
 import type { Organization, RecycledFolder } from '@/lib/project-library';
 import { Dropdown } from './Dropdown';
+import { FluidPillTrack } from './FluidPill';
 import { FolderColorPicker } from './FolderColorPicker';
 import { useAppDialog } from './AppDialog';
 import { useNativeDialogBackdropDismiss } from './modals/usePanelFocus';
 import { isContextMenuZoneEnabled } from '@/lib/context-menu-policy';
 import './documents.css';
 
-type Paper = Pick<ProjectMetadata, 'id' | 'name' | 'updatedAt' | 'createdAt' | 'mainFile' | 'engine'>;
-type Library = {
+export type FinderTab = 'Recent' | 'All papers' | 'Favorites' | 'Archived' | 'Recycle bin';
+export type Paper = Pick<ProjectMetadata, 'id' | 'name' | 'updatedAt' | 'createdAt' | 'mainFile' | 'engine'>;
+export type Library = {
   projects: ProjectMetadata[];
   fileCounts?: Record<string, number>;
   projectSizes?: Record<string, number>;
+  hasThumbnail?: Record<string, boolean>;
   labels: Record<string, Organization>;
   trashLabels?: Record<string, Organization>;
   trash: Paper[];
@@ -76,14 +79,29 @@ export function ProjectLibrary({
   papers,
   setPapers,
   onCreate,
+  open,
+  onOpenChange,
+  initialTab,
+  hideLauncher = false,
+  onLibraryChange,
+  externalLibrary,
 }: {
   papers: ProjectMetadata[];
   setPapers: (papers: ProjectMetadata[]) => void;
   onCreate: (folder: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  initialTab?: FinderTab;
+  hideLauncher?: boolean;
+  onLibraryChange?: (library: Library) => void;
+  externalLibrary?: Library | null;
 }) {
   const router = useRouter();
-  const [library, setLibrary] = useState<Library | null>(null);
-  const [view, setView] = useState('All papers');
+  const [library, setLibrary] = useState<Library | null>(externalLibrary ?? null);
+  const [prevExternalLibrary, setPrevExternalLibrary] = useState<Library | null | undefined>(externalLibrary);
+  const [view, setView] = useState<string>(initialTab || 'All papers');
+  const [prevControlledOpen, setPrevControlledOpen] = useState<boolean | undefined>(open);
+  const [prevInitialTab, setPrevInitialTab] = useState<FinderTab | undefined>(initialTab);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('');
   const [folderParent, setFolderParent] = useState('');
@@ -103,7 +121,34 @@ export function ProjectLibrary({
   const [undo, setUndo] = useState<UndoState>(null);
   const [recent, setRecent] = useState<string[]>([]);
 
+  if (externalLibrary !== prevExternalLibrary) {
+    setPrevExternalLibrary(externalLibrary);
+    if (externalLibrary && externalLibrary !== library) {
+      setLibrary(externalLibrary);
+    }
+  }
+
+  if (open !== prevControlledOpen || initialTab !== prevInitialTab) {
+    setPrevControlledOpen(open);
+    setPrevInitialTab(initialTab);
+    if (open && initialTab) {
+      setView(initialTab);
+      setFolder('');
+      setQuery('');
+      setSelection([]);
+      setAnchorKey(null);
+      edit('');
+      setMenu(null);
+    }
+  }
+
   const dialog = useRef<HTMLDialogElement>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const onLibraryChangeRef = useRef(onLibraryChange);
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+    onLibraryChangeRef.current = onLibraryChange;
+  });
   const { ask, dialog: confirmDialog, isOpen: confirmOpen } = useAppDialog();
   const bin = view === 'Recycle bin';
 
@@ -136,7 +181,7 @@ export function ProjectLibrary({
     setSortAsc(nextField === 'Name' || nextField === 'Kind');
   }
 
-  function navigate(tab: string, path = '') {
+  const navigate = useCallback((tab: string, path = '') => {
     setView(tab);
     setFolder(path);
     setQuery('');
@@ -144,15 +189,34 @@ export function ProjectLibrary({
     setAnchorKey(null);
     edit('');
     setMenu(null);
-  }
+  }, []);
+
+  const applyLibraryData = useCallback(
+    (data: Library) => {
+      setLibrary(data);
+      setPapers(data.projects);
+      onLibraryChangeRef.current?.(data);
+    },
+    [setPapers]
+  );
+
+  useEffect(() => {
+    if (open === undefined) return;
+    const panel = dialog.current;
+    if (!panel) return;
+    if (open) {
+      if (!panel.open) panel.showModal();
+    } else if (panel.open) {
+      panel.close();
+    }
+  }, [open]);
 
   useEffect(() => {
     let live = true;
     read('/api/library')
       .then((data: Library) => {
         if (!live) return;
-        setLibrary(data);
-        setPapers(data.projects);
+        applyLibraryData(data);
         try {
           const savedView = localStorage.getItem('vezquill-finder-view');
           if (savedView === 'list' || savedView === 'small' || savedView === 'medium' || savedView === 'large') {
@@ -171,7 +235,7 @@ export function ProjectLibrary({
     return () => {
       live = false;
     };
-  }, [setPapers]);
+  }, [applyLibraryData]);
 
   useEffect(() => {
     if (notice) {
@@ -395,8 +459,7 @@ export function ProjectLibrary({
           ...body,
         });
         lastData = data;
-        setLibrary(data);
-        setPapers(data.projects);
+        applyLibraryData(data);
       }
       setSelection([]);
       setAnchorKey(null);
@@ -475,15 +538,13 @@ export function ProjectLibrary({
           confirm: bin,
           name: fPath,
         });
-        setLibrary(data);
-        setPapers(data.projects);
+        applyLibraryData(data);
         if (!bin && folder && insideFolder(folder, fPath)) setFolder(parentOf(fPath));
       }
       for (const id of paperIds) {
         if (!bin && id === 'default') continue;
         const data = await read('/api/library', { id, action: bin ? 'purge' : 'recycle', confirm: bin });
-        setLibrary(data);
-        setPapers(data.projects);
+        applyLibraryData(data);
       }
       setSelection([]);
       setAnchorKey(null);
@@ -550,8 +611,7 @@ export function ProjectLibrary({
     setError('');
     try {
       const data = await read('/api/library', { id: 'folder', action: 'folder', name: path, color });
-      setLibrary(data);
-      setPapers(data.projects);
+      applyLibraryData(data);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -730,34 +790,44 @@ export function ProjectLibrary({
 
   return (
     <>
-      {active.slice(0, 4).map(p => (
-        <Link key={p.id} className="paper-row" href={'/vezquill?project=' + encodeURIComponent(p.id)}>
-          <FileText size={20} />
-          <span>
-            <strong>{p.name}</strong>
-            <small>
-              {p.mainFile} · {p.engine}
-            </small>
-          </span>
-          <time>{new Date(p.updatedAt).toLocaleDateString()}</time>
-        </Link>
-      ))}
-      {!library && error && <p role="alert">{error}</p>}
-      <button
-        className="btn-secondary browse-docs"
-        onClick={() => {
-          navigate('All papers');
-          dialog.current?.showModal();
-        }}
-      >
-        <Files size={16} /> Browse all documents
-      </button>
-      <Backups />
+      {!hideLauncher && (
+        <>
+          {active.slice(0, 4).map(p => (
+            <Link key={p.id} className="paper-row" href={'/vezquill?project=' + encodeURIComponent(p.id)}>
+              <FileText size={20} />
+              <span>
+                <strong>{p.name}</strong>
+                <small>
+                  {p.mainFile} · {p.engine}
+                </small>
+              </span>
+              <time>{new Date(p.updatedAt).toLocaleDateString()}</time>
+            </Link>
+          ))}
+          {!library && error && <p role="alert">{error}</p>}
+          <button
+            className="btn-secondary browse-docs"
+            onClick={() => {
+              navigate('All papers');
+              dialog.current?.showModal();
+              onOpenChangeRef.current?.(true);
+            }}
+          >
+            <Files size={16} /> Browse all documents
+          </button>
+          <Backups />
+        </>
+      )}
       <dialog
         className="documents"
         data-context-zone="documents"
         ref={dialog}
         aria-label="Documents"
+        onClose={() => {
+          setMenu(null);
+          edit('');
+          onOpenChangeRef.current?.(false);
+        }}
         onPointerDown={libraryBackdrop.onPointerDown}
         onClick={e => {
           if ((e.target as HTMLElement | null)?.closest('.vq-color-popover')) return;
@@ -840,7 +910,14 @@ export function ProjectLibrary({
               Clear
             </button>
           )}
-          <div className="doc-view-switch" role="group" aria-label="View layout">
+          <FluidPillTrack
+            id="doc-view"
+            activeKey={viewMode}
+            accent
+            className="doc-view-switch"
+            role="group"
+            ariaLabel="View layout"
+          >
             <button
               type="button"
               className="doc-icon-btn"
@@ -881,7 +958,7 @@ export function ProjectLibrary({
             >
               <LayoutGrid size={15} />
             </button>
-          </div>
+          </FluidPillTrack>
           <button type="button" className="doc-icon-btn" aria-label="Close documents" onClick={() => dialog.current?.close()}>
             <X />
           </button>
@@ -1536,16 +1613,19 @@ export function ProjectLibrary({
             ref={node => {
               if (!node) return;
               const rect = node.getBoundingClientRect();
-              if (rect.right > window.innerWidth - 8) {
-                node.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
-              }
-              if (rect.bottom > window.innerHeight - 8) {
-                node.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
-              }
+              const hostRect = dialog.current?.getBoundingClientRect();
+              const minX = hostRect ? Math.max(8, hostRect.left + 8) : 8;
+              const maxX = hostRect ? Math.min(window.innerWidth - rect.width - 8, hostRect.right - rect.width - 8) : window.innerWidth - rect.width - 8;
+              const minY = hostRect ? Math.max(8, hostRect.top + 8) : 8;
+              const maxY = hostRect ? Math.min(window.innerHeight - rect.height - 8, hostRect.bottom - rect.height - 8) : window.innerHeight - rect.height - 8;
+              const clampedLeft = Math.max(minX, Math.min(menu.x, Math.max(minX, maxX)));
+              const clampedTop = Math.max(minY, Math.min(menu.y, Math.max(minY, maxY)));
+              node.style.left = `${Math.round(clampedLeft)}px`;
+              node.style.top = `${Math.round(clampedTop)}px`;
               if (!node.contains(document.activeElement)) node.querySelector('button')?.focus();
             }}
             style={{
-              left: Math.max(8, Math.min(menu.x, innerWidth - 235)),
+              left: Math.max(8, menu.x),
               top: Math.max(8, menu.y),
             }}
           >
@@ -1695,12 +1775,13 @@ export function ProjectLibrary({
                       disabled={busy}
                       aria-label={`Color ${c}`}
                       aria-pressed={(dirs.get(menu.path) || colors[0]).toLowerCase() === c.toLowerCase()}
-                      style={{ background: c }}
                       onClick={() => {
                         void saveFolderColor(menu.path, c);
                         setMenu(null);
                       }}
-                    />
+                    >
+                      <i style={{ background: c }} />
+                    </button>
                   ))}
                   <FolderColorPicker
                     compact

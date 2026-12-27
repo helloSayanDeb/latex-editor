@@ -1,52 +1,66 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  X, 
-  Terminal, 
-  Copy, 
-  Check, 
-  ExternalLink, 
-  Download, 
-  Sparkles, 
-  ShieldCheck,
-  HardDrive
-} from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
+import { FluidPillTrack } from '@/components/FluidPill';
+import {
+  detectClientOs,
+  INSTALL_COMMANDS,
+  type OSKey,
+} from '@/lib/site-data';
 
-export type OperatingSystem = 'windows' | 'macos' | 'linux';
+export type OperatingSystem = OSKey;
 
-interface SetupModalProps {
+export interface SetupModalProps {
   isOpen: boolean;
   onClose: () => void;
   mobile?: boolean;
 }
 
-export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps) {
-  const [detectedOs] = useState<OperatingSystem>(() => {
-    if(typeof navigator==='undefined')return 'windows';
-    const platform=(navigator as Navigator & {userAgentData?:{platform?:string}}).userAgentData?.platform || navigator.userAgent;
-    return /mac|darwin/i.test(platform)?'macos':/linux|x11/i.test(platform)?'linux':'windows';
-  });
-  const [activeOs,setActiveOs]=useState(detectedOs);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const dialog = useRef<HTMLDivElement>(null);
+const OS_KEYS: OSKey[] = ['windows', 'macos', 'linux'];
+const noopSubscribe = () => () => {};
+
+export function SetupModal({
+  isOpen,
+  onClose,
+  mobile = false,
+}: SetupModalProps) {
+  const detectedOs = useSyncExternalStore(
+    noopSubscribe,
+    detectClientOs,
+    (): OSKey => 'windows'
+  );
+  const [osOverride, setOsOverride] = useState<OSKey | null>(null);
+  const [copied, setCopied] = useState(false);
   const [manualCopy, setManualCopy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const codeRef = useRef<HTMLElement>(null);
+  const activeOs = osOverride ?? detectedOs;
+
+  const handleClose = () => {
+    setCopied(false);
+    setManualCopy(false);
+    onClose();
+  };
 
   useEffect(() => {
     if (!isOpen) return;
     const opener = document.activeElement;
-    dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    return () => { if (opener instanceof HTMLElement) opener.focus(); };
+    dialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
   }, [isOpen]);
 
-  // Handle escape key to close modal
   useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
       if (e.key === 'Tab') {
-        const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') || [])
-          .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+        const items = Array.from(
+          dialogRef.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href]'
+          ) || []
+        ).filter((item) => item.tabIndex >= 0 && item.getClientRects().length);
         const edge = e.shiftKey ? items[0] : items.at(-1);
         if (edge && document.activeElement === edge) {
           e.preventDefault();
@@ -54,25 +68,29 @@ export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps)
         }
       }
       if (e.key === 'Escape') {
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  });
 
-  const copyToClipboard = async (text: string, key: string, button: HTMLButtonElement) => {
-    setCopiedKey(null);
+  if (!isOpen) return null;
+
+  const info = INSTALL_COMMANDS[activeOs];
+
+  const handleCopy = async () => {
+    setCopied(false);
     setManualCopy(false);
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
+      await navigator.clipboard.writeText(info.cmd);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
     } catch {
-      const code = button.parentElement?.querySelector('code');
-      if (code) {
+      if (codeRef.current) {
         const selection = window.getSelection();
         const range = document.createRange();
-        range.selectNodeContents(code);
+        range.selectNodeContents(codeRef.current);
         selection?.removeAllRanges();
         selection?.addRange(range);
       }
@@ -80,246 +98,179 @@ export function SetupModal({ isOpen, onClose, mobile = false }: SetupModalProps)
     }
   };
 
-  const windowsOneLiner = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.ps1 | iex"';
-  const macBootstrapOneLiner = 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash';
-  const macGitOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && bash ./setup.sh';
-  const linuxDevOneLiner = 'git clone https://github.com/helloSayanDeb/latex-editor.git && cd latex-editor && npm install && npm run build && npm start';
-
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="setup-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
-          <motion.div 
-            ref={dialog} className="setup-modal-dialog"
-            onClick={(e) => e.stopPropagation()}
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 350 }}
+    <div
+      className="site-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="site-modal-sheet setup-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="setup-modal-title"
+      >
+        <div className="site-modal-head">
+          <div>
+            <h2 id="setup-modal-title">Install Vezquill</h2>
+            <p>
+              {mobile
+                ? 'Run Vezquill locally on Windows, macOS, or Linux.'
+                : 'One-command setup with private TeX engine detection.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close setup modal"
+            onClick={handleClose}
           >
-            {/* Header / Banner */}
-            <div className="setup-modal-header">
-              <div className="setup-modal-badge">
-                <span className="setup-live-pulse" />
-                <span>LOCAL-FIRST ARCHITECTURE</span>
-              </div>
-              <button 
-                className="setup-modal-close" 
-                onClick={onClose}
-                aria-label="Close setup modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="setup-modal-hero">
-              <h2 id="setup-modal-title">
-                Vezquill is a <em>local engine</em>.
-              </h2>
-              <p>
-                {mobile ? "The full workspace requires a desktop computer. Choose a desktop operating system below, or try the live demo on this device." : "Write in your browser and compile with pdfLaTeX, XeLaTeX or LuaLaTeX on your computer."}
-              </p>
-            </div>
-
-            {manualCopy && <p role="status">Clipboard access failed. Copy the selected command manually.</p>}
-
-            {/* OS Selector Tabs */}
-            <div className="setup-os-selector" role="tablist" onKeyDown={event => {
-              const tabs = Array.from(event.currentTarget.querySelectorAll('button'));
-              const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-              const next = { ArrowLeft: (current + 2) % 3, ArrowRight: (current + 1) % 3, Home: 0, End: 2 }[event.key];
-              if (next === undefined) return;
-              event.preventDefault();
-              tabs[next].focus();
-              tabs[next].click();
-            }} aria-label="Target Operating System">
-              <button 
-                role="tab"
-                tabIndex={activeOs === 'windows' ? 0 : -1}
-                aria-selected={activeOs === 'windows'}
-                className={`setup-os-tab ${activeOs === 'windows' ? 'active' : ''}`}
-                onClick={() => setActiveOs('windows')}
-              >
-                <span>Windows</span>
-                {!mobile && detectedOs === 'windows' && <span className="os-detected-badge">Detected</span>}
-              </button>
-              <button 
-                role="tab"
-                tabIndex={activeOs === 'macos' ? 0 : -1}
-                aria-selected={activeOs === 'macos'}
-                className={`setup-os-tab ${activeOs === 'macos' ? 'active' : ''}`}
-                onClick={() => setActiveOs('macos')}
-              >
-                <span>macOS</span>
-                {!mobile && detectedOs === 'macos' && <span className="os-detected-badge">Detected</span>}
-              </button>
-              <button 
-                role="tab"
-                tabIndex={activeOs === 'linux' ? 0 : -1}
-                aria-selected={activeOs === 'linux'}
-                className={`setup-os-tab ${activeOs === 'linux' ? 'active' : ''}`}
-                onClick={() => setActiveOs('linux')}
-              >
-                <span>Linux / Git</span>
-                {!mobile && detectedOs === 'linux' && <span className="os-detected-badge">Detected</span>}
-              </button>
-            </div>
-
-            {/* Step-by-Step Instructions Based on Active OS */}
-            <div className="setup-instructions-body">
-              {activeOs === 'windows' && (
-                <div className="setup-panel-os">
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">01</div>
-                    <div className="setup-step-content">
-                      <h4>One-Line Terminal Install (Recommended)</h4>
-                      <p>Paste this command into <strong>PowerShell</strong> to start guided setup. The execution policy applies only to the installer process. If a school or work policy blocks setup, ask your device administrator.</p>
-                      <div className="terminal-snippet-box">
-                        <Terminal size={14} className="terminal-icon" />
-                        <code>{windowsOneLiner}</code>
-                        <button 
-                          className="snippet-copy-btn"
-                          onClick={event => copyToClipboard(windowsOneLiner, 'win-one-liner', event.currentTarget)}
-                          aria-label="Copy Windows bootstrap command"
-                        >
-                          {copiedKey === 'win-one-liner' ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === 'win-one-liner' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">02</div>
-                    <div className="setup-step-content">
-                      <h4>Alternative: Download ZIP Archive</h4>
-                      <p>
-                        Download the release package, extract it to any folder, and double-click <code>Vezquill Setup.cmd</code>. No Node.js or manual build required.
-                      </p>
-                      <div className="setup-action-row">
-                        <a 
-                          href="https://github.com/helloSayanDeb/latex-editor/archive/refs/heads/main.zip" 
-                          className="setup-secondary-action"
-                          download
-                        >
-                          <Download size={14} />
-                          <span>Download ZIP Archive</span>
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeOs === 'macos' && (
-                <div className="setup-panel-os">
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">01</div>
-                    <div className="setup-step-content">
-                      <h4>One-Line Terminal Install (Recommended)</h4>
-                      <p>Open <strong>Terminal</strong> and run this bootstrap command to download and set up Vezquill in your Applications folder:</p>
-                      <div className="terminal-snippet-box">
-                        <Terminal size={14} className="terminal-icon" />
-                        <code>{macBootstrapOneLiner}</code>
-                        <button 
-                          className="snippet-copy-btn"
-                          onClick={event => copyToClipboard(macBootstrapOneLiner, 'mac-bootstrap', event.currentTarget)}
-                          aria-label="Copy Mac bootstrap command"
-                        >
-                          {copiedKey === 'mac-bootstrap' ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === 'mac-bootstrap' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">02</div>
-                    <div className="setup-step-content">
-                      <h4>Alternative: Clone Repository</h4>
-                      <p>If you prefer Git or a custom working directory:</p>
-                      <div className="terminal-snippet-box">
-                        <Terminal size={14} className="terminal-icon" />
-                        <code>{macGitOneLiner}</code>
-                        <button 
-                          className="snippet-copy-btn"
-                          onClick={event => copyToClipboard(macGitOneLiner, 'mac-one-liner', event.currentTarget)}
-                          aria-label="Copy Mac git command"
-                        >
-                          {copiedKey === 'mac-one-liner' ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === 'mac-one-liner' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">03</div>
-                    <div className="setup-step-content">
-                      <h4>Or Download &amp; Run</h4>
-                      <p>
-                        Download and extract the ZIP archive. Open Terminal in the extracted folder and run <code>bash ./setup.sh</code>.
-                      </p>
-                      <div className="setup-action-row">
-                        <a 
-                          href="https://github.com/helloSayanDeb/latex-editor/archive/refs/heads/main.zip" 
-                          className="setup-secondary-action"
-                          download
-                        >
-                          <Download size={14} />
-                          <span>Download source ZIP</span>
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeOs === 'linux' && (
-                <div className="setup-panel-os">
-                  <div className="setup-step-item">
-                    <div className="setup-step-num">01</div>
-                    <div className="setup-step-content">
-                      <h4>Git Clone &amp; Node.js Setup</h4>
-                      <p>Clone the repository and launch Vezquill in 4 fast commands (Node.js 22.13+ required):</p>
-                      <div className="terminal-snippet-box">
-                        <Terminal size={14} className="terminal-icon" />
-                        <code>{linuxDevOneLiner}</code>
-                        <button 
-                          className="snippet-copy-btn"
-                          onClick={event => copyToClipboard(linuxDevOneLiner, 'linux-one-liner', event.currentTarget)}
-                          aria-label="Copy Linux command"
-                        >
-                          {copiedKey === 'linux-one-liner' ? <Check size={14} /> : <Copy size={14} />}
-                          <span>{copiedKey === 'linux-one-liner' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Footer Features / Guarantee */}
-            <div className="setup-modal-footer">
-              <div className="setup-guarantee-pills">
-                <span><ShieldCheck size={12} /> Zero telemetry</span>
-                <span><HardDrive size={12} /> Local files only</span>
-                <span><Sparkles size={12} /> Optional private AI</span>
-              </div>
-              <a 
-                href="https://github.com/helloSayanDeb/latex-editor" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="setup-github-link"
-              >
-                <span>View Source on GitHub</span>
-                <ExternalLink size={12} />
-              </a>
-            </div>
-          </motion.div>
+            <X size={15} />
+          </button>
         </div>
-      )}
-    </AnimatePresence>
+
+        <div className="site-modal-body">
+          <FluidPillTrack
+            id="setup-os"
+            activeKey={activeOs}
+            pillStyle="underline"
+            className="os-tabs"
+            role="tablist"
+            ariaLabel="Target Operating System"
+            onKeyDown={(event) => {
+              const idx = OS_KEYS.indexOf(activeOs);
+              const next =
+                event.key === 'ArrowRight'
+                  ? (idx + 1) % OS_KEYS.length
+                  : event.key === 'ArrowLeft'
+                  ? (idx + OS_KEYS.length - 1) % OS_KEYS.length
+                  : event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                  ? OS_KEYS.length - 1
+                  : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              const nextOs = OS_KEYS[next];
+              setOsOverride(nextOs);
+              setCopied(false);
+              setManualCopy(false);
+              const buttons =
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  '[role="tab"]'
+                );
+              buttons[next]?.focus();
+            }}
+          >
+            {OS_KEYS.map((key) => {
+              const item = INSTALL_COMMANDS[key];
+              const selected = activeOs === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  tabIndex={selected ? 0 : -1}
+                  aria-selected={selected}
+                  className="os-tab"
+                  onClick={() => {
+                    setOsOverride(key);
+                    setCopied(false);
+                    setManualCopy(false);
+                  }}
+                >
+                  {item.label}
+                  {!mobile && detectedOs === key ? ' · Detected' : ''}
+                </button>
+              );
+            })}
+          </FluidPillTrack>
+
+          <div className="cmd-panel">
+            <code ref={codeRef} className="cmd-code">
+              {info.cmd}
+            </code>
+            <button
+              type="button"
+              className="btn-pill btn-accent btn-sm"
+              onClick={handleCopy}
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+
+          {manualCopy && (
+            <p
+              role="status"
+              style={{
+                fontSize: '12px',
+                color: 'var(--accent-text)',
+                margin: '8px 0 0',
+              }}
+            >
+              Clipboard access unavailable. Copy the selected command manually.
+            </p>
+          )}
+
+          <p
+            style={{
+              fontSize: '13px',
+              color: 'var(--ink-2)',
+              lineHeight: 1.58,
+              margin: '12px 0 18px',
+            }}
+          >
+            {info.note}
+          </p>
+
+          <div
+            style={{
+              borderTop: '0.5px solid var(--line-soft)',
+              paddingTop: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong style={{ fontSize: '13.5px', display: 'block' }}>
+                {info.zipLabel}
+              </strong>
+              <div style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+                {info.zipHint}
+              </div>
+            </div>
+            <a
+              className="btn-pill btn-ghost btn-sm"
+              href="https://github.com/helloSayanDeb/latex-editor/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Download size={14} />
+              <span>Releases</span>
+              <ExternalLink size={12} />
+            </a>
+          </div>
+        </div>
+
+        <div className="site-modal-foot">
+          <span className="mono-meta" style={{ color: 'var(--ink-4)' }}>
+            127.0.0.1:2303 · MIT
+          </span>
+          <button
+            type="button"
+            className="btn-pill btn-white btn-sm"
+            onClick={handleClose}
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

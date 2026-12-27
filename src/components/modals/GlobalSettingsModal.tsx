@@ -59,10 +59,13 @@ import {
   type FeatureTriMode,
   type ZenReadingWidth,
   readAiChatHistoryEnabled,
+  readCustomCursorEnabled,
   readEditorProductivityPreferences,
   subscribeAiChatHistoryEnabled,
+  subscribeCustomCursorEnabled,
   subscribeEditorProductivityPreferences,
   writeAiChatHistoryEnabled,
+  writeCustomCursorEnabled,
   writeEditorProductivityPreferences,
 } from '@/lib/workspace-preferences';
 import './GlobalSettings.css';
@@ -286,6 +289,7 @@ export function GlobalSettingsModal({
 
   // Workspace preferences state
   const [chatHistoryEnabled, setChatHistoryEnabled] = useState<boolean>(() => readAiChatHistoryEnabled());
+  const [customCursorEnabled, setCustomCursorEnabled] = useState<boolean>(() => readCustomCursorEnabled());
   const [historyClearing, setHistoryClearing] = useState(false);
   const [historyStatus, setHistoryStatus] = useState('');
   const [productivity, setProductivity] = useState<EditorProductivityPreferences>(() =>
@@ -298,10 +302,12 @@ export function GlobalSettingsModal({
     const unsubProd = subscribeEditorProductivityPreferences(setProductivity);
     const unsubMenu = subscribeContextMenuPolicy(setContextMenus);
     const unsubHist = subscribeAiChatHistoryEnabled(setChatHistoryEnabled);
+    const unsubCursor = subscribeCustomCursorEnabled(setCustomCursorEnabled);
     return () => {
       unsubProd();
       unsubMenu();
       unsubHist();
+      unsubCursor();
     };
   }, []);
 
@@ -407,6 +413,7 @@ export function GlobalSettingsModal({
       setProductivity(readEditorProductivityPreferences());
       setContextMenus(readContextMenuPolicy());
       setChatHistoryEnabled(readAiChatHistoryEnabled());
+      setCustomCursorEnabled(readCustomCursorEnabled());
       setAiMessage('');
       setStorageMessage('');
       setHistoryStatus('');
@@ -896,10 +903,27 @@ export function GlobalSettingsModal({
                   <div className="gs-section-head">
                     <div>
                       <h3>Appearance</h3>
-                      <p>Choose the accent palette used across the Dashboard and LaTeX workstation.</p>
+                      <p>Choose the accent palette and cursor style used across the Dashboard and LaTeX workstation.</p>
                     </div>
                   </div>
                   <AccentPicker />
+                  <div className="gs-setting-item">
+                    <div className="gs-setting-copy">
+                      <strong>Custom SVG cursor</strong>
+                      <small>
+                        Use Vezquill’s accent-tinted geometric vector cursors across the app. Turn off to revert to your
+                        operating system cursor.
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={customCursorEnabled}
+                      aria-label="Custom SVG cursor"
+                      className="ios-switch"
+                      onClick={() => setCustomCursorEnabled(writeCustomCursorEnabled(!customCursorEnabled))}
+                    />
+                  </div>
                 </div>
 
                 <PackageSettings/>

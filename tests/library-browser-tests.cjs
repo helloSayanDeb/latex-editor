@@ -19,27 +19,30 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    const created=await(await p.request.post(base+'/api/projects',{data:{name,files}})).json();
    assert(created.id);const id=created.id;ids.push(id);
    const project=base+'/api/projects/'+id;
+   const openAllDocs=async()=>{await button('Documents').first().click();await button('All papers',p.locator('.documents nav')).click();};
+   const openBackupsModal=async()=>{await p.locator('nav[aria-label="Workspace dock"] .dock-btn[aria-expanded]').nth(1).click();await p.getByRole('button',{name:/Backups & packages/}).click();};
    assert((await p.request.post(project+'/snapshots',{data:{type:'manual',name:'First',files,activeFile:'main.tex'}})).ok());
    await p.reload();
-   await button('Browse all documents').click();
+   await openAllDocs();
 
    // Verify clear separation between left sidebar and main documents pane
    const navBox=await p.locator('.documents nav').boundingBox();
    const paneBox=await p.locator('.documents .paper-library').boundingBox();
    assert(navBox&&paneBox&&paneBox.x- (navBox.x+navBox.width)>=12,'Expected clear visual gap between sidebar and main documents pane');
 
-   const card=p.locator('article').filter({has:p.getByText(name,{exact:true})});
-   const action=async label=>{await button('Actions for '+name).click();await p.locator('.doc-menu').getByText(label,{exact:true}).click();};
+   const docs=p.locator('.documents');
+   const card=docs.locator('article').filter({has:p.getByText(name,{exact:true})});
+   const action=async label=>{await button('Actions for '+name,docs).click();await p.locator('.doc-menu').getByText(label,{exact:true}).click();};
    await action('Organize paper');
    await card.getByLabel('Folder').fill('Lab');await card.getByLabel(/Tags separated/).fill('notes, paper');
    await button('Save organization',card).click();
    await card.getByText(/Lab.*notes/).waitFor();
    await action('☆ Favorite');
    await card.locator('.lucide-star').waitFor();
-   await button('Favorites').click();
+   await button('Favorites',docs).click();
    await action('Archive');await card.waitFor({state:'hidden'});
-   await button('Archived').click();await action('Unarchive');await card.waitFor({state:'hidden'});
-   await button('Recent').click();
+   await button('Archived',docs).click();await action('Unarchive');await card.waitFor({state:'hidden'});
+   await button('Recent',docs).click();
    await action('Duplicate');
    const copy=p.locator('.doc-list').getByText(name+' (copy)',{exact:true});await copy.waitFor();
    const library=await(await p.request.get(base+'/api/library')).json();
@@ -51,7 +54,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await confirmRecycle1.waitFor();
    await confirmRecycle1.getByRole('button',{name:'Move to bin',exact:true}).click();
    await card.waitFor({state:'hidden'});
-   await button('Recycle bin').click();
+   await button('Recycle bin',docs).click();
    await button('Restore',card).click();
    await card.waitFor();
    assert.deepEqual((await(await p.request.get(project)).json()).project.files,files);
@@ -85,7 +88,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await button('All papers',nav).click();
 
    // Test folder deletion with full OS Recycle Bin fidelity (and Default Workspace safety)
-   const defaultCard=p.locator('article').filter({has:p.getByText('Default Workspace',{exact:true})});
+   const defaultCard=p.locator('.documents article').filter({has:p.getByText('Default Workspace',{exact:true})});
    await defaultCard.dragTo(button(folder,nav));
    await defaultCard.getByText(new RegExp(folder)).waitFor();
    const folderCard=p.locator('.doc-list .doc-folder-item').filter({hasText:folder});
@@ -129,7 +132,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    assert((await p.request.post(base+'/api/library',{data:{action:'folder',name:archDir,color:'#efb96f'}})).ok());
    assert((await p.request.post(base+'/api/library',{data:{action:'organize',id:archPaper.id,settings:{folder:archDir,tags:[],favorite:false,archived:true}}})).ok());
    await p.reload();
-   await button('Browse all documents').click();
+   await openAllDocs();
    await p.locator('.doc-list .doc-folder-item').filter({hasText:archDir}).getByText(/1 archived/).waitFor();
    await button('Actions for folder '+archDir,p.locator('.doc-list .doc-folder-item').filter({hasText:archDir})).click();
    await p.locator('.doc-menu').getByText('Delete folder',{exact:true}).click();
@@ -139,12 +142,12 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.locator('.doc-list .doc-folder-item').filter({hasText:archDir}).waitFor({state:'hidden'});
    await p.request.post(base+'/api/library',{data:{action:'emptyBin',confirm:true}});
    await p.reload();
-   await button('Browse all documents').click();
+   await openAllDocs();
 
    // Verify List view defaults even if legacy vezquill-grid='yes' is present without vezquill-finder-view
    await p.evaluate(()=>{localStorage.removeItem('vezquill-finder-view');localStorage.setItem('vezquill-grid','yes');});
    await p.reload();
-   await button('Browse all documents').click();
+   await openAllDocs();
    await p.locator('.doc-list:not(.tiles)').waitFor();
 
    // Verify zero item checkboxes & test square-outer/circle-inner FolderColorPicker (HEX/RGB/HSL) + Finder view modes + Sort by + empty-canvas menu
@@ -181,7 +184,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await button('Medium grid').click();
    await p.locator('.doc-list.tiles-medium').waitFor();
    await p.reload();
-   await button('Browse all documents').click();
+   await openAllDocs();
    await p.locator('.doc-list.tiles-medium').waitFor();
    await button('Sort descending').click();
    await button('Sort ascending').waitFor();
@@ -257,9 +260,11 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await deleted.waitFor({state:'hidden'});
    assert(!(await(await p.request.get(base+'/api/library')).json()).trash.some(t=>t.id===extra));
    await button('Close documents').click();
+   await openBackupsModal();
    await p.getByText('Scheduled ZIP backups').click();
    await button('Choose folder and start').click();
    await p.getByText(/Saved \d+ source ZIPs/).waitFor();
+   await button('Done').click();
    const data=await p.evaluate(async id=>{
      const root=await navigator.storage.getDirectory();
      for await(const [,folder] of root.entries()){
@@ -270,7 +275,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    const contents=unzipSync(Uint8Array.from(data));
    assert.deepEqual(Object.keys(contents).sort(),Object.keys(files).sort());
    assert.deepEqual([...contents['fig.png']],[1,2,3]);
-   await p.locator('.paper-row').getByText(name+' new',{exact:true}).click();
+   await p.locator('.paper-tile').filter({hasText:name+' new'}).locator('.paper-open-btn').click();
    await p.locator('.cm-content').waitFor();
    await p.evaluate(()=>window.runBackup());
    await p.waitForFunction(async id=>{
@@ -281,10 +286,11 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
      }
      return copies===2;
    },id);
-   await p.goBack();await p.getByText('Scheduled ZIP backups').click();await button('Stop schedule').click();
+   await p.goBack();await openBackupsModal();await p.getByText('Scheduled ZIP backups').click();await button('Stop schedule').click();await button('Done').click();
    console.log('PASS Finder folders, folder recycle/restore, layout separation, styled bin buttons, labels, favorites, archive, duplicate, recovery with snapshots and source ZIP');
    await p.goto(base+'/vezquill?project='+id);
    await p.locator('.cm-content').waitFor();
+   if(await p.getByRole('button',{name:'Continue editing only'}).isVisible().catch(()=>false)){await p.getByRole('button',{name:'Continue editing only'}).click();await p.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'});}
    await p.locator('.tools-menu summary').click();await button('Paper tools').click();
    const panel=p.getByRole('dialog',{name:'Paper tools'});
    for(const text of [/Duplicate citation key/,/Possibly unused citation/,/absent.*not found/])await panel.getByText(text).first().waitFor();

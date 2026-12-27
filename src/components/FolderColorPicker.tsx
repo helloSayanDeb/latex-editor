@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { FluidPillTrack } from './FluidPill';
 import './FolderColorPicker.css';
 
 const PRESET_SWATCHES = [
@@ -149,6 +150,7 @@ export function FolderColorPicker({
   compact = false,
 }: FolderColorPickerProps) {
   const safeHex = normalizeHex(value);
+  const pillId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ColorFormat>('hex');
   const [portalHost, setPortalHost] = useState<Element | null>(null);
@@ -178,12 +180,23 @@ export function FolderColorPicker({
     if (!rect) return;
     const width = 252;
     const height = 316;
-    const left = clamp(rect.left, 8, Math.max(8, window.innerWidth - width - 8));
+    const dialogRect = triggerRef.current?.closest('dialog')?.getBoundingClientRect();
+    const minLeft = dialogRect ? Math.max(8, dialogRect.left + 8) : 8;
+    const maxLeft = dialogRect
+      ? Math.min(window.innerWidth - width - 8, dialogRect.right - width - 8)
+      : window.innerWidth - width - 8;
+    const minTop = dialogRect ? Math.max(8, dialogRect.top + 8) : 8;
+    const maxTop = dialogRect
+      ? Math.min(window.innerHeight - height - 8, dialogRect.bottom - height - 8)
+      : window.innerHeight - height - 8;
+
+    const left = clamp(rect.left, minLeft, Math.max(minLeft, maxLeft));
     const below = rect.bottom + 8;
     const top =
-      below + height > window.innerHeight - 8 && rect.top - height - 8 >= 8
+      below + height > (dialogRect ? Math.min(window.innerHeight - 8, dialogRect.bottom - 8) : window.innerHeight - 8) &&
+      rect.top - height - 8 >= minTop
         ? rect.top - height - 8
-        : clamp(below, 8, Math.max(8, window.innerHeight - height - 8));
+        : clamp(below, minTop, Math.max(minTop, maxTop));
     setCoords({ left: Math.round(left), top: Math.round(top) });
   };
 
@@ -305,7 +318,8 @@ export function FolderColorPicker({
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`vq-color-trigger ${compact ? 'compact' : ''}`}
+        className={`vq-color-trigger ${compact ? 'compact vq-color-trigger-plus' : ''}`}
+        title={compact ? 'Custom HEX / RGB / HSL color' : ariaLabel}
         onClick={e => {
           e.stopPropagation();
           if (!open) {
@@ -317,7 +331,11 @@ export function FolderColorPicker({
           }
         }}
       >
-        <span className="vq-color-trigger-swatch" style={{ background: safeHex }} />
+        {compact ? (
+          <span className="vq-color-trigger-plus-glyph" aria-hidden="true">+</span>
+        ) : (
+          <span className="vq-color-trigger-swatch" style={{ background: safeHex }} />
+        )}
       </button>
 
       {open &&
@@ -383,7 +401,14 @@ export function FolderColorPicker({
               ))}
             </div>
 
-            <div className="vq-color-formats" role="tablist" aria-label="Color code format">
+            <FluidPillTrack
+              id={`cp-fmt-${pillId}`}
+              activeKey={format}
+              accent
+              className="vq-color-formats"
+              role="tablist"
+              ariaLabel="Color code format"
+            >
               {(['hex', 'rgb', 'hsl'] as const).map(fmt => (
                 <button
                   key={fmt}
@@ -396,7 +421,7 @@ export function FolderColorPicker({
                   {fmt.toUpperCase()}
                 </button>
               ))}
-            </div>
+            </FluidPillTrack>
 
             <div className="vq-color-foot">
               {format === 'hex' && (

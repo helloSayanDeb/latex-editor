@@ -314,7 +314,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
 
     // 7. Delete the disposable paper from Documents -> thread remains under All papers!
     await page.goto(base + '/');
-    await page.getByRole('button', { name: 'Browse all documents' }).click();
+    await page.getByRole('button', { name: 'Documents', exact: true }).first().click();
     const docsDialog = page.locator('dialog.documents[open]');
     await docsDialog.waitFor();
     await docsDialog.getByRole('button', { name: `Actions for ${projectName}` }).click();

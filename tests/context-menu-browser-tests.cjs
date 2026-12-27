@@ -62,15 +62,20 @@ function pdfFixture() {
 
     // 1. Verify native Chrome contextmenu is suppressed across all routes.
     for (const route of ['/', '/?showcase', '/guide', '/changes', '/troubleshooting', '/vezquill']) {
-      await page.goto(base + route);
       if (route === '/vezquill') {
+        const sysRes = await Promise.all([
+          page.waitForResponse(r => r.url() === base + '/api/system'),
+          page.goto(base + route),
+        ]);
+        const sysData = await sysRes[0].json();
         const welcome = page.getByRole('dialog', { name: 'Welcome to Vezquill' });
-        if (await welcome.isVisible().catch(() => false)) {
+        if (!sysData.setupAcknowledged || await welcome.isVisible().catch(() => false)) {
           await page.getByRole('button', { name: 'Continue editing only' }).click();
           await welcome.waitFor({ state: 'hidden' });
         }
         await page.locator('.cm-content').waitFor();
       } else {
+        await page.goto(base + route);
         await page.locator('h1, main').first().waitFor();
       }
       const prevCount = await page.evaluate(() => window.__ctxEvents.length);
@@ -98,7 +103,7 @@ function pdfFixture() {
 
     // 2. Zone 1: Documents & Folders + inline rename input + disabled zone + left-click '...' fallback.
     await page.goto(base + '/');
-    await page.getByRole('button', { name: 'Browse all documents' }).click();
+    await page.getByRole('button', { name: 'Documents', exact: true }).first().click();
     const docsDialog = page.locator('dialog.documents[open]');
     await docsDialog.waitFor();
 
@@ -143,7 +148,7 @@ function pdfFixture() {
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
     await settingsDialog.waitFor({ state: 'hidden' });
 
-    await page.getByRole('button', { name: 'Browse all documents' }).click();
+    await page.getByRole('button', { name: 'Documents', exact: true }).first().click();
     await docsDialog.waitFor();
     const prevDocCtx = await page.evaluate(() => window.__ctxEvents.length);
     await docsDialog.locator('article').filter({ hasText: projectName }).click({ button: 'right' });
@@ -286,6 +291,8 @@ function pdfFixture() {
     await page.getByRole('menuitem', { name: 'Assistant settings' }).click();
     const passwordInput = drawer.locator('input[type="password"]').first();
     await passwordInput.waitFor();
+    await passwordInput.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(60);
     await passwordInput.click({ button: 'right' });
     const inputsMenu = page.locator('[data-testid="vezquill-context-menu"][data-context-menu-zone="inputs"]');
     await inputsMenu.waitFor();

@@ -52,6 +52,13 @@ export function useServerSession(){
   };
 }
 
+export function useBackupSchedule(){
+  const ctx=useContext(ScheduleContext);
+  if(!ctx)throw new Error('useBackupSchedule must be used inside BackupSession');
+  const {dir,setDir,minutes,setMinutes,status,setStatus,backup}=ctx;
+  return {dir,setDir,minutes,setMinutes,status,setStatus,backup};
+}
+
 export function BackupSession({children}:{children:ReactNode}){
   const pathname=usePathname();
   const [dir,setDir]=useState<FileSystemDirectoryHandle|null>(null);

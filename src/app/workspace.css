@@ -6,6 +6,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button:focus-visible, [tabindex]:focus-visible, select:focus-visible { outline: 2px solid var(--emerald); outline-offset: 3px; }
 svg { flex-shrink: 0; }
 .flex-1 { min-height: 0; min-width: 0; }
+html:has(.workspace), body:has(.workspace) { height: 100%; overflow: hidden; }
 .workspace { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 .workspace > header { flex-shrink: 0; min-height: 62px; padding: 12px 18px; gap: 16px; }
 .workspace > footer { flex-shrink: 0; min-height: 30px; }

@@ -47,9 +47,9 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
       await p.locator('h1').waitFor();
     }
     await p.goto(base+'/?showcase');
-    await p.getByText('Integral starter').click();
-    const link=p.getByText('Download source',{exact:true});
-    assert.match(decodeURIComponent(await link.getAttribute('href')),/\\int_0/);
+    await p.getByRole('button',{name:'Gaussian',exact:true}).click();
+    const link=p.getByRole('link',{name:'Download source',exact:true});
+    assert.match(decodeURIComponent(await link.getAttribute('href')),/\\int_\{?0\}?/);
     await p.setViewportSize({width:390,height:844});
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     console.log('PASS multi-file replace, shortcut, focus, tabs, guides, demo and mobile width');

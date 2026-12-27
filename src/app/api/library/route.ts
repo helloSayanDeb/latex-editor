@@ -52,27 +52,52 @@ function measureProjectSummary(rootDir: string, id: string): { files: number; by
   }
 }
 
+function hasProjectThumbnail(rootDir: string, id: string): boolean {
+  try {
+    const rootStat = fs.lstatSync(rootDir, { throwIfNoEntry: false });
+    if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return false;
+    const clean = sanitizeProjectId(id);
+    const projDir = path.join(rootDir, clean);
+    const projStat = fs.lstatSync(projDir, { throwIfNoEntry: false });
+    if (!projStat || projStat.isSymbolicLink() || !projStat.isDirectory()) return false;
+    const cacheDir = path.join(projDir, '.synctex_cache');
+    const cacheStat = fs.lstatSync(cacheDir, { throwIfNoEntry: false });
+    if (!cacheStat || cacheStat.isSymbolicLink() || !cacheStat.isDirectory()) return false;
+    for (const name of ['page1-thumb.webp', 'page1-thumb.png']) {
+      const thumbStat = fs.lstatSync(path.join(cacheDir, name), { throwIfNoEntry: false });
+      if (thumbStat && !thumbStat.isSymbolicLink() && thumbStat.isFile()) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function library(extra:Record<string,unknown>={}){
   const projects=listProjects();
   const trash=recycled();
   const fileCounts: Record<string, number> = {};
   const projectSizes: Record<string, number> = {};
+  const hasThumbnail: Record<string, boolean> = {};
   for (const p of projects) {
     const stats = measureProjectSummary(PROJECTS_DIR, p.id);
     fileCounts[p.id] = stats.files;
     projectSizes[p.id] = stats.bytes;
+    hasThumbnail[p.id] = hasProjectThumbnail(PROJECTS_DIR, p.id);
   }
   const recycleRoot = path.join(PROJECTS_DIR, '.recycle');
   for (const t of trash) {
     const stats = measureProjectSummary(recycleRoot, t.id);
     fileCounts[t.id] = stats.files;
     projectSizes[t.id] = stats.bytes;
+    hasThumbnail[t.id] = hasProjectThumbnail(recycleRoot, t.id);
   }
   return Response.json({
     ok:true,
     projects,
     fileCounts,
     projectSizes,
+    hasThumbnail,
     labels:Object.fromEntries(projects.map(p=>[p.id,organization(p.id)])),
     trashLabels:Object.fromEntries(trash.map(p=>[p.id,organization(p.id)])),
     folders:[...folders()],

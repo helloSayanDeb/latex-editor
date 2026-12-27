@@ -21,8 +21,27 @@ assert.throws(() => parseFocusedEdit(response([{ search: 'Second result.', repla
 assert.equal(parseFocusedEdit(response([]), target).code, document);
 assert.match(contextualPrompt('Explain', { mode: 'ask' }), /ASK MODE.*Explain/);
 assert.match(contextualPrompt('Fix this', { mode: 'edit', fullDocument: document }), /EDIT SOURCE MODE/);
+const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const values = { 'previous_ai_config': '{"provider":"gemini"}' };
-global.localStorage = { ...values, getItem: key => values[key] ?? null, setItem: (key, value) => { values[key] = value; } };
+const mockStorage = new Proxy(
+  {
+    getItem: key => (Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null),
+    setItem: (key, value) => { values[key] = String(value); },
+  },
+  {
+    ownKeys: () => Reflect.ownKeys(values),
+    getOwnPropertyDescriptor: (target, prop) =>
+      Object.prototype.hasOwnProperty.call(values, prop)
+        ? { enumerable: true, configurable: true, value: values[prop] }
+        : Reflect.getOwnPropertyDescriptor(target, prop),
+  }
+);
+Object.defineProperty(globalThis, 'localStorage', {
+  value: mockStorage,
+  configurable: true,
+  writable: true,
+});
+try {
 const { readPreference } = load('src/lib/preferences.ts');
 assert.equal(readPreference('vezquill_ai_config'), null);
 values.vezquill_ai_config = '{"provider":"gemini","apiKey":"test-secret"}';
@@ -32,5 +51,11 @@ values.vezquill_ai_profiles = '{"gemini":{"apiKey":"temporary","encryptedKey":"s
 readPreference('vezquill_ai_profiles');
 assert.equal(values.vezquill_ai_profiles, '{"gemini":{"encryptedKey":"saved"}}');
 assert.equal(readPreference('vezquill_other'), null);
-delete global.localStorage;
+} finally {
+  if (originalLocalStorageDesc) {
+    Object.defineProperty(globalThis, 'localStorage', originalLocalStorageDesc);
+  } else {
+    delete globalThis.localStorage;
+  }
+}
 console.log('PASS focused patches, ambiguous/stale/out-of-selection rejection, preserved unrelated source, Ask/Edit modes and preference migration');

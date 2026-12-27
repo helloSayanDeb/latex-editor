@@ -1,336 +1,253 @@
 'use client';
-import { PaperStudy } from '@/components/PaperStudy';
-import Image from 'next/image';
-import { useRef, useState, useSyncExternalStore } from 'react';
-import { motion, useReducedMotion, useScroll } from 'framer-motion';
-import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
-import { SetupModal } from '@/components/SetupModal';
-import Link from 'next/link';
-import {
-  ArrowUpRight,
-  ArrowRight,
-  Braces,
-  FileText,
-  GitBranch,
-  Layers,
-  LockKeyhole,
-  Sigma,
-  Sparkles,
-  Terminal,
-  Laptop
-} from 'lucide-react';
-import './landing.css';
 
-// Small original diagrams explain each capability without loading extra illustration assets.
-function FeatureSketch({ index }: { index: number }) {
-  const shared = { fill: 'none', stroke: 'currentColor', strokeWidth: 1 };
-  return <svg className="feature-sketch" viewBox="0 0 300 100" aria-hidden="true">
-    {index === 0 && <g {...shared}><rect x="30" y="12" width="240" height="78" rx="5"/><path d="M30 31H270M52 46H94M52 59H164M66 72H137M185 46H248M185 59H240M185 72H230M174 31V90"/><circle cx="43" cy="22" r="2"/></g>}
-    {index === 1 && <g {...shared}><path d="M83 18H75V82H83M218 18H226V82H218"/>{[0,1,2].flatMap(row=>[0,1,2].map(col=><rect key={`${row}-${col}`} x={97+col*35} y={25+row*20} width="12" height="8" rx="2"/>))}<path d="M35 50H54M247 50H267"/></g>}
-    {index === 2 && <g {...shared}><rect x="38" y="19" width="224" height="63" rx="5"/><path d="M52 36H154M52 48H238M52 64H192"/><path className="sketch-highlight" d="M47 61H251" strokeWidth="17"/><path d="M52 64H192"/><path d="m225 30 4 4 8-9"/></g>}
-    {index === 3 && <g {...shared}><path d="M60 22H153M60 36H180M60 50H141M60 64H174M60 78H122M189 36H210V61H229"/><rect x="229" y="47" width="45" height="29" rx="4"/><circle cx="189" cy="36" r="4"/><circle cx="43" cy="22" r="2"/><circle cx="43" cy="50" r="2"/><circle cx="43" cy="78" r="2"/></g>}
-    {index === 4 && <g {...shared}><rect x="71" y="8" width="158" height="84" rx="5"/>{[28,50,72].map(y=><g key={y}><path d={`M112 ${y}H207`}/><path d={`m86 ${y} 4 4 8-9`}/></g>)}</g>}
-    {index === 5 && <g {...shared}><path d="M48 50H250M100 50Q118 50 130 27H202M155 50Q173 50 187 77H250"/>{[[48,50],[100,50],[155,50],[202,27],[250,50],[250,77]].map(([x,y])=><circle key={`${x}-${y}`} cx={x} cy={y} r="5"/>)}</g>}
-  </svg>;
+import { useMemo, useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
+import { ArchitectureShowcase } from '@/components/site/ArchitectureShowcase';
+import { SiteChrome, VezquillMark } from '@/components/site/SiteChrome';
+
+function rangeSteps(n: number): number[] {
+  return Array.from({ length: n + 1 }, (_, i) => i / n);
 }
 
-const features = [
-  { icon: <Braces/>, title: 'A proper writing environment', text: 'Multi-file projects, citation completion, word wrap, formatting, project search and PDF-to-source navigation.' },
-  { icon: <Sigma/>, title: 'Make the structure visible', text: 'Work with equations, matrices, supported tables and figures visually. Keep the LaTeX source underneath.' },
-  { icon: <Sparkles/>, title: 'Assistance with boundaries', text: 'Ask for an explanation or request a focused edit. Preview source sharing and keep control of every change.' },
-  { icon: <Layers/>, title: 'Review that stays with you', text: 'Source-linked findings, a persistent review notebook, replies and saved proposals. Optional web research is explicit.' },
-  { icon: <FileText/>, title: 'Prepare for submission', text: 'Import a journal template and inspect required files, packages, fonts and unresolved references before you submit.' },
-  { icon: <GitBranch/>, title: 'Keep the history', text: 'Local snapshots and Git versioning, with remote synchronization and a deliberate conflict-resolution workflow.' },
-];
+function HeroField() {
+  const clipRef = useRef<SVGCircleElement>(null);
+  const glowRef = useRef<SVGCircleElement>(null);
+  const ringRef = useRef<SVGGElement>(null);
 
-export default function Showcase() {
-  const container = useRef<HTMLElement>(null), reduced = useReducedMotion();
-  const [demoStage, setDemoStage] = useState<DemoStage>('write');
-  const [isSetupModalOpen, setIsSetupModalOpen] = useState(false);
-  const chooser = useRef<HTMLDialogElement>(null);
-  const isLocalHost = useSyncExternalStore(subscribeScreen,()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname),()=>false);
-  const mobile = useSyncExternalStore(subscribeScreen,()=>window.matchMedia('(max-width: 760px)').matches ||
-    /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1),()=>false);
+  const { ribs, secs, edges, ticks } = useMemo(() => {
+    const proj = (u: number, v: number): string => {
+      const x = 190 + u * 710 + v * 130;
+      const w = Math.sin(u * Math.PI * 2.2 - 1.2 + v * 1.55);
+      const y =
+        248 +
+        v * 72 -
+        w * (46 + 26 * Math.cos(v * Math.PI)) -
+        54 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      return `${x.toFixed(1)} ${y.toFixed(1)}`;
+    };
 
-  const openDemo = (stage: DemoStage) => {
-    setDemoStage(stage);
-    document.getElementById('workspace-preview')?.scrollIntoView({
-      behavior: reduced ? 'instant' : 'smooth',
-      block: 'start'
-    });
+    const ribD = rangeSteps(34)
+      .map((v) => 'M' + rangeSteps(80).map((u) => proj(u, v)).join('L'))
+      .join('');
+    const secD = rangeSteps(30)
+      .map((u) => 'M' + rangeSteps(30).map((v) => proj(u, v)).join('L'))
+      .join('');
+    const edgeD =
+      'M' +
+      rangeSteps(80)
+        .map((u) => proj(u, 0))
+        .join('L') +
+      'M' +
+      rangeSteps(80)
+        .map((u) => proj(u, 1))
+        .join('L') +
+      'M' +
+      rangeSteps(30)
+        .map((v) => proj(0, v))
+        .join('L') +
+      'M' +
+      rangeSteps(30)
+        .map((v) => proj(1, v))
+        .join('L');
+    const tickD = rangeSteps(64)
+      .map((_, i) => `M${110 + i * 15.6} 44v${i % 8 === 0 ? 11 : 4}`)
+      .join('');
+
+    return { ribs: ribD, secs: secD, edges: edgeD, ticks: tickD };
+  }, []);
+
+  const placeLens = (x: number, y: number) => {
+    clipRef.current?.setAttribute('cx', String(x));
+    clipRef.current?.setAttribute('cy', String(y));
+    glowRef.current?.setAttribute('cx', String(x));
+    glowRef.current?.setAttribute('cy', String(y));
+    ringRef.current?.setAttribute('transform', `translate(${x} ${y})`);
   };
 
-  const handleWorkspaceAction = () => mobile ? openDemo('write') : chooser.current?.showModal();
-
-  const { scrollYProgress } = useScroll({ container });
-
   return (
-    <motion.main ref={container} className="landing">
-      <noscript><style>{".landing-feature-grid article{opacity:1!important;transform:none!important}"}</style></noscript>
-      <motion.div className="landing-progress" style={{ scaleX: scrollYProgress }}/>
-
-      {/* Navigation Header */}
-      <header className="landing-nav">
-        <Link href="/" className="landing-brand">
-          <Image unoptimized src="/favicon.svg?v=20261028-amber" alt="" width={34} height={34}/>
-          <span>Vezquill</span>
-          <small>{isLocalHost ? 'LOCAL WORKSPACE' : 'WEB SHOWCASE'}</small>
-        </Link>
-        <nav aria-label="Main navigation">
-          <a href="#features">Capabilities</a>
-          <a href="#workflow">Workflow</a>
-          <a href="#questions">Questions</a>
-        </nav>
-
-        <div className="landing-nav-actions">
-          {!isLocalHost && (
-            <button
-              className="landing-setup-btn"
-              onClick={() => setIsSetupModalOpen(true)}
-              aria-label="How to install Vezquill locally"
-            >
-              <Terminal size={13} />
-              <span>Setup Guide</span>
-            </button>
-          )}
-
-          {isLocalHost ? (
-            <Link href="/vezquill" className="landing-open">
-              Open workspace<ArrowUpRight size={15}/>
-            </Link>
-          ) : (
-            <button onClick={handleWorkspaceAction} className="landing-open">
-              <span>{mobile ? "Try live demo" : "Open workspace"}</span>
-              <ArrowUpRight size={15}/>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="landing-hero">
-        <div className="plate-art" aria-hidden="true">
-          <PaperStudy/>
-        </div>
-
-        <motion.div
-          className="landing-hero-copy"
-          initial={reduced ? false : { opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: .8, ease: [.22, 1, .36, 1] }}
-        >
-          <div className="landing-kicker">
-            <span/>
-            {isLocalHost ? 'LOCAL WORKSPACE' : 'LOCAL-FIRST NATIVE LATEX'}
-          </div>
-
-          <h1>Room to think.<br/><em>Precision to publish.</em></h1>
-          <p>A considered space for LaTeX. Write, typeset and refine your paper with source and PDF together—and an assistant that shares only what you choose.</p>
-
-          <div className="landing-hero-actions">
-            {isLocalHost ? (
-              <Link href="/vezquill" className="landing-primary">
-                Enter Vezquill<ArrowRight size={17}/>
-              </Link>
-            ) : (
-              <button
-                onClick={() => mobile ? openDemo('write') : setIsSetupModalOpen(true)}
-                className="landing-primary"
-              >
-                <span>{mobile ? "Try Vezquill" : "Install Vezquill"}</span>
-                <ArrowRight size={17}/>
-              </button>
-            )}
-
-            <a href={mobile ? "#features" : "#workspace-preview"} className="landing-secondary">
-              {mobile ? "Explore features" : "Explore the workspace"}<ArrowUpRight size={15}/>
-            </a>
-          </div>
-
-          <div className="landing-requirements">
-            {isLocalHost ? (
-              <>
-                <Terminal size={13}/>
-                <span>Running locally on loopback · Ready for compilation</span>
-              </>
-            ) : (
-              <>
-                <Laptop size={13}/>
-                <span>Designed for local execution · Windows &amp; Mac 1-line setup available</span>
-                <button
-                  className="landing-req-link"
-                  onClick={() => setIsSetupModalOpen(true)}
-                >
-                  Quick Setup &rarr;
-                </button>
-              </>
-            )}
-          </div>
-        </motion.div>
-
-        <div className="landing-hero-readout">
-          <span><i/>WORKSPACE / {isLocalHost ? 'READY' : 'LOCAL ENGINE'}</span>
-          <span>pdfLaTeX · XeLaTeX · LuaLaTeX</span>
-          <span>LOCAL COMPILATION</span>
-        </div>
-      </section>
-
-      {/* Interactive Workspace Demo */}
-      <section className="landing-console-section" id="workspace-preview">
-        <div className="landing-section-top">
-          <span className="landing-kicker">01 / THE WORKSPACE</span>
-          <span>A tool that stays out of the way.</span>
-        </div>
-        <WorkspaceDemo install={()=>setIsSetupModalOpen(true)} stage={demoStage} onStageChange={setDemoStage}/>
-      </section>
-
-      {/* Capabilities Section */}
-      <section className="landing-features" id="features">
-        <div className="landing-section-top">
-          <span className="landing-kicker">02 / CAPABILITIES</span>
-          <span>Built around the work, not the noise.</span>
-        </div>
-        <h2>From a rough thought<br/>to a <em>well-formed paper.</em></h2>
-        <div className="landing-feature-grid">
-          {features.map((feature, index) => (
-            <motion.article
-              key={feature.title}
-              initial={reduced ? false : { opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              whileHover={reduced ? undefined : { y: -4 }}
-              transition={{ duration: .6, delay: index * .025, ease: [.22, 1, .36, 1] }}
-              viewport={{ root: container, once: true, amount: .15 }}
-            >
-              <div className="feature-top">
-                <span>{feature.icon}</span>
-                <small>0{index+1}</small>
-              </div>
-              <FeatureSketch index={index}/>
-              <h3>{feature.title}</h3>
-              <p>{feature.text}</p>
-              <span className="feature-corner"/>
-            </motion.article>
-          ))}
-        </div>
-      </section>
-
-      {/* Workflow Steps Section */}
-      <section className="landing-workflow" id="workflow">
-        <div>
-          <span className="landing-kicker">03 / A CLEARER PROCESS</span>
-          <h2>Stay with<br/><em>the thought.</em></h2>
-          <p>One workspace. Your editor, preview and assistant remain within reach.</p>
-          <PaperStudy/>
-        </div>
-        <ol>
-          {[
-            ['Write', 'Start from a blank page or bring your project. Your TeX distribution handles the typesetting.'],
-            ['Build', 'Compile locally, navigate errors and inspect the PDF alongside your source.'],
-            ['Refine', 'Review feedback, test focused repairs and accept the changes you want to keep.']
-          ].map(([title, text], i) => (
-            <li key={title}>
-              <button
-                className="workflow-demo-link"
-                onClick={() => openDemo((['write', 'build', 'refine'] as DemoStage[])[i])}
-                aria-label={`Try the ${title.toLowerCase()} example`}
-              >
-                <span>0{i+1}</span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-                <ArrowUpRight size={18}/>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {/* Privacy Section */}
-      <section className="landing-privacy">
-        <div className="privacy-symbol">
-          <LockKeyhole size={30}/>
-        </div>
-        <div>
-          <span className="landing-kicker">LOCAL BY DESIGN</span>
-          <h2>A quiet workspace.<br/><em>A clear boundary.</em></h2>
-          <p>Projects are stored as ordinary local files. Vezquill does not encrypt them. Cloud AI receives only the content you approve; local model servers can keep inference on-device. Fresh web research still needs internet.</p>
-        </div>
-      </section>
-
-      {/* FAQ Section */}
-      <section className="landing-faq" id="questions">
-        <div className="landing-section-top">
-          <span className="landing-kicker">04 / BEFORE YOU BEGIN</span>
-          <span>A few practical details.</span>
-        </div>
-        {[
-          ['What do I need installed?', 'Use an existing TeX distribution or choose a private one in setup. The workspace setup screen detects and verifies its engines. Source users also need the documented Node.js environment.'],
-          ['Can I work offline?', 'Editing and compilation work offline once the required TeX packages and fonts are installed. A configured local model can provide offline AI. Cloud providers, remote Git operations and fresh web research require network access.'],
-          ['Does this landing page mean the tool is hosted online?', 'When deployed to the web, this page acts as a showcase. Because compilation requires native TeX executables and direct access to your local filesystem, the workspace engine itself runs on your local machine (default port 2303). Click "Setup Guide" or "Set up Vezquill" to view 1-line setup instructions.'],
-          ['Does AI change my paper automatically?', 'Ask mode explains. Edit mode proposes focused source changes for inline review. Compile accepts pending edits by design; saved proposals can also be reviewed later. Always inspect model-generated content.'],
-        ].map(([question, answer]) => (
-          <details key={question}>
-            <summary>{question}<span>+</span></summary>
-            <p>{answer}</p>
-          </details>
-        ))}
-      </section>
-
-      {/* Call to Action Section */}
-      <section className="landing-cta">
-        <PaperStudy/>
-        <span className="landing-kicker">THE NEXT PAGE IS YOURS.</span>
-        <h2>Make room<br/>for <em>your next idea.</em></h2>
-        {isLocalHost ? (
-          <Link href="/vezquill" className="landing-primary">
-            Open the workspace<ArrowRight size={17}/>
-          </Link>
-        ) : (
-          <button onClick={handleWorkspaceAction} className="landing-primary">
-            <span>{mobile ? "Try live demo" : "Open the workspace"}</span>
-            <ArrowRight size={17}/>
-          </button>
-        )}
-      </section>
-
-      <div className="landing-wordmark" aria-hidden="true">
-        Vezquill<span>LOCAL LATEX / LIMITLESS IDEAS</span>
-      </div>
-
-      <footer className="landing-footer">
-        <Link href="/guide">User guide</Link><Link href="/troubleshooting">Troubleshooting</Link><Link href="/changes">Changelog</Link>
-        <Link href="/" className="landing-brand">Vezquill</Link>
-        <span>An open-source, local-first LaTeX workspace.</span>
-        <a href="https://github.com/helloSayanDeb/latex-editor" target="_blank" rel="noopener noreferrer">
-          Source on GitHub<ArrowUpRight size={13}/>
-        </a>
-      </footer>
-
-      <dialog className="workspace-chooser" ref={chooser} aria-labelledby="chooser-title">
-        <button className="chooser-close" aria-label="Close workspace chooser" onClick={()=>chooser.current?.close()}>&times;</button>
-        <span className="landing-kicker">LOCAL WORKSPACE</span>
-        <h2 id="chooser-title">Open Vezquill</h2>
-        <p>Start Vezquill on this computer, then open your workspace in a new tab.</p>
-        <a className="landing-primary" href="http://localhost:2303/" target="_blank" rel="noopener noreferrer"
-          onClick={()=>chooser.current?.close()}>Open local workspace <ArrowUpRight size={16}/></a>
-        <small>localhost:2303 &middot; No background connection checks</small>
-        <div>
-          <button onClick={()=>{chooser.current?.close();setIsSetupModalOpen(true);}}>Install Vezquill</button>
-          <button onClick={()=>{chooser.current?.close();openDemo('write');}}>Try live demo</button>
-        </div>
-      </dialog>
-      <SetupModal
-        isOpen={isSetupModalOpen}
-        onClose={() => setIsSetupModalOpen(false)}
-        mobile={mobile}
-      />
-    </motion.main>
+    <svg
+      className="hero-field-svg"
+      data-lens-svg
+      viewBox="0 0 1220 420"
+      fill="none"
+      aria-hidden="true"
+      onPointerMove={(e) => {
+        if (e.pointerType === 'touch') return;
+        const m = e.currentTarget.getScreenCTM();
+        if (!m) return;
+        const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+          m.inverse()
+        );
+        placeLens(
+          Math.max(160, Math.min(1060, p.x)),
+          Math.max(96, Math.min(324, p.y))
+        );
+      }}
+      onPointerLeave={() => placeLens(610, 212)}
+    >
+      <defs>
+        <clipPath id="hf-lens">
+          <circle ref={clipRef} cx="610" cy="212" r="84" />
+        </clipPath>
+        <radialGradient id="hf-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#efb96f" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#efb96f" stopOpacity="0" />
+        </radialGradient>
+        <g id="hf-mesh">
+          <path d={ribs} strokeWidth="0.82" />
+          <path d={secs} strokeWidth="0.6" opacity="0.45" />
+          <path d={edges} strokeWidth="1.35" />
+        </g>
+      </defs>
+      <g stroke="rgba(245,245,247,0.12)" strokeWidth="0.75">
+        <path d="M60 44H1160M60 376H1160M110 28V394M1110 28V394" />
+        <path d={ticks} />
+        <line
+          x1="60"
+          y1="212"
+          x2="1160"
+          y2="212"
+          strokeDasharray="3 7"
+        />
+        <line
+          x1="610"
+          y1="28"
+          x2="610"
+          y2="394"
+          strokeDasharray="3 7"
+        />
+      </g>
+      <g className="hf-breathe">
+        <use href="#hf-mesh" stroke="rgba(239,185,111,0.34)" />
+        <use href="#hf-mesh" stroke="rgba(245,245,247,0.18)" opacity="0.6" />
+        <g clipPath="url(#hf-lens)">
+          <circle
+            ref={glowRef}
+            cx="610"
+            cy="212"
+            r="84"
+            fill="url(#hf-glow)"
+          />
+          <use href="#hf-mesh" stroke="#efb96f" opacity="0.98" />
+        </g>
+      </g>
+      <g ref={ringRef} transform="translate(610 212)" stroke="#efb96f">
+        <circle r="84" strokeWidth="1.15" opacity="0.9" />
+        <circle
+          r="92"
+          strokeWidth="0.6"
+          strokeDasharray="2 7"
+          opacity="0.5"
+        />
+        <path
+          d="M-12 0H12M0-12V12M0-98v18M0 80v18M-98 0h18M80 0h18"
+          strokeWidth="0.95"
+        />
+      </g>
+      <g
+        fill="rgba(245,245,247,0.46)"
+        fontSize="10.5"
+        letterSpacing="1.8"
+        fontFamily="ui-monospace, Consolas, monospace"
+      >
+        <text x="110" y="34">
+          FIG. 01 / PARAMETRIC FIELD
+        </text>
+        <text x="1110" y="34" textAnchor="end">
+          z = sin(πu)·cos(πv)
+        </text>
+        <text x="110" y="396">
+          LOCAL · 127.0.0.1:2303
+        </text>
+        <text x="1110" y="396" textAnchor="end">
+          pdflatex · xelatex · lualatex
+        </text>
+      </g>
+    </svg>
   );
 }
 
-function subscribeScreen(change:()=>void){
-  const query=window.matchMedia('(max-width: 760px)');
-  query.addEventListener('change',change);
-  return ()=>query.removeEventListener('change',change);
+export default function Showcase() {
+  const [demoStage, setDemoStage] = useState<DemoStage>('write');
+  const [setupOpen, setSetupOpen] = useState(false);
+
+  return (
+    <SiteChrome
+      activeRoute="home"
+      setupOpen={setupOpen}
+      onSetupOpenChange={setSetupOpen}
+    >
+      <main>
+        <section className="hero" aria-label="Hero">
+          <div className="hero-head">
+            <VezquillMark size={56} mode="tile" />
+            <div className="hero-label">Vezquill</div>
+            <h1 className="hero-h1">
+              Plain text in.
+              <br />
+              Print out.
+            </h1>
+            <p className="hero-sub">
+              A local-first LaTeX workstation built for proofs, lemmas, and
+              long-form research. Your source, TeX engines, and compiled PDFs
+              stay on your own drive.
+            </p>
+            <div className="hero-ctas">
+              <button
+                type="button"
+                className="btn-pill btn-white"
+                onClick={() => setSetupOpen(true)}
+              >
+                Install Vezquill
+              </button>
+              <a
+                className="link-chevron"
+                href="#demo"
+                onClick={(e) => {
+                  const el = document.getElementById('demo');
+                  if (el) {
+                    e.preventDefault();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
+              >
+                <span>Try live demo</span>
+                <ChevronRight size={14} />
+              </a>
+            </div>
+          </div>
+          <div className="hero-field-wrap">
+            <HeroField />
+          </div>
+        </section>
+
+        <section id="demo" className="band-dark">
+          <div className="band-inner">
+            <div className="sec-head">
+              <div>
+                <div className="sec-eyebrow">
+                  <span className="accent-sq" />
+                  <span className="dot-label">01 / Live demo</span>
+                </div>
+                <h2 className="sec-h2">Try LaTeX directly in your tab.</h2>
+              </div>
+              <p className="sec-desc">
+                Runs with the lightweight browser TeXLive engine. Try the{' '}
+                <strong>Missing pkg</strong> starter to see how unsupported
+                styles trigger local install guidance.
+              </p>
+            </div>
+            <WorkspaceDemo
+              stage={demoStage}
+              onStageChange={setDemoStage}
+              install={() => setSetupOpen(true)}
+            />
+          </div>
+        </section>
+
+        <ArchitectureShowcase />
+      </main>
+    </SiteChrome>
+  );
 }

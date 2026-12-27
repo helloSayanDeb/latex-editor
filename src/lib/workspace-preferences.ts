@@ -33,6 +33,9 @@ export const EDITOR_PRODUCTIVITY_EVENT = 'vezquill_editor_productivity';
 export const AI_CHAT_HISTORY_ENABLED_STORAGE_KEY = 'vezquill_ai_chat_history_enabled';
 export const AI_CHAT_HISTORY_ENABLED_EVENT = 'vezquill_ai_chat_history_enabled';
 
+export const CUSTOM_CURSOR_STORAGE_KEY = 'vezquill_custom_cursor';
+export const CUSTOM_CURSOR_EVENT = 'vezquill_custom_cursor';
+
 export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferences = {
   mathPreviewMode: 'auto',
   quickAiPillMode: 'auto',
@@ -42,6 +45,7 @@ export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferen
 };
 
 export const DEFAULT_AI_CHAT_HISTORY_ENABLED = true;
+export const DEFAULT_CUSTOM_CURSOR_ENABLED = true;
 
 let activeDispatchKey: string | null = null;
 
@@ -235,4 +239,43 @@ export function writeAiChatHistoryEnabled(enabled: boolean): boolean {
 
 export function subscribeAiChatHistoryEnabled(cb: (enabled: boolean) => void): () => void {
   return subscribeKey(AI_CHAT_HISTORY_ENABLED_EVENT, readAiChatHistoryEnabled, cb);
+}
+
+export function readCustomCursorEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return DEFAULT_CUSTOM_CURSOR_ENABLED;
+  }
+  try {
+    const raw = window.localStorage?.getItem(CUSTOM_CURSOR_STORAGE_KEY);
+    if (raw === null || raw === '') {
+      return DEFAULT_CUSTOM_CURSOR_ENABLED;
+    }
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'boolean') {
+      return parsed;
+    }
+    return DEFAULT_CUSTOM_CURSOR_ENABLED;
+  } catch {
+    return DEFAULT_CUSTOM_CURSOR_ENABLED;
+  }
+}
+
+export function writeCustomCursorEnabled(enabled: boolean): boolean {
+  const value = Boolean(enabled);
+  if (typeof window === 'undefined') {
+    return value;
+  }
+  try {
+    window.localStorage?.setItem(CUSTOM_CURSOR_STORAGE_KEY, String(value));
+  } catch {
+    // Ignore storage quota or disabled storage errors; still notify active listeners.
+  }
+  dispatchPreferenceEvents(CUSTOM_CURSOR_EVENT, value);
+  return value;
+}
+
+export function subscribeCustomCursorEnabled(cb: (enabled: boolean) => void): () => void {
+  return subscribeKey(CUSTOM_CURSOR_EVENT, readCustomCursorEnabled, cb);
 }

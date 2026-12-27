@@ -1489,6 +1489,7 @@ export default function WorkspacePage() {
         {/* PDF Preview Pane (Right Half) */}
         <section className="preview-pane" aria-label="PDF preview" style={{position: 'relative'}}>
           <PDFViewer jump={pdfJump} sessionKey={currentProject?"vezquill-page-"+currentProject.id:undefined}
+            projectId={currentProject?.id}
             problemControls={<>
               {pdfBlob&&partialPreview&&<span role="status">Chapter preview</span>}
               {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}

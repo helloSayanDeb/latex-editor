@@ -39,7 +39,7 @@ function nextWithCsp(request: NextRequest): NextResponse {
 
 export function proxy(request: NextRequest) {
   // Allow landing page showcase and its assets when deployed publicly (e.g. Vercel)
-  if (['/','/guide','/changes','/troubleshooting'].includes(request.nextUrl.pathname)) {
+  if (['/', '/guide', '/faqs', '/support', '/changelog', '/changes', '/troubleshooting', '/license', '/privacy', '/terms'].includes(request.nextUrl.pathname)) {
     const isVercelOrRemote = Boolean(process.env.VERCEL) || process.env.VEZQUILL_PUBLIC_SHOWCASE === '1';
     if (isVercelOrRemote) {
       return nextWithCsp(request);

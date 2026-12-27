@@ -42,6 +42,8 @@ export type ContextMenuZoneBuilder = (
   info: ContextMenuTriggerInfo
 ) => ContextMenuItem[] | null | undefined;
 
+export type RegisteredContextMenuZone = ContextMenuZone | 'public';
+
 interface ZoneRegistration {
   id: symbol;
   getBuilder: () => ContextMenuZoneBuilder;
@@ -49,7 +51,7 @@ interface ZoneRegistration {
 
 interface ContextMenuController {
   registerZone: (
-    zone: ContextMenuZone,
+    zone: RegisteredContextMenuZone,
     id: symbol,
     getBuilder: () => ContextMenuZoneBuilder
   ) => () => void;
@@ -58,7 +60,7 @@ interface ContextMenuController {
 
 interface OpenMenuState {
   openId: number;
-  zone: ContextMenuZone;
+  zone: RegisteredContextMenuZone;
   items: ContextMenuItem[];
   rawX: number;
   rawY: number;
@@ -86,12 +88,13 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'hidden',
 ]);
 
-const REGISTERED_ZONES = new Set<ContextMenuZone>([
+const REGISTERED_ZONES = new Set<RegisteredContextMenuZone>([
   'editor',
   'tabs',
   'pdf',
   'files',
   'chat',
+  'public',
 ]);
 
 const VIEWPORT_MARGIN = 8;
@@ -237,7 +240,7 @@ export function ContextMenuProvider({
 }: {
   children: ReactNode;
 }): React.JSX.Element {
-  const registryRef = useRef<Map<ContextMenuZone, ZoneRegistration[]>>(new Map());
+  const registryRef = useRef<Map<RegisteredContextMenuZone, ZoneRegistration[]>>(new Map());
   const [menuState, setMenuState] = useState<OpenMenuState | null>(null);
   const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
   const [toastState, setToastState] = useState<ToastState | null>(null);
@@ -398,7 +401,7 @@ export function ContextMenuProvider({
 
   const registerZone = useCallback(
     (
-      zone: ContextMenuZone,
+      zone: RegisteredContextMenuZone,
       id: symbol,
       getBuilder: () => ContextMenuZoneBuilder
     ) => {
@@ -450,7 +453,7 @@ export function ContextMenuProvider({
       focusSubmenuOnOpenRef.current = false;
       lastTriggerTargetRef.current = target;
 
-      const openWithItems = (zone: ContextMenuZone, items: ContextMenuItem[]) => {
+      const openWithItems = (zone: RegisteredContextMenuZone, items: ContextMenuItem[]) => {
         if (!items.length) {
           return;
         }
@@ -495,7 +498,7 @@ export function ContextMenuProvider({
 
       // Priority 2: [data-context-zone] or documents container.
       const zoneEl = target?.closest('[data-context-zone]') as HTMLElement | null;
-      const rawZone = zoneEl?.getAttribute('data-context-zone') as ContextMenuZone | null;
+      const rawZone = zoneEl?.getAttribute('data-context-zone') as RegisteredContextMenuZone | null;
 
       if (
         rawZone === 'documents' ||
@@ -506,7 +509,7 @@ export function ContextMenuProvider({
       }
 
       if (rawZone && REGISTERED_ZONES.has(rawZone)) {
-        if (!isContextMenuZoneEnabled(rawZone)) {
+        if (rawZone !== 'public' && !isContextMenuZoneEnabled(rawZone)) {
           return;
         }
         const builders = registryRef.current.get(rawZone);
@@ -955,7 +958,7 @@ export function ContextMenuProvider({
 }
 
 export function useContextMenuZone(
-  zone: ContextMenuZone,
+  zone: RegisteredContextMenuZone,
   builder: ContextMenuZoneBuilder
 ): void {
   const ctx = useContext(ContextMenuContext);
