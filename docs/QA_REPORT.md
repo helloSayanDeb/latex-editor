@@ -1,5 +1,16 @@
 # Vezquill verification
 
+## 2.0.10 Build 6 - Windows x64 - 27 December 2026
+
+Production build (30/30 routes), TypeScript and ESLint passed with zero errors or warnings.
+
+- Prior to the two uninstall safety fixes, all 30 QA groups passed (`tests/qa-check.cjs`), along with `tests/thumbnail-retention-regressions.cjs` and end-to-end Chromium verification across desktop and mobile viewports (0 failures, 0 console/page errors).
+- After adding the 15-second `Uninstall requested` countdown and uppercase `DELETE` retry loop:
+  - `tests/removal-menu-tests.cjs` passed all cases (`cancel`, `wrong` warning + `Esc`, `wrong-retry` warnings on `delete`/`Delete` then `DELETE`, `keep`, `erase`, `unrelated`, `locked`, and Windows shortcuts).
+  - Non-Clack piped `question()` validation confirmed repeated warnings on wrong input and clean EOF cancellation.
+  - Chromium verified the ticking 15-second `Uninstall requested` countdown with visible fallback command on `390×844` and the 5-second `Stop server` countdown on `1440×900`.
+- Native macOS, Linux, and Windows ARM64 installations were not tested in this run.
+
 ## 2.0.10 Build 5 - Windows x64 - 27 December 2026
 
 Production build and all 30 QA groups passed. Lint reported no errors or warnings.

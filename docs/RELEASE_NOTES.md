@@ -1,4 +1,11 @@
-Vezquill 2.0.10 Build 5 improves local AI model selection, cancellation and timeout feedback.
+Vezquill 2.0.10 Build 6 redesigns the public website and local dashboard, adds Finder-parity document tools and live PDF page-1 thumbnails, and improves uninstall safety.
+
+## Build 6
+
+- **Public website & routes.** Rebuilt the showcase with OS-aware install steps, architectural workflow showcase, interactive live demo, strict desktop context menu, and dedicated `/guide`, `/faqs`, `/changelog`, `/license`, `/privacy`, and `/terms` routes (with permanent redirects from `/troubleshooting`, `/support`, and `/changes`).
+- **Local dashboard & Finder.** Rebuilt the local home with Liquid Glass navigation, ambient ruled surface, capped scope previews (`Recent` 6, `Favorites` 5, `Archived` 5, `Recycle bin` 5) with cached compiled PDF page-1 thumbnails, 9 live accent palettes, floating dock tools modals, and `FluidPill` motion.
+- **Custom SVG cursors.** Accent-tinted SVG cursors enabled by default on desktop with a toggle in **Settings → TeX & Appearance**.
+- **Uninstall safety.** Added a visible 15-second countdown to **Uninstall requested** before attempting to close only the Vezquill tab (leaving **Stop server** at 5 seconds) and preserving the manual fallback command. Typing lowercase `delete` (or any wrong confirmation phrase) now shows a warning and allows unlimited retries instead of closing the terminal, while `Esc` / `Ctrl+C` cancels cleanly.
 
 ## Build 5
 
