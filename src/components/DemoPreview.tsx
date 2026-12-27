@@ -97,8 +97,8 @@ export function DemoPreview({
     setSplit(value);
     const grid = output.current?.closest('.demo-grid') as HTMLElement | null;
     if (grid) {
-      grid.style.setProperty('--editor', `${value}fr`);
-      grid.style.setProperty('--paper', `${100 - value}fr`);
+      grid.style.setProperty('--demo-editor', `${value}fr`);
+      grid.style.setProperty('--demo-paper', `${100 - value}fr`);
     }
   }
 

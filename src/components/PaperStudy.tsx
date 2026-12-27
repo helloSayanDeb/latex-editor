@@ -17,7 +17,7 @@ const ribs=range(48).map(v=>'M'+range(94).map(u=>project(u,v)).join('L'));
 const sections=range(40).map(u=>'M'+range(44).map(v=>project(u,v)).join('L'));
 const guides=[0,.25,.5,.75,1].map(u=>'M'+project(u,0)+'V438l176 55V'+project(u,1).split(' ')[1]);
 
-export function PaperStudy(){
+export function PaperStudy({ showLabels = true }: { showLabels?: boolean } = {}){
   const id=useId().replace(/[^a-zA-Z0-9_-]/g,'');
   const lens=useRef<SVGGElement>(null);
   const mask=useRef<SVGCircleElement>(null);
@@ -59,10 +59,12 @@ export function PaperStudy(){
       <circle r="94"/><circle r="100" strokeDasharray="1 6"/>
       <path d="M-11 0H11M0-11V11M0-104v20M0 84v20M-104 0h20M84 0h20"/>
     </g>
-    <g fill="currentColor" fontSize="13" letterSpacing="2" fontFamily="monospace">
-      <text x="50" y="32">FIG. 01   /   RULED SURFACE</text>
-      <text x="836" y="32" textAnchor="end">u, v</text>
-      <text x="50" y="520">O</text><text x="836" y="520" textAnchor="end">u = 1</text>
-    </g>
+    {showLabels && (
+      <g fill="currentColor" fontSize="13" letterSpacing="2" fontFamily="monospace">
+        <text x="50" y="32">FIG. 01   /   RULED SURFACE</text>
+        <text x="836" y="32" textAnchor="end">u, v</text>
+        <text x="50" y="520">O</text><text x="836" y="520" textAnchor="end">u = 1</text>
+      </g>
+    )}
   </svg>;
 }

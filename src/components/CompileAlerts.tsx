@@ -114,9 +114,11 @@ export function NotificationGuide() {
         </div>
       </div>
       <p id="alerts-help">{settings?'Open site controls to the left of the address. Set Notifications to Allow, then reload if prompted.':quiet?'If Chrome shows “Notifications blocked” in the address bar, click it and choose “Allow for this site”.':'Choose Allow in the browser prompt. If no prompt appears, use the button below.'}</p>
-      {blocked?<button className="btn-primary" onClick={()=>window.location.reload()}>Reload after enabling</button>:
-        <button className="btn-primary" onClick={enable}>Enable notifications</button>}
-      {!blocked && <button className="alert-help" onClick={()=>setGuide(!guide)}>{guide?'Show prompt guide':'Show site settings guide'}</button>}
+      <div className="notification-guide-actions">
+        {blocked?<button className="btn-accent" onClick={()=>window.location.reload()}>Reload after enabling</button>:
+          <button className="btn-accent" onClick={enable}>Enable notifications</button>}
+        {!blocked && <button className="alert-help" onClick={()=>setGuide(!guide)}>{guide?'Show prompt guide':'Show site settings guide'}</button>}
+      </div>
     </section>
   </dialog>;
 }

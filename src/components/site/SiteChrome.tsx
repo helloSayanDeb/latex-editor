@@ -225,9 +225,17 @@ export function SiteChrome({
     const onScroll = () => {
       setScrolled(window.scrollY > 56);
     };
+    const onResize = () => {
+      if (window.innerWidth > 900) setMobileOpen(false);
+    };
     onScroll();
+    onResize();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   const scrollToSection = (id: string, e?: React.MouseEvent) => {

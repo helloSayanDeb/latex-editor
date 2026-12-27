@@ -88,14 +88,20 @@ input[type=checkbox]:checked::before { transform:translateY(-1px) rotate(-45deg)
 input[type=checkbox]:focus-visible { outline:2px solid var(--accent-text); outline-offset:3px; }
 label:has(> input[type=checkbox]) { display:inline-flex; align-items:center; gap:8px; line-height:1.4; cursor:pointer; }
 @media(prefers-reduced-motion:reduce) { .assist-body,.assist-spark { animation:none !important; } }
-.app-dialog { margin:auto; width:min(440px,calc(100vw - 32px)); padding:24px; color:#ece9e5; background:#151c21; border:1px solid #504940; border-radius:16px; box-shadow:0 24px 80px #0009; }
-.app-dialog::backdrop { background:#0009; backdrop-filter:blur(5px); }
-.app-dialog h2 { font-size:18px; font-weight:700; }
-.app-dialog p { margin:12px 0 20px; color:#bab2a9; font-size:13px; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; }
-.app-dialog label { display:grid; gap:8px; font-size:13px; }
-.app-dialog-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:24px; }
-.app-dialog .btn-primary.app-dialog-danger, html[data-palette] .app-dialog .btn-primary.app-dialog-danger { background:#dc2626; border-color:rgba(248,113,113,0.55); color:#fff; box-shadow:none; }
-.app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled), html[data-palette] .app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled) { background:#ef4444; color:#fff; }
+.app-dialog { margin:auto; width:min(460px,calc(100vw - 32px)); padding:26px 28px; color:#f4f4f6; background:rgba(16,17,23,0.96); backdrop-filter:saturate(1.8) blur(30px); -webkit-backdrop-filter:saturate(1.8) blur(30px); border:0.5px solid rgba(255,255,255,0.14); border-radius:20px; box-shadow:0 32px 84px rgba(0,0,0,0.68),inset 0 1px 0 rgba(255,255,255,0.1); animation:vqPopSpring 220ms var(--ease-ios,cubic-bezier(0.32,0.72,0,1)); }
+.app-dialog::backdrop { background:rgba(0,0,0,0.64); backdrop-filter:blur(10px); }
+.app-dialog h2 { font-size:19px; font-weight:650; letter-spacing:-0.025em; color:#f4f4f6; margin:0; }
+.app-dialog p { margin:12px 0 22px; color:rgba(244,244,246,0.68); font-size:13.5px; line-height:1.58; white-space:pre-line; overflow-wrap:anywhere; }
+.app-dialog label { display:grid; gap:8px; font-size:13px; color:rgba(244,244,246,0.82); }
+.app-dialog-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:24px; padding-top:16px; border-top:0.5px solid rgba(255,255,255,0.08); }
+.app-dialog-actions .btn-primary,
+.app-dialog-actions .btn-secondary { border-radius:999px; height:36px; padding:0 18px; font-size:13px; font-weight:550; }
+.app-dialog-actions .btn-primary { background:var(--accent,#efb96f); color:var(--accent-ink,#0b0c0e); border:0; box-shadow:none; font-weight:600; }
+.app-dialog-actions .btn-primary:hover:not(:disabled) { filter:brightness(1.07); color:var(--accent-ink,#0b0c0e); transform:none; }
+.app-dialog-actions .btn-secondary { background:rgba(255,255,255,0.055); border:0.5px solid rgba(255,255,255,0.14); color:rgba(244,244,246,0.9); }
+.app-dialog-actions .btn-secondary:hover:not(:disabled) { background:rgba(255,255,255,0.1); color:#ffffff; }
+.app-dialog .btn-primary.app-dialog-danger, html[data-palette] .app-dialog .btn-primary.app-dialog-danger { background:#e46372; border:0; color:#0b0c0e; box-shadow:none; font-weight:600; }
+.app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled), html[data-palette] .app-dialog .btn-primary.app-dialog-danger:hover:not(:disabled) { filter:brightness(1.08); color:#0b0c0e; }
 
 input[type=number] { -moz-appearance:textfield; appearance:textfield; }
 input[type=number]::-webkit-inner-spin-button,

@@ -515,7 +515,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     intro: 'Vezquill checks numbered builds even inside the same release version (e.g., v2.0.10 Build 6) and protects your data during every update or removal.',
     steps: [
       'Updates: open Tools → Updates & repair. Dashboard self-updates display a live progress card with a 90-second refresh countdown and reconnect automatically after restart.',
-      'Uninstall: click Tools → Uninstall Vezquill to preview the 15-second safe removal countdown and launch the visible removal terminal.',
+      'Uninstall: click Tools → Uninstall Vezquill to launch the visible removal terminal. After you confirm stopping the server, a 15-second tab countdown gives you time to copy the manual fallback command.',
       'Confirm permanent removal by typing exact uppercase DELETE (lowercase is rejected to prevent accidents).',
       'Manual fallback command: node scripts/maintenance/removal-menu.cjs from your install folder.',
     ],

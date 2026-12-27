@@ -1,5 +1,19 @@
 # Vezquill verification
 
+## 2.0.10 Build 7 - Windows x64 - 27 December 2026
+
+Production build (30/30 routes), TypeScript and ESLint passed with zero errors or warnings.
+
+- Chromium assertions and screenshot review verified:
+  - Dark `#0b0c0e` text on Tungsten Amber `Documents`, `Done`, `+ New paper`, and `Open Windows uninstaller` buttons.
+  - Single rounded focus ring on `Search papers` (no inner `<input>` outline) and spaced Finder sidebar items.
+  - Zero `<text>` nodes in the local dashboard ambient SVG, positioned below the `Search papers` row.
+  - Liquid Glass obsidian styling on `Vezquill Settings` (`20px` radius, pill actions), `Stop Vezquill and open the uninstaller?`, `Uninstall requested`, and `Vezquill server stopped`.
+  - No pre-click countdown inside `Uninstall Vezquill`; 15-second countdown starts on `Uninstall requested`, and `Stop server` remains 5 seconds.
+  - Desktop navbar hides `.nav-burger` (`display: none` at `1440px`), and Live Demo renders its 3 side-by-side columns (`PROJECT` | `SOURCE` | `PREVIEW`) immediately on load without dragging `.demo-split`.
+- Mobile `.nav-burger` computed `flex` (flex-item blockified `inline-flex`) at `390×844`.
+- Native macOS, Linux, and Windows ARM64 installations were not tested in this run.
+
 ## 2.0.10 Build 6 - Windows x64 - 27 December 2026
 
 Production build (30/30 routes), TypeScript and ESLint passed with zero errors or warnings.

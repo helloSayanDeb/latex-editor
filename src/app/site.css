@@ -293,6 +293,7 @@
   align-items: center;
   gap: 10px;
 }
+.site-shell .nav-burger,
 .nav-burger {
   display: none;
 }
@@ -561,7 +562,7 @@
 }
 .demo-grid {
   display: grid;
-  grid-template-columns: 184px minmax(0, var(--editor, 52fr)) minmax(0, var(--paper, 48fr));
+  grid-template-columns: 184px minmax(0, var(--demo-editor, 52fr)) minmax(0, var(--demo-paper, 48fr));
   min-height: 430px;
 }
 .demo-grid.mode-editor,
@@ -2611,6 +2612,7 @@
   .nav-links {
     display: none;
   }
+  .site-shell .nav-burger,
   .nav-burger {
     display: inline-flex;
   }

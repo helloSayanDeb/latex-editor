@@ -1,4 +1,12 @@
-Vezquill 2.0.10 Build 6 redesigns the public website and local dashboard, adds Finder-parity document tools and live PDF page-1 thumbnails, and improves uninstall safety.
+Vezquill 2.0.10 Build 7 polishes dashboard contrast, focus states, modals, and the background drafting layer, removes the desktop menu button, and fixes the Live Demo side-by-side split layout.
+
+## Build 7
+
+- **Accent contrast & focus.** Fixed button specificity so `Documents`, `Done`, `Open Windows uninstaller`, and `+ New paper` render crisp dark ink on light accents across the dashboard and modals, and removed the double rectangular focus outline inside `Search papers` and Finder sidebar navigation (adding crisp vertical spacing between Finder sidebar items).
+- **Liquid Glass dialogs & Settings.** Restyled the `NotificationGuide`, `GlobalSettingsModal`, confirm dialogs (`Stop Vezquill server?`, `Stop Vezquill and open the uninstaller?`), `Vezquill server stopped`, and `Uninstall requested` cards to cohesive Liquid Glass obsidian with pill buttons and dot-matrix status eyebrows.
+- **Uninstall countdown timing.** Removed the pre-click countdown inside the **Uninstall Vezquill** modal so the 15-second auto-close timer starts only after confirming **Stop and open uninstaller** (leaving **Stop server** at 5 seconds).
+- **Dashboard background SVG.** Hid the `FIG. 01 / RULED SURFACE` labels inside the local dashboard background and shifted the ruled surface down below the `Search papers` row.
+- **Public website fixes.** Fixed `.nav-burger` specificity so the hamburger menu stays hidden on desktop (and auto-closes when resizing above `900px`), and fixed a CSS variable collision (`--paper` color vs grid track) so the Live Demo renders its 3-pane side-by-side layout immediately on desktop load.
 
 ## Build 6
 

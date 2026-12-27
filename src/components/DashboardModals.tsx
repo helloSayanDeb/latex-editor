@@ -497,20 +497,6 @@ export function DashboardModals({
     };
   }, [activeModal, system?.platform]);
 
-  // Uninstall modal safety countdown (visual safety cue; uninstaller button stays operable)
-  const [uninstallCountdown, setUninstallCountdown] = useState(15);
-  useEffect(() => {
-    if (activeModal !== 'uninstall') return;
-    const frame = requestAnimationFrame(() => setUninstallCountdown(15));
-    const timer = setInterval(() => {
-      setUninstallCountdown(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearInterval(timer);
-    };
-  }, [activeModal]);
-
   async function runUninstall() {
     if (!system?.canOpenUninstaller) return;
     const answer = await ask({
@@ -875,14 +861,12 @@ export function DashboardModals({
 
               {activeModal === 'uninstall' && (
                 <div className="maint-stack">
-                  <div className="cd-row">
-                    <span className="cd-num danger">{uninstallCountdown}s</span>
-                    <p className="maint-copy" style={{ margin: 0 }}>
-                      Save your work first. Uninstall keeps your papers by default. On a standard installation, choose{' '}
-                      <strong>Remove everything</strong> and type <code>DELETE</code> to permanently erase papers, the
-                      recycle bin and saved chats.
-                    </p>
-                  </div>
+                  <p className="maint-copy">
+                    Save your work first. Uninstall keeps your papers by default. On a standard installation, choose{' '}
+                    <strong>Remove everything</strong> and type <code>DELETE</code> to permanently erase papers, the
+                    recycle bin and saved chats. After you confirm stopping the server, a 15-second countdown will give
+                    you time to copy the manual command before this tab closes.
+                  </p>
                   {system?.canOpenUninstaller && (
                     <div>
                       <button

@@ -594,7 +594,7 @@ export default function Dashboard() {
       )}
 
       <div className="ambient-ruled-layer" aria-hidden="true">
-        <PaperStudy />
+        <PaperStudy showLabels={false} />
       </div>
 
       <div className="top-bar-wrap">
@@ -678,6 +678,10 @@ export default function Dashboard() {
       {serverStopped ? (
         <main className="dash-stopped-wrap">
           <section className="server-stopped-card" role="status">
+            <div className="stopped-kicker">
+              <span className="accent-sq" />
+              <span className="dot-label">Local server · Offline</span>
+            </div>
             <h1>Vezquill server stopped</h1>
             <StoppedTab />
           </section>
@@ -685,6 +689,10 @@ export default function Dashboard() {
       ) : stopped ? (
         <main className="dash-stopped-wrap">
           <section className="server-stopped-card" role="status">
+            <div className="stopped-kicker">
+              <span className="accent-sq" />
+              <span className="dot-label">Uninstall · Setup launched</span>
+            </div>
             <h1>Uninstall requested</h1>
             <p>
               In the setup window, choose <strong>Uninstall and keep my work</strong>, <strong>Remove everything</strong>{' '}
