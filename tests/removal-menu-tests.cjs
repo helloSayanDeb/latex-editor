@@ -101,7 +101,7 @@ try {
           throw err;
         }
         if(mode==='wrong-retry'){
-          if(promptCalls<=2)return promptCalls===1?'delete':'Delete';
+          if(promptCalls<=6)return ['delete','Delete','abc','xyz','','12345'][promptCalls-1];
           return 'DELETE';
         }
         return 'DELETE';
@@ -130,7 +130,7 @@ try {
     });
     assert.equal(result.status,0,result.stdout+result.stderr);
     if(mode==='wrong')assert.match(result.stdout,/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./);
-    if(mode==='wrong-retry')assert.equal((result.stdout.match(/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./g)||[]).length,2,result.stdout);
+    if(mode==='wrong-retry')assert.equal((result.stdout.match(/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./g)||[]).length,6,result.stdout);
     if(mode==='keep')assert(Date.now()-started>=5000,'interactive summary closed too early');
     const cancelled=['cancel','wrong'].includes(mode);
     for(const tool of owned) assert.equal(fs.existsSync(tool.path),cancelled,mode+' '+tool.id);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  PanelLeft,
   AlertTriangle,
   Download,
   FileText,
@@ -84,6 +85,7 @@ export function LiveDemo({
   const dialog = useRef<HTMLDialogElement>(null);
   const lastNotice = useRef('');
 
+  const [hideFiles,setHideFiles] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [starterId, setStarterId] = useState<DemoStarter['id']>('integral');
   const [active, setActive] = useState(false);
@@ -264,7 +266,7 @@ export function LiveDemo({
       className="demo-shell live-demo"
     >
       <div className="demo-bar">
-        <div className="demo-bar-l">
+        <div className="demo-bar-l"><button type="button" className="icon-btn demo-toggle" aria-label={hideFiles?"Show project sidebar":"Hide project sidebar"} aria-expanded={!hideFiles} onClick={()=>setHideFiles(!hideFiles)}><PanelLeft size={17}/></button>
           <span className={`status-dot ${error ? 'err' : ''}`} />
           <strong>{title}</strong>
           <span className="mono-meta" style={{ color: 'var(--ink-4)' }}>
@@ -323,7 +325,7 @@ export function LiveDemo({
         </div>
       </div>
 
-      <div className={`demo-grid mode-${viewMode}`}>
+      <div className={`demo-grid mode-${viewMode} ${hideFiles?"without-files":""}`}>
         <aside className="demo-rail">
           <div>
             <div

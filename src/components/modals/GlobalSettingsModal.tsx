@@ -218,6 +218,7 @@ export function GlobalSettingsModal({
   onEnginesSaved,
   onStorageChanged,
 }: GlobalSettingsModalProps): React.JSX.Element | null {
+  const [filterTabs,filterSections]=useState('');
   const [activeTab, setActiveTab] = useState<GlobalSettingsTab>(initialTab);
   const [wasOpen, setWasOpen] = useState(open);
   const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
@@ -845,7 +846,8 @@ export function GlobalSettingsModal({
         <div className={`global-settings-body${engineCheckOnly ? ' global-settings-body--single' : ''}`}>
           {!engineCheckOnly && (
             <nav className="global-settings-tabs" role="tablist" aria-label="Settings sections">
-              {TABS.map(tab => {
+              <input className="vq-filter" type="search" placeholder="Find settings" aria-label="Find settings" value={filterTabs} onChange={e=>filterSections(e.target.value)}/>
+              {TABS.filter(tab=>tab.label.toLowerCase().includes(filterTabs.trim().toLowerCase())).map(tab => {
                 const Icon = tab.icon;
                 return (
                   <button

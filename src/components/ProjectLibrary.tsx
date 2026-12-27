@@ -1,4 +1,7 @@
 'use client';
+import {QuickLook} from './QuickLook';
+import Image from 'next/image';
+import {Columns3,GalleryHorizontal,ChevronLeft,ChevronRight,ScanEye} from 'lucide-react';
 import { read, archive, Backups } from './BackupSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -45,7 +48,7 @@ export type Library = {
   folders: [string, string][];
   recycledFolders?: RecycledFolder[];
 };
-type FinderView = 'list' | 'small' | 'medium' | 'large';
+type FinderView = 'columns'|'gallery'|'list' | 'small' | 'medium' | 'large';
 type SortField = 'Modified' | 'Created' | 'Name' | 'Kind' | 'Files' | 'Size';
 type MenuState =
   | { x: number; y: number; kind: 'paper'; paper: Paper }
@@ -81,7 +84,7 @@ export function ProjectLibrary({
   onCreate,
   open,
   onOpenChange,
-  initialTab,
+  initialQuery='',initialTab,
   hideLauncher = false,
   onLibraryChange,
   externalLibrary,
@@ -91,7 +94,7 @@ export function ProjectLibrary({
   onCreate: (folder: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  initialTab?: FinderTab;
+  initialQuery?:string;initialTab?: FinderTab;
   hideLauncher?: boolean;
   onLibraryChange?: (library: Library) => void;
   externalLibrary?: Library | null;
@@ -102,6 +105,8 @@ export function ProjectLibrary({
   const [view, setView] = useState<string>(initialTab || 'All papers');
   const [prevControlledOpen, setPrevControlledOpen] = useState<boolean | undefined>(open);
   const [prevInitialTab, setPrevInitialTab] = useState<FinderTab | undefined>(initialTab);
+  const [quick,showQuick]=useState(false),[max,setMax]=useState(false);
+  const [past,back]=useState<string[][]>([]),[future,forward]=useState<string[][]>([]);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('');
   const [folderParent, setFolderParent] = useState('');
@@ -109,7 +114,7 @@ export function ProjectLibrary({
   const [moveTarget, setMoveTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [viewMode, setViewMode] = useState<FinderView>('list');
+  const [viewMode, setViewMode] = useState<FinderView>('small');
   const [sort, setSort] = useState<SortField>('Modified');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
   const [foldersFirst, setFoldersFirst] = useState<boolean>(true);
@@ -132,9 +137,9 @@ export function ProjectLibrary({
     setPrevControlledOpen(open);
     setPrevInitialTab(initialTab);
     if (open && initialTab) {
-      setView(initialTab);
+      back([]);forward([]);setView(initialTab);
       setFolder('');
-      setQuery('');
+      setQuery(initialQuery);
       setSelection([]);
       setAnchorKey(null);
       edit('');
@@ -181,7 +186,10 @@ export function ProjectLibrary({
     setSortAsc(nextField === 'Name' || nextField === 'Kind');
   }
 
-  const navigate = useCallback((tab: string, path = '') => {
+  const locationRef=useRef<string[]>([]);
+  useEffect(()=>{locationRef.current=[view,folder,query]},[view,folder,query]);
+  const navigate = useCallback((tab: string, path = '', travel=false) => {
+    if(!travel){const here=locationRef.current;back(old=>[...old.slice(-39),here]);forward([])}
     setView(tab);
     setFolder(path);
     setQuery('');
@@ -219,10 +227,10 @@ export function ProjectLibrary({
         applyLibraryData(data);
         try {
           const savedView = localStorage.getItem('vezquill-finder-view');
-          if (savedView === 'list' || savedView === 'small' || savedView === 'medium' || savedView === 'large') {
+          if (savedView==='gallery'||savedView==='columns'||savedView === 'list' || savedView === 'small' || savedView === 'medium' || savedView === 'large') {
             setViewMode(savedView);
           } else {
-            setViewMode('list');
+            setViewMode('small');
           }
           const savedFoldersTop = localStorage.getItem('vezquill-folders-top');
           if (savedFoldersTop === 'no') setFoldersFirst(false);
@@ -293,12 +301,12 @@ export function ProjectLibrary({
     return parts.join(' · ');
   }
 
-  const visible = (bin ? library?.trash || [] : view === 'Recent' ? active.slice(0, 12) : papers).filter(p => {
+  const visible = (bin ? library?.trash || [] : view === 'Recent' ? (q?active:active.slice(0, 12)) : papers).filter(p => {
     const meta = (bin ? library?.trashLabels?.[p.id] : library?.labels[p.id]) || blank;
     return (
       (bin || (view === 'Archived' ? meta.archived : !meta.archived && (view !== 'Favorites' || meta.favorite))) &&
       (!folder || meta.folder === folder) &&
-      [p.name, meta.folder, ...meta.tags].join(' ').toLowerCase().includes(q)
+      [p.name, meta.folder,p.engine, ...meta.tags].join(' ').toLowerCase().includes(q)
     );
   });
 
@@ -382,7 +390,16 @@ export function ProjectLibrary({
 
   const orderedItemKeys = renderItems.map(item => item.key);
   const chosenKeys = orderedItemKeys.filter(k => selection.includes(k));
+  function travel(reverse:boolean){
+    const stack=reverse?past:future, target=stack.at(-1);
+    if(!target)return;
+    (reverse?back:forward)(stack.slice(0,-1));
+    (reverse?forward:back)(old=>[...old,[view,folder,query]]);
+    navigate(target[0],target[1],true);setQuery(target[2]);
+  }
   const chosenPapers = chosenKeys.filter(k => k.startsWith('paper:')).map(k => k.slice('paper:'.length));
+  const inspected = chosenPapers.length===1 ? visible.find(p=>p.id===chosenPapers[0]) : undefined;
+  const inspection = viewMode==='columns'||viewMode==='gallery';
   const chosenFolders = chosenKeys.filter(k => k.startsWith('folder:')).map(k => k.slice('folder:'.length));
 
   function openPaper(id: string) {
@@ -819,14 +836,14 @@ export function ProjectLibrary({
         </>
       )}
       <dialog
-        className="documents"
+        className={"documents finder8 "+viewMode+(max?" maximize":"")}
         data-context-zone="documents"
         ref={dialog}
         aria-label="Documents"
         onClose={() => {
           setMenu(null);
           edit('');
-          onOpenChangeRef.current?.(false);
+          showQuick(false);onOpenChangeRef.current?.(false);
         }}
         onPointerDown={libraryBackdrop.onPointerDown}
         onClick={e => {
@@ -851,6 +868,8 @@ export function ProjectLibrary({
             return;
           }
           if ((e.target as HTMLElement).closest('input,textarea,.custom-select,.vq-color-popover')) return;
+          if(quick)return;
+          if(e.key===' ' && chosenPapers.length===1 && !(e.target as HTMLElement).closest('button')){e.preventDefault();showQuick(true);return}
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
             e.preventDefault();
             setSelection(orderedItemKeys);
@@ -893,7 +912,11 @@ export function ProjectLibrary({
         }}
       >
         <div className="doc-head">
+          <div className="traffic"><button aria-label="Close documents" onClick={()=>dialog.current?.close()}/><button aria-label="Maximize documents" onClick={()=>setMax(!max)}/></div>
+          <button aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
+          <button aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
           <strong>Documents</strong>
+          <button title="Quick Look (Space)" aria-label="Quick Look" disabled={chosenPapers.length!==1} onClick={()=>showQuick(true)}><ScanEye/></button>
           <input
             type="search"
             aria-label="Search papers"
@@ -958,14 +981,17 @@ export function ProjectLibrary({
             >
               <LayoutGrid size={15} />
             </button>
-          </FluidPillTrack>
-          <button type="button" className="doc-icon-btn" aria-label="Close documents" onClick={() => dialog.current?.close()}>
+          <button className="doc-icon-btn" aria-label="Columns" aria-pressed={viewMode==='columns'} onClick={()=>persistViewMode('columns')}><Columns3/></button>
+              <button className="doc-icon-btn" aria-label="Gallery" aria-pressed={viewMode==='gallery'} onClick={()=>persistViewMode('gallery')}><GalleryHorizontal/></button></FluidPillTrack>
+          <button type="button" className="doc-icon-btn dismiss8" aria-label="Dismiss library" onClick={() => dialog.current?.close()}>
             <X />
           </button>
         </div>
 
+        {quick&&chosenPapers.length===1&&<QuickLook id={chosenPapers[0]} name={visible.find(p=>p.id===chosenPapers[0])?.name||'Paper'} close={()=>showQuick(false)} open={bin?undefined:()=>openPaper(chosenPapers[0])}/>}
         <div className="doc-body">
           <nav aria-label="Library">
+             <small className="vq-section">Library</small>
             {tabs.map((tab, i) => {
               const Icon = icons[i];
               return (
@@ -981,7 +1007,9 @@ export function ProjectLibrary({
                 </button>
               );
             })}
-            <div className="doc-nav-head">
+            {[...new Set(Object.values(library?.labels||{}).flatMap(x=>x.tags))].length>0&&<small className="vq-section">Tags</small>}
+              {[...new Set(Object.values(library?.labels||{}).flatMap(x=>x.tags))].map((tag,i)=><button key={tag} onClick={()=>{navigate('All papers');setQuery(tag)}}><i style={{background:colors[i%colors.length],width:10,height:10,borderRadius:10}}/>{tag}</button>)}
+              <div className="doc-nav-head">
               <small>Folders</small>
               <button
                 type="button"
@@ -1340,12 +1368,30 @@ export function ProjectLibrary({
               </div>
             )}
 
+            <div className={inspection ? 'inspection '+viewMode : 'plain-list'}>
+              {inspection && <div className="paper-inspector">
+                {inspected ? <>
+                  <div className="paper-facts">
+                    <strong>{inspected.name}</strong>
+                    <dl>
+                      <dt>Main file</dt><dd>{inspected.mainFile || 'main.tex'}</dd>
+                      <dt>Compiler</dt><dd>{inspected.engine || 'pdflatex'}</dd>
+                      <dt>Files</dt><dd>{fileCounts[inspected.id] || 1} &middot; {formatBytes(projectSizes[inspected.id])}</dd>
+                      <dt>Modified</dt><dd>{new Date(inspected.updatedAt).toLocaleString()}</dd>
+                    </dl>
+                  </div>
+                  <div className="inspect-scroll" key={viewMode+inspected.id} tabIndex={0} role="region" aria-label="Page preview"><button className="inspect-page" aria-label="Quick Look" onClick={()=>showQuick(true)}>
+                    <PaperCover alt={library?.hasThumbnail?.[inspected.id]?'First page':'Sample cover'} src={library?.hasThumbnail?.[inspected.id]?'/api/projects/'+encodeURIComponent(inspected.id)+'/thumbnail':'/paper-cover.svg'}/>
+                  </button></div>
+                </> : <span>Select a paper to preview</span>}
+              </div>}
             <div
               className={viewMode === 'list' ? 'doc-list' : `doc-list tiles tiles-${viewMode}`}
               role="listbox"
               aria-multiselectable="true"
               aria-label="Documents list"
             >
+
               {renderItems.map(entry => {
                 if (entry.kind === 'folder') {
                   const path = entry.path;
@@ -1376,7 +1422,7 @@ export function ProjectLibrary({
                       onContextMenu={e => openFolderMenu(e, path)}
                     >
                       <div className="doc-title doc-folder-open">
-                        <Folder style={{ color: dirs.get(path) }} />
+                        <i className="folder8" style={{color:dirs.get(path)}}/>
                         <span>
                           <strong>{path.split('/').at(-1)}</strong>
                           <small>{activeFolderSummary(path)}</small>
@@ -1519,7 +1565,7 @@ export function ProjectLibrary({
                       </form>
                     ) : (
                       <div className="doc-title">
-                        <FileText />
+                        {<PaperCover className="vq-thumb" alt="" loading="lazy" src={library?.hasThumbnail?.[p.id]?"/api/projects/"+encodeURIComponent(p.id)+"/thumbnail":"/paper-cover.svg"}/>}
                         <span>
                           <strong>{p.name}</strong>
                           <small>
@@ -1574,7 +1620,7 @@ export function ProjectLibrary({
                   </article>
                 );
               })}
-            </div>
+            </div></div>
           </section>
         </div>
 
@@ -1612,7 +1658,7 @@ export function ProjectLibrary({
             onClick={e => e.stopPropagation()}
             ref={node => {
               if (!node) return;
-              const rect = node.getBoundingClientRect();
+              const rect = {width:node.offsetWidth,height:node.offsetHeight};
               const hostRect = dialog.current?.getBoundingClientRect();
               const minX = hostRect ? Math.max(8, hostRect.left + 8) : 8;
               const maxX = hostRect ? Math.min(window.innerWidth - rect.width - 8, hostRect.right - rect.width - 8) : window.innerWidth - rect.width - 8;
@@ -1620,8 +1666,8 @@ export function ProjectLibrary({
               const maxY = hostRect ? Math.min(window.innerHeight - rect.height - 8, hostRect.bottom - rect.height - 8) : window.innerHeight - rect.height - 8;
               const clampedLeft = Math.max(minX, Math.min(menu.x, Math.max(minX, maxX)));
               const clampedTop = Math.max(minY, Math.min(menu.y, Math.max(minY, maxY)));
-              node.style.left = `${Math.round(clampedLeft)}px`;
-              node.style.top = `${Math.round(clampedTop)}px`;
+              node.style.left = `${Math.round(clampedLeft - (hostRect?.left ?? 0))}px`;
+              node.style.top = `${Math.round(clampedTop - (hostRect?.top ?? 0))}px`;
               if (!node.contains(document.activeElement)) node.querySelector('button')?.focus();
             }}
             style={{
@@ -1803,4 +1849,11 @@ export function ProjectLibrary({
       {confirmDialog}
     </>
   );
+}
+
+function PaperCover({src,alt,className}:{src:string;alt:string;className?:string;loading?:string}){
+  const [failed,setFailed]=useState('');
+  return <Image unoptimized width={360} height={480} className={className}
+    src={failed===src?'/paper-cover.svg':src} alt={failed===src?'Sample cover':alt}
+    onError={()=>setFailed(src)} />;
 }

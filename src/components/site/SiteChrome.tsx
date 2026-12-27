@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -201,6 +202,12 @@ export function SiteChrome({
   onSetupOpenChange,
 }: SiteChromeProps) {
   const [internalSetupOpen, setInternalSetupOpen] = useState(false);
+  const router=useRouter();
+  useEffect(()=>{
+    const paths=['/guide','/faqs','/changelog','/privacy','/terms','/license'];
+    const timers=paths.map((path,i)=>setTimeout(()=>{if(location.pathname!==path)router.prefetch(path)},150+i*140));
+    return ()=>timers.forEach(clearTimeout)
+  },[router]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const homeHref = useSyncExternalStore(

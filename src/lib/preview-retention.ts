@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const THUMBNAIL_FILES = ['page1-thumb.webp', 'page1-thumb.png'] as const;
+const THUMBNAIL_FILES = ['full-preview.bin', 'page1-thumb.webp', 'page1-thumb.png'] as const;
 
 function isRegularFile(filePath: string): fs.Stats | null {
   const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });

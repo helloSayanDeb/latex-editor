@@ -121,6 +121,7 @@ export default function Dashboard() {
   const [popover, setPopover] = useState<PopoverKind>(null);
   const [activeModal, setActiveModal] = useState<MaintenanceModalKind | null>(null);
   const [finderOpen, setFinderOpen] = useState(false);
+  const [finderSearch, setFinderSearch] = useState('');
   const [finderTab, setFinderTab] = useState<FinderTab>('All papers');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [engineCheckOpen, setEngineCheckOpen] = useState(false);
@@ -129,6 +130,7 @@ export default function Dashboard() {
   const [feedback, setFeedback] = useState('');
   const [stopped, setStopped] = useState(false);
   const [serverStopped, setServerStopped] = useState(false);
+
   const [stoppingServer, setStoppingServer] = useState(false);
   const [creating, setCreating] = useState(false);
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
@@ -303,6 +305,13 @@ export default function Dashboard() {
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      const trigger=dockWrapRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]');
+      if(event.key==='Escape')trigger?.focus();
+      const panel=dockWrapRef.current?.querySelector('.popover');
+      if(event.key==='Tab' && panel){
+        const items=Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled)')).filter(x=>x.offsetWidth);
+        if(items.length){event.preventDefault();const index=items.indexOf(document.activeElement as HTMLElement);items[index<0?0:(index+(event.shiftKey?-1:1)+items.length)%items.length].focus()}
+      }
       if (event.key === 'Escape') {
         setPopover(null);
       }
@@ -315,7 +324,8 @@ export default function Dashboard() {
     };
   }, [popover]);
 
-  const openFinder = useCallback((tab: FinderTab) => {
+  const openFinder = useCallback((tab: FinderTab, filter='') => {
+    setFinderSearch(filter);
     setPopover(null);
     setFinderTab(tab);
     setFinderOpen(true);
@@ -476,6 +486,18 @@ export default function Dashboard() {
     [scopedAll, scope]
   );
 
+  useEffect(()=>{
+    try{if(localStorage.getItem('vq-layout')==='list') requestAnimationFrame(()=>setLayout('list'))}catch{}
+  },[]);
+  useEffect(()=>{
+    if(!popover)return;
+    dockWrapRef.current?.querySelector<HTMLElement>('.popover button')?.focus()
+  },[popover]);
+  useEffect(()=>{
+    if(!activeModal)return;
+    const trigger=dockWrapRef.current?.querySelector<HTMLButtonElement>('.dock-btn[aria-expanded]:last-of-type') ?? dockWrapRef.current?.querySelectorAll<HTMLButtonElement>('.dock-btn[aria-expanded]')[1];
+    return ()=>{requestAnimationFrame(()=>{if(document.activeElement===document.body)trigger?.focus()})}
+  },[activeModal]);
   const detectedEngines = useMemo(
     () => ENGINE_KEYS.filter(key => Boolean(system?.engines?.[key])).length,
     [system]
@@ -507,10 +529,12 @@ export default function Dashboard() {
 
   function renderPaperSheet(item: (typeof cappedItems)[number]) {
     const p = item.paper;
+    let stale=false;
+    try{stale=localStorage.getItem('vq-stale:'+p.id)==='1'}catch{}
     const hasThumb = Boolean(library?.hasThumbnail?.[p.id]) && !thumbErrors[p.id];
     if (hasThumb) {
       return (
-        <div className="paper-sheet has-thumb">
+        <div className="paper-sheet has-thumb">{stale&&<small className="vq-stale">Previous preview</small>}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="paper-thumb-img"
@@ -530,13 +554,7 @@ export default function Dashboard() {
         </div>
         <div className="paper-h">{p.name}</div>
         <div className="paper-auth">{p.mainFile || 'main.tex'}</div>
-        <div className="paper-abs">
-          {item.trashed
-            ? 'Recycled paper — open in Documents to restore or delete permanently.'
-            : item.archived
-            ? 'Archived paper — compile in editor to generate a live page-1 thumbnail.'
-            : 'Compile this paper in the workspace to capture a live page-1 PDF preview.'}
-        </div>
+        <div className="cover-illustration" aria-label="Sample cover" />
         <div className="paper-lines" aria-hidden="true">
           <span />
           <span />
@@ -571,7 +589,7 @@ export default function Dashboard() {
       )}
 
       {!stopped && !serverStopped && (
-        <div className="mobile-guard" role="dialog" aria-label="Large screen recommended">
+        <div className="mobile-guard" aria-modal="true" onKeyDown={e=>{if(e.key==="Tab"){e.preventDefault();e.currentTarget.querySelector("button")?.focus()}}} role="dialog" aria-label="Large screen recommended">
           <QuillMark size={34} />
           <span className="mobile-guard-chip">Desktop workspace</span>
           <h2>Made for larger screens</h2>
@@ -640,8 +658,8 @@ export default function Dashboard() {
                 title="TeX Engines"
                 onClick={() => setEngineCheckOpen(true)}
               >
-                <span className={`status-dot${detectedEngines === 0 && system ? ' is-off' : ''}`} />
-                <span>{detectedEngines}/3</span>
+                <span hidden={!system} className={`status-dot${detectedEngines === 0 && system ? ' is-off' : ''}`} />
+                <span>{system ? detectedEngines+'/3' : error?'Unavailable':'Checking engines...'}</span>
               </button>
               <button
                 type="button"
@@ -771,7 +789,7 @@ export default function Dashboard() {
                     type="button"
                     aria-label="Grid"
                     aria-pressed={layout === 'grid'}
-                    onClick={() => setLayout('grid')}
+                    onClick={()=>{setLayout('grid');try{localStorage.setItem('vq-layout','grid')}catch{}}}
                   >
                     <LayoutGrid size={14} />
                   </button>
@@ -779,7 +797,7 @@ export default function Dashboard() {
                     type="button"
                     aria-label="List"
                     aria-pressed={layout === 'list'}
-                    onClick={() => setLayout('list')}
+                    onClick={()=>{setLayout('list');try{localStorage.setItem('vq-layout','list')}catch{}}}
                   >
                     <List size={14} />
                   </button>
@@ -911,7 +929,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="dash-more-btn"
-                onClick={() => openFinder(SCOPE_TO_FINDER_TAB[scope])}
+                onClick={() => openFinder(SCOPE_TO_FINDER_TAB[scope], search)}
               >
                 <span>More in Documents</span>
                 <ArrowRight size={14} aria-hidden="true" />
@@ -1240,7 +1258,7 @@ export default function Dashboard() {
         onCreate={folder => void createProject(folder)}
         open={finderOpen}
         onOpenChange={setFinderOpen}
-        initialTab={finderTab}
+        initialTab={finderTab} initialQuery={finderSearch}
         hideLauncher
         externalLibrary={library}
         onLibraryChange={handleLibraryChange}

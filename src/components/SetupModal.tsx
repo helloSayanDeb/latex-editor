@@ -30,12 +30,13 @@ export function SetupModal({
     detectClientOs,
     (): OSKey => 'windows'
   );
+  const mobileDevice = detectedOs === 'Android' || detectedOs === 'iOS';
   const [osOverride, setOsOverride] = useState<OSKey | null>(null);
   const [copied, setCopied] = useState(false);
   const [manualCopy, setManualCopy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLElement>(null);
-  const activeOs = osOverride ?? detectedOs;
+  const activeOs = osOverride ?? (mobileDevice ? 'windows' : detectedOs);
 
   const handleClose = () => {
     setCopied(false);
@@ -114,9 +115,9 @@ export function SetupModal({
       >
         <div className="site-modal-head">
           <div>
-            <h2 id="setup-modal-title">Install Vezquill</h2>
+            <h2 id="setup-modal-title">{mobileDevice ? "Desktop required" : "Install Vezquill"}</h2>
             <p>
-              {mobile
+              {mobileDevice ? "Vezquill cannot be installed on this phone or tablet." : mobile
                 ? 'Run Vezquill locally on Windows, macOS, or Linux.'
                 : 'One-command setup with private TeX engine detection.'}
             </p>
@@ -131,7 +132,7 @@ export function SetupModal({
           </button>
         </div>
 
-        <div className="site-modal-body">
+        <div className="site-modal-body">{mobileDevice ? <div className="desktop-note"><strong>Continue on a computer</strong><p>Open this website on a Windows, Mac or Linux computer to install Vezquill. You can still try the live demo here.</p></div> : <>
           <FluidPillTrack
             id="setup-os"
             activeKey={activeOs}
@@ -256,11 +257,11 @@ export function SetupModal({
               <ExternalLink size={12} />
             </a>
           </div>
-        </div>
+        </>}</div>
 
         <div className="site-modal-foot">
           <span className="mono-meta" style={{ color: 'var(--ink-4)' }}>
-            127.0.0.1:2303 · MIT
+            {mobileDevice ? "Desktop app" : "127.0.0.1:2303"} · MIT
           </span>
           <button
             type="button"

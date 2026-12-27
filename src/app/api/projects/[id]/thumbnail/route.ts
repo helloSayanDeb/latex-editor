@@ -81,6 +81,21 @@ export async function GET(
       return NextResponse.json({ ok: false, error: 'Thumbnail not found.' }, { status: 404 });
     }
 
+    if (_req.nextUrl?.searchParams.get('preview') === 'full') {
+      const missing=()=>new NextResponse(null,{status:404});
+      const index=path.join(cacheDir,'source-root.json');
+      if(!isNonSymlinkFile(index)||fs.statSync(index).size>65536)return missing();
+      const data=JSON.parse(fs.readFileSync(index,'utf8'));
+      if(typeof data.pdf!=='string'||!data.pdf.endsWith('.pdf')||/[\\/:]/.test(data.pdf))return missing();
+      const full=path.join(cacheDir,'full-preview.bin');
+      const separate=isNonSymlinkFile(full);
+      if (!separate && data.chapter === true) return missing();
+      const file=separate ? full : path.join(cacheDir,data.pdf);
+      if(!isNonSymlinkFile(file))return missing();
+      if(fs.statSync(file).size>100*1024*1024)return new NextResponse(null,{status:413});
+      return new NextResponse(new Uint8Array(fs.readFileSync(file)),{headers:{'X-Preview-Type':!separate && data.chapter===undefined?'legacy':'full','Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+    }
+
     const candidates: Array<{ name: string; contentType: string }> = [
       { name: 'page1-thumb.webp', contentType: 'image/webp' },
       { name: 'page1-thumb.png', contentType: 'image/png' },

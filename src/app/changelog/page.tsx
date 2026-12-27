@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { SiteChrome } from '@/components/site/SiteChrome';
-import { CHANGELOG_RELEASES } from '@/lib/site-data';
+import { currentRelease, CHANGELOG_RELEASES } from '@/lib/site-data';
 
 export const metadata: Metadata = {
   title: 'Changelog — Vezquill',
   description:
-    'Verified release history from the initial v1.0.0 Express commit (8cbbf1f) through v2.0.10 · Build 6.',
+    'Vezquill release history through '+currentRelease,
 };
 
 export default function ChangelogPage() {
@@ -19,9 +19,7 @@ export default function ChangelogPage() {
           </div>
           <h1 className="sub-h1">Changelog.</h1>
           <p className="sub-lead">
-            Verified directly from Git commits and release notes—from the
-            initial v1.0.0 Express commit (8cbbf1f, Oct 3, 2026) through v2.0.10
-            · Build 6 (Dec 27, 2026).
+            Release history through {currentRelease}.
           </p>
           <div style={{ borderTop: '0.5px solid var(--line)' }}>
             {CHANGELOG_RELEASES.map((rel) => (
@@ -37,6 +35,11 @@ export default function ChangelogPage() {
                     {rel.date}
                   </div>
                   <span className="cl-badge">{rel.badge}</span>
+                  {rel.changes && <a href={'https://github.com/helloSayanDeb/latex-editor/' + rel.changes}
+                    aria-label={'View changes for ' + rel.version}
+                    style={{display:'block',width:'fit-content',fontSize:13,marginTop:10,color:'var(--accent)'}}>
+                    View changes
+                  </a>}
                 </div>
                 <ul className="cl-list">
                   {rel.items.map((item, idx) => (

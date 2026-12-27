@@ -88,7 +88,7 @@ function writeRecycledFolders(entries:RecycledFolder[]){
 function catalog(){return path.join(directory('.library'),'.folders.json');}
 export function folders(){
   const file=catalog();
-  return new Map<string,string>(fs.lstatSync(file,{throwIfNoEntry:false})?.isFile()?JSON.parse(fs.readFileSync(file,'utf8')):[]);
+  return new Map<string,string>(fs.lstatSync(file,{throwIfNoEntry:false})?.isFile()?JSON.parse(fs.readFileSync(file,'utf8')):[['Research','#80b5ed'],['Lectures','#91bca4'],['Journals','#efb96f']]);
 }
 function writeFolders(all:Map<string,string>){
   writeAtomic(catalog(),JSON.stringify([...all]));

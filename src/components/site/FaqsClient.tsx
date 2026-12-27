@@ -68,7 +68,9 @@ function getDefaultEnvSnapshot(): string {
 }
 
 function getDefaultEngineSnapshot(): string {
-  return detectClientOs() === 'windows'
+  const os=detectClientOs();
+  if(os==='Android'||os==='iOS') return 'Desktop required';
+  return os === 'windows'
     ? 'MiKTeX · pdflatex'
     : 'TeX Live / MacTeX · pdflatex';
 }

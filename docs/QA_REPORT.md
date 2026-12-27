@@ -1,5 +1,9 @@
 # Vezquill verification
 
+## 2.0.10 Build 8 - Windows x64 - 28 December 2026
+
+Build 8 passed all 30 QA groups, production build, TypeScript and ESLint on Windows x64. The additional thumbnail retention test passed. Native macOS, Linux and Windows ARM64 installs and an in-place upgrade from Build 7 were not tested in this run. Chrome checks included all nine palettes and a simulated 114-paper library. Chrome preview checks covered Documents, Quick Look with sample PDFs, Settings and website guide navigation on port 2304.
+
 ## 2.0.10 Build 7 - Windows x64 - 27 December 2026
 
 Production build (30/30 routes), TypeScript and ESLint passed with zero errors or warnings.

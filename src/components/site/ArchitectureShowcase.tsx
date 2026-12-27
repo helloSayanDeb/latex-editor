@@ -647,10 +647,11 @@ export function ArchitectureShowcase() {
   );
   const [archIdx, setArchIdx] = useState(0);
   const [tick, setTick] = useState(0);
+  const mobileDevice = detectedOs === 'Android' || detectedOs === 'iOS';
   const [osOverride, setOsOverride] = useState<OSKey | null>(null);
   const [replaySeed, setReplaySeed] = useState(0);
 
-  const osKey = osOverride ?? detectedOs;
+  const osKey = osOverride ?? (mobileDevice ? 'windows' : detectedOs);
   const effectiveTick = reducedMotion ? 4 : tick;
 
   useEffect(() => {
@@ -681,7 +682,8 @@ export function ArchitectureShowcase() {
           </p>
         </div>
 
-        <div className="arch-layout">
+        {mobileDevice && <p className="desktop-note">Installation is unavailable on phones and tablets. Use a Windows, Mac or Linux computer. Choose a desktop platform below to preview its instructions.</p>}
+          <div className="arch-layout">
           <div className="arch-steps" role="group" aria-label="Architecture steps">
             {ARCHITECTURE_STEPS.map((step, idx) => (
               <button

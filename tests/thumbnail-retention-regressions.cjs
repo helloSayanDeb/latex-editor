@@ -225,6 +225,16 @@ function makePostRequest(buf, headers = {}) {
     assert.equal(getActive.headers.get('content-type'), 'image/webp');
     assert.equal(getActive.headers.get('x-content-type-options'), 'nosniff');
 
+    const cache = path.join(activeDir, '.synctex_cache');
+    const preview = () => route.GET({ nextUrl: new URL('http://localhost/?preview=full') }, { params: Promise.resolve({ id: activeId }) });
+    fs.writeFileSync(path.join(cache,'main.pdf'), '%PDF-legacy');
+    fs.writeFileSync(path.join(cache,'source-root.json'), JSON.stringify({pdf:'main.pdf'}));
+    assert.equal((await preview()).headers.get('x-preview-type'), 'legacy');
+    fs.writeFileSync(path.join(cache,'source-root.json'), JSON.stringify({pdf:'main.pdf',chapter:true}));
+    assert.equal((await preview()).status,404);
+    fs.writeFileSync(path.join(cache,'full-preview.bin'), '%PDF-full');
+    assert.equal(Buffer.from(await (await preview()).arrayBuffer()).toString(),'%PDF-full');
+
     // Recycled project: POST 404, GET 200
     assert.equal(
       (await route.POST(makePostRequest(makePng()), { params: Promise.resolve({ id: recycledId }) })).status,

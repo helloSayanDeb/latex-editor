@@ -1,3 +1,5 @@
+import {version,vezquillBuild} from '../../package.json';
+export const currentRelease='v'+version+' \u00b7 Build '+vezquillBuild;
 export type OSKey = 'windows' | 'macos' | 'linux';
 
 export interface InstallCommandInfo {
@@ -74,6 +76,7 @@ export interface IssueTemplateMeta {
 export interface ChangelogRelease {
   version: string;
   date: string;
+  changes?: string;
   badge: 'Latest' | 'Released' | 'Archive' | 'Initial';
   items: string[];
 }
@@ -84,21 +87,23 @@ export interface LegalDoc {
   body: string;
 }
 
-export function detectClientOs(): OSKey {
+export function detectClientOs(): OSKey | 'Android' | 'iOS' {
   if (typeof navigator === 'undefined') return 'windows';
   try {
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     const ua = `${nav.userAgentData?.platform || ''} ${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+    if (/android|silk\//.test(ua)) return 'Android';
+    if (/iphone|ipad|ipod/.test(ua) || (ua.includes('mac') && navigator.maxTouchPoints > 1)) return 'iOS';
     if (ua.includes('mac') || ua.includes('darwin')) return 'macos';
-    if (ua.includes('linux') && !ua.includes('android')) return 'linux';
+    if (ua.includes('linux')) return 'linux';
     return 'windows';
   } catch {
     return 'windows';
   }
 }
 
-export function detectEnvSummary(os: OSKey = detectClientOs()): string {
-  const osLabel = os === 'macos' ? 'macOS' : os === 'windows' ? 'Windows 10/11' : 'Linux';
+export function detectEnvSummary(os: ReturnType<typeof detectClientOs> = detectClientOs()): string {
+  const osLabel = os === 'Android' || os === 'iOS' ? os : os === 'macos' ? 'macOS' : os === 'windows' ? 'Windows 10/11' : 'Linux';
   if (typeof navigator === 'undefined') return osLabel;
   const ua = navigator.userAgent || '';
   let browser = 'Browser';
@@ -122,17 +127,17 @@ export const INSTALL_COMMANDS: Record<OSKey, InstallCommandInfo> = {
   macos: {
     label: 'macOS',
     shell: 'Terminal',
-    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | sh',
+    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash',
     note: 'Checks /Library/TeX/texbin (MacTeX) or installs private TinyTeX inside your Vezquill application folder.',
-    zipLabel: 'Download macOS ZIP',
-    zipHint: 'Extract and run start-vezquill.command. Native on Apple Silicon and Intel.',
+    zipLabel: 'Download macOS archive',
+    zipHint: 'Extract and run bash ./setup.sh. Native on Apple Silicon and Intel.',
   },
   linux: {
     label: 'Linux',
-    shell: 'POSIX Shell',
-    cmd: 'git clone https://github.com/helloSayanDeb/latex-editor.git vezquill && cd vezquill && npm install && npm run build',
+    shell: 'Bash',
+    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash',
     note: 'Requires Node.js 22.13+ and npm. Uses system TeX Live or private TinyTeX; binds strictly to 127.0.0.1:2303.',
-    zipLabel: 'Download Source Archive',
+    zipLabel: 'Download Linux archive',
     zipHint: 'Extract and run bash ./setup.sh to verify compilers and build the local app.',
   },
 };
@@ -154,8 +159,8 @@ export const OS_META: Record<OSKey, OsMetaInfo> = {
     label: 'Mac',
     shellTitle: 'Terminal · bootstrap.sh',
     prompt: '%',
-    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | sh',
-    dest: '~/Library/Application Support/Vezquill',
+    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash',
+    dest: '~/Applications/Vezquill',
     engineHead: 'macOS · MacTeX / TinyTeX',
     binPath: '/Library/TeX/texbin',
     distNote: 'MacTeX or private TinyTeX',
@@ -166,8 +171,8 @@ export const OS_META: Record<OSKey, OsMetaInfo> = {
     label: 'Linux',
     shellTitle: 'Bash · setup.sh',
     prompt: '$',
-    cmd: 'git clone https://github.com/helloSayanDeb/latex-editor.git vezquill && cd vezquill && bash ./setup.sh',
-    dest: '~/.local/share/vezquill',
+    cmd: 'curl -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/main/bootstrap.sh | bash',
+    dest: '~/.local/share/Vezquill',
     engineHead: 'Linux · TeX Live / TinyTeX',
     binPath: '/usr/bin/pdflatex',
     distNote: 'TeX Live or private TinyTeX',
@@ -329,37 +334,38 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'System requirements & disk space',
     intro: 'Vezquill runs as a lightweight local Node.js server backed by ordinary files on your computer. Confirm your OS and storage before choosing a TeX compiler.',
     table: {
-      head: ['Platform', 'Node.js requirement', 'Recommended compiler', 'Minimum free disk'],
+      head: ['Platform', 'Node.js requirement', 'Recommended compiler', 'Estimated disk use'],
       rows: [
-        ['Windows 10 / 11 (x64)', 'Bundled private runtime option', 'Private MiKTeX', '~1.5 GB (MiKTeX) – 8 GB (Full TeX Live)'],
-        ['macOS (Apple Silicon / Intel)', 'Bundled private runtime option', 'MacTeX or private TinyTeX', '~1.2 GB (TinyTeX) – 6 GB (MacTeX)'],
+        ['Windows 10 / 11 (x64)', 'Private runtime download', 'Private MiKTeX', '~1.5 GB (MiKTeX) – 8 GB (Full TeX Live)'],
+        ['Windows ARM64', 'Node.js with npm', 'Portable TeX Live under x64 emulation', 'Varies by profile'],
+        ['macOS (Apple Silicon / Intel)', 'Private runtime download', 'MacTeX or private TinyTeX', '~1.2 GB (TinyTeX) – 6 GB (MacTeX)'],
         ['Linux (x64 / arm64)', 'Node.js 22.13+ & npm', 'System TeX Live or TinyTeX', '~1.0 GB (TinyTeX) – 7 GB (Full TeX Live)'],
       ],
     },
     callout: {
       type: 'note',
-      text: 'Your papers, citations, ZIP snapshots, and saved AI chat threads live outside the source bundle, so future upgrades and uninstalls never erase them.',
+      text: 'Back up important papers before maintenance. Remove everything permanently deletes local work, including saved conversations.',
     },
   },
   {
     id: 'install',
     group: 'Getting started',
     title: 'Step-by-step installation',
-    intro: 'Use the one-line command above for your detected OS, or download a platform ZIP archive from GitHub Releases and extract it to a writable folder you plan to keep.',
+    intro: 'Select your desktop platform above. The terminal installer uses the default paths below. For a manual installation, keep the extracted folder in a writable location.',
     steps: [
       'Run the one-line installer in PowerShell (Windows) or Terminal (macOS / Linux). Execution policy on Windows applies only to that single process.',
-      'Setup checks the latest release, downloads the verified archive, inspects every file against the SHA-256 manifest, and blocks symlink / Zip Slip paths.',
-      'If Node.js is absent or older than required, Setup offers an isolated private Node.js runtime without modifying any system Node or Git install.',
+      'The terminal installer downloads and verifies the platform release before extraction.',
+      'Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later with npm and glibc.',
       'Choose Install (prepare for later) or Install and run (verify compilers and launch immediately on http://127.0.0.1:2303).',
     ],
     paths: [
       ['Windows', 'C:\\Users\\<you>\\AppData\\Local\\Vezquill\\source'],
-      ['macOS', '~/Library/Application Support/Vezquill'],
-      ['Linux', '~/.local/share/vezquill'],
+      ['macOS', '~/Applications/Vezquill'],
+      ['Linux', '~/.local/share/Vezquill'],
     ],
     callout: {
       type: 'tip',
-      text: 'Manual ZIP route: extract the release archive, then run Vezquill Setup.cmd (Windows) or bash ./setup.sh (macOS / Linux).',
+      text: 'Extract the entire platform archive, including hidden files. Open Vezquill Setup.cmd on Windows or run bash ./setup.sh from the extracted folder on macOS or Linux.',
     },
   },
   {
@@ -372,11 +378,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       rows: [
         ['MiKTeX (Windows x64)', 'Recommended default on Windows', 'Yes — local catalog + fast installs', 'Grows as you compile'],
         ['TinyTeX', 'Compact macOS / Linux / Windows footprint', 'Yes — downloads needed styles', 'Core LaTeX built in'],
-        ['Full TeX Live / MacTeX', 'Air-gapped or heavy research machines', 'Most CTAN packages preinstalled', 'Complete offline coverage'],
+        ['Minimal TeX Live', 'Smaller initial setup', 'Yes, via tlmgr', 'Install dependencies before traveling'],
+        ['Full TeX Live', 'Frequent offline work', 'Most packages included', 'Test custom fonts and templates first'],
       ],
     },
     steps: [
-      'Open the local Dashboard → click the 3/3 engine chip or Settings → TeX & Appearance.',
+      'Open the engine panel on the dashboard and run Check engines. The count reflects available engines.',
       'Select Verify engine to run a real minimal PDF probe, and Check welcome packages to confirm core styles compile cleanly.',
       'Using an existing custom install? Expand Install or repair a TeX distribution, paste your absolute bin directory (e.g. /Library/TeX/texbin), and click Save directory and check.',
     ],
@@ -385,24 +392,27 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'server',
     group: 'Getting started',
     title: 'Launching, notifications & stopping',
-    intro: 'After installation finishes, Vezquill starts a detached background server bound strictly to loopback 127.0.0.1:2303—never exposed to your local network or the internet.',
+    intro: 'Launch Vezquill on the computer where it was installed. Open http://127.0.0.1:2303/ on that computer.',
     steps: [
       'Open Vezquill from your Desktop / Start Menu / macOS launcher shortcut. Your browser opens http://127.0.0.1:2303.',
       'Allow browser notifications on 127.0.0.1:2303 if you want alerts when long compiles finish or need package approval.',
-      'When idle with no open browser tabs for 25 continuous minutes, the background daemon shuts down automatically to free memory.',
-      'To stop immediately, click the Power (Stop server) icon in the Dashboard top bar between 3/3 and Settings to trigger the graceful 5-second shutdown.',
+      'The Windows background launcher can stop the server after 25 minutes without open tabs.',
+      'Save your work in every tab and choose Stop server. After five seconds Vezquill tries to close its own tab. If your browser keeps it open, close it manually.',
     ],
   },
   {
     id: 'first-paper',
     group: 'Writing',
     title: 'First paper & keyboard shortcuts',
-    intro: 'Click + New paper inside the Dashboard dock (or Import ZIP to bring in an existing Overleaf project). Every action works with keyboard shortcuts:',
+    intro: 'Choose New paper on the dashboard or Import ZIP for an existing project. These shortcuts work in the editor.',
     table: {
       head: ['Shortcut (Win / Linux)', 'macOS', 'Action'],
       rows: [
         ['Ctrl + Enter', '⌘ + Enter', 'Compile active paper and refresh PDF preview'],
-        ['Ctrl + K', '⌘ + K', 'Open Workspace Navigator (Files, Outline, AI Chats)'],
+        ['Ctrl + K', '⌘ + K', 'Open the command palette'],
+        ['Ctrl + P', 'Command + P', 'Find a project file'],
+        ['Ctrl + Shift + S', 'Command + Shift + S', 'Search across the project'],
+        ['Ctrl + Shift + M', 'Command + Shift + M', 'Toggle Problems'],
         ['Ctrl + F', '⌘ + F', 'Find & Replace with one-click clear buttons'],
         ['Ctrl + Shift + F', '⌘ + Shift + F', 'Format LaTeX source indentation cleanly'],
         ['Alt + Shift + Z', '⌥ + Shift + Z', 'Toggle Zen writing mode with optional word goal'],
@@ -415,11 +425,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'editor-qol',
     group: 'Writing',
     title: 'Multi-file tabs, math preview & table paste',
-    intro: 'Configure each writing helper to Auto, On-demand, or Off inside Settings → Editor:',
+    intro: 'Adjust writing helpers in Settings under Editor & Productivity.',
     steps: [
       'Multi-file tabs: open .tex, .bib, .sty, and chapter files side by side with active outline jumping.',
       'Inline KaTeX math preview: hover or place your cursor inside an equation to inspect rendered math without recompiling the whole document.',
-      'Smart table paste: copy cells directly from Excel, Google Sheets, CSV, or HTML and paste straight into LaTeX tabular or booktabs syntax.',
+      'Paste spreadsheet cells to see a table suggestion. Choose standard rules or booktabs. Undo restores the original paste. LaTeX source stays unchanged.',
       'Offline English spellcheck: highlights prose typos using a bundled dictionary while automatically skipping LaTeX commands and math spans.',
       'Quick-AI pill & Problems panel: select text for a focused inline prompt, or click Fix with Assist directly on any compiler error.',
     ],
@@ -428,24 +438,25 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'finder',
     group: 'Writing',
     title: 'Documents Finder & folders',
-    intro: 'Manage all papers inside the unified Documents modal (top-right Documents button or dock folder icon):',
+    intro: 'Open Documents to browse the library. Dashboard searches carry over when you open more results.',
     steps: [
       'Default List view or Grid view with single-click select, double-click open, and Ctrl/⌘ multi-select.',
       'Create nested folders, customize accent tags with the HEX / RGB / HSL color picker, and toggle Folders on top.',
       'Use inline Move to dropdowns, Favorites, Archived, and full Recycle bin restoration for both papers and folders.',
-      'All modified timestamps share a single consistent date format (e.g. Dec 27, 2026) across every view.',
+      'Columns shows details below the preview. Gallery shows them on the left. Scroll the first page to inspect it or click it for Quick Look.',
+      'Press Space on a selected paper for Quick Look. Compile the full paper to replace the sample cover. Chapter builds leave the full preview intact.',
     ],
   },
   {
     id: 'packages',
     group: 'Compilation',
     title: 'Missing package recovery & diagnostics',
-    intro: 'Vezquill scans every declared \\usepackage and missing font encoding file in batches of ten before failing a build.',
+    intro: 'When compilation reports missing files, Vezquill checks declared styles in the main preamble in batches of ten. The log can also reveal missing font metrics and encodings.',
     steps: [
       'Unique CTAN / MiKTeX / TeX Live match: starts a visible 10-second auto-install countdown so you can cancel if desired.',
       'Multiple candidate packages: pauses cleanly and lets you pick the exact package explicitly.',
-      'Diagnostics show SyncTeX, BibTeX, and Biber availability alongside resolved binary paths and recent compile timings.',
-      'Disable auto-install anytime under Settings → TeX & Appearance if you prefer strictly manual approval.',
+      'After installation Vezquill checks the files and retries compilation. If a file has no match, look in the original template for custom classes and styles.',
+      'For manual approval, turn off automatic installation under Settings > TeX Engines & Appearance > Packages & notifications.',
     ],
   },
   {
@@ -454,7 +465,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'SyncTeX bidirectional PDF navigation',
     intro: 'Vezquill compiles with SyncTeX coordinate maps enabled so navigating long theses stays effortless.',
     steps: [
-      'Ensure you have not added -synctex=0 to custom build flags.',
+      'Select a source line and run Show source line in PDF from the command palette. Recompile if the navigation map was cleared or replaced.',
       'Ctrl/⌘ + Click any paragraph, theorem, or equation in the PDF preview to focus the exact source line.',
       'Use Editor only / Split view / PDF only and custom zoom percentage popovers without losing your scroll position.',
     ],
@@ -463,11 +474,11 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'backups',
     group: 'Protection',
     title: 'Scheduled ZIP backups & snapshots',
-    intro: 'Automatic ZIP backups are enabled by default and save every 5 minutes locally without overwriting manual archives.',
+    intro: 'Snapshots keep earlier revisions on the project drive. Scheduled ZIP exports are optional and require a destination folder.',
     steps: [
-      'Open Tools in the Dashboard dock to check backup status, toggle scheduled backups on/off, or click Snapshot now for an immediate archive.',
-      'Restore accidentally deleted drafts from Recycle bin (retained safely for 30 days) or re-import any saved .zip snapshot.',
-      'Before major upgrades or uninstalls, Vezquill flushes pending writes and keeps your personal papers directory intact.',
+      'Choose a snapshot interval in Settings > Backups & Storage. Use snapshot history to recover an earlier revision.',
+      'In Tools, enable ZIP Backups and choose a separate folder in a supported browser. The first backup runs immediately. Keep the tab open and check the schedule after a reload.',
+      'Scheduled ZIPs include saved sources and assets for active and archived papers. They exclude reviews, history and deleted papers. Use Import ZIP for an export or Documents > Recycle bin for a discarded paper.',
     ],
   },
   {
@@ -478,12 +489,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Local models: start LM Studio or Ollama on your computer. Vezquill discovers available models automatically inside Assist Settings and remembers your choice.',
       'Ask vs Edit source: Ask mode explains concepts; Edit mode proposes focused inline diffs for review before changing your file.',
-      'Saved vs Temporary: toggle each chat thread individually. Saved threads persist in your OS app-data chat-history folder outside source/projects—surviving upgrades, reinstalls, and paper deletions.',
+      'Saved conversations persist on disk. Temporary conversations stay out of saved history. Remove everything also deletes saved chats.',
       'Two-pane AI Chat History modal: filter by This paper / All papers, search, filter provider, pin, rename inline, copy individual messages, or resume older threads.',
     ],
     callout: {
       type: 'important',
-      text: 'Cloud AI providers receive only the source snippet you approve. Check the live source-sharing preview inside Assist Settings anytime.',
+      text: 'Check the sharing preview before sending. Cloud providers receive your prompt and any included context, source or reference images.',
     },
   },
   {
@@ -494,17 +505,17 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Open Assist Settings → Web research to launch the OS-aware graphical Crawl4AI setup guide.',
       'Choose either the isolated private AppData Python/uv/Chromium runtime or the official Crawl4AI Docker container (/health + /md).',
-      'Tokens generate only after readiness checks pass, with reveal/copy controls. Note that Docker installs live at OS level and are not removed by Vezquill uninstall.',
+      'Run Re-check to confirm the bridge responds. Keep the token private. Independently installed Docker environments remain after uninstall.',
     ],
   },
   {
     id: 'settings-menus',
     group: 'Customization',
     title: 'Global Settings, accents & right-click menus',
-    intro: 'Press Settings inside the Dashboard top bar or Tools popover to customize all 5 unified tabs live:',
+    intro: 'Open Settings on the dashboard and search by section name.',
     steps: [
       'TeX & Appearance: switch between all 9 dynamic workspace accents (amber, slate, cyan, emerald, crimson, violet, blue, sage, rose), default engine, custom SVG cursor, and package recovery.',
-      'AI & History / Editor / Backups: manage chat history persistence, streaming timeout (10 min default), spellcheck, table paste, and snapshot interval.',
+      'AI Assistant & History controls saved conversations and timeouts. Editor & Productivity covers writing helpers. Backups & Storage controls snapshots and preview cleanup.',
       'Right-click controls: native browser context menus are replaced with themed keyboard-navigable menus across 7 configurable zones.',
     ],
   },
@@ -512,65 +523,68 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'updates-uninstall',
     group: 'Protection',
     title: 'Updates, repair & safe uninstall',
-    intro: 'Vezquill checks numbered builds even inside the same release version (e.g., v2.0.10 Build 6) and protects your data during every update or removal.',
+    intro: 'Save open edits and back up important work before maintenance. Two installations can have the same version but different build numbers.',
     steps: [
       'Updates: open Tools → Updates & repair. Dashboard self-updates display a live progress card with a 90-second refresh countdown and reconnect automatically after restart.',
       'Uninstall: click Tools → Uninstall Vezquill to launch the visible removal terminal. After you confirm stopping the server, a 15-second tab countdown gives you time to copy the manual fallback command.',
       'Confirm permanent removal by typing exact uppercase DELETE (lowercase is rejected to prevent accidents).',
-      'Manual fallback command: node scripts/maintenance/removal-menu.cjs from your install folder.',
+      'If no terminal opens, stop the server and run Vezquill Setup.cmd on Windows or bash ./setup.sh --uninstall on macOS or Linux from the installation folder.',
     ],
     callout: {
       type: 'note',
-      text: 'Your saved papers and local AI chat history remain preserved across updates, reinstalls, and uninstalls unless you explicitly choose to delete them.',
+      text: 'Choose Uninstall and keep my work to preserve papers and saved chats. Remove everything deletes them permanently. Cancel leaves the installation unchanged.',
     },
   },
 ];
 
 export const FAQS: FaqItem[] = [
   // Install
-  { q: 'PowerShell blocks the Windows installer or shows an execution-policy error', cat: 'Install', a: 'Use the exact one-line command from the Install dialog or User Guide. Its -ExecutionPolicy Bypass flag applies only to that single PowerShell process and does not change your permanent Windows security policy.' },
-  { q: 'Windows long-path (MAX_PATH) or interrupted ZIP extraction', cat: 'Install', a: 'Upgrade to v2.0.8 or newer and re-run the bootstrap command—extraction handles long nested node_modules paths and resumes interrupted setups automatically without erasing saved papers.' },
-  { q: 'Where does Vezquill install on macOS, and how do I open it again?', cat: 'Install', a: 'Standard macOS installs keep the launcher, papers, saved AI chats, and private tools together under ~/Applications/Vezquill/. If macOS prompts about an unidentified launcher script, open it through right-click → Open or run bash ./setup.sh from Terminal.' },
+  { q: 'PowerShell blocks the Windows installer or shows an execution-policy error', cat: 'Install', a: 'Check the exact message. If Windows Security reports a threat, stop and review Protection history. For a managed computer, ask your administrator about approved installation options.' },
+  { q: 'Windows long-path (MAX_PATH) or interrupted ZIP extraction', cat: 'Install', a: 'Rerun the installer after an interruption. For manual extraction, use a short writable path and extract the entire archive. Back up existing papers before changing folders.' },
+  { q: 'Where does Vezquill install on macOS, and how do I open it again?', cat: 'Install', a: 'Open Vezquill from Spotlight or ~/Applications/Vezquill/Vezquill.app. A manual installation stays in the folder where you extracted it.' },
   { q: 'What are the Linux prerequisites if there is no private Node option?', cat: 'Install', a: 'Linux requires Node.js 22.13 or later with npm and glibc (x64 or ARM64). Install Node via your package manager or nvm, extract the Linux archive to a writable folder, and run bash ./setup.sh.' },
 
   // Engines
   { q: 'TeX engine shows Unavailable after installation', cat: 'Engines', a: 'Open Settings → TeX & Appearance (or click the 3/3 engine chip) and run Check engines. If TeX Live, MacTeX, or MiKTeX is in a custom directory, paste the absolute bin path (/Library/TeX/texbin on macOS or C:\\texlive\\2026\\bin\\windows on Windows) and click Save directory and check.' },
   { q: 'Detected vs Verified — why does setup compile a test PDF?', cat: 'Engines', a: 'A compiler binary sitting on PATH can still fail due to missing format files or permissions. Vezquill compiles a real minimal test PDF (and checks welcome packages) so you know pdfLaTeX, XeLaTeX, and LuaLaTeX genuinely work before you start writing.' },
-  { q: 'When should I switch between pdfLaTeX, XeLaTeX, and LuaLaTeX?', cat: 'Engines', a: 'Use pdfLaTeX for standard papers and fastest compiles. Choose XeLaTeX for system OpenType/TrueType fonts (fontspec) and multilingual Unicode scripts. Choose LuaLaTeX for advanced Lua scripting, microtype features, and very large TikZ/PGF plots.' },
-  { q: 'MiKTeX vs TinyTeX vs Full TeX Live — which should I pick?', cat: 'Engines', a: 'On Windows x64, private MiKTeX is recommended (~1.5 GB initial, installs missing styles on demand). TinyTeX is the lightest option on macOS and Linux (~1.0–1.2 GB). Choose Full TeX Live or MacTeX (~6–8 GB) if you work offline frequently and want most CTAN packages preinstalled.' },
+  { q: 'When should I switch between pdfLaTeX, XeLaTeX, and LuaLaTeX?', cat: 'Engines', a: 'Follow the template instructions first. Start with pdfLaTeX for conventional articles. Use XeLaTeX or LuaLaTeX for fontspec and system fonts. Compilation speed depends on hardware, content and required passes.' },
+  { q: 'MiKTeX vs TinyTeX vs Full TeX Live — which should I pick?', cat: 'Engines', a: 'Choose private MiKTeX on Windows x64 or TinyTeX for a small setup on supported desktops. Windows ARM64 offers TeX Live under x64 emulation. Full TeX Live includes many packages for offline work. Compile once online to check fonts and dependencies.' },
 
   // Packages
+  { q: 'Why is a TinyTeX or TeX Live search slow?', cat: 'Packages', a: 'Vezquill checks local mappings first. Other files may require a repository search, especially on first use. If the manager reports a different TeX Live year, use a matching repository or upgrade the distribution.' },
   { q: 'Compilation fails on a missing .sty or font encoding file (like 8r.enc)', cat: 'Packages', a: 'Vezquill scans declared styles in your preamble in batches of ten and recognizes wrapped font metric and encoding errors such as 8r.enc. Unique matches start a 10-second auto-install countdown with Install now and Cancel countdown controls.' },
   { q: 'Why did package recovery pause instead of installing automatically?', cat: 'Packages', a: 'When multiple packages match a filename, or when a filename is absent from the local catalog, Vezquill pauses so you choose explicitly. On online TeX Live searches, Vezquill also warns you if GPG is missing and repository signatures cannot be verified.' },
   { q: 'Can I turn off automatic package installation?', cat: 'Packages', a: 'Yes. Open Settings → TeX Engines & Appearance → Packages & notifications and disable automatic installation so every download requires manual approval. Only compile trusted LaTeX documents.' },
 
   // Compilation
-  { q: 'Why does the website Live Demo fail on tikz-cd or pgfplots?', cat: 'Compilation', a: 'The public website demo runs inside a lightweight browser TeXLive worker with core packages only and a 12,000-character / 5-page limit. Install Vezquill locally to install full CTAN packages and compile natively with zero demo caps.' },
-  { q: 'SyncTeX click jumps to the wrong line or does nothing', cat: 'Compilation', a: 'Make sure synctex is listed as detected in Tools → Diagnostics & storage, and remove any -synctex=0 flag from custom compile options. Recompile once to regenerate a fresh .synctex.gz coordinate map.' },
+  { q: 'Why does the website Live Demo fail on tikz-cd or pgfplots?', cat: 'Compilation', a: 'The browser demo has a limited package set, a 12,000-character limit and a five-page limit. Download the source and open it in the desktop workspace for additional packages.' },
+  { q: 'SyncTeX click jumps to the wrong line or does nothing', cat: 'Compilation', a: 'Compile the full paper again, then Ctrl-click or Command-click the PDF. Clearing caches or compiling in another tab can replace the navigation map. Check diagnostics for SyncTeX availability.' },
   { q: 'Why are -shell-escape or raw file-I/O commands restricted?', cat: 'Compilation', a: 'For safety, Vezquill compiles without -shell-escape and restricts dangerous TeX primitives, execution time, and output size. While this is not an OS-level sandbox, it guards against accidental unsafe commands inside downloaded papers.' },
   { q: 'Citations or bibliography show [?] instead of numbers', cat: 'Compilation', a: 'Confirm BibTeX or Biber is detected under Engine diagnostics, check that your .bib filename matches \\bibliography{...} or \\addbibresource{...}, and recompile so the bibliography pass runs after LaTeX resolves citation keys.' },
 
   // Workspace
-  { q: 'Local port 2303 is already in use or the browser cannot connect', cat: 'Workspace', a: 'An earlier Vezquill session may still be running in the background. Click the Power (Stop server) icon in the Dashboard top bar for a graceful 5-second shutdown, or wait for automatic idle shutdown after 25 continuous minutes with no open browser tabs.' },
+  { q: 'Why is the cover different from my PDF?', cat: 'Workspace', a: 'A new paper uses a sample cover. Compile the full document to capture its first page. A chapter preview will not replace the full cover. If the cached PDF was cleared, recompile to use Quick Look.' },
+  { q: 'How do I browse papers without opening the editor?', cat: 'Workspace', a: 'Open Documents and select a paper. Use Columns or Gallery to scroll the preview and inspect file details. Press Space for Quick Look or double-click to open the editor.' },
+  { q: 'Local port 2303 is already in use or the browser cannot connect', cat: 'Workspace', a: 'Open http://127.0.0.1:2303/ on the same computer. If your dashboard appears, use that session or save your work and choose Stop server before relaunching. If a different app appears, check which program owns the port.' },
   { q: 'Browser notifications are blocked during background compiles', cat: 'Workspace', a: 'The Dashboard displays a browser notification permission guide on 127.0.0.1:2303 until allowed. Open your browser site permissions for 127.0.0.1:2303 and set Notifications to Allow. In-app status banners still show even if OS notifications are turned off.' },
-  { q: 'Why do I see a "Made for larger screens" message on my phone?', cat: 'Workspace', a: 'Vezquill binds strictly to local desktop loopback (127.0.0.1:2303) and is designed for keyboard and split-pane desktop/tablet screens. The phone notice keeps accidental narrow views clean, while the public website Live Demo works comfortably on mobile.' },
+  { q: 'Why do I see a "Made for larger screens" message on my phone?', cat: 'Workspace', a: 'The desktop app requires Windows, macOS or Linux. Android phones and tablets, iPhones and iPads can use the public demo. A narrow desktop window may also show a warning. Widen it to see both panes.' },
 
   // AI & Web
-  { q: 'LM Studio or Ollama models do not appear in Vezquill Assist', cat: 'AI & Web', a: 'Start your local server first (LM Studio default port 1234 or Ollama port 11434), ensure loopback access is enabled, and reopen Assist Settings. Vezquill lists both running and installed Ollama models, prefers a running model, and cancels discovery cleanly when the panel closes.' },
+  { q: 'LM Studio or Ollama models do not appear in Vezquill Assist', cat: 'AI & Web', a: 'Start LM Studio or Ollama and open Assist settings. Check the endpoint and selected model. Assist keeps a valid previous selection, otherwise prefers a loaded model. An installed model may still need time to load.' },
   { q: 'AI replies time out or stop midway — do I lose the text?', cat: 'AI & Web', a: 'No. Assist separates waiting for the first token from active generation timeouts, restores per-provider saved timeouts when switching models, and keeps any partial generated text if a reply is interrupted.' },
   { q: 'What is the difference between Ask, Edit source, and Web research?', cat: 'AI & Web', a: 'Ask answers questions without modifying your file. Edit source proposes focused inline diffs you review before applying (clicking Compile accepts pending edits by design). Web research calls your local Crawl4AI bridge only when toggled on explicitly.' },
-  { q: 'Where is local AI chat history stored, and how do I use Temporary chats?', cat: 'AI & Web', a: 'Saved threads live in your personal OS app-data chat-history folder outside source/projects, so upgrades and uninstalls never erase them. Switch individual threads between Saved and Temporary right inside the composer, or turn off Save chat history globally in Settings → AI & History.' },
-  { q: 'Crawl4AI Docker setup asks for WSL on Windows or stays offline', cat: 'AI & Web', a: 'On Windows, Docker Desktop requires WSL 2 before running containers. Run wsl --install in an elevated terminal, reboot, start Docker Desktop, and return to Assist Settings → Web research. Remember: Docker lives at OS level and is not removed by Vezquill uninstall.' },
+  { q: 'Where is local AI chat history stored, and how do I use Temporary chats?', cat: 'AI & Web', a: 'Saved conversations live in a local chat-history folder. Choose Temporary for an unsaved thread or change the default in Settings > AI Assistant & History. Remove everything deletes saved conversations.' },
+  { q: 'Crawl4AI Docker setup asks for WSL on Windows or stays offline', cat: 'AI & Web', a: 'Check that Docker Desktop and the crawler container are running. If Docker requests WSL, complete its setup first. Then use Re-check in the Crawl4AI guide. Uninstalling Vezquill leaves independent Docker installations alone.' },
 
   // Data & Backups
-  { q: 'Does updating or uninstalling delete my papers or saved AI chats?', cat: 'Data & Backups', a: 'No. Your papers directory and saved AI chat-history folder sit outside the application source bundle and stay intact across updates, reinstalls, and uninstalls unless you explicitly choose permanent deletion.' },
-  { q: 'How do automatic ZIP backups and Recycle bin recovery work?', cat: 'Data & Backups', a: 'Automatic ZIP backups are enabled by default and save every 5 minutes locally without overwriting manual archives. Click Snapshot now under Tools for an instant backup. Deleted papers move safely to Recycle bin and can be restored or re-imported from any .zip snapshot.' },
+  { q: 'Does updating or uninstalling delete my papers or saved AI chats?', cat: 'Data & Backups', a: 'Managed updates and Uninstall and keep my work preserve papers and saved chats. Remove everything permanently deletes them, including archived and recycled work. Back up important data separately first.' },
+  { q: 'How do automatic ZIP backups and Recycle bin recovery work?', cat: 'Data & Backups', a: 'Local snapshots and ZIP exports are separate. Enable ZIP Backups in Tools and choose a destination. Keep the tab open. Use Download ZIP for a single paper. Restore discarded papers from Documents > Recycle bin before emptying it.' },
   { q: 'Can I use Vezquill completely offline?', cat: 'Data & Backups', a: 'Yes for editing, compilation (once your packages and fonts are installed), SyncTeX, offline English spellcheck, ZIP backups, and local AI (LM Studio or Ollama). Internet is used only for update checks, CTAN/MiKTeX/TeX Live downloads, DOI lookups, Git remotes, cloud AI, and Crawl4AI web research.' },
 
   // Updates & Removal
   { q: 'Why does the updater show a new build inside the same version number?', cat: 'Updates & Removal', a: 'Minor fixes ship as numbered builds inside the same release version (for example, v2.0.10 Build 6). The updater compares both version and build number, offers only SHA-256 verified platform archives, and checks that the downloaded archive matches its published build number.' },
   { q: 'Self-update finished — why is Refresh guarded for 90 seconds?', cat: 'Updates & Removal', a: 'Rebuilding the production Next.js bundle typically takes 45–120 seconds. Your Dashboard polls every 1.5 seconds and reloads automatically once the restarted server responds; the manual Refresh button unlocks after 90 seconds as a fallback.' },
-  { q: 'How do I uninstall Vezquill cleanly (or manually if needed)?', cat: 'Updates & Removal', a: 'Open Tools → Uninstall Vezquill to launch the visible removal terminal and keep its completion summary on screen for 5 seconds. For manual removal, run node scripts/maintenance/removal-menu.cjs from your install folder and type exact uppercase DELETE to confirm.' },
+  { q: 'How do I uninstall Vezquill cleanly (or manually if needed)?', cat: 'Updates & Removal', a: 'Choose Uninstall Vezquill in the dashboard. If no setup window appears, copy the fallback command before the tab closes. Run it after the server stops. Choose whether to keep work or remove everything. Only permanent removal requires uppercase DELETE.' },
 ];
 
 export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTemplateMeta> = {
@@ -601,6 +615,8 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 };
 
 export const VERSION_OPTIONS = [
+  currentRelease,
+  "v2.0.10 \u00b7 Build 7",
   'v2.0.10 · Build 6',
   'v2.0.10 · Build 5',
   'v2.0.10 · Build 4',
@@ -641,166 +657,230 @@ export const ENGINE_OPTIONS = [
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
-    version: 'v2.0.10 · Build 6',
-    date: 'Dec 27, 2026',
+    version: currentRelease,
+    date: 'Dec 28, 2026',
     badge: 'Latest',
     items: [
-      'Redesigns the public website with a scroll-morphing Liquid Glass header, interactive Live Demo with browser TeXLive + PDF.js preview, 5-scene local architecture showcase, 14-section User Guide, searchable FAQs with server-rendered open GitHub issues, and dedicated legal pages (/license, /privacy, /terms).',
-      'Redesigns the local Dashboard with real compiled PDF Page-1 thumbnail previews, scoped paper caps, floating dock Tools popover with dedicated Liquid Glass maintenance modals, and Finder polish.',
-      'Adds shared FLIP sliding-pill motion primitives, live-tinted custom SVG cursors (with system cursor toggle in Settings), and strict desktop right-click protection across public and local surfaces.',
+      'Browse papers in Columns or Gallery. Gallery shows the main file, compiler, size and modification time beside a scrollable first page. Columns puts those details below the page.',
+      'Press Space to open Quick Look for a full PDF. Chapter builds leave the dashboard cover intact. Failed thumbnail uploads retry, and papers without a preview use a sample cover.',
+      'New libraries start with Research, Lectures and Journals folders. Search carries into Documents, and folder colors and context menus stay within the window.',
+      'Settings has a section filter. Keyboard navigation reaches dock panels, short screens can scroll the Tools menu, and compact PDF controls keep extra actions in reach.',
+      'Updated accent cursors in Documents and the workbench. Stop and uninstall screens show separate countdowns for closing the current tab.',
+      'The website preloads navigation destinations. The live demo can hide its project sidebar, and mobile installation prompts direct readers to a desktop computer.',
     ],
   },
   {
-    version: 'v2.0.10 · Build 5',
-    date: 'Dec 26–27, 2026',
+    version: 'v2.0.10 \u00b7 Build 7',
+    date: 'Dec 27, 2026',
     badge: 'Released',
+    changes: 'compare/8a9823ca6be4241cbde456165ae42ac3ee087e2b...eff9a1d3c4316fa4811b3f7facb7163dc548dcd2',
     items: [
-      'Checks all declared LaTeX styles in the main preamble in batches of ten and recommends private MiKTeX on Windows x64 (f7b777d).',
-      'Guides local dashboard users through browser notification permission on port 2303 (8e73740).',
-      'Broadens dependency recovery, detects missing font encodings such as 8r.enc, distinguishes multiple matches from missing catalog entries, and shortens the package countdown to 10 seconds (a4d3eb2, df3363b).',
-      'Stabilizes local AI discovery (reports running + installed Ollama models, cancels discovery on close), remembers valid selections, distinguishes first-reply wait from generation timeouts, and preserves partial text (a4d3eb2).',
+      'Improved contrast on primary actions and made search focus easier to see across the dashboard and Documents.',
+      'Adjusted the background illustration, Settings panels and confirmation dialogs for more legible text.',
+      'Kept desktop navigation visible at intermediate widths and corrected the live demo split between source and PDF.',
     ],
   },
   {
-    version: 'v2.0.10 · Build 4',
+    version: 'v2.0.10 \u00b7 Build 6',
+    date: 'Dec 27, 2026',
+    badge: 'Released',
+    changes: 'compare/f7b777de8631c319ec83f848ebd660084bd63121...8a9823ca6be4241cbde456165ae42ac3ee087e2b',
+    items: [
+      'Rebuilt the website around an editable LaTeX demo, an illustrated walkthrough, a user guide and searchable FAQs.',
+      'Recent papers show first-page PDF thumbnails. The dashboard dock groups engine checks, backups, storage and maintenance tools.',
+      'Added animated selection indicators and accent-colored cursors. Settings can switch back to system cursors.',
+      'The uninstall screen waits 15 seconds before trying to close the tab. Mistyped permanent removal confirmations can be retried.',
+    ],
+  },
+  {
+    version: 'v2.0.10 \u00b7 Build 5',
+    date: 'Dec 26-27, 2026',
+    badge: 'Released',
+    changes: 'compare/9e92fe96ac99234767921060b1608184c533068b...f7b777de8631c319ec83f848ebd660084bd63121',
+    items: [
+      'Checks every declared style in the main preamble in batches of ten. Windows x64 setup recommends private MiKTeX.',
+      'Recognizes missing font encodings such as 8r.enc. The package dialog distinguishes multiple matches from missing catalog entries and counts down for ten seconds before eligible installs.',
+      'The local dashboard explains how to enable background alerts for compilation and package choices.',
+      'Assist remembers available models, favors loaded models when possible and cancels discovery when closed. Separate timeouts cover the first reply and later generation, preserving partial answers.',
+    ],
+  },
+  {
+    version: 'v2.0.10 \u00b7 Build 4',
     date: 'Dec 26, 2026',
     badge: 'Released',
+    changes: 'compare/630ec9576be8f629d7bedd1cff981fba6e9548f7...9e92fe96ac99234767921060b1608184c533068b',
     items: [
-      'Runs TinyTeX and TeX Live file probes in parallel with a bundled 122-filename index for faster first-use searches (f9311bf).',
-      'Recognizes freshly written Windows catalogs across filesystem and JS clock precision (9e92fe9).',
-      'Updates parse5 to 8.1.1 (GHSA-wp8c-jm64-5g84), surfaces missing-GPG warnings on online searches, keeps the uninstall summary visible for 5 seconds, and verifies Windows recovery and removal (fae2837).',
+      'TinyTeX and TeX Live check files in parallel and consult a bundled index of 122 common filenames before contacting a repository.',
+      'Fixed a timestamp comparison that could cause Windows to reject a newly cached catalog.',
+      'Package searches report missing GPG verification. Updated the parse5 HTML parser to 8.1.1.',
+      'Added a five-second completion summary to the Windows uninstall flow.',
     ],
   },
   {
-    version: 'v2.0.10 · Build 3',
+    version: 'v2.0.10 \u00b7 Build 3',
     date: 'Dec 26, 2026',
     badge: 'Released',
+    changes: 'compare/9bbc319ebe6e6537f7db9887f7fe947bf5429e6e...630ec9576be8f629d7bedd1cff981fba6e9548f7',
     items: [
-      'Caches recent local TeX catalogs, batches unresolved filenames into one search, triggers recovery on wrapped font metric errors, streams installs, and adds timed compile countdown controls with background notifications (630ec95).',
-      'Stop server attempts to close the current tab after five seconds where supported by the browser (630ec95).',
+      'Combined unresolved filenames into one TeX Live search and cached recent catalog results. Recovery also recognizes font metric errors split across log lines.',
+      'The package dialog streams installation progress and offers a countdown, immediate installation or cancellation. Ambiguous matches pause for a choice.',
+      'Background alerts report completed builds, failures and package decisions. Stop server waits five seconds before asking the browser to close the current tab.',
     ],
   },
   {
-    version: 'v2.0.10 · Build 2',
+    version: 'v2.0.10 \u00b7 Build 2',
     date: 'Dec 26, 2026',
     badge: 'Released',
+    changes: 'compare/c5b68b304e3f8705c7b4fa80a581a7fac48a42f3...9bbc319ebe6e6537f7db9887f7fe947bf5429e6e',
     items: [
-      'Adds numbered release build comparison inside the same version tag and verifies each archive matches its published build number (9bbc319).',
+      'The dashboard compares numbered builds within the same version. A newer build can appear as an update even when both versions read 2.0.10.',
+      'The updater checks the platform archive against its checksum and the advertised build number before switching installations.',
     ],
   },
   {
-    version: 'v2.0.10 · Build 1',
+    version: 'v2.0.10 \u00b7 Build 1',
     date: 'Dec 21, 2026',
     badge: 'Released',
+    changes: 'compare/ffdb00794dd927cba7a2d947c3671521d05eb7b8...c5b68b304e3f8705c7b4fa80a581a7fac48a42f3',
     items: [
-      'Adds contributor guides and .github/ISSUE_TEMPLATE/ forms, renames workspace docs, and retires hosted Windows/macOS CI installer tests (8f72ed3, d5aa414).',
-      'Removes the Vezquill mirror dependency in favor of official private compiler setups—MiKTeX portable installer on Windows, plus TinyTeX and TeX Live (8e355c2, 3646c8c).',
-      'Keeps managed macOS installs inside ~/Applications/Vezquill/ with Finder and dashboard uninstall access (974ac14).',
-      'Ships SHA-256 verified dashboard updates, chat-import conflict preservation, slow MiKTeX download recovery, and Windows uninstall handoff/cleanup (c7cb375, c5b68b3).',
+      'Managed compiler setup uses official sources for portable MiKTeX, TinyTeX and TeX Live. Slow MiKTeX downloads get more time to finish.',
+      'Managed Mac installations keep tools and application files together under ~/Applications/Vezquill. Uninstall is available through Finder and the dashboard.',
+      'Dashboard updates require a verified platform release. Reinstallation preserves existing papers and keeps conflicting chat histories separate.',
+      'Improved the Windows uninstall terminal handoff, shortcut removal and cleanup of owned folders.',
     ],
   },
   {
     version: 'v2.0.9',
-    date: 'Dec 20–21, 2026',
+    date: 'Dec 20-21, 2026',
     badge: 'Released',
+    changes: 'compare/c27bffb5fff435dc75f03117e27bf0bb128ecef8...ffdb00794dd927cba7a2d947c3671521d05eb7b8',
     items: [
-      'Adds resumable setup, startup verification, workspace safeguards, macOS launcher, LaTeX paste protection, and refreshed QA results (ac74054–3ebd25e).',
-      'Separates developer tests and tooling from platform-specific Windows, macOS, and Linux distribution archives (41979ba, 8e63cca).',
-      'Unifies uninstall choices and explicit permanent-removal confirmation across Windows, macOS, and Linux (ffdb007).',
+      'Windows setup can resume partial Node.js downloads and recover missing setup files. The launcher checks recorded files before startup.',
+      'Managed updates test the replacement server on a temporary local port and restore the previous build if startup fails.',
+      'Added a Mac launcher for Finder and Spotlight. Platform downloads omit developer tests and installers for other operating systems.',
+      'Uninstall offers to keep work, remove everything or cancel. Permanent deletion requires typing DELETE.',
+      'Pasted LaTeX stays intact. Spreadsheet data can become a table with standard rules or booktabs, and Undo restores the original paste.',
     ],
   },
   {
     version: 'v2.0.8',
-    date: 'Dec 17–19, 2026',
+    date: 'Dec 17-19, 2026',
     badge: 'Released',
+    changes: 'compare/81f78c247a7e250d5cc45eb9c91f2e5cf05177d6...c27bffb5fff435dc75f03117e27bf0bb128ecef8',
     items: [
-      'Comprehensive security hardening pass (SEC-01..SEC-32) and clean Vezquill rebranding across scripts and UI (a9d26a1).',
-      'Fixes Windows long-path (MAX_PATH) ZIP extraction and interrupted bootstrap recovery (c27bffb).',
+      'Windows setup handles longer ZIP paths and can resume after an interrupted bootstrap.',
+      'Added archive checks, compiler directory validation and limits on reading workspace data. Maintenance tools check process identity before acting.',
+      'Updated installer and application branding.',
     ],
   },
   {
     version: 'v2.0.7',
-    date: 'Dec 16–17, 2026',
+    date: 'Dec 16-17, 2026',
     badge: 'Released',
+    changes: 'compare/9f3771a9b56088f7eb7cdcd4f6657d2aa1c2c8b0...81f78c247a7e250d5cc45eb9c91f2e5cf05177d6',
     items: [
-      'Refines Crawl4AI Web research, Finder views, Assist layout, and workspace UX (85bccbc).',
-      'Sets fixed Assist width to 20.5% (320–360px) and fixes update progress card margin (609c89d, 81f78c2).',
+      'Crawl4AI can check whether the local research bridge is ready and generate a token for setup.',
+      'Documents gained folder color controls in HEX, RGB and HSL, a folders-first toggle and an updated Move to menu.',
+      'The editor remembers split proportions during a server session. PDF zoom supports custom percentages, and paired environment tags can be renamed together.',
+      'Adjusted the Assist panel width and separated engine checks from general Settings.',
     ],
   },
   {
     version: 'v2.0.6',
-    date: 'Dec 15–16, 2026',
+    date: 'Dec 15-16, 2026',
     badge: 'Released',
+    changes: 'compare/3629d5a9b745af5c23f690054d390934b08ad140...9f3771a9b56088f7eb7cdcd4f6657d2aa1c2c8b0',
     items: [
-      'Adds persistent local AI chat history outside source/projects, Strict Desktop context menus, unified Global Settings, and the Editor QoL suite (e2e1121).',
-      'Hardens AI system prompts, fixes OS chat-history storage, and ships Desktop Finder Documents UI, 1-line Assist header, and graphical Crawl4AI setup (7c3ce08, de9493a).',
-      'Adds live self-update progress card, visibility reconnect, and cleans Vercel traces (9f3771a).',
+      'Assist saves conversations locally outside paper folders. The setup guide explains how to connect Crawl4AI for optional web research.',
+      'Added shared Settings, desktop context menus and a Finder-style Documents window.',
+      'Dashboard updates show progress and reconnect when the browser tab becomes visible again.',
     ],
   },
   {
     version: 'v2.0.5',
-    date: 'Dec 14–15, 2026',
+    date: 'Dec 14-15, 2026',
     badge: 'Released',
+    changes: 'compare/9c1607242f726ce5d21041da5e361180cd319d0b...3629d5a9b745af5c23f690054d390934b08ad140',
     items: [
-      'Ships shared workspace controls, Document Manager with Recycle bin, Finder folders, accent-aware editor, and same-tab dashboard navigation (2225219–523cef0).',
-      'Adds Undici AI timeout bypass, Find & Replace clear buttons with dynamic >=1000-match padding, Paper Review overflow fix, SyncTeX sourceFile compatibility, and hardened port probes (e662c22–d2b9650).',
-      'Introduces Clack ConPTY CLI TUI with single hero banner, calm TeX check, detached background launcher, Defender-clean engine picker, safe modified-settings uninstall, and same-version main fix updates (5602f77–3629d5a).',
+      'Organize papers in folders, drag them between locations, restore deleted projects or empty the recycle bin. Duplicate names use numbered copies.',
+      'Added readable diagnostics, shared controls and accent-aware editor styling. The editor logo returns to the dashboard in the same tab.',
+      'Assist streams local replies. Find and Replace handles narrow panes and large result counts, and review notes stay inside their panel.',
+      'Package recovery shows search, installation and verification steps. Corrected source navigation for SyncTeX results.',
+      'Reworked the terminal installer, background launch, port checks and restart after maintenance. Uninstall preserves modified settings.',
     ],
   },
   {
     version: 'v2.0.4',
     date: 'Dec 14, 2026',
     badge: 'Released',
+    changes: 'compare/f827b1c6e3994e485ed5b7149aa1d558843b6264...9c1607242f726ce5d21041da5e361180cd319d0b',
     items: [
-      'Recovers interrupted updates and saves, adds dashboard update checks and repair, verified release updates, and workbench web guides (33731b1, 3fc2f29).',
-      'Improves PDF navigation, grouped package recovery, privacy controls, scheduled ZIP backups, DOI citations, and academic writing tools (d800c4e–9c16072).',
+      'The website demo shares a draft across Write, Build and Refine. PDF controls respect page dimensions, and the public site stopped checking localhost in the background.',
+      'Added dashboard update checks and repair. Managed reinstall stages new files separately and recovers interrupted updates.',
+      'Organize projects with tags, favorites and archives. Schedule ZIP backups while the tab remains open and recover papers from the recycle bin.',
+      'Added DOI imports, bibliography checks and submission tools. SyncTeX connects source locations with the PDF, and related missing packages can be installed together.',
     ],
   },
   {
     version: 'v2.0.3',
-    date: 'Dec 12–13, 2026',
+    date: 'Dec 12-13, 2026',
     badge: 'Released',
+    changes: 'compare/55d408ec23af9b4e5ab6e52b8e0fec079afc9999...f827b1c6e3994e485ed5b7149aa1d558843b6264',
     items: [
-      'Renames Lemmata to Vezquill (af700a5), adds workspace locks and audit logging, verifies local presence, retries verified MiKTeX downloads, and automates missing-TeX lookups (af700a5–34508df).',
-      'Refreshes workspace design, explains storage privacy, compiles editable LaTeX demos in the browser, ships Apple Silicon/Intel macOS launchers and mobile demo, removes background localhost checks, and adds rollback-safe managed reinstalls (00494fa–634f59e).',
+      'Introduced the Vezquill name and local dashboard with recent papers, compiler status and storage privacy information.',
+      'The public website gained an editable browser LaTeX example and PDF preview.',
+      'Setup retries interrupted MiKTeX downloads and reuses verified archives. The editor looks up missing files and can refresh the MiKTeX catalog.',
+      'Prepared separate platform downloads and Mac launchers for Apple Silicon and Intel.',
     ],
   },
   {
     version: 'Lemmata milestone',
-    date: 'Oct 29 – Dec 11, 2026',
+    date: 'Oct 29 - Dec 11, 2026',
     badge: 'Archive',
+    changes: 'compare/bfe6bcfd15eede361653d6a911bcd4a476e76d56...55d408ec23af9b4e5ab6e52b8e0fec079afc9999',
     items: [
-      'Ships Lemmata local workspace (7bec197): retires Electron desktop installers (removes electron-builder.yml, desktop/, and .exe/.dmg release workflow), introduces bootstrap.ps1/.sh, adds scripts/crawl4ai-bridge.py, Instrument Sans & Pretendard local fonts, and Paper Review guide.',
-      'Simplifies README installation docs (ab0d034, 30c0404) and modernizes the public landing page showcase on Vercel with OS detection and CSRF/Sec-Fetch-Site proxy boundary fixes (bd92682–049beaa).',
-      'Upgrades setup with recorded uninstall ledger, MiKTeX portable lockfiles, concurrent paper save protection, interrupted save recovery, and conflict-safe reinstalls (a982d12–55d408e).',
+      'Moved from Electron installers to a local browser workspace with terminal setup. Added a local research bridge and Paper Review guidance.',
+      'Separated the public website from local project APIs and added platform-specific setup instructions.',
+      'Recorded installed tools for removal, protected concurrent saves and recovered interrupted writes. Conflicting edits can be kept as copies.',
     ],
   },
   {
-    version: 'v2.0.2 · TeXStudio Local',
+    version: 'v2.0.2 \u00b7 TeXStudio Local',
     date: 'Oct 11, 2026',
     badge: 'Archive',
+    changes: 'compare/2b0eb4b4e2385ea9f37529bd54990d6198556900...bfe6bcfd15eede361653d6a911bcd4a476e76d56',
     items: [
-      'Adds PNG/JPEG/WebP image references in TeX Sage with metadata stripping and local vision capability badges (bfe6bcf).',
-      'Sets Ask with No source as default, adds explicit source-sharing preview, encrypted API keys with random salt/IV, loopback session tokens, src/proxy.ts (replacing middleware.ts), and bounded compiler execution policy (bfe6bcf).',
+      'Added PNG, JPEG and WebP references to the assistant, with metadata removal and vision capability indicators.',
+      'Source sharing defaults to no document text. A preview shows the proposed selection before sending. Added local session checks and encrypted API key storage.',
     ],
   },
   {
-    version: 'v2.0.0 – v2.0.1 · TeXStudio Local',
+    version: 'v2.0.1 \u00b7 TeXStudio Local',
     date: 'Oct 11, 2026',
     badge: 'Archive',
+    changes: 'compare/196efa3ed858951677a7dd0aeadcac413309c692...2b0eb4b4e2385ea9f37529bd54990d6198556900',
     items: [
-      'Migrates from Express/HTML to Next.js 16.4.0 + React 19.3.0 (d7662e2) with refined PDF preview, TeX Sage AI editing, KaTeX, nspell English spellcheck, Git route, SyncTeX, and ZIP export; fixes 3s AI settings toast (fb1ba51).',
-      'Adds Electron desktop installers via electron-builder.yml (196efa3): Windows NSIS .exe, macOS Intel/Apple Silicon .dmg, desktop-release.yml CI, and one-command install.ps1/.sh.',
-      'Includes project and snapshot APIs in fresh checkouts (2b0eb4b), documents verified desktop releases (b79f91e), and deletes obsolete v1 Express files (-6,118 lines, 0b3b255).',
+      'Restored the project and snapshot APIs missing from fresh checkouts and added desktop release verification.',
     ],
   },
   {
-    version: 'v1.0.0 · TeXStudio Local (Initial Git commit)',
+    version: 'v2.0.0 \u00b7 TeXStudio Local',
+    date: 'Oct 11, 2026',
+    badge: 'Archive',
+    changes: 'compare/8cbbf1f915adceed50ab4129ae2f1bc109c3c83a...196efa3ed858951677a7dd0aeadcac413309c692',
+    items: [
+      'Moved the editor to Next.js and React. Added source-to-PDF navigation, English spellchecking, Git integration and AI editing.',
+      'Introduced Windows and Mac desktop installers and one-command setup.',
+    ],
+  },
+  {
+    version: 'v1.0.0 \u00b7 TeXStudio Local',
     date: 'Oct 3, 2026',
     badge: 'Initial',
+    changes: 'commit/8cbbf1f915adceed50ab4129ae2f1bc109c3c83a',
     items: [
-      'First repository commit (8cbbf1f, package.json v1.0.0): standalone Express 4 local server (server.js), 5,060-line public/index.html workstation, CodeMirror 6 editor bundled with esbuild, PDF.js preview, archiver ZIP export, setup.ps1/.sh, smoke tests, and MIT license.',
-      'Pre-repository local drafts created before Oct 3, 2026 are outside Git history and are not included here.',
+      'The first local workstation combined a CodeMirror editor, a local Express server, PDF.js preview and ZIP export.',
+      'Included Windows and Unix setup scripts, smoke tests and an MIT license.',
     ],
   },
 ];

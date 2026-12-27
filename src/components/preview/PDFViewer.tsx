@@ -177,12 +177,21 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         }
         if (!active || !thumbBlob || thumbBlob.size === 0 || thumbBlob.size > 262144) return;
 
-        capturedThumbnailBlobs.add(targetBlob);
-        await fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/thumbnail`, {
+        const key='vq-stale:'+targetProjectId;
+        for(let attempt=0;active && attempt<3;attempt++){
+          try{
+            const response=await fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/thumbnail`, {
           method: 'POST',
           headers: { 'Content-Type': thumbBlob.type || 'image/png' },
           body: thumbBlob,
-        });
+            });
+            if(!active)return;
+            if(response.ok){capturedThumbnailBlobs.add(targetBlob);localStorage.removeItem(key);return}
+            if(response.status<500 && response.status!==429)break;
+          }catch{if(!active)return}
+          if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*3**attempt))
+        }
+        if(active)localStorage.setItem(key,'1');
       } catch {
         // Ignore thumbnail capture/upload failures silently.
       } finally {
@@ -373,6 +382,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           )}
         </div>
 
+        <details className="vq-more"><summary aria-label="More PDF controls">...</summary><div><button onClick={()=>showChanges(v=>!v)} aria-pressed={highlight}>Highlight changes</button><button onClick={()=>setDarkPaper(d=>!d)} aria-pressed={darkPaper}>Dark paper</button></div></details>
         {/* Center: Zoom & View controls */}
         <div className="flex items-center gap-1 ml-auto">
           <button onClick={handleZoomOut} className="btn-icon" title="Zoom Out">

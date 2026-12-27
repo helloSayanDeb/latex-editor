@@ -138,9 +138,10 @@ export async function POST(req: NextRequest) {
           fs.rmSync(tmpFile, { force: true });
         }
       };
+      if (!body.chapterPreview) writeCacheAtomically(path.join(cache, 'full-preview.bin'), pdf);
       writeCacheAtomically(path.join(cache, baseName + '.pdf'), pdf);
       writeCacheAtomically(path.join(cache, baseName + '.synctex.gz'), fs.readFileSync(synctex));
-      writeCacheAtomically(path.join(cache, 'source-root.json'), JSON.stringify({ root: tmpDir, mapId, pdf: baseName + '.pdf' }));
+      writeCacheAtomically(path.join(cache, 'source-root.json'), JSON.stringify({ root: tmpDir, mapId, chapter: Boolean(body.chapterPreview), pdf: baseName + '.pdf' }));
     }
     logAuditEvent({action:'compile',project:projectId,engine,success:true,durationMs:Date.now()-start});
     const asciiBase = baseName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^[-.]+/, '') || 'document';

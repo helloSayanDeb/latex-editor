@@ -178,8 +178,8 @@ export function FolderColorPicker({
   const updatePosition = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const width = 252;
-    const height = 316;
+    const width = popoverRef.current?.offsetWidth || 254;
+    const height = popoverRef.current?.offsetHeight || 316;
     const dialogRect = triggerRef.current?.closest('dialog')?.getBoundingClientRect();
     const minLeft = dialogRect ? Math.max(8, dialogRect.left + 8) : 8;
     const maxLeft = dialogRect
@@ -197,11 +197,13 @@ export function FolderColorPicker({
       rect.top - height - 8 >= minTop
         ? rect.top - height - 8
         : clamp(below, minTop, Math.max(minTop, maxTop));
-    setCoords({ left: Math.round(left), top: Math.round(top) });
+    setCoords({ left: Math.round(left - (dialogRect?.left ?? 0)), top: Math.round(top - (dialogRect?.top ?? 0)) });
   };
 
   useEffect(() => {
     if (!open) return;
+    updatePosition();
+    window.addEventListener("resize",updatePosition);
     const onPointerDown = (ev: PointerEvent) => {
       const target = ev.target as Node | null;
       if (!target) return;
@@ -218,6 +220,7 @@ export function FolderColorPicker({
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
     return () => {
+      window.removeEventListener('resize',updatePosition);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };

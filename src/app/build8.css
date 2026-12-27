@@ -1,0 +1,120 @@
+@font-face{font-family:ClockDots;src:url(/fonts/site/doto.ttf)}
+:root{--vq-pane:linear-gradient(145deg,#ffffff0d,transparent 55%),rgb(24 25 29/.93);--vq-outline:1px solid #ffffff24}
+body .vq-clock{display:grid;place-items:center;width:100px;height:100px;border-radius:50%;margin:16px auto;color:var(--accent);box-shadow:0 6px 28px #0003}
+.vq-clock b{display:grid;place-items:center;width:94px;height:94px;border-radius:50%;background:#141518;font:900 48px ClockDots}
+body :is(.global-settings-modal,.app-dialog,.modal-sheet,.notification-guide section,.server-stopped-card,dialog.documents.finder8,.vq-look){background:var(--vq-pane);border:var(--vq-outline);border-radius:26px;backdrop-filter:blur(32px) saturate(140%);box-shadow:inset 0 1px #ffffff14,0 30px 90px #0007}
+body .global-settings-modal .global-settings-tabs,body .finder8 .doc-body nav{background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 9%,transparent),#ffffff05);border:var(--vq-outline);border-radius:18px;margin:10px 0 10px 10px;padding:12px;gap:5px;overflow:auto}
+body .global-settings-modal .global-settings-tabs button,body .finder8 .doc-body nav button{border-radius:11px;min-height:38px}
+body .global-settings-modal .gs-section{border:var(--vq-outline);border-radius:17px;padding:18px;background:#ffffff04;margin-bottom:14px}
+.vq-filter{width:100%;min-width:0;padding:11px;background:#0003;border:var(--vq-outline);border-radius:12px;margin-bottom:10px}
+body .finder8.maximize{height:98dvh;width:98vw;max-height:98dvh;max-width:98vw}
+body .finder8 .doc-head,body .finder8 .doc-foot{background:#ffffff03;gap:8px;flex-wrap:wrap}
+body .finder8 .doc-head>button{padding:6px}body .finder8 .doc-head svg{width:16px;height:16px}
+.finder8 .traffic{display:flex;gap:9px;margin-right:16px}
+body .finder8 .traffic button{padding:0;min-width:14px;min-height:14px;width:14px;height:14px;border-radius:50%;background:#fc635c}
+body .finder8 .traffic button:nth-child(2){background:#f8bc3f}body .finder8 .traffic button:last-child{background:#35c858}
+body .finder8 .dismiss8{display:none}
+.vq-section{font-size:12px;letter-spacing:.04em;color:#bcbcc3;padding:8px}
+.vq-thumb{object-fit:contain;width:30px;height:38px;filter:drop-shadow(0 4px 6px #0005);border-radius:3px}
+.tiles .vq-thumb{width:auto;height:96px;max-width:90%}
+body .finder8 .tiles :is(article,.doc-folder-item){background:transparent;border:1px solid transparent;border-radius:15px;padding:14px;position:relative}
+body .finder8 .tiles :is(article,.doc-folder-item):hover{background:#ffffff07}
+body .finder8 .tiles .selected{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:var(--accent)}
+body .finder8 .tiles .doc-title{display:flex;align-items:center;flex-direction:column;text-align:center;gap:8px;width:100%}
+.folder8{display:block;position:relative;width:26px;height:19px;border-radius:15%;background:currentColor;flex:none;filter:drop-shadow(0 4px 4px #0004)}
+.folder8:before,.folder8:after{content:'';position:absolute;inset:-12% 51% 80% 0;background:inherit;border-radius:4px}
+.folder8:after{inset:12% 0 0;border-radius:12%;background:linear-gradient(#ffffff66,#0001);box-shadow:inset 0 2px #fff8}
+.tiles .folder8{width:88px;height:64px;margin:20px 0 12px}
+body .finder8 .tiles-gallery{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+body .finder8 .tiles-columns{grid-template-columns: minmax(160px,1fr) 50%;grid-auto-flow:row}
+body .finder8 .tiles-columns>[role=option]{grid-column:1}
+body .vq-look[open]{margin:auto;width:min(94vw,1050px);height:90dvh;color:white;overflow:hidden;padding:0}
+.vq-look::backdrop{background:#0009;backdrop-filter:blur(10px)}
+.vq-look header{display:flex;align-items:center;gap:16px;padding:12px 22px;height:62px}
+.vq-look strong{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vq-look>p{padding:28px}.vq-look>[data-context-zone]{height:calc(100% - 62px)}
+body .tools-menu-panel{max-height:calc(100dvh - 138px);overflow-y:auto;overscroll-behavior:contain}
+.vq-more{display:none;position:relative}.vq-more summary{list-style:none;padding:4px 7px;cursor:pointer}
+.vq-more div{position:absolute;top:100%;left:0;background:#252629;box-shadow:0 8px 30px #0006;border-radius:12px;width:160px;padding:8px}
+.vq-more button{display:block;padding:10px;font-size:13px}
+.vq-stale{position:absolute;top:8px;left:8px;background:#181818;color:white;padding:5px;border-radius:6px}
+body [data-context-zone=pdf]{container-type:inline-size}
+@container(max-width:515px){body .pdf-toolbar{flex-wrap:nowrap!important;padding-inline:4px;gap:0}body .pdf-toolbar>div:first-child>:is(div,.pdf-page-count,[aria-label="Highlight PDF changes"]),body .pdf-toolbar button[title^="Toggle Dark"]{display:none}body .vq-more{display:block}body .pdf-toolbar .btn-icon{padding:5px;min-width:25px}body .pdf-empty-state{max-height:100%;overflow:auto;padding:6px}}
+@media(max-height:680px){body .pdf-empty-state>:first-child{display:none}body .pdf-empty-state{padding:6px;overflow:auto;max-height:100%}}
+@media(max-width:850px){body .local-home main{padding-bottom:128px}body .local-home .dock-wrap{position:sticky;bottom:8px;margin-inline:auto;left:auto;transform:none;translate:none;width:fit-content;max-width:100%}body .finder8 .doc-head{padding:8px}body .finder8 .doc-head input{max-width:150px}}
+@media(prefers-reduced-motion:no-preference){.sub-page{animation:vq-enter .15s ease-out}.finder8[open]{animation:vq-enter .23s ease-out;transform-origin:center bottom}@keyframes vq-enter{from{opacity:.2;transform:translateY(8px) scale(.99)}}}
+
+/* Keep scrolling available without native scrollbar tracks. */
+body :is(.finder8,.global-settings-modal,.crawl-guide-modal,.live-demo,.dash-body,.app-dialog,.modal-sheet,[role=dialog],dialog),body :is(.finder8,.global-settings-modal,.crawl-guide-modal,.live-demo,.dash-body,.app-dialog,.modal-sheet,[role=dialog],dialog) *{scrollbar-width:none!important}
+body :is(dialog,[role=dialog],.live-demo,.dash-body,.global-settings-modal,.crawl-guide-modal) *::-webkit-scrollbar{display:none!important}
+body dialog.documents.finder8{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation:none;transform:none;background:linear-gradient(145deg,#25262bf7,#121317fa)}
+body dialog.documents.finder8::backdrop{backdrop-filter:blur(24px)}
+body .finder8 :is(.doc-menu,.vq-color-popover){max-height:calc(88dvh - 24px);overflow:auto;z-index:999;animation:none}
+body .finder8 .traffic button:last-child{background:#35c858}
+body .finder8 .tiles-gallery{grid-auto-rows:max-content;align-content:start}
+.cover-illustration{background:center 48% / 100% auto no-repeat url(/paper-cover.svg);height:26%;margin:6% 0}
+@media(min-width:901px){
+body .live-demo .demo-grid.without-files{grid-template-columns:minmax(0, var(--demo-editor,52fr)) minmax(0,var(--demo-paper,48fr))}
+body .live-demo .demo-grid.without-files:is(.mode-editor,.mode-pdf){grid-template-columns:minmax(0,1fr)}
+body .without-files .demo-rail{display:none}
+}
+@media(max-width:900px){body .live-demo .demo-toggle{display:none}}
+body .crawl-guide-modal{width:min(820px,94vw);border:var(--vq-outline);border-radius:26px;background:var(--vq-pane);backdrop-filter:blur(30px);box-shadow:0 30px 100px #0009}
+body .crawl-guide-header{background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent);padding:24px;flex-wrap:wrap;gap:18px}
+body .crawl-guide-title-wrap{display:grid;gap:7px}
+body .crawl-guide-title-wrap>svg{color:var(--accent)}
+body .crawl-guide-title-wrap h2{font-size:24px;letter-spacing:-.04em}
+body .crawl-guide-title-wrap p,body .crawl-guide-note{font-size:13px;line-height:1.6;color:#bdbdc5}
+body .crawl-guide-body{padding:22px 26px}
+body .crawl-guide-block{background:#ffffff05;border:var(--vq-outline);border-radius:16px;margin-block:14px}
+body .crawl-guide-block pre{background:#08090d88;font-size:12px;line-height:1.7;padding:16px}
+body .crawl-guide-modal :is(.crawl-os-switch,.crawl-guide-tabs){border-radius:14px;padding:4px;background:#0004}
+body .crawl-guide-modal button{border-radius:10px}
+body .crawl-guide-footer{background:#ffffff04;padding:14px 24px}
+body .dash-stopped-wrap .server-stopped-card{display:flex;flex-direction:column;text-align:center;align-items:center;max-height:90dvh;overflow:auto}
+body .dash-stopped-wrap .server-stopped-card .stopped-tab-countdown{display:block;order:-1;margin:0 auto 14px;max-width:46ch}
+body .dash-stopped-wrap .server-stopped-card h1{font-size:clamp(26px,4vw,40px);margin:10px auto}
+body .dash-stopped-wrap .server-stopped-card code{text-align:left}
+
+body dialog .vq-color-popover,body dialog.finder8 .doc-menu{position:absolute!important}
+body dialog.finder8 .doc-menu{max-width:calc(100% - 18px);max-height:calc(100% - 18px)}
+
+.desktop-note{padding:18px 20px;border-radius:16px;background:#efb96f10;border:1px solid #efb96f38;line-height:1.6;margin-bottom:22px}
+.desktop-note strong{color:var(--accent)}
+body dialog.finder8 .traffic button:first-child{width:38px;border-radius:10px;background:linear-gradient(90deg,#ff5751,#ff8545 50%,#ffcb42);box-shadow:inset 0 1px 1px #fff5}
+.plain-list{display:contents}
+body .finder8 .inspection{display:grid;flex:1;min-height:300px;min-width:0;gap:12px;grid-template-rows:minmax(0,1fr)}
+body .finder8 .inspection.columns{grid-template-columns:minmax(160px,36%) minmax(0,1fr)}
+body .finder8 .inspection.gallery{grid-template-rows:minmax(205px,1fr) minmax(110px,32%);min-height:350px}
+body .finder8 .inspection .doc-list{min-width:0;min-height:0;overflow:auto;padding:0;align-content:start}
+body .finder8 .inspection .tiles-columns{grid-column:1;grid-row:1;grid-template-columns:1fr}
+.paper-inspector{display:grid;grid-template-columns:25% minmax(0,1fr);padding:14px;min-height:0;min-width:0;background:#0003;border-radius:16px;grid-template-rows:minmax(0,1fr)}
+.columns .paper-inspector{grid-column:2;grid-row:1;grid-template-columns:1fr}
+.columns .paper-inspector:has(.inspect-scroll){grid-template-rows:minmax(0,1fr) clamp(122px,32%,165px);gap:12px}
+.columns .inspect-scroll{grid-row:1}
+.columns .paper-facts{grid-row:2;border-right:none;border-top:1px solid #ffffff18;padding:10px 4px}
+.columns .paper-facts dl{display:grid;grid-template-columns:30% minmax(0,1fr);margin:5px 0;align-items:baseline;gap:3px}
+.columns .paper-facts :is(dt,dd){margin:0}
+.inspect-scroll{overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain;border-radius:8px}
+.paper-inspector>span{grid-column:1/-1;place-self:center;color:#aaa}
+.paper-facts{overflow:auto;overflow-wrap:anywhere;border-right:1px solid #ffffff18;padding:6px 12px 0 2px}
+.paper-facts strong{font-size:15px}
+.paper-facts dt{font-size:11px;color:#aaa;margin-top:10px}
+.paper-facts dd{margin:2px 0;font-size:13px}
+body dialog.finder8 .inspect-page{display:block;min-height:0;min-width:0;width:100%;height:auto;padding:0;border:none;cursor:var(--cur-pointer,default)}
+.inspect-page img{display:block;width:100%;height:auto;max-height:none}
+body .finder8 .inspection.gallery .tiles-gallery{display:flex;flex-direction:row;overflow:auto;align-items:flex-start}
+body .finder8 .inspection.gallery .tiles-gallery>[role=option]{flex:0 0 145px;padding:6px;gap:4px}
+body .finder8 .inspection.gallery .vq-thumb{height:54px}
+
+/* Dashboard and workbench controls include dialogs portalled outside the main panel. */
+html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(a,button,summary,select,.cm-foldGutter .cm-gutterElement span,label[for],label:has(> input[type=checkbox]),.workspace-checkbox,input[type=checkbox],input[type=radio],[role=button],[role=option],[role=switch],[role=tab],[role=menuitem],.cursor-pointer,.paper-tile):not(:disabled,[aria-disabled=true]){
+  cursor:var(--cur-pointer,default)!important;
+}
+html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(a,button,summary,select,.cm-foldGutter .cm-gutterElement span,label[for],label:has(> input[type=checkbox]),.workspace-checkbox,input[type=checkbox],input[type=radio],[role=button],[role=option],[role=switch],[role=tab],[role=menuitem],.cursor-pointer,.paper-tile):not(:disabled,[aria-disabled=true]):active{
+  cursor:var(--cur-press,default)!important;
+}
+html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(.engine-chip,[data-cursor=help]):not(:active){cursor:var(--cur-help,help)!important}
+html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(button,a,summary,[role=button]) :is(svg,path,span,img,strong){cursor:inherit!important}
+
+html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(button:disabled,[aria-disabled=true]){cursor:var(--cur-default,default)!important}

@@ -5,6 +5,9 @@ import {Bell, BellOff, MousePointer2, SlidersHorizontal} from 'lucide-react';
 const key = 'vezquill-compile-alerts';
 
 
+function Countdown({left,total}:{left:number,total:number}){
+ return <span className="vq-clock" style={{backgroundImage:'conic-gradient(var(--accent) '+(left/total*360)+'deg,#ffffff18 0)'}} aria-hidden><b>{String(left).padStart(2,'0')}</b></span>
+}
 export function StoppedTab({
   seconds = 5,
   afterText = 'Reopen Vezquill from its shortcut.',
@@ -27,7 +30,7 @@ export function StoppedTab({
   },[seconds]);
   return (
     <p className="stopped-tab-countdown">
-      {remaining
+      <Countdown left={remaining} total={seconds}/> {remaining
         ? `This tab will try to close in ${remaining} ${remaining === 1 ? 'second' : 'seconds'}.`
         : 'Your browser kept this tab open. You can close it now.'}
       {afterText ? ` ${afterText}` : ''}
@@ -103,7 +106,7 @@ export function NotificationGuide() {
   return <dialog className="notification-guide" ref={dialog} aria-labelledby="alerts-heading" aria-describedby="alerts-help" onCancel={e=>e.preventDefault()}>
     <section>
       <header><span><Bell size={16}/> Compilation alerts</span><span>Dashboard in {remaining}s</span></header>
-      <h2 id="alerts-heading">{blocked?'Notifications are blocked':'Know when your PDF is ready'}</h2>
+      <Countdown left={remaining} total={10}/><h2 id="alerts-heading">{blocked?'Notifications are blocked':'Know when your PDF is ready'}</h2>
       <p>Get a desktop alert when a background compile finishes, fails or needs you to choose a package.</p>
       <div className="alert-example" aria-hidden="true" key={settings?'settings':quiet?'quiet':'prompt'}>
         <div className="alert-bar">{settings?<SlidersHorizontal size={17}/>:quiet?<BellOff size={17}/>:<Bell size={17}/>}

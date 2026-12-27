@@ -35,12 +35,13 @@ export function GuideClient() {
     getDesktopSnapshot,
     () => true
   );
+  const mobileDevice = detectedOs === 'Android' || detectedOs === 'iOS';
   const [osOverride, setOsOverride] = useState<OSKey | null>(null);
   const [copied, setCopied] = useState(false);
   const [tocOverride, setTocOverride] = useState<boolean | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
-  const osKey = osOverride ?? detectedOs;
+  const osKey = osOverride ?? (mobileDevice ? 'windows' : detectedOs);
   const tocOpen = isDesktop ? true : (tocOverride ?? false);
 
   const info = INSTALL_COMMANDS[osKey];
@@ -70,6 +71,7 @@ export function GuideClient() {
             removal.
           </p>
 
+          {mobileDevice && <p className="desktop-note">Installation is unavailable on phones and tablets. Use a Windows, Mac or Linux computer. Choose a desktop platform below to preview its instructions.</p>}
           <FluidPillTrack
             id="guide-os"
             activeKey={osKey}

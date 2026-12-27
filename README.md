@@ -92,7 +92,7 @@ Rerun the same command to resume a recognized existing installation after a fail
 
 Save your work and stop the local server. Open setup and choose **Reinstall latest**. On older installations, rerun the website installation command once and answer **Y** when asked to download the latest Vezquill. Answer **N** to open the old setup menu instead.
 
-Setup downloads a specific commit from `main` and builds it in a temporary folder. Allow space for a second build. After the update finishes, launch Vezquill again. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
+Managed updates verify the release archive and prepare a temporary build. Allow space for a second build and keep the tab open during restart. Your papers, chat history, settings and installed TeX tools stay in place. A failed download or build leaves the previous app available. If setup reports an edited source file, back up your edits before restoring the original file.
 
 The website command and 2.0.10 platform bundles support updates. Extract the full bundle, including hidden files. **Reinstall latest** follows `main`, which can contain changes newer than the latest release. Git checkouts and GitHub's automatic source archives are unmanaged. Update those files separately before rebuilding.
 
@@ -102,7 +102,7 @@ The installer checks pdfLaTeX, XeLaTeX and LuaLaTeX. If your computer needs one,
 
 If a document needs an additional LaTeX package, Vezquill explains what is missing and asks before it installs anything.
 
-At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. When you click **Compile**, unique package matches install after 10 seconds by default. Choose **Install now** or **Cancel countdown** to intervene. Disable timed installation under **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
+In Documents, try Columns or Gallery view and press Space on a selected paper for Quick Look. At localhost, the dashboard shows recent papers, project creation, editor access and compiler settings. When you click **Compile**, unique package matches install after 10 seconds by default. Choose **Install now** or **Cancel countdown** to intervene. Disable timed installation under **Settings > TeX Engines & Appearance > Packages & notifications**. Only compile trusted documents.
 
 ### Storage and privacy
 
