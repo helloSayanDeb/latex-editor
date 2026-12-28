@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 1',
   'v2.0.10 · Build 8',
   "v2.0.10 \u00b7 Build 7",
   'v2.0.10 · Build 6',
@@ -661,6 +662,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 28, 2026',
     badge: 'Latest',
+    items: [
+      'Rounded all five local dashboard maintenance modals (Updates & repair, Backups & packages, Diagnostics & storage, Storage & privacy, Uninstall Vezquill) with 999px pill buttons, inputs, dropdown triggers, and stacked update status cards.',
+      'Refined the public website scrolled mobile drawer into a floating Liquid Glass card with a tighter 10px gap below the scrolled pill header, morphing two-bar menu icon, smooth open/close spring animation, and staggered row reveals.',
+      'Prevented the split-view PDF toolbar page counter from crowding the ZoomOut button and documented public Crawl4AI /health probe behavior.',
+      'Updated library browser tests for the Finder small-grid default.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 1',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Major Liquid Glass UI revamp across the /vezquill workbench, local dashboard, and public website with restored real frosted backdrop-filter blur across Chromium/Turbopack builds.',
       'Unified all four workbench pane headers (Explorer, Editor, PDF preview, Assist) to an exact 46px hairline, moved Toggle fullscreen to the topbar, shortened docked Assist header text, and added responsive layouts down to 320px.',

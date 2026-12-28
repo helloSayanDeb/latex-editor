@@ -40,7 +40,7 @@
 .topbar-command { background: #f5f4f003; border-color: #f5f4f013; }
 .tools-menu-panel, .custom-select-menu, .spelling-panel {
   background: linear-gradient(145deg,#56616a0b,#ffffff02), #24231ff2;
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 16px 48px #0007;
 }
 .input-dark, .custom-select-trigger, .assist-settings .input-dark, .vezquill-setup-panel input, .workspace-navigator > input { background: #141413; border-color: #f5f4f01b; color: #e7e6e1; }
@@ -59,9 +59,9 @@
 .assist-prompt-chip { background: #262520; border-color: #f5f4f012; color: #c8cac4; }
 .assist-prompt-chip:hover { background: #34312a; color: var(--accent-text); }
 .assist-prompt-arrow { background: #25241f; border-color: #f5f4f014; }
-.assist-settings-toast { background: #30291ff2; border-color: color-mix(in srgb, var(--accent) 27.06%, transparent); color: var(--accent-text); backdrop-filter: blur(8px); }
+.assist-settings-toast { background: #30291ff2; border-color: color-mix(in srgb, var(--accent) 27.06%, transparent); color: var(--accent-text); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .vezquill-setup-panel, .paper-review-panel, .workspace-navigator, .visual-editor { background: #1d1c1afc; color: #f5f4f0; border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 30px 100px #0009; border-radius: 14px; }
-.app-dialog { background: rgba(16, 17, 23, 0.96); color: #f4f4f6; border: 0.5px solid rgba(255, 255, 255, 0.14); backdrop-filter: saturate(1.8) blur(30px); -webkit-backdrop-filter: saturate(1.8) blur(30px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 32px 84px rgba(0, 0, 0, 0.68); border-radius: 20px; }
+.app-dialog { background: rgba(16, 17, 23, 0.96); color: #f4f4f6; border: 0.5px solid rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: saturate(1.8) blur(30px); backdrop-filter: saturate(1.8) blur(30px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 32px 84px rgba(0, 0, 0, 0.68); border-radius: 20px; }
 .vezquill-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; backdrop-filter: blur(5px); }
 .review-status { background: color-mix(in srgb, var(--accent) 3.92%, transparent); border-color: color-mix(in srgb, var(--accent) 10.2%, transparent); color: #c8cac4; }
 .review-finding { background: #24231f; border-color: #f5f4f012; }
@@ -139,7 +139,7 @@ button, .glass-card { transition-timing-function: var(--glass-ease); }
 .btn-primary:hover:not(:disabled) { background: linear-gradient(150deg,var(--accent),var(--accent)); box-shadow: inset 0 1px #fff4,0 3px 18px color-mix(in srgb, var(--accent) 5.1%, transparent); }
 .brand-local { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 4.31%, transparent); border-color: color-mix(in srgb, var(--accent) 14.51%, transparent); }
 .workspace-topbar .navbar-actions { gap: 8px; }.topbar-command { border-radius: 8px; background: #ffffff02; box-shadow: inset 0 1px #ffffff04; }
-.project-menu { background: #232628f2 !important; backdrop-filter: blur(16px); border: 1px solid #d3dde31a; }
+.project-menu { background: #232628f2 !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid #d3dde31a; }
 .project-menu button { min-height: 32px; }.project-menu .bg-emerald-500\/15 { background: color-mix(in srgb, var(--accent) 7.06%, transparent); }
 .template-wizard { background: radial-gradient(ellipse at 95% 0,color-mix(in srgb, var(--accent) 1.96%, transparent),transparent 50%),#17191cfb !important; border: 1px solid #d3dde320 !important; border-radius: 16px; box-shadow: inset 0 1px #ffffff05,0 30px 100px #0009; }
 .template-wizard .rounded-xl { border-radius: 10px; }.template-wizard .border-b { border-color: #d3dde314; }
@@ -210,7 +210,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .cm-find-match {background:color-mix(in srgb, var(--accent) 13.73%, transparent);border-radius:2px;box-shadow:inset 0 -1px color-mix(in srgb, var(--accent) 40.0%, transparent);}
 .cm-find-current {background:color-mix(in srgb, var(--accent) 31.37%, transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 60.0%, transparent);}
 @media(max-width:640px){.snapshot-change-columns{grid-template-columns:1fr;}.snapshot-change-columns section:first-child{border-right:0;border-bottom:1px solid var(--border-medium);}.snapshot-change>div:first-child{flex-wrap:wrap;}.snapshot-comparison{padding:16px;}.build-settings-panel>header,.build-settings-panel form{padding:18px;}}
-.package-recovery-backdrop{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:24px;background:#000b;backdrop-filter:blur(9px)}
+.package-recovery-backdrop{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:24px;background:#000b;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
 .package-recovery{width:min(640px,100%);max-height:90dvh;display:flex;flex-direction:column;background:var(--bg-secondary,#191a1c);border:1px solid #ffffff1c;border-radius:18px;box-shadow:inset 0 1px #ffffff06,0 28px 100px #0009;overflow:hidden;color:var(--text-main)}
 .package-recovery header,.package-recovery footer{padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px solid var(--border-medium)}
 .package-recovery header>div{display:flex;align-items:center;gap:12px}.package-recovery header svg{color:var(--accent)}.package-recovery h2{font-size:18px;font-weight:600}
@@ -277,7 +277,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .pdf-problems-popover .problems-filters { display: none; }
 .snapshot-dialog { border: 1px solid var(--border-medium); overflow: hidden; max-width: calc(100vw - 32px)!important; }
 @media(max-width:1100px) { .pdf-problem-actions button { padding: 4px; font-size: 9px; } }
-.snapshot-backdrop { position: fixed; inset: 0; z-index: 60; background: #0007; backdrop-filter: blur(5px); }
+.snapshot-backdrop { position: fixed; inset: 0; z-index: 60; background: #0007; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .assistant-launch-button, .assistant-launch-button:hover { border-color: var(--border-medium); }
 .assistant-launch-button:hover { border-color: var(--accent); background: var(--accent-dim); }
 .topbar-command .search-mode-hint { display: inline-block; width: 95px; text-align: left; animation: search-hint-in .22s ease-out; }

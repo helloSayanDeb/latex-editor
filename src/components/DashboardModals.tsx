@@ -589,82 +589,113 @@ export function DashboardModals({
                       }}
                     />
                   ) : (
-                    <div className="home-actions dashboard-updates" aria-live="polite">
-                      <span>
-                        Installed v{version} · Build {vezquillBuild}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={!online || updateBusy}
-                        onClick={() => void checkUpdates()}
-                      >
-                        {updateBusy ? 'Checking GitHub…' : 'Check for updates'}
-                      </button>
-                      {lastChecked && <small>Last checked {lastChecked}</small>}
-                      {system?.managed && (
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          disabled={!online || updateBusy}
-                          onClick={() => void maintain(null)}
-                          title="Rebuild the current files without downloading a release"
-                        >
-                          Repair installation
-                        </button>
+                    <div className="dashboard-updates" aria-live="polite">
+                      <div className="maint-card">
+                        <div className="maint-card-info">
+                          <div className="maint-card-title">
+                            Installed v{version} · Build {vezquillBuild}
+                          </div>
+                          <div className="maint-card-meta">
+                            {!online
+                              ? 'Offline — connect to check releases.'
+                              : lastChecked
+                              ? `Last checked ${lastChecked}`
+                              : 'Checks GitHub releases only when you ask.'}
+                          </div>
+                        </div>
+                        <div className="maint-card-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={!online || updateBusy}
+                            onClick={() => void checkUpdates()}
+                          >
+                            {updateBusy ? 'Checking…' : 'Check for updates'}
+                          </button>
+                          {system?.managed && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={!online || updateBusy}
+                              onClick={() => void maintain(null)}
+                              title="Rebuild the current files without downloading a release"
+                            >
+                              Repair installation
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {online && updateError && (
+                        <p className="maint-alert" role="alert">
+                          {updateError}
+                        </p>
                       )}
-                      {!online
-                        ? 'Offline — connect to check releases.'
-                        : updateError ||
-                          (updateResult && (
-                            <>
-                              <span>
-                                Latest release v{updateResult.available} · Build {updateResult.availableBuild ?? 1} ·{' '}
-                                {(updateResult.newer || updateResult.differentBuild) && !updateResult.installable
-                                  ? 'Verified download unavailable'
-                                  : updateResult.newer
-                                  ? 'Update available'
-                                  : updateResult.differentBuild
-                                  ? 'New fixes available'
-                                  : 'No newer release'}
-                              </span>
+
+                      {online && !updateError && updateResult && (
+                        <div className="maint-card is-stack">
+                          <div className="maint-card-row">
+                            <div className="maint-card-info">
+                              <div className="maint-card-title">
+                                <span>
+                                  Latest release v{updateResult.available} · Build {updateResult.availableBuild ?? 1}
+                                </span>
+                                <span
+                                  className={`maint-badge${
+                                    updateResult.newer || updateResult.differentBuild
+                                      ? updateResult.installable
+                                        ? ' is-accent'
+                                        : ' is-warn'
+                                      : ''
+                                  }`}
+                                >
+                                  {(updateResult.newer || updateResult.differentBuild) && !updateResult.installable
+                                    ? 'Manual download'
+                                    : updateResult.newer
+                                    ? 'Update available'
+                                    : updateResult.differentBuild
+                                    ? 'New fixes available'
+                                    : 'Up to date'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="maint-card-actions">
                               {!updateResult.newer &&
                                 updateResult.installable === true &&
                                 updateResult.differentBuild &&
                                 system?.managed && (
                                   <button
                                     type="button"
-                                    className="btn-secondary"
+                                    className="btn-accent"
                                     disabled={updateBusy}
                                     onClick={() => void maintain(updateResult.available)}
                                   >
                                     Install latest fixes
                                   </button>
                                 )}
-                              {!updateResult.newer && updateResult.mainUpdate && (
-                                <a
-                                  href="https://github.com/helloSayanDeb/latex-editor/commits/main"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  View unreleased commits ↗
-                                </a>
-                              )}
-                              {updateResult.notes && (
-                                <ReleaseNotes notes={updateResult.notes} version={updateResult.available} />
-                              )}
                               {updateResult.newer && updateResult.installable === true && system?.managed && (
                                 <button
                                   type="button"
-                                  className="btn-primary"
+                                  className="btn-accent"
                                   disabled={updateBusy}
                                   onClick={() => void maintain(updateResult.available)}
                                 >
                                   Update now
                                 </button>
                               )}
+                              {!updateResult.newer && updateResult.mainUpdate && (
+                                <a
+                                  className="maint-link-pill"
+                                  href="https://github.com/helloSayanDeb/latex-editor/commits/main"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  Unreleased commits ↗
+                                </a>
+                              )}
                               {updateResult.newer && (
                                 <a
+                                  className="maint-link-pill"
                                   href="https://github.com/helloSayanDeb/latex-editor/releases/latest"
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -672,8 +703,13 @@ export function DashboardModals({
                                   View release ↗
                                 </a>
                               )}
-                            </>
-                          ))}
+                            </div>
+                          </div>
+                          {updateResult.notes && (
+                            <ReleaseNotes notes={updateResult.notes} version={updateResult.available} />
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

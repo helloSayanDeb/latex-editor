@@ -296,6 +296,46 @@
 .site-shell .nav-burger,
 .nav-burger {
   display: none;
+  position: relative;
+  transition: background 180ms ease, transform 180ms var(--ease-bounce);
+}
+.site-shell .nav-burger:active,
+.nav-burger:active {
+  transform: scale(0.9);
+}
+.burger-lines {
+  position: relative;
+  width: 16px;
+  height: 12px;
+  display: block;
+}
+.burger-lines i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.6px;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: center;
+  transition:
+    transform 340ms var(--ease-ios),
+    top 340ms var(--ease-ios),
+    bottom 340ms var(--ease-ios),
+    opacity 200ms ease;
+}
+.burger-lines i:first-child {
+  top: 2px;
+}
+.burger-lines i:last-child {
+  bottom: 2px;
+}
+.nav-burger.is-open .burger-lines i:first-child {
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+.nav-burger.is-open .burger-lines i:last-child {
+  bottom: 50%;
+  transform: translateY(50%) rotate(-45deg);
 }
 .mob-drawer {
   position: fixed;
@@ -303,13 +343,62 @@
   left: 0;
   right: 0;
   z-index: 59;
+  max-height: calc(100dvh - 82px);
+  overflow-y: auto;
   background: rgba(14, 15, 19, 0.96);
-  backdrop-filter: blur(24px);
-  border-bottom: 0.5px solid var(--line);
-  padding: 14px 24px 24px;
+  -webkit-backdrop-filter: saturate(1.8) blur(24px);
+  backdrop-filter: saturate(1.8) blur(24px);
+  border: 0.5px solid transparent;
+  border-bottom-color: var(--line);
+  border-radius: 0;
+  padding: 12px 24px 20px;
   display: flex;
   flex-direction: column;
-  animation: vqPopSpring 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-10px) scale(0.985);
+  transform-origin: top center;
+  transition:
+    opacity 260ms var(--ease-ios),
+    transform 380ms var(--ease-ios),
+    visibility 0s linear 320ms,
+    top 380ms var(--ease-ios),
+    left 380ms var(--ease-ios),
+    right 380ms var(--ease-ios),
+    border-radius 420ms var(--ease-ios),
+    padding 380ms var(--ease-ios),
+    background 320ms ease,
+    border-color 320ms ease,
+    box-shadow 320ms ease;
+}
+.mob-drawer[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 260ms var(--ease-ios),
+    transform 420ms var(--ease-ios),
+    visibility 0s linear 0s,
+    top 380ms var(--ease-ios),
+    left 380ms var(--ease-ios),
+    right 380ms var(--ease-ios),
+    border-radius 420ms var(--ease-ios),
+    padding 380ms var(--ease-ios),
+    background 320ms ease,
+    border-color 320ms ease,
+    box-shadow 320ms ease;
+}
+.mob-drawer.is-scrolled {
+  top: 74px;
+  left: 14px;
+  right: 14px;
+  border-radius: 22px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(18, 19, 25, 0.9);
+  padding: 6px 20px 10px;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 .mob-drawer button,
 .mob-drawer a {
@@ -320,6 +409,24 @@
   border-bottom: 0.5px solid var(--line-soft);
   font-size: 15.5px;
   text-align: left;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 200ms ease, transform 320ms var(--ease-ios), color 150ms ease;
+}
+.mob-drawer[data-open='true'] button,
+.mob-drawer[data-open='true'] a {
+  opacity: 1;
+  transform: translateY(0);
+}
+.mob-drawer[data-open='true'] > :nth-child(1) { transition-delay: 25ms; }
+.mob-drawer[data-open='true'] > :nth-child(2) { transition-delay: 50ms; }
+.mob-drawer[data-open='true'] > :nth-child(3) { transition-delay: 75ms; }
+.mob-drawer[data-open='true'] > :nth-child(4) { transition-delay: 100ms; }
+.mob-drawer[data-open='true'] > :nth-child(5) { transition-delay: 125ms; }
+.mob-drawer[data-open='true'] > :nth-child(6) { transition-delay: 150ms; }
+.mob-drawer[data-open='true'] > :nth-child(7) { transition-delay: 175ms; }
+.mob-drawer > :last-child {
+  border-bottom: 0;
 }
 
 /* ==========================================================================
@@ -2551,6 +2658,7 @@
   inset: 0;
   z-index: 90;
   background: rgba(0, 0, 0, 0.65);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -2568,6 +2676,7 @@
   display: flex;
   flex-direction: column;
   background: rgba(19, 20, 26, 0.94);
+  -webkit-backdrop-filter: blur(30px);
   backdrop-filter: blur(30px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
@@ -2735,6 +2844,9 @@
   }
   .mob-drawer {
     top: 56px;
+  }
+  .mob-drawer.is-scrolled {
+    top: 66px;
   }
   .hero {
     padding: 88px 18px 36px;

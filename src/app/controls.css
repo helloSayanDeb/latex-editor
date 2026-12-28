@@ -68,7 +68,7 @@ html[data-palette] :is(.btn-secondary,.paper-library:not(.doc-pane) button,.pape
   max-width:90vw;border:1px solid var(--border-accent);border-radius:10px;background:#202122;color:var(--accent-text);box-shadow:0 6px 22px #0007}
 .release-sheet {margin:auto;width:min(720px,94vw);padding:0;border:1px solid #ffffff28;
   color:#e6e4df;background:#17181a;box-shadow:0 24px 80px #0008;border-radius:16px}
-.release-sheet::backdrop {background:#000a;backdrop-filter:blur(4px)}
+.release-sheet::backdrop {background:#000a;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .report-title {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .release-sheet .report-title {padding:16px 22px;border-bottom:1px solid #ffffff18}
 .release-sheet .report-title h2 {margin:0;font-size:19px;letter-spacing:-.4px}

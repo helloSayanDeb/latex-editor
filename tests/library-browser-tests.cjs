@@ -144,11 +144,11 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.reload();
    await openAllDocs();
 
-   // Verify List view defaults even if legacy vezquill-grid='yes' is present without vezquill-finder-view
+   // Verify Small grid defaults (Build 8 Finder default) even if legacy vezquill-grid='yes' is present without vezquill-finder-view
    await p.evaluate(()=>{localStorage.removeItem('vezquill-finder-view');localStorage.setItem('vezquill-grid','yes');});
    await p.reload();
    await openAllDocs();
-   await p.locator('.doc-list:not(.tiles)').waitFor();
+   await p.locator('.doc-list.tiles-small').waitFor();
 
    // Verify zero item checkboxes & test square-outer/circle-inner FolderColorPicker (HEX/RGB/HSL) + Finder view modes + Sort by + empty-canvas menu
    assert.equal(await p.locator('.doc-list input[type="checkbox"]').count(),0,'Finder items must not render legacy checkboxes');
@@ -192,9 +192,30 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await button('List view').click();
    await p.locator('.doc-list:not(.tiles)').waitFor();
    // Verify empty-canvas right-click opens Finder background menu (not Chrome default menu)
-   const docPaneBox=await p.locator('.doc-pane').boundingBox();
-   assert(docPaneBox&&docPaneBox.height>80);
-   await p.mouse.click(docPaneBox.x+docPaneBox.width-24,docPaneBox.y+docPaneBox.height-24,{button:'right'});
+   const emptyPt=await p.evaluate(()=>{
+     const pane=document.querySelector('.doc-pane');
+     const pr=pane.getBoundingClientRect();
+     const candidates=[];
+     const lastItem=pane.querySelector('.doc-list > :last-child');
+     if(lastItem){
+       const lr=lastItem.getBoundingClientRect();
+       if(lr.bottom+16<pr.bottom-8) candidates.push([pr.left+pr.width/2, lr.bottom+16]);
+     }
+     candidates.push([pr.right-28, pr.bottom-20]);
+     const crumbs=pane.querySelector('.doc-breadcrumbs');
+     const sorts=pane.querySelector('.doc-sort-controls');
+     if(crumbs&&sorts){
+       const cr=crumbs.getBoundingClientRect(), sr=sorts.getBoundingClientRect();
+       if(sr.left-cr.right>20) candidates.push([(cr.right+sr.left)/2, cr.top+cr.height/2]);
+     }
+     for(const [x,y] of candidates){
+       const el=document.elementFromPoint(x,y);
+       if(el&&pane.contains(el)&&!el.closest('[data-finder-item], button, a, input, .doc-menu')) return {x,y,tag:el.tagName,cls:el.className};
+     }
+     return null;
+   });
+   assert(emptyPt,'Expected an empty canvas area inside .doc-pane');
+   await p.mouse.click(emptyPt.x,emptyPt.y,{button:'right'});
    await p.locator('.doc-menu').getByText('View: Medium grid').waitFor();
    await p.keyboard.press('Escape');
    // Verify single click selects item & right-click menu works cleanly

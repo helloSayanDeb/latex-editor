@@ -1089,6 +1089,14 @@ html[data-palette='metallic'] {
 .pdf-toolbar .vq-pdf-badge svg {
   color: var(--accent-text, #f4cfa0);
 }
+.workspace .pdf-toolbar .pdf-page-count {
+  position: static !important;
+  transform: none !important;
+  margin-left: 6px !important;
+  margin-right: 6px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .workspace .editor-tabs-strip .file-chip {
   border-radius: 999px;
   padding: 3px 10px;
@@ -1157,6 +1165,7 @@ html[data-palette='metallic'] {
   background: rgba(20, 21, 26, 0.96) !important;
   border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 12px !important;
+  -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58) !important;
 }

@@ -6,8 +6,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
-  Menu,
-  X,
 } from 'lucide-react';
 import { SetupModal } from '@/components/SetupModal';
 import { PublicContextGuard } from '@/components/site/PublicContextGuard';
@@ -244,13 +242,18 @@ export function SiteChrome({
     const onResize = () => {
       if (window.innerWidth > 900) setMobileOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
     onScroll();
     onResize();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKey);
     };
   }, []);
 
@@ -345,61 +348,70 @@ export function SiteChrome({
             </button>
             <button
               type="button"
-              className="icon-btn nav-burger"
+              className={`icon-btn nav-burger ${mobileOpen ? 'is-open' : ''}`}
               aria-label="Menu"
               aria-expanded={mobileOpen}
+              aria-controls="site-mob-drawer"
               onClick={() => setMobileOpen((prev) => !prev)}
             >
-              {mobileOpen ? <X size={17} /> : <Menu size={17} />}
+              <span className="burger-lines" aria-hidden="true">
+                <i />
+                <i />
+              </span>
             </button>
           </div>
         </header>
       </div>
 
-      {mobileOpen && (
-        <div className="mob-drawer">
-          <Link href={homeHref} onClick={() => setMobileOpen(false)}>
-            <span>Home</span>
-            <ChevronRight size={14} />
-          </Link>
-          <Link
-            href={sectionHref('demo')}
-            onClick={(e) => scrollToSection('demo', e)}
-          >
-            <span>Live demo</span>
-            <ChevronRight size={14} />
-          </Link>
-          <Link
-            href={sectionHref('architecture')}
-            onClick={(e) => scrollToSection('architecture', e)}
-          >
-            <span>Architecture</span>
-            <ChevronRight size={14} />
-          </Link>
-          <Link href="/guide" onClick={() => setMobileOpen(false)}>
-            <span>Guide</span>
-            <ChevronRight size={14} />
-          </Link>
-          <Link href="/faqs" onClick={() => setMobileOpen(false)}>
-            <span>FAQs</span>
-            <ChevronRight size={14} />
-          </Link>
-          <Link href="/changelog" onClick={() => setMobileOpen(false)}>
-            <span>Changelog</span>
-            <ChevronRight size={14} />
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              setSetupOpen(true);
-            }}
-          >
-            <span>Install Vezquill</span>
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-      )}
+      <nav
+        id="site-mob-drawer"
+        aria-label="Mobile menu"
+        aria-hidden={!mobileOpen}
+        inert={!mobileOpen ? true : undefined}
+        data-open={mobileOpen ? 'true' : 'false'}
+        className={`mob-drawer ${scrolled ? 'is-scrolled' : ''}`}
+      >
+        <Link href={homeHref} onClick={() => setMobileOpen(false)}>
+          <span>Home</span>
+          <ChevronRight size={14} />
+        </Link>
+        <Link
+          href={sectionHref('demo')}
+          onClick={(e) => scrollToSection('demo', e)}
+        >
+          <span>Live demo</span>
+          <ChevronRight size={14} />
+        </Link>
+        <Link
+          href={sectionHref('architecture')}
+          onClick={(e) => scrollToSection('architecture', e)}
+        >
+          <span>Architecture</span>
+          <ChevronRight size={14} />
+        </Link>
+        <Link href="/guide" onClick={() => setMobileOpen(false)}>
+          <span>Guide</span>
+          <ChevronRight size={14} />
+        </Link>
+        <Link href="/faqs" onClick={() => setMobileOpen(false)}>
+          <span>FAQs</span>
+          <ChevronRight size={14} />
+        </Link>
+        <Link href="/changelog" onClick={() => setMobileOpen(false)}>
+          <span>Changelog</span>
+          <ChevronRight size={14} />
+        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setSetupOpen(true);
+          }}
+        >
+          <span>Install Vezquill</span>
+          <ArrowUpRight size={14} />
+        </button>
+      </nav>
 
       {children}
 

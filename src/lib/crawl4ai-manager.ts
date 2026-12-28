@@ -403,6 +403,7 @@ async function inspectDocker(): Promise<Crawl4AIStatus['docker']> {
       containerRunning = state === 'running';
     } catch { /* Ignore ps check error. */ }
   }
+  // Crawl4AI v0.9+ exposes /health publicly without bearer auth (all crawl/md endpoints still require CRAWL4AI_API_TOKEN).
   const healthy = containerRunning ? await probeLoopbackHealth(`${dockerEndpoint}/health`) : false;
   return {
     installed,

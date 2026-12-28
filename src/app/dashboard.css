@@ -895,7 +895,7 @@
   width: 100%;
   height: 34px;
   margin-top: 10px;
-  border-radius: 9px;
+  border-radius: 999px;
   border: 0;
   background: rgba(var(--accent-rgb, 239, 185, 111), 0.14);
   color: var(--accent-text, #f4cfa0);
@@ -943,6 +943,7 @@
   inset: 0;
   z-index: 90;
   background: rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -954,16 +955,185 @@
   width: 100%;
   max-width: 720px;
   max-height: calc(100dvh - 44px);
-  border-radius: 18px;
+  border-radius: 22px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: rgba(19, 20, 26, 0.94);
+  background: rgba(19, 20, 26, 0.95);
   -webkit-backdrop-filter: saturate(1.7) blur(30px);
   backdrop-filter: saturate(1.7) blur(30px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));
+}
+.modal-sheet :is(.btn-secondary, .btn-primary, .btn-danger, .btn-accent) {
+  border-radius: 999px !important;
+  min-height: 34px;
+  padding: 0 15px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.modal-sheet .btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border: 0.5px solid rgba(255, 255, 255, 0.13);
+  color: var(--ink);
+}
+.modal-sheet .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.modal-sheet .btn-danger {
+  background: rgba(228, 99, 114, 0.14);
+  border: 0.5px solid rgba(228, 99, 114, 0.4);
+  color: #ffc2c9;
+}
+.modal-sheet .btn-danger:hover:not(:disabled) {
+  background: rgba(228, 99, 114, 0.24);
+  border-color: rgba(228, 99, 114, 0.62);
+}
+.modal-sheet .input-dark {
+  border-radius: 999px;
+  padding: 7px 14px;
+}
+.modal-sheet .custom-select-trigger {
+  border-radius: 999px;
+  min-height: 34px;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+}
+.modal-sheet .custom-select-trigger:hover:not(:disabled),
+.modal-sheet .custom-select-trigger[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.45);
+}
+.modal-sheet .custom-select-menu {
+  border-radius: 16px;
+  padding: 6px;
+  background: rgba(16, 17, 23, 0.97);
+  -webkit-backdrop-filter: saturate(1.7) blur(26px);
+  backdrop-filter: saturate(1.7) blur(26px);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62);
+}
+.modal-sheet .custom-select-menu > button[role='option'] {
+  border-radius: 10px;
+}
+.modal-sheet .control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+.modal-sheet .dashboard-updates {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.maint-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 0.5px solid rgba(255, 255, 255, 0.09);
+}
+.maint-card.is-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.maint-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.maint-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.maint-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.maint-card-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.maint-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.maint-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.07);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  color: var(--ink-2);
+}
+.maint-badge.is-accent {
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.15);
+  border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.36);
+  color: var(--accent-text, #f4cfa0);
+}
+.maint-badge.is-warn {
+  background: rgba(228, 99, 114, 0.14);
+  border-color: rgba(228, 99, 114, 0.38);
+  color: #ffc2c9;
+}
+.maint-link-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--accent-text, #f4cfa0);
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.09);
+  border: 0.5px solid rgba(var(--accent-rgb, 239, 185, 111), 0.28);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.maint-link-pill:hover {
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.18);
+  border-color: var(--accent, #efb96f);
+}
+.modal-sheet .dashboard-updates details {
+  border-radius: 12px;
+  background: rgba(8, 9, 12, 0.45);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  padding: 9px 12px;
+}
+.modal-sheet .dashboard-updates details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
 }
 .modal-sheet.narrow {
   max-width: 500px;
@@ -1037,12 +1207,13 @@
 }
 .maint-status-pill {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  align-self: flex-start;
   border: 0.5px solid rgba(var(--accent-rgb, 239, 185, 111), 0.35);
   background: rgba(var(--accent-rgb, 239, 185, 111), 0.1);
   color: var(--accent-text, #f4cfa0);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .maint-notes {
   display: flex;
@@ -1356,6 +1527,7 @@
 }
 .notification-guide::backdrop {
   background: rgba(0, 0, 0, 0.66);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
 .local-home:has(.notification-guide[open]) {

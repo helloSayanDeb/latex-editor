@@ -1,6 +1,13 @@
-Vezquill 2.0.11 Build 1 delivers a major Liquid Glass UI revamp across the `/vezquill` workbench, local dashboard, and public website alongside performance, accessibility, overlay-stacking, and Crawl4AI reliability fixes.
+Vezquill 2.0.11 Build 2 polishes the five local dashboard maintenance modals, the public website scrolled mobile menu drawer, split-view PDF toolbar spacing, and library test coverage on top of the Build 1 Liquid Glass revamp.
 
-## Highlights
+## What's new in Build 2
+
+- **Dashboard maintenance modals:** Upgraded **Updates & repair** with stacked status cards and rounded every action button, input, and dropdown trigger/menu across all five maintenance modals (**Updates & repair**, **Backups & packages**, **Diagnostics & storage**, **Storage & privacy**, and **Uninstall Vezquill**) into matching `999px` pills and Liquid Glass sheets.
+- **Public website mobile drawer:** Tightened the scrolled floating mobile drawer gap from `22px` to `10px` below the pill header, added a morphing two-bar menu icon, smooth open/close spring and scroll-morph transitions, staggered row reveals, and `Escape` dismissal.
+- **PDF toolbar & Crawl4AI check:** Stopped `.pdf-page-count` from crowding `ZoomOut` in split view, verified Crawl4AI v0.9.0+ `/health` is intentionally public (bearer token required on `/crawl` and `/md`), and added an inline code comment documenting that contract.
+- **Responsive & test fixes:** Verified `/vezquill` header fits cleanly with zero horizontal overflow at `480px` and `620px`, and updated `tests/library-browser-tests.cjs` for the Finder `small` grid default.
+
+## Highlights from Build 1
 
 - **Liquid Glass UI revamp & restored blur:** Fixed `-webkit-backdrop-filter` ordering across all stylesheets so LightningCSS/Turbopack preserves real frosted blur on the workbench topbar, menus, modals, local dashboard, and public website header.
 - **Workbench alignment & responsiveness:** Unified all four pane headers (`Explorer`, `Editor`, `PDF preview`, `Assist`) to `46px`, removed the double highlight behind active tabs, moved **Toggle fullscreen** to the topbar, shortened the docked `Assist` title, switched `NumberStepper` inputs to `Inter` (`tabular-nums`), added `10px` spacing below the `Explorer` hairline, refreshed borderless file rows and rounded `Git` pills, and kept topbar/status layouts clean from `320px` to `1440px`.
@@ -23,13 +30,12 @@ Extract the entire archive, including hidden files, to a writable folder. Setup 
 
 ## Upgrading
 
-Save open papers and back up your projects. In the local dashboard on `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
+Save open papers and back up your projects. On a managed **v2.0.11 · Build 1** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
 
 ## Verification
 
-- Verified `python -m py_compile scripts/crawl4ai-bridge.py`, `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors/warnings), and `npm run build` (30/30 routes).
-- Verified `TOTAL_BACKDROP_ORDER_BUGS=0` across `src/**/*.css` and live computed `backdropFilter` blur on `/vezquill`, `/`, and `/?showcase`.
-- Verified Playwright suites (`controls`, `workspace`, `interaction`, `productivity`, `ai`, `ai-chat-history`, `context-menu`, `major`, `dashboard-update`) plus targeted overlap, Explorer/Git, Crawl4AI collapse/scroll, and public-site checks.
-- Not verified in this run: native TeX compilation suites (`quality`, `build-history`, `studio`) without a system TeX distribution, native macOS/Linux/Windows ARM64 installs, and pre-existing `library-browser-tests.cjs` `.doc-list:not(.tiles)` expectation (Finder defaults to `small` tile view since Build 8).
+- Verified `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors/warnings), `npm run build` (30/30 routes), and `TOTAL_BACKDROP_ORDER_BUGS=0` across `src/**/*.css`.
+- Visually verified all five dashboard maintenance modals, scrolled mobile drawer (`10px` gap + morphing animation), `480px`/`620px` `/vezquill` header fit, `SnapshotComparison`, populated `AI Chat History`, `WorkbenchTools`, and `GitRemote` on an isolated Build 2 preview server.
+- Previously verified all three native TeX suites (`quality`, `build-history`, `studio`) against live MiKTeX 26.5 Portable on `v2.0.11 · Build 1`; Build 2 modifies only CSS/mobile-drawer chrome, a test assertion, and version/docs metadata.
 
 [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.10...v2.0.11)
