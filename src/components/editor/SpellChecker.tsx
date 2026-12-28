@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { SpellCheck, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { EditorView } from '@codemirror/view';
 import { setSpelling, type SpellingIssue } from '@/lib/editor-spelling';
+import { useOutsideDismiss } from '../Dropdown';
 
 interface SpellCheckerProps {
   isEnabled: boolean;
@@ -22,6 +23,24 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
     try {const values=JSON.parse(readPreference('vezquill-spelling-ignored')||'[]');return Array.isArray(values)?values:[];}catch{return [];}
   });
   const [open, setOpen] = useState(false);
+  const spellingMenuRef = useOutsideDismiss<HTMLDivElement>(open && isEnabled, () => setOpen(false));
+  const panelActive = open && isEnabled;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('vezquill:spell-panel', { detail: { open: panelActive } }));
+    if (panelActive) {
+      window.dispatchEvent(new Event('vezquill:close-find'));
+    }
+    return () => {
+      if (panelActive) {
+        window.dispatchEvent(new CustomEvent('vezquill:spell-panel', { detail: { open: false } }));
+      }
+    };
+  }, [panelActive]);
+  useEffect(() => {
+    const closeSpell = () => setOpen(false);
+    window.addEventListener('vezquill:close-spell-panel', closeSpell);
+    return () => window.removeEventListener('vezquill:close-spell-panel', closeSpell);
+  }, []);
   const getter = useRef(getEditorView);
   useEffect(() => { getter.current = getEditorView; });
   const [checked,setChecked]=useState({documentText,documentKey,isEnabled,ignored});
@@ -67,7 +86,7 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
     const target = issues[next];
     const view = getter.current();
     if (target && view?.state.doc.toString() === documentText) {
-      view.dispatch({ selection: { anchor: target.from, head: target.to }, scrollIntoView: true });
+      view.dispatch({ selection: { anchor: target.from, head: target.to }, scrollIntoView: true, userEvent: 'select.spell' });
       view.focus();
     }
   };
@@ -83,7 +102,7 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
     const next = [...ignored, issue.word.toLowerCase()]; setIgnored(next);
     try { localStorage.setItem('vezquill-spelling-ignored', JSON.stringify(next)); } catch { /* Session-only when storage is unavailable. */ }
   };
-  return <div className="spelling-control">
+  return <div className="spelling-control" ref={spellingMenuRef}>
     <button className="btn-icon" aria-label={`Spell Checker: ${isEnabled ? 'ON' : 'OFF'}`} title="English spell checking" aria-expanded={open && isEnabled} onClick={() => { if (!isEnabled) { onToggle(true); setOpen(true); } else setOpen(value => !value); }}><SpellCheck size={16} /></button>
     {isEnabled && open && <div className="spelling-panel">
       <div className="spelling-heading"><strong>English spelling</strong><button className="btn-icon" aria-label="Close spelling panel" onClick={() => setOpen(false)}><X size={14} /></button></div>

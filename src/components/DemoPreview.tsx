@@ -222,6 +222,7 @@ export function DemoPreview({
       <div
         className="live-pages"
         ref={preview}
+        role="region"
         aria-label="Compiled PDF"
         onDoubleClick={expand}
       />

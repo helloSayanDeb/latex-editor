@@ -52,28 +52,29 @@ export const FileOutline: React.FC<FileOutlineProps> = ({ content, onJumpToLine 
         <span>Document Outline</span>
       </div>
 
-      <div className="flex flex-col gap-0.5 px-1.5 overflow-y-auto max-h-56">
+      <div className="flex flex-col gap-0.5 px-1.5 overflow-y-auto flex-1 min-h-0">
         {items.length === 0 ? (
           <div className="px-3 py-2 text-[11px] text-slate-500 italic">
             No sections found in active file.
           </div>
         ) : (
           items.map((item, idx) => (
-            <div
+            <button
+              type="button"
               key={idx}
               onClick={() => onJumpToLine(item.lineNumber)}
-              className="flex items-center gap-1.5 py-1 px-2 rounded-md text-xs text-slate-300 hover:bg-white/5 hover:text-white cursor-pointer transition-colors truncate"
+              className="flex items-center gap-1.5 py-1 px-2 rounded-lg text-xs text-slate-300 hover:bg-white/5 hover:text-white cursor-pointer transition-colors truncate w-full text-left"
               style={{
                 paddingLeft: `${Math.max(6, item.level * 10)}px`,
               }}
               title={`Line ${item.lineNumber}: ${item.title}`}
             >
-              <Hash size={11} className="text-emerald-500/60 flex-shrink-0" />
+              <Hash size={11} className="text-slate-500 flex-shrink-0" />
               <span className="truncate">{item.title}</span>
               <span className="ml-auto text-[10px] text-slate-500 font-mono">
                 L{item.lineNumber}
               </span>
-            </div>
+            </button>
           ))
         )}
       </div>

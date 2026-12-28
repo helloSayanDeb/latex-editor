@@ -26,6 +26,7 @@ export interface Crawl4AIGuideModalProps {
   open: boolean;
   onClose: () => void;
   onConfigured?: (config: { endpoint: string; token: string; mode: 'local' | 'docker' }) => void;
+  onDisconnected?: (info: { action: 'stop-bridge' | 'uninstall-local' }) => void;
 }
 
 function detectBrowserOS(): HostOS {
@@ -127,12 +128,14 @@ function readResumeFlag(): boolean {
 function Crawl4AIGuideContent({
   onClose,
   onConfigured,
+  onDisconnected,
 }: Omit<Crawl4AIGuideModalProps, 'open'>) {
   const [tab, setTab] = useState<'python' | 'docker'>('python');
   const [os, setOs] = useState<HostOS>(detectBrowserOS);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [status, setStatus] = useState<Crawl4AIStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [lastCheckedLabel, setLastCheckedLabel] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [activeAction, setActiveAction] = useState<'install-local' | 'start-docker' | 'install-docker' | null>(null);
   const [progress, setProgress] = useState<{
@@ -180,6 +183,7 @@ function Crawl4AIGuideContent({
   const refreshStatus = useCallback(async () => {
     setStatusLoading(true);
     await fetchAndApplyStatus();
+    setLastCheckedLabel(`Checked ${new Date().toLocaleTimeString()}`);
   }, [fetchAndApplyStatus]);
 
   useEffect(() => {
@@ -370,10 +374,13 @@ function Crawl4AIGuideContent({
     setActionError('');
     setActionSuccess('');
     try {
+      const payload = bridgeAction === 'uninstall-local'
+        ? { action: bridgeAction, confirm: true }
+        : { action: bridgeAction };
       const res = await fetch('/api/crawl4ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: bridgeAction }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
       if (!res.ok || !data.ok) throw new Error(data.error || 'Action failed.');
@@ -381,12 +388,20 @@ function Crawl4AIGuideContent({
         onConfigured?.({ endpoint: data.endpoint, token: data.token, mode: 'local' });
         setActionSuccess('Private Crawl4AI bridge started and connected.');
       } else if (bridgeAction === 'stop-bridge') {
+        onDisconnected?.({ action: 'stop-bridge' });
         setActionSuccess('Private Crawl4AI bridge stopped.');
       } else {
+        onDisconnected?.({ action: 'uninstall-local' });
         setActionSuccess('Private Crawl4AI runtime removed cleanly.');
       }
     } catch (err) {
-      setActionError((err as Error).message || 'Could not update bridge state.');
+      const fallback = bridgeAction === 'uninstall-local'
+        ? 'Removal did not complete — runtime is still installed.'
+        : 'Could not update bridge state.';
+      const raw = (err as Error).message || fallback;
+      setActionError(bridgeAction === 'uninstall-local' && !/still installed/i.test(raw)
+        ? `Removal did not complete — runtime is still installed. ${raw}`
+        : raw);
     } finally {
       setActionBusy(false);
       void refreshStatus();
@@ -474,15 +489,22 @@ function Crawl4AIGuideContent({
               </button>
             </div>
 
-            <button
-              type="button"
-              className="btn-secondary crawl-guide-copy"
-              disabled={statusLoading || actionBusy}
-              onClick={() => void refreshStatus()}
-            >
-              <RefreshCw size={12} className={statusLoading ? 'animate-spin' : ''} aria-hidden="true" />
-              Re-check
-            </button>
+            <div className="flex items-center gap-2">
+              {lastCheckedLabel && (
+                <span className="text-[11px] text-slate-400" role="status">
+                  {lastCheckedLabel}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn-secondary crawl-guide-copy"
+                disabled={statusLoading || actionBusy}
+                onClick={() => void refreshStatus()}
+              >
+                <RefreshCw size={12} className={statusLoading ? 'animate-spin' : ''} aria-hidden="true" />
+                {statusLoading ? 'Checking…' : 'Re-check'}
+              </button>
+            </div>
           </div>
 
           <p className="crawl-guide-note">
@@ -771,49 +793,73 @@ function Crawl4AIGuideContent({
             </div>
           )}
 
-          {/* OS-Specific Manual Commands */}
-          {tab === 'python' ? (
-            <>
-              <CopySnippet
-                id="token"
-                label={`1. Generate a strong random token (${os === 'win32' ? 'Windows PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
-                code={cmds.tokenCmd}
-                copiedId={copiedId}
-                onCopy={(id, code) => void copyCode(id, code)}
-              />
-              <CopySnippet
-                id="py-install"
-                label="2. Create virtual environment & install Crawl4AI (official flow)"
-                code={cmds.pySetupCmd}
-                copiedId={copiedId}
-                onCopy={(id, code) => void copyCode(id, code)}
-              />
-              <CopySnippet
-                id="py-run"
-                label="3. Start Vezquill’s SSRF-pinned bridge manually (optional)"
-                code={cmds.pyRunCmd}
-                copiedId={copiedId}
-                onCopy={(id, code) => void copyCode(id, code)}
-              />
-            </>
-          ) : (
-            <>
-              <CopySnippet
-                id="docker-run"
-                label={`1. Run official Crawl4AI container (${os === 'win32' ? 'PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
-                code={cmds.dockerRunCmd}
-                copiedId={copiedId}
-                onCopy={(id, code) => void copyCode(id, code)}
-              />
-              {cmds.dockerInstallCmd.startsWith('https://') ? <a href={cmds.dockerInstallCmd} target="_blank" rel="noopener noreferrer">Install Docker on Linux</a> : <CopySnippet
-                id="docker-install"
-                label={`2. Install Docker (${os === 'win32' ? 'winget · Windows' : os === 'darwin' ? 'Homebrew · macOS' : 'Linux'})`}
-                code={cmds.dockerInstallCmd}
-                copiedId={copiedId}
-                onCopy={(id, code) => void copyCode(id, code)}
-              />}
-            </>
-          )}
+          {/* OS-Specific Manual Alternative Commands (collapsed by default) */}
+          <details className="crawl-manual-details">
+            <summary className="crawl-manual-summary">
+              Manual / Alternative Setup (skip if using the one-click runtime above)
+            </summary>
+            <div className="crawl-manual-body">
+              {tab === 'python' ? (
+                <>
+                  <p className="crawl-guide-note">
+                    Use these commands only if you want to install Crawl4AI into your own system Python environment instead of Vezquill&apos;s isolated AppData runtime.
+                  </p>
+                  <CopySnippet
+                    id="token"
+                    label={`1. Generate a strong random token (${os === 'win32' ? 'Windows PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
+                    code={cmds.tokenCmd}
+                    copiedId={copiedId}
+                    onCopy={(id, code) => void copyCode(id, code)}
+                  />
+                  <CopySnippet
+                    id="py-install"
+                    label="2. Create virtual environment & install Crawl4AI (official flow)"
+                    code={cmds.pySetupCmd}
+                    copiedId={copiedId}
+                    onCopy={(id, code) => void copyCode(id, code)}
+                  />
+                  <CopySnippet
+                    id="py-run"
+                    label="3. Start Vezquill’s SSRF-pinned bridge manually (optional)"
+                    code={cmds.pyRunCmd}
+                    copiedId={copiedId}
+                    onCopy={(id, code) => void copyCode(id, code)}
+                  />
+                </>
+              ) : (
+                <>
+                  <p className="crawl-guide-note">
+                    Use these commands only if you want to install Docker and run the official container manually outside the button above.
+                  </p>
+                  {cmds.dockerInstallCmd.startsWith('https://') ? (
+                    <div className="crawl-guide-block">
+                      <div className="crawl-guide-block-head">
+                        <span>1. Install Docker (Linux)</span>
+                      </div>
+                      <a href={cmds.dockerInstallCmd} target="_blank" rel="noopener noreferrer">
+                        Open official Docker Engine installation guide
+                      </a>
+                    </div>
+                  ) : (
+                    <CopySnippet
+                      id="docker-install"
+                      label={`1. Install Docker (${os === 'win32' ? 'winget · Windows' : os === 'darwin' ? 'Homebrew · macOS' : 'Linux'})`}
+                      code={cmds.dockerInstallCmd}
+                      copiedId={copiedId}
+                      onCopy={(id, code) => void copyCode(id, code)}
+                    />
+                  )}
+                  <CopySnippet
+                    id="docker-run"
+                    label={`2. Run official Crawl4AI container (${os === 'win32' ? 'PowerShell' : os === 'darwin' ? 'macOS Terminal' : 'Linux Shell'})`}
+                    code={cmds.dockerRunCmd}
+                    copiedId={copiedId}
+                    onCopy={(id, code) => void copyCode(id, code)}
+                  />
+                </>
+              )}
+            </div>
+          </details>
 
           <p className="crawl-guide-note">
             Security defaults: loopback-only binding, bearer token required, public HTTPS (port 443) origins only, SSRF IPv4

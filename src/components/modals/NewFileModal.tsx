@@ -132,22 +132,18 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
+    <div className="vq-modal-backdrop select-none" {...backdropDismiss}>
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Add Project File"
-        className="glass-card flex flex-col w-full max-w-sm overflow-hidden shadow-2xl"
-        style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-medium)',
-        }}
+        className="vq-modal-sheet flex flex-col w-full max-w-sm overflow-hidden"
       >
         {dialog}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <div className="vq-modal-icon-badge">
               <FilePlus size={16} />
             </div>
             <h2 className="text-sm font-bold text-white">Add Project File</h2>
@@ -158,9 +154,11 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 text-xs">
-          <label className="flex flex-col gap-1.5">
+          <label htmlFor="new-project-filename" className="flex flex-col gap-1.5">
             <span className="text-slate-300 font-semibold">New File Name</span>
             <input
+              id="new-project-filename"
+              name="newFileName"
               type="text"
               placeholder="e.g. chapter1.tex, figures.bib"
               value={fileName}
@@ -188,10 +186,10 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
             <div className="flex-grow border-t border-white/10"></div>
           </div>
 
-          <label className="btn-secondary justify-center cursor-pointer">
+          <label htmlFor="upload-project-file" className="btn-secondary vq-file-upload-label justify-center cursor-pointer">
             <Upload size={14} />
             <span>Upload Image or TeX File</span>
-            <input type="file" onChange={handleFileUpload} className="hidden" />
+            <input id="upload-project-file" name="uploadProjectFile" type="file" onChange={handleFileUpload} className="sr-only" />
           </label>
         </form>
       </div>

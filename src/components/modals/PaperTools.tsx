@@ -1,5 +1,7 @@
 'use client';
 import {Dropdown} from '../Dropdown';
+import {Checkbox} from '../Checkbox';
+import {BookCheck, X} from 'lucide-react';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {paperAnalysis} from '@/lib/paper-analysis';
 import {buildProjectIndex} from '@/lib/project-index';
@@ -52,8 +54,7 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
   function go(file:string,line:number){close();jump(file,line);}
   function put(value:string){close();insert(value);}
   return <dialog className="work-tools paper-tools" ref={ref} onCancel={event=>{if(busy){event.preventDefault();return;}close();}} {...backdropDismiss} aria-label="Paper tools">
-    <button className="btn-secondary" onClick={close}>Close</button>
-    <h2>Paper tools</h2>
+    <div className="vq-work-tools-head"><div><div className="vq-modal-icon-badge"><BookCheck size={16}/></div><h2>Paper tools</h2></div><button type="button" className="btn-icon" aria-label="Close paper tools" onClick={close}><X size={17}/></button></div>
     <nav>{['Health','Citations','Words','Glossary','Snippets'].map(item=><button key={item} aria-pressed={tab===item} onClick={()=>{setTab(item);setError('');}}>{item}</button>)}</nav>
     {error&&<p role="alert">{error}</p>}
     {tab==='Health'&&<>
@@ -64,14 +65,14 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
       {data.findings.length>200&&<p>Showing the first 200 findings.</p>}
     </>}
     {tab==='Citations'&&<>
-      <label>Find reference<input value={query} onChange={e=>search(e.target.value)} placeholder="Key, author, title or year"/></label>
+      <label htmlFor="paper-tools-find-ref">Find reference<input id="paper-tools-find-ref" name="findReference" value={query} onChange={e=>search(e.target.value)} placeholder="Key, author, title or year"/></label>
       {data.citations.filter(c=>(c.key+' '+c.detail).toLowerCase().includes(query.toLowerCase())).slice(0,40).map((c,i)=>
         <button className="paper-entry" key={i} disabled={!active.endsWith('.tex')} onClick={()=>put('\\cite{'+c.key+'}')}>{c.key}<small>{c.detail}</small></button>)}
       <h3>Add a reference</h3>
-      <label>DOI<input value={doi} disabled={busy} onChange={e=>setDoi(e.target.value)}/></label>
+      <label htmlFor="paper-tools-doi">DOI<input id="paper-tools-doi" name="doi" value={doi} disabled={busy} onChange={e=>setDoi(e.target.value)}/></label>
       <p>Lookup sends the DOI to Crossref. Review the result before saving. You can also paste BibTeX offline.</p>
       <button className="btn-secondary" onClick={lookup} disabled={busy||!doi.trim()}>{busy?'Looking up...':'Look up DOI online'}</button>
-      <textarea rows={7} aria-label="BibTeX entry" value={bib} onChange={e=>setBib(e.target.value)}/>
+      <textarea id="paper-tools-bib-entry" name="bibEntry" rows={7} aria-label="BibTeX entry" value={bib} onChange={e=>setBib(e.target.value)}/>
       <Dropdown label="Bibliography" value={target} onChange={setTarget} options={(bibs.length?bibs:[target]).map(n=>({value:n,label:n}))}/>
       <button className="btn-primary" disabled={!bib.trim()||busy} onClick={add}>Add to bibliography</button>
     </>}
@@ -84,16 +85,16 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
       {!data.suggestions.length&&<p>No repeated terms found.</p>}
       {data.suggestions.map(([term,count])=><button key={term} disabled={!active.endsWith('.tex')} className="paper-entry" onClick={()=>put(/^[A-Z]+$/.test(term)?'\\newacronym{'+term.toLowerCase()+'}{'+term+'}{Expansion}':'\\newglossaryentry{'+term+'}{name={'+term+'},description={Definition}}')}>{term} · {count} uses</button>)}
     </>}
-    {tab==='Snippets'&&<>
+    {tab==='Snippets'&&<div className="vq-work-form">
       <p>Saved as plain text in this browser. Templates create a separate project from one TeX file. Use ZIP import for templates with assets.</p>
-      <label>Name<input maxLength={60} value={name} onChange={e=>setName(e.target.value)}/></label>
-      <textarea aria-label="Reusable source" rows={7} value={snippet} onChange={e=>setSnippet(e.target.value)}/>
-      <label>Save as project template<input type="checkbox" checked={template} onChange={e=>setTemplate(e.target.checked)}/></label>
-      <button className="btn-primary" disabled={!name.trim()||!snippet.trim()} onClick={()=>{
+      <label htmlFor="paper-tools-snippet-name">Name<input id="paper-tools-snippet-name" name="snippetName" maxLength={60} value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label htmlFor="paper-tools-snippet-source">Snippet source<textarea id="paper-tools-snippet-source" name="snippetSource" aria-label="Reusable source" rows={7} value={snippet} onChange={e=>setSnippet(e.target.value)}/></label>
+      <div className="vq-work-form-row"><Checkbox id="paper-tools-save-template" name="saveAsTemplate" checked={template} onChange={setTemplate}>Save as project template</Checkbox>
+      <button type="button" className="btn-primary" disabled={!name.trim()||!snippet.trim()} onClick={()=>{
         if(saved.some(s=>s.name===name.trim()))return setError('Choose a unique name.');
         save([...saved,{name:name.trim(),source:snippet,template}]);
-      }}>Save reusable source</button>
-      {saved.map((s,i)=><div key={s.name}><button className="btn-secondary" disabled={busy} onClick={async()=>{
+      }}>Save reusable source</button></div>
+      {saved.map((s,i)=><div className="vq-work-form-row" key={s.name}><button type="button" className="btn-secondary" disabled={busy} onClick={async()=>{
         if(!s.template)return put(s.source);
         setBusy(true);
         try{
@@ -101,7 +102,7 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
           const value=await response.json();if(!response.ok)throw Error(value.error);
           setError('Project created. Open '+s.name+' from the project list after refreshing the dashboard.');
         }catch(e){setError((e as Error).message);}finally{setBusy(false);}
-      }}>{s.template?'Create project':'Insert'} / {s.name}</button> <button onClick={()=>save(saved.filter((_,j)=>i!==j))}>Remove</button></div>)}
-    </>}
+      }}>{s.template?'Create project':'Insert'} / {s.name}</button> <button type="button" className="btn-secondary" onClick={()=>save(saved.filter((_,j)=>i!==j))}>Remove</button></div>)}
+    </div>}
   </dialog>;
 }

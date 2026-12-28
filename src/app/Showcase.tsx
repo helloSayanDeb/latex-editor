@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { WorkspaceDemo, type DemoStage } from '@/components/WorkspaceDemo';
 import { ArchitectureShowcase } from '@/components/site/ArchitectureShowcase';
@@ -11,9 +11,19 @@ function rangeSteps(n: number): number[] {
 }
 
 function HeroField() {
+  const svgRef = useRef<SVGSVGElement>(null);
   const clipRef = useRef<SVGCircleElement>(null);
   const glowRef = useRef<SVGCircleElement>(null);
   const ringRef = useRef<SVGGElement>(null);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin: '120px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const { ribs, secs, edges, ticks } = useMemo(() => {
     const proj = (u: number, v: number): string => {
@@ -67,6 +77,8 @@ function HeroField() {
 
   return (
     <svg
+      ref={svgRef}
+      data-inview={inView}
       className="hero-field-svg"
       data-lens-svg
       viewBox="0 0 1220 420"

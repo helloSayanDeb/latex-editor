@@ -146,8 +146,8 @@
   padding: 0 14px 0 20px;
   border-radius: 999px;
   background: rgba(19, 20, 26, 0.78);
-  backdrop-filter: saturate(1.8) blur(26px);
   -webkit-backdrop-filter: saturate(1.8) blur(26px);
+  backdrop-filter: saturate(1.8) blur(26px);
   border: 0.5px solid rgba(255, 255, 255, 0.11);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   display: flex;
@@ -724,8 +724,8 @@
   padding: 6px;
   border-radius: 999px;
   background: rgba(20, 21, 27, 0.8);
-  backdrop-filter: saturate(1.9) blur(28px);
   -webkit-backdrop-filter: saturate(1.9) blur(28px);
+  backdrop-filter: saturate(1.9) blur(28px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 20px 54px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   display: inline-flex;
@@ -829,8 +829,8 @@
   padding: 18px 20px;
   border-radius: 18px;
   background: rgba(16, 17, 23, 0.96);
-  backdrop-filter: saturate(1.7) blur(30px);
   -webkit-backdrop-filter: saturate(1.7) blur(30px);
+  backdrop-filter: saturate(1.7) blur(30px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));
@@ -959,8 +959,8 @@
   display: flex;
   flex-direction: column;
   background: rgba(19, 20, 26, 0.94);
-  backdrop-filter: saturate(1.7) blur(30px);
   -webkit-backdrop-filter: saturate(1.7) blur(30px);
+  backdrop-filter: saturate(1.7) blur(30px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));
@@ -1275,8 +1275,8 @@
   padding: 28px 30px;
   border-radius: 20px;
   background: rgba(16, 17, 23, 0.96);
-  backdrop-filter: saturate(1.8) blur(30px);
   -webkit-backdrop-filter: saturate(1.8) blur(30px);
+  backdrop-filter: saturate(1.8) blur(30px);
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));
@@ -1348,8 +1348,8 @@
   border-radius: 20px;
   color: var(--ink, #f4f4f6);
   background: rgba(16, 17, 23, 0.96);
-  backdrop-filter: saturate(1.8) blur(30px);
   -webkit-backdrop-filter: saturate(1.8) blur(30px);
+  backdrop-filter: saturate(1.8) blur(30px);
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   font: 14.5px/1.55 var(--font-dash-sans);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));

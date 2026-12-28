@@ -130,24 +130,20 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
+    <div className="vq-modal-backdrop select-none" {...backdropDismiss}>
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Visual Table Generator"
-        className="glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
-        style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-medium)',
-          maxHeight: '90vh',
-        }}
+        className="vq-modal-sheet flex flex-col w-full max-w-2xl overflow-hidden"
+        style={{ maxHeight: '90vh' }}
       >
         {dialog}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-              <Table size={18} />
+          <div className="flex items-center gap-2.5">
+            <div className="vq-modal-icon-badge">
+              <Table size={16} />
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Visual Table Generator</h2>
@@ -163,7 +159,7 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
           {/* Controls */}
           <div className="flex items-center gap-4 flex-wrap">
             <Checkbox checked={useBooktabs} onChange={v => { setUseBooktabs(v); setDirty(true); }}>
-              <span className="text-slate-300 font-semibold">Use Booktabs (\\toprule, \\midrule)</span>
+              <span className="text-slate-300 font-semibold">Use Booktabs (\toprule, \midrule)</span>
             </Checkbox>
 
             <button type="button" onClick={addRow} className="btn-secondary text-xs">
@@ -201,6 +197,9 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
                     {new Array(cols).fill(0).map((_, cIdx) => (
                       <td key={cIdx} className="p-1">
                         <input
+                          id={`table-cell-${rIdx}-${cIdx}`}
+                          name={`cell_${rIdx}_${cIdx}`}
+                          aria-label={`Row ${rIdx + 1}, Column ${cIdx + 1}`}
                           type="text"
                           value={row[cIdx] || ''}
                           onChange={e => updateCell(rIdx, cIdx, e.target.value)}
@@ -218,18 +217,22 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <label className="flex flex-col gap-1">
+            <label htmlFor="table-gen-caption" className="flex flex-col gap-1">
               <span className="text-slate-300 font-semibold">Table Caption</span>
               <input
+                id="table-gen-caption"
+                name="tableCaption"
                 type="text"
                 value={caption}
                 onChange={e => { setCaption(e.target.value); setDirty(true); }}
                 className="input-dark"
               />
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-300 font-semibold">Label (for \\ref)</span>
+            <label htmlFor="table-gen-label" className="flex flex-col gap-1">
+              <span className="text-slate-300 font-semibold">Label (for \ref)</span>
               <input
+                id="table-gen-label"
+                name="tableLabel"
                 type="text"
                 value={label}
                 onChange={e => { setLabel(e.target.value); setDirty(true); }}

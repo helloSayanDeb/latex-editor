@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Cpu,
   Folder,
@@ -107,7 +107,7 @@ function ArchScene({
             ◆ Destination: {os.dest}
           </div>
           <div className={`term-line ${tick >= 2 ? 'on' : ''}`}>
-            ◦ Downloading release v2.0.10 · Build 6
+            ◦ Downloading release v2.0.11 · Build 1
           </div>
           <div className={`term-line ok ${tick >= 3 ? 'on' : ''}`}>
             ◇ Verified SHA-256 manifest · Private Node ready
@@ -116,7 +116,7 @@ function ArchScene({
             ◇ {os.shortcutNote} created
           </div>
           <div className="term-prog">
-            <i style={{ width: `${pct}%` }} />
+            <i style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }} />
           </div>
         </div>
       </div>
@@ -647,6 +647,8 @@ export function ArchitectureShowcase() {
   );
   const [archIdx, setArchIdx] = useState(0);
   const [tick, setTick] = useState(0);
+  const [archInView, setArchInView] = useState(true);
+  const sectionRef = useRef<HTMLElement>(null);
   const mobileDevice = detectedOs === 'Android' || detectedOs === 'iOS';
   const [osOverride, setOsOverride] = useState<OSKey | null>(null);
   const [replaySeed, setReplaySeed] = useState(0);
@@ -655,17 +657,25 @@ export function ArchitectureShowcase() {
   const effectiveTick = reducedMotion ? 4 : tick;
 
   useEffect(() => {
-    if (reducedMotion) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(([entry]) => setArchInView(entry.isIntersecting), { rootMargin: '120px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion || !archInView) return;
     const id = window.setInterval(() => {
       setTick((prev) => (prev + 1) % 6);
     }, 1050);
     return () => window.clearInterval(id);
-  }, [archIdx, osKey, replaySeed, reducedMotion]);
+  }, [archIdx, osKey, replaySeed, reducedMotion, archInView]);
 
   const active = ARCHITECTURE_STEPS[archIdx];
 
   return (
-    <section id="architecture" className="band-black">
+    <section ref={sectionRef} id="architecture" className="band-black">
       <div className="band-inner">
         <div className="sec-head">
           <div>

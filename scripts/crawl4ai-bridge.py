@@ -285,7 +285,10 @@ async def collect(urls, best_effort=False):
                     raise ValueError('A source redirected outside the approved origins')
                 if not text.strip():
                     raise ValueError('Source contained no extractable text')
-                sources.append({'url': final_url, 'title': str((result.metadata or {}).get('title', final_url))[:200],
+                title = str((result.metadata or {}).get('title', final_url))[:200]
+                if best_effort and re.match(r'^\s*(client challenge|just a moment\.{0,3}|attention required|access denied)\s*$', title, re.I):
+                    continue
+                sources.append({'url': final_url, 'title': title,
                                 'text': text[:10000], 'retrievedAt': datetime.now(timezone.utc).isoformat()})
             except Exception:
                 if not best_effort:
@@ -370,7 +373,13 @@ def serve(port, token, bind='127.0.0.1'):
                     self.reply(200, {'sources': [], 'queries': queries})
                     return
                 sources = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True), timeout=150))
-                self.reply(200, {'sources': sources[:limit if not explicit_urls else MAX_URLS], 'queries': queries})
+                fallback_used = bool(queries) and 'duckduckgo' not in queries and any(src in ('arxiv', 'crossref') for src in queries)
+                self.reply(200, {
+                    'sources': sources[:limit if not explicit_urls else MAX_URLS],
+                    'queries': queries,
+                    'discoverySources': queries,
+                    'fallbackUsed': fallback_used,
+                })
             except ValueError as error:
                 self.reply(400, {'error': str(error)[:500]})
             except Exception:

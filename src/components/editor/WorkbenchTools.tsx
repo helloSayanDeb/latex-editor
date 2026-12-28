@@ -1,4 +1,5 @@
 import {Dropdown} from '../Dropdown';
+import {Keyboard, Replace, X} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceCommand} from '../modals/WorkspaceNavigator';
 import {useNativeDialogBackdropDismiss} from '../modals/usePanelFocus';
@@ -34,24 +35,24 @@ export function WorkbenchTools({files,commands,mode,close,apply}:Props){
   },[commands,bindings]);
   const {hits,truncated}=mode==='replace'?searchProject(files,query,{matchCase:true}):{hits:[],truncated:false};
   return <dialog className="work-tools" ref={dlg} onCancel={close} {...backdropDismiss}>
-    <button className="btn-secondary" onClick={close}>Close</button>
+    <div className="vq-work-tools-head"><div><div className="vq-modal-icon-badge">{mode==='keys'?<Keyboard size={16}/>:<Replace size={16}/>}</div><h2>{mode==='keys'?'Additional shortcuts':'Replace across project'}</h2></div><button type="button" className="btn-icon" aria-label="Close" onClick={close}><X size={17}/></button></div>
     {mode==='keys'?<>
-      <h2>Additional shortcuts</h2><p>Use Alt + Shift and the selected key. Existing shortcuts stay available.</p>
+      <p>Use Alt + Shift and the selected key. Existing shortcuts stay available.</p>
       {commands.map(c=><Dropdown key={c.id} label={c.label} value={bindings[c.id]||''} onChange={value=>{
           const next={...bindings,[c.id]:value};setBindings(next);
           try{localStorage.setItem('vezquill-keys',JSON.stringify(next));}catch{}
         }} options={[{value:'',label:'None'},...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',k=>({value:'Key'+k,label:k})).filter(o=>bindings[c.id]===o.value||!Object.values(bindings).includes(o.value))]}/>)}
-    </>:<>
-      <h2>Replace across project</h2><p>Exact, case-sensitive text in editable files. Changes autosave.</p>
-      <label>Find<input value={query} onChange={e=>find(e.target.value)}/></label>
-      <label>Replace with<input value={replacement} onChange={e=>replace(e.target.value)}/></label>
-      {truncated?<p>Over 300 matches. Narrow your search.</p>:<button className="btn-primary" disabled={!hits.length||replacement===query} onClick={()=>{
+    </>:<div className="vq-work-form">
+      <p>Exact, case-sensitive text in editable files. Changes autosave.</p>
+      <label htmlFor="workbench-replace-find">Find<input id="workbench-replace-find" name="replaceFind" value={query} onChange={e=>find(e.target.value)}/></label>
+      <label htmlFor="workbench-replace-with">Replace with<input id="workbench-replace-with" name="replaceWith" value={replacement} onChange={e=>replace(e.target.value)}/></label>
+      {truncated?<p>Over 300 matches. Narrow your search.</p>:<button type="button" className="btn-primary" disabled={!hits.length||replacement===query} onClick={()=>{
         const next={...files};
         for(const file of new Set(hits.map(h=>h.file)))next[file]=files[file].replaceAll(query,()=>replacement);
         apply(next);close();
       }}>Apply {hits.length} replacements</button>}
       {hits.map(h=><div key={JSON.stringify([h.file,h.line,h.column])}><strong>{h.file} · {h.line}</strong>
         <pre>{h.text}</pre><pre>{h.text.replaceAll(query,()=>replacement)}</pre></div>)}
-    </>}
+    </div>}
   </dialog>;
 }

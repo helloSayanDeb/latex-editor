@@ -18,8 +18,8 @@
   border-radius: 20px;
   border: 0.5px solid rgba(255, 255, 255, 0.14);
   background: rgba(16, 17, 23, 0.96);
-  backdrop-filter: saturate(1.8) blur(30px);
   -webkit-backdrop-filter: saturate(1.8) blur(30px);
+  backdrop-filter: saturate(1.8) blur(30px);
   color: #f4f4f6;
   box-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   animation: vqPopSpring 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));

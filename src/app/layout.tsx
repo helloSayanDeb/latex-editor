@@ -10,6 +10,7 @@ import './theme.css';
 import './premium.css';
 import './controls.css';
 import './motion.css';
+import './vezquill-glass.css';
 import 'katex/dist/katex.min.css';
 
 export const metadata: Metadata = {
@@ -27,13 +28,20 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await connection();
+  const isPublicShowcase = Boolean(process.env.VERCEL) || process.env.VEZQUILL_PUBLIC_SHOWCASE === '1';
+  if (!isPublicShowcase) {
+    await connection();
+  }
   return (
     <html lang="en" className="dark">
       <head>
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261028-amber" />
+        <link rel="preload" href="/fonts/site/inter.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/site/montserrat.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
       </head>
-      <body className="dot-grid-bg text-slate-100 antialiased">
+      <body
+        className={isPublicShowcase ? 'antialiased' : 'dot-grid-bg text-slate-100 antialiased'}
+        style={isPublicShowcase ? { fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif", background: '#000', color: '#f5f5f7' } : undefined}
+      >
         <BackupSession>
           <CursorProvider />
           {children}

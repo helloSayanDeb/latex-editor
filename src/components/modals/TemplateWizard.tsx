@@ -29,7 +29,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Two-column or single-column scientific publication with abstract, math, and references.',
     docClass: 'article',
     defaultPackages: ['amsmath', 'amssymb', 'graphicx', 'booktabs', 'hyperref', 'cite'],
-    icon: <FileText size={20} className="text-emerald-400" />,
+    icon: <FileText size={18} />,
   },
   {
     id: 'circuit',
@@ -37,7 +37,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Hardware schematics, electrical circuits, RLC networks, and block diagrams.',
     docClass: 'article',
     defaultPackages: ['amsmath', 'circuitikz', 'graphicx', 'siunitx'],
-    icon: <Cpu size={20} className="text-sky-400" />,
+    icon: <Cpu size={18} />,
   },
   {
     id: 'math',
@@ -45,7 +45,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Theorems, lemmas, proofs, complex integrals, and linear algebra matrices.',
     docClass: 'article',
     defaultPackages: ['amsmath', 'amssymb', 'amsthm', 'mathtools'],
-    icon: <Sparkles size={20} className="text-purple-400" />,
+    icon: <Sparkles size={18} />,
   },
   {
     id: 'exam',
@@ -53,7 +53,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Numbered questions, point values, solution spaces, and academic headers.',
     docClass: 'exam',
     defaultPackages: ['amsmath', 'amssymb', 'geometry'],
-    icon: <BookOpen size={20} className="text-amber-400" />,
+    icon: <BookOpen size={18} />,
   },
   {
     id: 'beamer',
@@ -61,7 +61,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Modern conference slides with Metropolis / Madrid dark-ready theme.',
     docClass: 'beamer',
     defaultPackages: ['amsmath', 'graphicx', 'booktabs'],
-    icon: <Layers size={20} className="text-rose-400" />,
+    icon: <Layers size={18} />,
   },
   {
     id: 'minimal',
@@ -69,7 +69,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     description: 'Ultra-fast clean starting point with essential formatting only.',
     docClass: 'article',
     defaultPackages: ['amsmath', 'geometry'],
-    icon: <FileText size={20} className="text-slate-400" />,
+    icon: <FileText size={18} />,
   },
 ];
 
@@ -150,27 +150,25 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4" {...backdropDismiss}>
+    <div className="vq-modal-backdrop" {...backdropDismiss}>
       <div
         role="dialog" aria-modal="true" aria-label="Document Template Wizard" ref={panel}
-        className="template-wizard glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
-        style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          maxHeight: '90vh',
-        }}
+        className="template-wizard vq-modal-sheet flex flex-col w-full max-w-2xl overflow-hidden"
+        style={{ maxHeight: '90vh' }}
       >
         {dialog}
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-          <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles size={18} className="text-emerald-400" />
-              <span>Document Template Wizard</span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="vq-modal-icon-badge">
+              <Sparkles size={16} />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">Document Template Wizard</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
+              </p>
+            </div>
           </div>
           <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="btn-icon">
             <X size={18} />
@@ -182,14 +180,11 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
           {step === 1 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {TEMPLATE_OPTIONS.map(tmpl => (
-                <div
+                <button
+                  type="button"
                   key={tmpl.id}
                   onClick={() => handleSelectTemplate(tmpl)}
-                  className={`p-4 rounded-xl cursor-pointer transition-all border flex flex-col gap-2 ${
-                    selectedTemplate.id === tmpl.id
-                      ? 'bg-emerald-500/15 border-emerald-500/40 shadow-lg'
-                      : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/20'
-                  }`}
+                  className={`vq-template-card text-left ${selectedTemplate.id === tmpl.id ? 'is-selected' : ''}`}
                 >
                   <div className="flex items-center gap-2.5">
                     {tmpl.icon}
@@ -198,7 +193,7 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {tmpl.description}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -206,18 +201,22 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
           {step === 2 && (
             <div className="flex flex-col gap-4 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <label className="flex flex-col gap-1">
+                <label htmlFor="template-doc-title" className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Document Title</span>
                   <input
+                    id="template-doc-title"
+                    name="templateTitle"
                     type="text"
                     value={title}
                     onChange={e => { setTitle(e.target.value); setDirty(true); }}
                     className="input-dark"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
+                <label htmlFor="template-doc-author" className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Author(s)</span>
                   <input
+                    id="template-doc-author"
+                    name="templateAuthor"
                     type="text"
                     value={author}
                     onChange={e => { setAuthor(e.target.value); setDirty(true); }}
@@ -231,9 +230,11 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
                 <Dropdown label="Margins" value={margin} onChange={v => { setMargin(v); setDirty(true); }} options={[{value:'0.75in',label:'Narrow · 0.75 in'},{value:'0.85in',label:'Standard · 0.85 in'},{value:'1.0in',label:'Wide / Thesis · 1.0 in'}]}/>
               </div>
 
-              <label className="flex flex-col gap-1">
+              <label htmlFor="template-doc-sections" className="flex flex-col gap-1">
                 <span className="text-slate-300 font-semibold">Section Outline (comma-separated)</span>
                 <input
+                  id="template-doc-sections"
+                  name="templateSections"
                   type="text"
                   value={sections}
                   onChange={e => { setSections(e.target.value); setDirty(true); }}

@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.10 · Build 8',
   "v2.0.10 \u00b7 Build 7",
   'v2.0.10 · Build 6',
   'v2.0.10 · Build 5',
@@ -660,6 +661,19 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 28, 2026',
     badge: 'Latest',
+    items: [
+      'Major Liquid Glass UI revamp across the /vezquill workbench, local dashboard, and public website with restored real frosted backdrop-filter blur across Chromium/Turbopack builds.',
+      'Unified all four workbench pane headers (Explorer, Editor, PDF preview, Assist) to an exact 46px hairline, moved Toggle fullscreen to the topbar, shortened docked Assist header text, and added responsive layouts down to 320px.',
+      'Eliminated floating popover overlaps (English spelling, Quick-AI pill, Find & Replace, PDF zoom) via coordinated mutual dismissal and z-index layering, equalized spelling arrow pills, and suppressed false positives for LaTeX table/figure options.',
+      'Refreshed Explorer spacing, borderless file rows, Git pill buttons, AI Chat History, Assistant settings, MissingPackages, Paper tools, Build settings (Inter tabular steppers), Vezquill Setup, and Crawl4AI Setup Guide (manual steps collapsed by default and smoothly scrollable).',
+      'Fixed Crawl4AI private runtime uninstall (missing confirm flag), stale parent state after stop/remove, Windows case-insensitive installation-record checks, direct-server setup acknowledgement, bot-challenge filtering, and Web Research system prompt clarity.',
+      'Upgraded public website accessibility, Agentic Browsing (region role on compiled PDF), color contrast across inactive/meta labels, GPU-composited progress bars, off-screen animation pausing, preload hints, cacheable public CSP, COOP headers, and modern browserslist targets.',
+    ],
+  },
+  {
+    version: 'v2.0.10 · Build 8',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Browse papers in Columns or Gallery. Gallery shows the main file, compiler, size and modification time beside a scrollable first page. Columns puts those details below the page.',
       'Press Space to open Quick Look for a full PDF. Chapter builds leave the dashboard cover intact. Failed thumbnail uploads retry, and papers without a preview use a sample cover.',

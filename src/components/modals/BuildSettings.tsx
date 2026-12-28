@@ -76,13 +76,13 @@ export function BuildSettings({ project, files, onClose, onSave }: { project: Pr
     <section className="build-settings-panel" role="dialog" aria-modal="true" aria-labelledby="build-settings-title" onKeyDown={event=>{
       if(confirming||dialogOpen||(event.target as HTMLElement).closest('dialog')){event.stopPropagation();return;}
       if(event.key==='Escape'&&!busy){event.stopPropagation();void attemptClose();}
-      if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(!controls.length)return;if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
+      if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),summary')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(!controls.length)return;if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
     }}>{dialog}<header><div><span className="studio-eyebrow">PROJECT / BUILD</span><h2 id="build-settings-title"><SlidersHorizontal size={20}/>Project & build settings</h2></div><button type="button" className="btn-icon" aria-label="Close build settings" disabled={busy} onClick={()=>{void attemptClose();}}><X size={18}/></button></header>
     <form onSubmit={async event=>{
       event.preventDefault();
       await submitSettings();
     }}>
-      <label>Project name<input autoFocus className="input-dark" value={name} required maxLength={100} disabled={busy} onChange={event=>setName(event.target.value)}/></label>
+      <label htmlFor="build-project-name">Project name<input id="build-project-name" name="projectName" autoFocus className="input-dark" value={name} required maxLength={100} disabled={busy} onChange={event=>setName(event.target.value)}/></label>
       <Dropdown label="Main document" disabled={busy} value={mainFile} options={Object.keys(files).filter(file=>file.endsWith('.tex')).map(file=>({value:file,label:file}))} onChange={setMain}/>
       <Dropdown label="Build recipe" disabled={busy} value={recipe} options={BUILD_RECIPES.map(item=>({...item}))} onChange={value=>setRecipe(value as BuildRecipe)}/>
       <p>{BUILD_RECIPES.find(item=>item.value===recipe)?.detail}</p>

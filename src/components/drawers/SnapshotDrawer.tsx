@@ -125,24 +125,21 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
       className="snapshot-dialog fixed z-50 flex flex-col shadow-2xl"
       style={{
         width: comparing ? 960 : 720,
-        left: '50%', top: '50%', transform: 'translate(-50%, -50%)', height: 'min(760px, 85dvh)', borderRadius: 18, boxShadow: '0 0 0 100vmax #0009',
-        maxWidth: '100vw',
-        background: 'var(--bg-secondary)',
-        backdropFilter: 'blur(30px)',
-        borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
+        left: '50%', top: '50%', transform: 'translate(-50%, -50%)', height: 'min(760px, 85dvh)',
+        maxWidth: 'calc(100vw - 32px)',
       }}
     >
       {dialog}
       {restoreError && <p role="alert" className="workspace-error">{restoreError}</p>}
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-indigo-500 flex items-center justify-center shadow-lg">
-            <History size={16} className="text-white" />
+        <div className="flex items-center gap-2.5">
+          <div className="vq-modal-icon-badge">
+            <History size={16} />
           </div>
           <div>
             <h2 className="text-sm font-bold text-white">Project Snapshots</h2>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 font-mono">
               <HardDrive size={11} />
               <span>
                 {autoCount}/50 auto + {manualCount} manual ({formatSize(totalSize)})
@@ -151,7 +148,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
           </div>
         </div>
 
-        <button onClick={onClose} className="btn-icon" aria-label="Close snapshots" autoFocus>
+        <button type="button" onClick={onClose} className="btn-icon" aria-label="Close snapshots" autoFocus>
           <X size={18} />
         </button>
       </div>
@@ -161,6 +158,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
       <div className="p-3 border-b border-white/5 flex flex-col gap-2">
         {!isCreating ? (
           <button
+            type="button"
             onClick={() => setIsCreating(true)}
             className="btn-primary justify-center text-xs py-2"
           >
@@ -170,6 +168,9 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
         ) : (
           <div className="flex flex-col gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
             <input
+              id="snapshot-name-input"
+              name="snapshotName"
+              aria-label="Snapshot description"
               type="text"
               placeholder="Snapshot description (e.g. Before rewriting section 3)"
               value={newSnapName}
@@ -196,14 +197,16 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
         )}
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-1 text-xs pt-1">
+        <div className="flex items-center gap-1 text-xs pt-1 p-1 rounded-full bg-white/5" role="group" aria-label="Snapshot filters">
           {(['all', 'manual', 'auto'] as const).map(tab => (
             <button
+              type="button"
               key={tab}
+              aria-pressed={filter === tab}
               onClick={() => setFilter(tab)}
-              className={`flex-1 py-1 rounded-md capitalize transition-colors text-center ${
+              className={`flex-1 py-1 rounded-full capitalize transition-colors text-center ${
                 filter === tab
-                  ? 'bg-white/10 text-emerald-400 font-bold'
+                  ? 'bg-emerald-500/15 text-emerald-300 font-semibold'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -228,13 +231,13 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-                    <span>{snap.name}</span>
+                    <span className="truncate">{snap.name}</span>
                     {snap.type === 'manual' ? (
-                      <span className="badge-amber text-[9px] uppercase">
+                      <span className="badge-emerald text-[9px] uppercase">
                         Manual
                       </span>
                     ) : (
-                      <span className="badge-indigo text-[9px] uppercase">
+                      <span className="badge-amber text-[9px] uppercase">
                         Auto
                       </span>
                     )}

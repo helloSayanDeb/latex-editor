@@ -13,7 +13,7 @@ export interface QuickAIPayload {
 
 export interface QuickAIPillProps {
   visible: boolean;
-  position: { left: number; top: number; placement: 'above' | 'below' } | null;
+  position: { left: number; top: number; maxWidth?: number; placement: 'above' | 'below' } | null;
   selection: { from: number; to: number; text: string } | null;
   onAction: (payload: QuickAIPayload) => void;
   onDismiss: () => void;
@@ -48,6 +48,7 @@ export const QuickAIPill: React.FC<QuickAIPillProps> = ({
       style={{
         left: `${Math.max(8, position.left)}px`,
         top: `${Math.max(8, position.top)}px`,
+        maxWidth: position.maxWidth ? `${position.maxWidth}px` : undefined,
         transform: position.placement === 'above' ? 'translateY(-100%)' : undefined,
       }}
       onMouseDown={e => {

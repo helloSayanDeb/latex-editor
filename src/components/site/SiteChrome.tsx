@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import {useRouter} from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -89,6 +88,20 @@ function rangeSteps(n: number): number[] {
 }
 
 function FooterLinework() {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      const id = requestAnimationFrame(() => setInView(true));
+      return () => cancelAnimationFrame(id);
+    }
+    const obs = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin: '120px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   const { ribs, secs } = useMemo(() => {
     const proj = (u: number, v: number): string => {
       const x = 60 + u * 1140 + v * 170;
@@ -101,23 +114,23 @@ function FooterLinework() {
       return `${x.toFixed(1)} ${y.toFixed(1)}`;
     };
 
-    const ribPaths = rangeSteps(26).map((v, idx) => {
+    const ribPaths = rangeSteps(14).map((v, idx) => {
       const isAcc = v === 0 || v === 0.5 || v === 1;
-      const d = `M${rangeSteps(72)
+      const d = `M${rangeSteps(48)
         .map((u) => proj(u, v))
         .join('L')}`;
       return {
         key: idx,
-        cls: `fw-rib fw-rib-${Math.round(v * 26) % 3}`,
+        cls: `fw-rib fw-rib-${Math.round(v * 14) % 3}`,
         d,
         stroke: isAcc ? '#efb96f' : 'rgba(245,245,247,0.28)',
         strokeWidth: isAcc ? 1.2 : 0.7,
       };
     });
 
-    const secPaths = rangeSteps(24).map((u, idx) => ({
+    const secPaths = rangeSteps(12).map((u, idx) => ({
       key: idx,
-      d: `M${rangeSteps(16)
+      d: `M${rangeSteps(12)
         .map((v) => proj(u, v))
         .join('L')}`,
     }));
@@ -127,6 +140,8 @@ function FooterLinework() {
 
   return (
     <svg
+      ref={svgRef}
+      data-inview={inView}
       className="footer-study"
       viewBox="0 0 1440 340"
       preserveAspectRatio="xMidYMax meet"
@@ -202,12 +217,6 @@ export function SiteChrome({
   onSetupOpenChange,
 }: SiteChromeProps) {
   const [internalSetupOpen, setInternalSetupOpen] = useState(false);
-  const router=useRouter();
-  useEffect(()=>{
-    const paths=['/guide','/faqs','/changelog','/privacy','/terms','/license'];
-    const timers=paths.map((path,i)=>setTimeout(()=>{if(location.pathname!==path)router.prefetch(path)},150+i*140));
-    return ()=>timers.forEach(clearTimeout)
-  },[router]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const homeHref = useSyncExternalStore(

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAppDialog } from '@/components/AppDialog';
 import { Dropdown } from '@/components/Dropdown';
+import { FluidPillTrack } from '@/components/FluidPill';
 import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
 import { ChatMarkdown } from '@/components/ai/ChatMarkdown';
 import { safeExternalUrl } from '@/lib/security';
@@ -464,8 +465,9 @@ export function AIChatHistoryModal({
 
         <header className="chat-history-header">
           <div>
+            <span className="studio-eyebrow">LOCAL HISTORY / SAVED THREADS</span>
             <h2>
-              <History size={20} />
+              <History size={18} />
               AI Chat History
             </h2>
             <p>
@@ -485,7 +487,14 @@ export function AIChatHistoryModal({
         <div className="chat-history-columns">
           <aside className="chat-history-sidebar" aria-label="Saved conversations">
             <div className="chat-history-controls">
-              <div className="chat-history-tabs" role="group" aria-label="Conversation scope">
+              <FluidPillTrack
+                id="chat-history-scope"
+                activeKey={scopeTab}
+                accent
+                className="chat-history-tabs"
+                role="group"
+                ariaLabel="Conversation scope"
+              >
                 <button
                   type="button"
                   aria-pressed={scopeTab === 'paper'}
@@ -500,11 +509,13 @@ export function AIChatHistoryModal({
                 >
                   All papers
                 </button>
-              </div>
+              </FluidPillTrack>
 
               <div className="chat-history-search">
                 <Search size={14} aria-hidden="true" />
                 <input
+                  id="chat-history-search-input"
+                  name="chatHistorySearch"
                   type="text"
                   className="input-dark"
                   aria-label="Search chat history"
@@ -875,7 +886,7 @@ export function AIChatHistoryModal({
                           >
                             {copiedMsgId === msg.id ? (
                               <>
-                                <Check size={11} className="text-emerald-400" />
+                                <Check size={11} style={{ color: 'var(--accent-text)' }} />
                                 <span>Copied</span>
                               </>
                             ) : (

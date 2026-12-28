@@ -485,7 +485,29 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [copiedCrawlerToken, setCopiedCrawlerToken] = useState<boolean>(false);
   const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
+  const [promptsOpen, setPromptsOpen] = useState<boolean>(false);
+  const promptsPopoverRef = useRef<HTMLDivElement | null>(null);
   const headerMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!promptsOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (promptsPopoverRef.current && ev.target instanceof Node && !promptsPopoverRef.current.contains(ev.target)) {
+        setPromptsOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setPromptsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [promptsOpen]);
   useEffect(() => {
     if (!headerMenuOpen) return;
     const onPointerDown = (ev: PointerEvent) => {
@@ -1651,6 +1673,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             .map(u => u.trim())
             .filter(Boolean)
         : [];
+      if (webResearchEnabled && !crawlerUrls.length && /https?:\/\/\S+/i.test(trimmed)) {
+        setSettingsToast({
+          id: Date.now(),
+          text: 'Tip: add URLs under Assistant settings → Optional source URLs to crawl specific pages directly.',
+        });
+      }
 
       const payload: RetryPayload = {
         prompt: trimmed,
@@ -2026,17 +2054,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       )}
 
       {/* Header */}
-      <div className="assistant-header flex items-center justify-between px-3 py-2.5 border-b border-white/10">
+      <div className="assistant-header flex items-center justify-between px-3 border-b border-white/10">
         <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-          <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-emerald-500 to-indigo-500 flex items-center justify-center shadow-lg shrink-0">
-            <Mascot size={30} />
+          <div className="assist-avatar-badge">
+            <Mascot size={20} />
           </div>
           <div className="assistant-brand-copy min-w-0 flex-1 overflow-hidden">
-            <span className="text-sm font-bold text-white">Vezquill Assist</span>
-            <div className="assistant-provider-line">
-              <span className="badge-emerald">{provider}</span>
-              <span>Writing &amp; LaTeX</span>
-            </div>
+            <span className="text-sm font-bold text-white" title="Vezquill Assist">Assist</span>
+            <span className="badge-emerald">{provider.toUpperCase()}</span>
           </div>
         </div>
 
@@ -2151,9 +2176,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
       {/* Settings Modal / Overlay inside drawer */}
       {showSettings ? (
-        <div className="assist-settings flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-xs">
-          <div className="flex items-center justify-between pb-2 border-b border-white/10">
-            <span className="font-bold text-sm text-white">Assistant settings</span>
+        <div className="assist-settings flex-1 overflow-y-auto p-3.5 flex flex-col gap-3 text-xs">
+          <div className="vq-assist-settings-head">
+            <span className="studio-eyebrow">CONFIGURATION / PROVIDER</span>
+            <span className="vq-assist-settings-title">Assistant settings</span>
           </div>
 
           <div id="assist-sharing-options" className="assist-context-controls">
@@ -2240,12 +2266,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </details>
           )}
 
-          <Dropdown label="Provider" value={provider} options={providerOptions} onChange={changeProvider} />
+          <div className="vq-assist-card">
+            <Dropdown label="Provider" value={provider} options={providerOptions} onChange={changeProvider} />
 
           {(provider === 'gemini' || provider === 'openai') && (
             <label className="flex flex-col gap-1">
               <span className="text-slate-300 font-semibold">API Key</span>
               <input
+                id="assist-api-key"
+                name="apiKey"
                 type="password"
                 placeholder="Enter API Key..."
                 value={apiKey}
@@ -2262,6 +2291,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <label className="flex flex-col gap-1">
               <span className="text-slate-300 font-semibold">Base URL / Endpoint</span>
               <input
+                id="assist-base-url"
+                name="baseUrl"
                 type="text"
                 placeholder={
                   provider === 'ollama'
@@ -2315,6 +2346,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <label className="flex flex-col gap-1">
               <span className="text-slate-300 font-semibold">Model Name</span>
               <input
+                id="assist-model-name"
+                name="modelName"
                 type="text"
                 placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'model-id'}
                 value={modelName}
@@ -2323,6 +2356,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               />
             </label>
           )}
+          </div>
 
           <div className="assist-timeout-settings">
             <div className="flex items-center justify-between">
@@ -2396,6 +2430,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 <label className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Crawler bridge endpoint</span>
                   <input
+                    id="assist-crawler-endpoint"
+                    name="crawlerEndpoint"
                     type="text"
                     className="input-dark font-mono text-[11px]"
                     placeholder="http://127.0.0.1:8769"
@@ -2412,6 +2448,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   <div className="flex items-center gap-1.5">
                     <input
                       id="assist-crawler-token"
+                      name="crawlerToken"
                       type={showCrawlerToken ? 'text' : 'password'}
                       autoComplete="off"
                       className="input-dark flex-1 min-w-0 font-mono text-[11px]"
@@ -2463,7 +2500,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         crawlerTokenRef.current = generated;
                         setShowCrawlerToken(true);
                         setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
-                        setCrawlerStatus('Generated 32-char token. Configure container/bridge with the same token.');
+                        setCrawlerStatus('Generated a new 32-char token in this field only. Restart or reconfigure your running bridge/container with this same token.');
                       }}
                     >
                       Generate
@@ -2478,6 +2515,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 <label className="flex flex-col gap-1">
                   <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
                   <textarea
+                    id="assist-crawler-urls"
+                    name="crawlerUrls"
                     rows={4}
                     className="input-dark assist-urls-textarea"
                     placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
@@ -2503,24 +2542,28 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           </div>
 
           {(!isLocal || Boolean(encryptedCrawlerToken || crawlerToken.trim())) && (
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-300 font-semibold">Master password</span>
-              <input
-                type="password"
-                autoComplete="off"
-                className="input-dark"
-                value={masterPass}
-                onChange={e => setMasterPass(e.target.value)}
-                placeholder={
-                  encryptedKey || encryptedCrawlerToken
-                    ? 'Unlock your saved credentials'
-                    : 'Optional: encrypt saved key or crawler token'
-                }
-              />
-              <span className="text-slate-400">
-                Never stored. Without a password, new secrets stay only in this tab.
-              </span>
-            </label>
+            <div className="vq-assist-card">
+              <label htmlFor="assist-master-password" className="flex flex-col gap-1.5">
+                <span className="text-slate-300 font-semibold">Master password</span>
+                <input
+                  id="assist-master-password"
+                  name="masterPassword"
+                  type="password"
+                  autoComplete="off"
+                  className="input-dark"
+                  value={masterPass}
+                  onChange={e => setMasterPass(e.target.value)}
+                  placeholder={
+                    encryptedKey || encryptedCrawlerToken
+                      ? 'Unlock your saved credentials'
+                      : 'Optional: encrypt saved key or crawler token'
+                  }
+                />
+                <span className="text-[11px] text-slate-400 leading-relaxed">
+                  Never stored. Without a password, new secrets stay only in this tab.
+                </span>
+              </label>
+            </div>
           )}
 
           <div className="assist-history-settings-box">
@@ -2542,7 +2585,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <div className="assist-history-settings-actions">
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary is-danger"
                 disabled={historyBusy}
                 onClick={() => void handleClearAllHistory()}
               >
@@ -2717,10 +2760,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   ))}
               </div>
             )}
+            {!messages.some(m => m.id !== 'welcome') && !streaming && (
+              <div className="assist-welcome-prompts">
+                <PromptCarousel onSelect={setPrompt} />
+              </div>
+            )}
             <div ref={conversationEnd} />
           </div>
-
-          <PromptCarousel onSelect={setPrompt} />
 
           {/* Selection context indicator */}
           {selectedText && sourceSharing === 'selection' && (
@@ -2856,7 +2902,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </div>
           )}
           <div className="px-3 py-1 text-xs" role="status" style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}>
-            {isLocal ? 'Local model' : 'Online request to ' + provider} / Message
+            {isLocal ? 'Local model' : 'Online request to ' + provider.toUpperCase()} / Message
             {sourceSharing === 'none'
               ? ' (no active source)'
               : sourceSharing === 'document'
@@ -2869,8 +2915,33 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             {editSource && includeDiagnostics ? ' + compiler errors' : ''}
             {image ? ' + image' : ''}
           </div>
-          <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
+          <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2" ref={promptsPopoverRef}>
+            {promptsOpen && messages.some(m => m.id !== 'welcome') && (
+              <div className="assist-prompts-popover" role="region" aria-label="Quick prompts">
+                <PromptCarousel
+                  onSelect={value => {
+                    setPrompt(value);
+                    setPromptsOpen(false);
+                    composerInput.current?.focus();
+                  }}
+                />
+              </div>
+            )}
+            {messages.some(m => m.id !== 'welcome') && (
+              <button
+                type="button"
+                className="btn-icon assist-prompts-toggle"
+                aria-label="Quick prompts"
+                aria-expanded={promptsOpen}
+                title="Quick prompts"
+                onClick={() => setPromptsOpen(open => !open)}
+              >
+                <Sparkles size={16} />
+              </button>
+            )}
             <input
+              id="assist-reference-image"
+              name="referenceImage"
               ref={imageInput}
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -2892,6 +2963,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               <ImagePlus size={18} />
             </button>
             <textarea
+              id="assist-composer-input"
+              name="assistantPrompt"
               ref={composerInput}
               aria-label="Message Vezquill Assist"
               value={prompt}
@@ -3010,6 +3083,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               ? 'Official Crawl4AI Docker container connected on 127.0.0.1:11235.'
               : 'Private Crawl4AI bridge connected on 127.0.0.1:8769.'
           );
+        }}
+        onDisconnected={({ action }) => {
+          if (action === 'uninstall-local') {
+            setCrawlerReady(false);
+            setCrawlerToken('');
+            crawlerTokenRef.current = '';
+            setSessionCrawlerConfig({ endpoint: '', token: '' });
+            setWebResearchEnabled(false);
+            setCrawlerStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
+          } else {
+            setCrawlerStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');
+          }
         }}
       />
     </section>

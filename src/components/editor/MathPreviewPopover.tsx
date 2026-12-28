@@ -7,7 +7,7 @@ import type { MathSpan } from '@/lib/latex-math-span';
 
 export interface MathPreviewPopoverProps {
   span: MathSpan | null;
-  position: { left: number; top: number; placement: 'above' | 'below' } | null;
+  position: { left: number; top: number; maxWidth?: number; placement: 'above' | 'below' } | null;
   onDismiss: () => void;
 }
 
@@ -54,6 +54,7 @@ export const MathPreviewPopover: React.FC<MathPreviewPopoverProps> = ({
       style={{
         left: `${Math.max(8, position.left)}px`,
         top: `${Math.max(8, position.top)}px`,
+        maxWidth: position.maxWidth ? `${position.maxWidth}px` : undefined,
         transform: position.placement === 'above' ? 'translateY(-100%)' : undefined,
       }}
       onMouseDown={e => {

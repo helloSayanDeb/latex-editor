@@ -17,7 +17,7 @@ interface SymbolCategory {
 
 const SYMBOL_CATEGORIES: SymbolCategory[] = [
   {
-    name: 'Greek Letters',
+    name: 'Greek',
     items: [
       { latex: '\\alpha', display: 'α' },
       { latex: '\\beta', display: 'β' },
@@ -47,7 +47,7 @@ const SYMBOL_CATEGORIES: SymbolCategory[] = [
     ],
   },
   {
-    name: 'Calculus & Operators',
+    name: 'Calculus',
     items: [
       { latex: '\\int_{a}^{b}', display: '∫' },
       { latex: '\\iint', display: '∬' },
@@ -67,7 +67,7 @@ const SYMBOL_CATEGORIES: SymbolCategory[] = [
     ],
   },
   {
-    name: 'Relations & Sets',
+    name: 'Relations',
     items: [
       { latex: '\\leq', display: '≤' },
       { latex: '\\geq', display: '≥' },
@@ -88,7 +88,7 @@ const SYMBOL_CATEGORIES: SymbolCategory[] = [
     ],
   },
   {
-    name: 'CircuiTikZ Components',
+    name: 'CircuiTikZ',
     items: [
       { latex: 'to[R, l=$R$]', display: 'Resistor' },
       { latex: 'to[C, l=$C$]', display: 'Capacitor' },
@@ -117,35 +117,34 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none" {...backdropDismiss}>
+    <div className="vq-modal-backdrop select-none" {...backdropDismiss}>
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="LaTeX Symbol Palette"
-        className="glass-card flex flex-col w-full max-w-xl overflow-hidden shadow-2xl"
-        style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-medium)',
-          maxHeight: '85vh',
-        }}
+        className="vq-modal-sheet flex flex-col w-full max-w-xl overflow-hidden"
+        style={{ maxHeight: '85vh' }}
       >
-        <div className="flex items-center justify-between px-5 py-3 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <div className="vq-modal-icon-badge">
               <Sigma size={16} />
             </div>
             <h2 className="text-sm font-bold text-white">LaTeX Symbol Palette</h2>
           </div>
-          <button onClick={onClose} className="btn-icon">
+          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close symbol palette">
             <X size={17} />
           </button>
         </div>
 
         {/* Search */}
         <div className="p-3 border-b border-white/5 relative">
-          <Search size={14} className="absolute left-6 top-5 text-slate-400" />
+          <Search size={14} className="absolute left-6 top-5 text-slate-400 pointer-events-none" />
           <input
+            id="symbol-palette-search"
+            name="symbolSearch"
+            aria-label="Search symbol by name or command"
             type="text"
             placeholder="Search symbol by name or command..."
             value={search}
@@ -156,16 +155,14 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
 
         {/* Category Tabs */}
         {!search && (
-          <div className="flex items-center gap-1 px-3 pt-2 border-b border-white/5 overflow-x-auto text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-white/5 text-xs">
             {SYMBOL_CATEGORIES.map(cat => (
               <button
+                type="button"
                 key={cat.name}
+                aria-pressed={activeTab === cat.name}
                 onClick={() => setActiveTab(cat.name)}
-                className={`px-3 py-1.5 rounded-t-lg transition-colors whitespace-nowrap ${
-                  activeTab === cat.name
-                    ? 'bg-white/10 text-emerald-400 font-bold border-b-2 border-emerald-500'
-                    : 'text-slate-400 hover:text-white'
-                }`}
+                className={`vq-symbol-tab ${activeTab === cat.name ? 'is-active' : ''}`}
               >
                 {cat.name}
               </button>
@@ -174,7 +171,7 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
         )}
 
         {/* Grid of symbols */}
-        <div className="flex-1 overflow-y-auto p-4 max-h-80">
+        <div className="flex-1 overflow-y-auto p-4 max-h-96">
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
             {SYMBOL_CATEGORIES.filter(cat => (search ? true : cat.name === activeTab))
               .flatMap(cat => cat.items)
@@ -186,12 +183,13 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
               )
               .map((sym, idx) => (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => {
                     onInsertSymbol(sym.latex);
                     onClose();
                   }}
-                  className="flex flex-col items-center justify-center p-2 rounded-xl bg-white/5 hover:bg-emerald-500/20 hover:border-emerald-500/40 border border-white/5 transition-all group"
+                  className="vq-symbol-btn group"
                   title={`Insert: ${sym.latex}`}
                 >
                   <span className="text-base text-white group-hover:scale-110 transition-transform font-serif">

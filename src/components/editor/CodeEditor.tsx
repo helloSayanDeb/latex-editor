@@ -31,6 +31,7 @@ import {
 } from '@/components/ContextMenuProvider';
 import { MathPreviewPopover } from './MathPreviewPopover';
 import { QuickAIPill, type QuickAIPayload } from './QuickAIPill';
+import { Checkbox } from '../Checkbox';
 import './EditorQoL.css';
 
 const externalUpdate = Annotation.define<boolean>();
@@ -138,6 +139,7 @@ interface CodeEditorProps {
 interface PopoverPosition {
   left: number;
   top: number;
+  maxWidth: number;
   placement: 'above' | 'below';
 }
 
@@ -229,6 +231,25 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     useEffect(() => {
       quickAiRef.current = quickAi;
     }, [quickAi]);
+    const spellPanelOpenRef = useRef(false);
+
+    useEffect(() => {
+      const onSpellPanel = (event: Event) => {
+        const open = Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open);
+        spellPanelOpenRef.current = open;
+        if (open) setQuickAi(null);
+      };
+      const onCloseInline = () => {
+        setQuickAi(null);
+        setMathPreview(null);
+      };
+      window.addEventListener('vezquill:spell-panel', onSpellPanel);
+      window.addEventListener('vezquill:close-inline-popovers', onCloseInline);
+      return () => {
+        window.removeEventListener('vezquill:spell-panel', onSpellPanel);
+        window.removeEventListener('vezquill:close-inline-popovers', onCloseInline);
+      };
+    }, []);
 
     const [pasteBanner, setPasteBanner] = useState<PasteBannerState | null>(null);
     const pasteBannerRef = useRef(pasteBanner);
@@ -243,20 +264,24 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         const coords = view.coordsAtPos(pos);
         if (!coords) return null;
         const rect = wrapper.getBoundingClientRect();
-        const maxLeft = Math.max(8, rect.width - 280);
+        const availableW = Math.max(160, rect.width - 16);
+        const estimatedW = Math.min(460, availableW, Math.max(220, Math.round(rect.width * 0.88)));
+        const maxLeft = Math.max(8, rect.width - estimatedW - 8);
         const left = Math.max(8, Math.min(maxLeft, coords.left - rect.left));
+        const maxWidth = Math.max(140, Math.min(460, rect.width - left - 8));
         const spaceAbove = coords.top - rect.top;
         const spaceBelow = rect.bottom - coords.bottom;
+        const minAbove = rect.width < 460 ? 84 : 64;
         if (prefer === 'above') {
-          if (spaceAbove >= 68 || spaceAbove >= spaceBelow) {
-            return { left, top: Math.max(8, spaceAbove - 8), placement: 'above' };
+          if (spaceAbove >= minAbove || spaceAbove >= spaceBelow) {
+            return { left, top: Math.max(8, spaceAbove - 8), maxWidth, placement: 'above' };
           }
-          return { left, top: Math.max(8, coords.bottom - rect.top + 8), placement: 'below' };
+          return { left, top: Math.max(8, coords.bottom - rect.top + 8), maxWidth, placement: 'below' };
         }
-        if (spaceBelow >= 68 || spaceBelow >= spaceAbove) {
-          return { left, top: Math.max(8, coords.bottom - rect.top + 8), placement: 'below' };
+        if (spaceBelow >= minAbove || spaceBelow >= spaceAbove) {
+          return { left, top: Math.max(8, coords.bottom - rect.top + 8), maxWidth, placement: 'below' };
         }
-        return { left, top: Math.max(8, spaceAbove - 8), placement: 'above' };
+        return { left, top: Math.max(8, spaceAbove - 8), maxWidth, placement: 'above' };
       },
       []
     );
@@ -829,8 +854,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             setMathPreview(null);
           }
 
-          // Floating Quick-AI Selection Pill sync
-          if (main.empty) {
+          // Floating Quick-AI Selection Pill sync (suppressed during SpellChecker navigation/panel)
+          const isSpellJump = update.transactions.some(tr => tr.isUserEvent('select.spell'));
+          if (main.empty || spellPanelOpenRef.current || isSpellJump) {
             if (quickAiRef.current) setQuickAi(null);
           } else if (prefsRef.current.quickAiPillMode === 'auto') {
             openQuickAiAtSelection(update.view, false);
@@ -1015,10 +1041,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           oneDarkTheme,
           syntaxHighlighting(HighlightStyle.define([
             { tag: [tags.keyword, tags.tagName, tags.attributeName, tags.function(tags.variableName)], color: 'var(--accent-text)' },
-            { tag: [tags.number, tags.string], color: 'color-mix(in srgb,var(--accent-text) 55%,#adc6ff)' },
-            { tag: [tags.operator, tags.special(tags.string), tags.atom], color: '#c698e1' },
-            { tag: tags.comment, color: '#8593a5', fontStyle: 'italic' },
-            { tag: tags.bracket, color: '#d2dcdf' },
+            { tag: [tags.number, tags.string], color: '#b7c7de' },
+            { tag: [tags.operator, tags.special(tags.string), tags.atom], color: '#d0b4ea' },
+            { tag: tags.comment, color: '#808696', fontStyle: 'italic' },
+            { tag: tags.bracket, color: '#e6e7ec' },
           ])),
           autocompletion({
             override: [(context: CompletionContext) => {
@@ -1067,10 +1093,21 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         parent: editorContainerRef.current,
       });
 
+      let scrollFadeTimer: number | null = null;
+      const scroller = view.scrollDOM;
+      const onScrollerScroll = () => {
+        scroller.classList.add('is-scrolling');
+        if (scrollFadeTimer) window.clearTimeout(scrollFadeTimer);
+        scrollFadeTimer = window.setTimeout(() => scroller.classList.remove('is-scrolling'), 900);
+      };
+      scroller.addEventListener('scroll', onScrollerScroll, { passive: true });
+
       viewRef.current = view;
       readyCallback.current?.();
 
       return () => {
+        scroller.removeEventListener('scroll', onScrollerScroll);
+        if (scrollFadeTimer) window.clearTimeout(scrollFadeTimer);
         view.destroy();
         viewRef.current = null;
       };
@@ -1125,16 +1162,16 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             <div className="editor-paste-banner-actions">
               {pasteBanner.mode === 'prompt' ? (
                 <>
-                  <label className="editor-paste-booktabs">
-                    <input
-                      type="checkbox"
-                      checked={pasteBanner.booktabs}
-                      onChange={e =>
-                        setPasteBanner(prev => (prev ? { ...prev, booktabs: e.target.checked } : prev))
-                      }
-                    />
-                    <span>booktabs</span>
-                  </label>
+                  <Checkbox
+                    id="paste-banner-booktabs"
+                    name="pasteBannerBooktabs"
+                    checked={pasteBanner.booktabs}
+                    onChange={checked =>
+                      setPasteBanner(prev => (prev ? { ...prev, booktabs: checked } : prev))
+                    }
+                  >
+                    <span className="text-[11px]">booktabs</span>
+                  </Checkbox>
                   <button type="button" className="btn-primary text-xs" onClick={handleConvertPaste}>
                     Convert
                   </button>

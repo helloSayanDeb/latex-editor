@@ -84,6 +84,7 @@ export function NumberStepper({
         </button>
         <input
           id={inputId}
+          name={id || inputId}
           type="number"
           min={min}
           max={max}

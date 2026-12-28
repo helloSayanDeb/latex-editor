@@ -14,10 +14,7 @@ import { useServerSession } from '@/components/BackupSession';
 import { Logo } from '@/components/Logo';
 import { SaveQueue } from '@/lib/save-queue';
 import {
-  Maximize2,
   Minimize2,
-  PanelLeftClose,
-  PanelLeftOpen,
   FileCode,
   AlertTriangle,
   X,
@@ -25,7 +22,9 @@ import {
   Search,
   AlignLeft,
   WrapText,
+  History,
 } from 'lucide-react';
+import { FluidPillTrack } from '@/components/FluidPill';
 
 import { BuildSettings, type ProjectBuildSettings } from '@/components/modals/BuildSettings';
 import type { BuildRecipe } from '@/lib/build-settings';
@@ -33,7 +32,7 @@ import { Navbar } from '@/components/Navbar';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { WorkspaceNavigator, type NavigatorMode, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
 import { GlobalSettingsModal, type GlobalSettingsTab } from '@/components/modals/GlobalSettingsModal';
-import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
+import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
 import { notifyCompile, StoppedTab } from '@/components/CompileAlerts';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
@@ -166,6 +165,7 @@ export default function WorkspacePage() {
 
   // Layout & UI State
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [sidebarTab, setSidebarTab] = useState<'files' | 'outline' | 'git'>('files');
   const panesRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
@@ -216,6 +216,7 @@ export default function WorkspacePage() {
   const problems = [...compilerProblems, ...sourceProblems];
   const problemsStale = Boolean(diagnosticSource && JSON.stringify(diagnosticSource) !== JSON.stringify(files));
   const [logModalOpen, setLogModalOpen] = useState<boolean>(false);
+  const logPanelRef = usePanelFocus<HTMLDivElement>(logModalOpen, () => setLogModalOpen(false));
   const logBackdropDismiss = useBackdropDismiss(() => setLogModalOpen(false));
 
   // Modals & Drawers State
@@ -1315,25 +1316,16 @@ export default function WorkspacePage() {
         onResetDefault={handleResetToDefault}
         canStopServer={canStopServer}
         onStopServer={handleStopServer}
-        zenMode={focus}
-        onToggleZenMode={() => setFocus(v => !v)}
         onOpenGlobalSettings={() => setGlobalSettingsTab('tex')}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(open => !open)}
+        layout={layout}
+        onChangeLayout={setLayout}
+        fullscreen={fullscreen}
+        onToggleFullscreen={toggleFullscreen}
+        autoCompileActive={Boolean(currentProject?.autoCompile)}
+        autoCompilePaused={diffState.isOpen || snapshotDrawerOpen || vezquillSetupOpen}
       />
-
-      <div className="workspace-toolbar">
-        <div className="workspace-toolbar-group">
-          <button className="btn-icon" onClick={() => setSidebarOpen(!sidebarOpen)} title="Toggle Sidebar (Ctrl + B)" aria-label="Toggle sidebar" aria-expanded={sidebarOpen}>
-            {sidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
-          </button>
-          <span className="workspace-caption">WORKSPACE</span>
-          <span className="text-slate-300 text-xs">{currentProject?.name || 'Loading project…'}</span>{currentProject?.autoCompile && <span className="auto-build-indicator" title="Auto-compile waits for idle edits and pauses during review">Auto{diffState.isOpen || snapshotDrawerOpen || vezquillSetupOpen ? ' · paused' : ''}</span>}
-        </div>
-        <div className="workspace-view-controls"><button className="btn-secondary workspace-fullscreen" onClick={toggleFullscreen} title="Toggle fullscreen (F11)" aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>{fullscreen ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}<span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span></button>
-        <div className="layout-switch" aria-label="Workspace layout">
-          {(['editor', 'split', 'pdf'] as const).map(mode => <button key={mode} aria-pressed={layout === mode} onClick={() => setLayout(mode)}>{mode === 'pdf' ? 'PDF only' : mode === 'editor' ? 'Editor only' : 'Split view'}</button>)}
-        </div>
-      </div>
-      </div>
       {vezquillSetupOpen && <VezquillSetup engine={engine} onClose={closeVezquillSetup} onChoose={next => {
         engineRef.current = next; setEngine(next);
         setCurrentProject(project => project ? { ...project, engine: next } : project);
@@ -1360,32 +1352,114 @@ export default function WorkspacePage() {
       <div className="workspace-body">
         {/* Collapsible Sidebar */}
         {sidebarOpen && (
-          <aside
-            className="workspace-sidebar flex flex-col justify-between select-none"
-          >
-            <div className="explorer-heading"><FileCode size={15}/><strong>Project explorer</strong><span>{Object.keys(files).length}</span><button className="btn-icon" aria-label="Search project files" title="Search project files" onClick={() => setNavigator('search')}><Search size={15}/></button></div>
-            <nav className="explorer-shortcuts" aria-label="Project tools"><button onClick={() => document.getElementById('project-files')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>Files</button><button onClick={() => document.getElementById('project-outline')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>Outline</button><button onClick={() => setSnapshotDrawerOpen(true)}>History</button></nav>
-            <div className="flex-1 overflow-y-auto flex flex-col gap-3 py-2">
-              <div id="project-files">
-              <FileTree
-                files={files}
-                activeFile={activeFile}
-                onSelectFile={handleSelectFile}
-                onNewFile={() => setNewFileOpen(true)}
-                onDeleteFile={handleDeleteFile}
-              />
-              </div>
-
-              <div className="border-t border-white/5 my-1" />
-
-              <div id="project-outline"><FileOutline
-                content={files[activeFile] || ''}
-                onJumpToLine={line => editorRef.current?.jumpToLine(line)}
-              /></div>
+          <aside className="workspace-sidebar flex flex-col justify-between select-none">
+            <div className="explorer-heading">
+              <FileCode size={14} />
+              <strong>Explorer</strong>
+              <span>{Object.keys(files).length}</span>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Version history"
+                title="Snapshots & Version History"
+                onClick={() => setSnapshotDrawerOpen(true)}
+              >
+                <History size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Search project files"
+                title="Search project files"
+                onClick={() => setNavigator('search')}
+              >
+                <Search size={14} />
+              </button>
             </div>
+            <FluidPillTrack
+              id="workbench-sidebar-tabs"
+              activeKey={sidebarTab}
+              accent
+              className="vq-sidebar-tabs"
+              role="tablist"
+              ariaLabel="Sidebar sections"
+            >
+              {(
+                [
+                  { id: 'files', label: 'Files' },
+                  { id: 'outline', label: 'Outline' },
+                  { id: 'git', label: 'Git' },
+                ] as const
+              ).map(item => (
+                <button
+                  type="button"
+                  role="tab"
+                  key={item.id}
+                  aria-selected={sidebarTab === item.id}
+                  onClick={() => setSidebarTab(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </FluidPillTrack>
 
-            {/* Git Panel in bottom of sidebar */}
-            <GitPanel key={currentProject?.id} projectId={currentProject?.id || 'default'} savedVersion={savedVersion} beforeMutation={() => saveQueue.current.flush()} onBusy={value => { gitBusyRef.current=value; setGitBusy(value); }} onReload={async () => { const id=currentProject?.id; if(id && aiSourceIdentity.current.project===id)await loadProject(id); }} />
+            {sidebarTab === 'git' ? (
+              <GitPanel
+                key={currentProject?.id}
+                mode="full"
+                projectId={currentProject?.id || 'default'}
+                savedVersion={savedVersion}
+                beforeMutation={() => saveQueue.current.flush()}
+                onBusy={value => {
+                  gitBusyRef.current = value;
+                  setGitBusy(value);
+                }}
+                onReload={async () => {
+                  const id = currentProject?.id;
+                  if (id && aiSourceIdentity.current.project === id) await loadProject(id);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex-1 overflow-y-auto flex flex-col gap-2 py-1">
+                  {sidebarTab === 'files' ? (
+                    <div id="project-files">
+                      <FileTree
+                        files={files}
+                        activeFile={activeFile}
+                        onSelectFile={handleSelectFile}
+                        onNewFile={() => setNewFileOpen(true)}
+                        onDeleteFile={handleDeleteFile}
+                      />
+                    </div>
+                  ) : (
+                    <div id="project-outline">
+                      <FileOutline
+                        content={files[activeFile] || ''}
+                        onJumpToLine={line => editorRef.current?.jumpToLine(line)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact collapsible Git status strip at bottom of sidebar */}
+                <GitPanel
+                  key={currentProject?.id}
+                  mode="strip"
+                  projectId={currentProject?.id || 'default'}
+                  savedVersion={savedVersion}
+                  beforeMutation={() => saveQueue.current.flush()}
+                  onBusy={value => {
+                    gitBusyRef.current = value;
+                    setGitBusy(value);
+                  }}
+                  onReload={async () => {
+                    const id = currentProject?.id;
+                    if (id && aiSourceIdentity.current.project === id) await loadProject(id);
+                  }}
+                />
+              </>
+            )}
           </aside>
         )}
 
@@ -1424,8 +1498,11 @@ export default function WorkspacePage() {
               <button className="btn-icon" aria-label="Word wrap" aria-pressed={wordWrap} title="Toggle word wrap" onClick={() => { const next = !wordWrap; setWordWrap(next); try { localStorage.setItem('vezquill_word_wrap', String(next)); } catch { /* Session preference. */ } }}><WrapText size={15}/></button>
               <button onClick={handleFormatCode} disabled={isLoadingProject || !activeFile.endsWith('.tex')} className="btn-icon" title="Format Code (Ctrl + Shift + F)" aria-label="Format Code"><AlignLeft size={15} /></button>
               <button
+                type="button"
                 onClick={() => setFindOpen(!findOpen)}
-                className={`btn-icon ${findOpen ? 'text-emerald-400 bg-white/10' : ''}`}
+                aria-label="Find and replace"
+                aria-pressed={findOpen}
+                className="btn-icon"
                 title="Find & Replace (Ctrl + F)"
               >
                 <Search size={14} />
@@ -1439,15 +1516,6 @@ export default function WorkspacePage() {
               />
             </div>
           </div>
-
-          {/* Find & Replace Overlay */}
-          <FindReplacePanel
-            isOpen={findOpen}
-            documentText={files[activeFile] || ''}
-            documentKey={activeFile}
-            onClose={() => setFindOpen(false)}
-            getEditorView={() => editorRef.current?.getEditorView() || null}
-          />
 
           {/* CodeMirror 6 Editor Container */}
           <div className="flex-1 relative overflow-hidden">
@@ -1492,14 +1560,21 @@ export default function WorkspacePage() {
             projectId={partialPreview ? undefined : currentProject?.id}
             problemControls={<>
               {pdfBlob&&partialPreview&&<span role="status">Chapter preview</span>}
-              {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}
-              {problems.length > 0 && <div className="pdf-problem-actions">{(['all', 'error', 'warning'] as const).map(filter => <button key={filter} aria-pressed={problemsOpen && problemFilter === filter} onClick={() => {setProblemFilter(filter);setProblemsOpen(true);}}>{filter === 'all' ? 'All' : filter === 'error' ? 'Errors' : 'Warnings'}</button>)}</div>}</>}
+              {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}</>}
             pdfBlob={pdfBlob}
             isCompiling={isCompiling}
             onSyncTexJump={handleSyncTexFromPDF}
           />
-          {problemsOpen && <div className="pdf-problems-popover"><ProblemsPanel filter={problemFilter} items={problems} stale={problemsStale} onJump={jumpToSource} onClose={() => setProblemsOpen(false)} onLog={() => setLogModalOpen(true)} onFixWithAssist={handleFixWithAssist} /></div>}
         </section>
+
+        {/* Find & Replace floating glass pill: top-right inside PDF pane edge (and Editor pane in Editor-only mode) */}
+        <FindReplacePanel
+          isOpen={findOpen}
+          documentText={files[activeFile] || ''}
+          documentKey={activeFile}
+          onClose={() => setFindOpen(false)}
+          getEditorView={() => editorRef.current?.getEditorView() || null}
+        />
       </div>
 
       {aiDrawerOpen && !assistantDocked && <button className="assistant-backdrop" aria-label="Close Vezquill Assist overlay" onClick={closeAssistant} />}
@@ -1540,6 +1615,20 @@ export default function WorkspacePage() {
       </div>
 
       
+      {problemsOpen && (
+        <div className="vq-problems-popover">
+          <ProblemsPanel
+            filter={problemFilter}
+            items={problems}
+            stale={problemsStale}
+            onJump={jumpToSource}
+            onClose={() => setProblemsOpen(false)}
+            onLog={() => setLogModalOpen(true)}
+            onFixWithAssist={handleFixWithAssist}
+          />
+        </div>
+      )}
+
       <RestoreAccent />
       {/* Status Bar */}
       <StatusBar
@@ -1554,6 +1643,7 @@ export default function WorkspacePage() {
         compileDurationMs={compileDurationMs}
         onOpenLog={() => setLogModalOpen(true)}
         problemCount={problems.length}
+        problemsOpen={problemsOpen}
         onOpenProblems={() => setProblemsOpen(open => !open)}
         activeSource={files[activeFile]?.startsWith('data:') ? '' : (files[activeFile] || '')}
         wordGoal={currentProject?.wordGoal}
@@ -1640,33 +1730,26 @@ export default function WorkspacePage() {
       <MobileWelcome />
       {logModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 select-none"
+          className="vq-modal-backdrop select-none"
           {...logBackdropDismiss}
         >
           <div
+            ref={logPanelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Compilation Output Log"
             tabIndex={-1}
-            onKeyDown={event => {
-              if (event.key === 'Escape') {
-                event.stopPropagation();
-                setLogModalOpen(false);
-              }
-            }}
-            className="glass-card flex flex-col w-full max-w-2xl overflow-hidden shadow-2xl"
-            style={{
-              background: 'rgba(15, 18, 28, 0.98)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
-              maxHeight: '85vh',
-            }}
+            className="vq-modal-sheet flex flex-col w-full max-w-2xl overflow-hidden"
+            style={{ maxHeight: '85vh' }}
           >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-rose-500/10">
-              <div className="flex items-center gap-2">
-                <AlertTriangle size={18} className="text-rose-400" />
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="vq-modal-icon-badge" style={{ color: '#ff9aa6', borderColor: 'rgba(228,99,114,0.35)', background: 'rgba(228,99,114,0.12)' }}>
+                  <AlertTriangle size={16} />
+                </div>
                 <h2 className="text-sm font-bold text-white">Compilation Output Log</h2>
               </div>
-              <button onClick={() => setLogModalOpen(false)} className="btn-icon" aria-label="Close compilation log">
+              <button type="button" onClick={() => setLogModalOpen(false)} className="btn-icon" aria-label="Close compilation log">
                 <X size={17} />
               </button>
             </div>

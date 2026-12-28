@@ -26,6 +26,7 @@ interface StatusBarProps {
   onOpenLog?: () => void;
   snapshotCount?: number;
   problemCount?: number;
+  problemsOpen?: boolean;
   onOpenProblems?: () => void;
   activeSource?: string;
   wordGoal?: number;
@@ -47,6 +48,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   errorMessage,
   onOpenLog,
   problemCount = 0,
+  problemsOpen = false,
   onOpenProblems,
   activeSource,
   wordGoal,
@@ -70,23 +72,32 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     words !== null && hasGoal ? Math.min(100, Math.round((words / wordGoal!) * 100)) : 0;
 
   return (
-    <footer className="glass-panel w-full flex items-center justify-between px-3 py-1 text-[11px] text-slate-400 select-none border-t border-white/5 z-20">
+    <footer className="w-full flex items-center justify-between px-3 text-[11px] select-none z-20">
       {/* Left side: File and Cursor */}
-      <div className="flex items-center gap-3">
-        <button onClick={onOpenProblems} aria-label={`Problems: ${problemCount}`} className="status-problems"><AlertCircle size={13} />{problemCount} {problemCount === 1 ? 'problem' : 'problems'}</button>
-        <div className="flex items-center gap-1.5 text-slate-300">
-          <FileCode size={13} className="text-emerald-400" />
-          <span className="font-medium">{activeFile}</span>
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onOpenProblems}
+          aria-expanded={problemsOpen}
+          aria-label={`Problems: ${problemCount}`}
+          className="status-problems"
+        >
+          <AlertCircle size={12} />
+          <span>{problemCount} {problemCount === 1 ? 'problem' : 'problems'}</span>
+        </button>
+        <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
+          <FileCode size={12} className="text-emerald-400" />
+          <span className="font-medium truncate">{activeFile}</span>
           {isModified ? (
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" title="Unsaved changes" />
+            <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: 'var(--vq-warn, #efb96f)' }} title="Unsaved changes" />
           ) : (
             <span className="text-[10px] text-slate-500">Saved</span>
           )}
         </div>
 
-        <div className="h-3 w-px bg-white/10" />
+        <div className="h-3 w-px bg-white/10 status-secondary-meta" />
 
-        <div className="font-mono text-slate-300">
+        <div className="font-mono text-slate-300 whitespace-nowrap status-secondary-meta">
           Ln {cursorLine}, Col {cursorCol}
         </div>
 
@@ -124,15 +135,49 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </>
         )}
 
-        <div className="h-3 w-px bg-white/10 hidden sm:block" />
+        <div className="h-3 w-px bg-white/10 hidden sm:block status-secondary-meta" />
 
-        <div className="font-mono text-slate-400 hidden sm:block">
+        <div className="font-mono text-slate-400 hidden sm:block whitespace-nowrap status-secondary-meta">
           Engine: <span className="text-slate-200">{engine}</span>
         </div>
       </div>
 
-      {/* Right side: Compilation Status & Security */}
-      <div className="flex items-center gap-3">
+      {/* Right side: Compilation Status, Zen & Security */}
+      <div className="flex items-center gap-2.5 flex-shrink-0">
+        {compileStatus === 'compiling' ? (
+          <div className="flex items-center gap-1 text-emerald-400 font-semibold animate-pulse">
+            <RefreshCw size={11} className="animate-spin" />
+            <span>Typesetting...</span>
+          </div>
+        ) : compileStatus === 'success' ? (
+          <div className="flex items-center gap-1 text-slate-300 font-medium">
+            <CheckCircle2 size={11} className="text-emerald-400" />
+            <span title={compilerBanner}>Compiled with {compiledEngine || engine}{compiledEngine && compiledEngine !== engine ? ' · recompile to use selected engine' : ''}</span>
+            {compileDurationMs ? (
+              <span className="text-[10px] text-slate-400 font-mono">
+                ({(compileDurationMs / 1000).toFixed(2)}s)
+              </span>
+            ) : null}
+          </div>
+        ) : compileStatus === 'error' ? (
+          <button
+            type="button"
+            onClick={onOpenLog}
+            className="flex items-center gap-1 text-rose-400 font-medium hover:underline cursor-pointer"
+            title={errorMessage || 'Click to inspect compilation log'}
+          >
+            <AlertCircle size={11} />
+            <span>Compilation failed (View log)</span>
+          </button>
+        ) : null}
+
+        <div className="h-3 w-px bg-white/10 hidden md:block" />
+
+        <div className="flex items-center gap-1 text-slate-400 hidden md:flex" title="Local compilation with restricted commands; not an OS sandbox">
+          <ShieldCheck size={11} className="text-slate-400" />
+          <span>Local compilation</span>
+        </div>
+
         {onToggleZenMode && (
           <button
             type="button"
@@ -145,39 +190,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span>{zenMode ? 'Exit Zen' : 'Zen'}</span>
           </button>
         )}
-        {/* Compilation Status Indicator */}
-        {compileStatus === 'compiling' ? (
-          <div className="flex items-center gap-1 text-emerald-400 font-semibold animate-pulse">
-            <RefreshCw size={12} className="animate-spin" />
-            <span>Typesetting...</span>
-          </div>
-        ) : compileStatus === 'success' ? (
-          <div className="flex items-center gap-1 text-emerald-400 font-medium">
-            <CheckCircle2 size={12} />
-            <span title={compilerBanner}>Compiled with {compiledEngine || engine}{compiledEngine && compiledEngine !== engine ? ' · recompile to use selected engine' : ''}</span>
-            {compileDurationMs ? (
-              <span className="text-[10px] text-emerald-500 font-mono">
-                ({(compileDurationMs / 1000).toFixed(2)}s)
-              </span>
-            ) : null}
-          </div>
-        ) : compileStatus === 'error' ? (
-          <button
-            onClick={onOpenLog}
-            className="flex items-center gap-1 text-rose-400 font-medium hover:underline cursor-pointer"
-            title={errorMessage || "Click to inspect compilation log"}
-          >
-            <AlertCircle size={12} />
-            <span>Compilation failed (View log)</span>
-          </button>
-        ) : null}
-
-        <div className="h-3 w-px bg-white/10" />
-
-        <div className="flex items-center gap-1 text-slate-400 hidden md:flex" title="Local compilation with restricted commands; not an OS sandbox">
-          <ShieldCheck size={12} className="text-emerald-400" />
-          <span>Local compilation</span>
-        </div>
       </div>
     </footer>
   );

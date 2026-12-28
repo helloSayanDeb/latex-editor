@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  MoreHorizontal,
   RefreshCw,
 } from 'lucide-react';
 import { loadPDFJS } from '@/lib/pdfjs-loader';
@@ -58,6 +59,15 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   const [docBlob, setDocBlob] = useState<Blob | null>(null);
   const [fitMode, setFitMode] = useState<'width' | 'page' | null>('width');
   const [renderError, setRenderError] = useState('');
+  const scrollTimerRef = useRef<number | null>(null);
+  const handleScrollFade = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.classList.add('is-scrolling');
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => el.classList.remove('is-scrolling'), 900);
+  };
+  useEffect(() => () => { if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current); }, []);
   const syncCallback = useRef(onSyncTexJump);
   useEffect(() => { syncCallback.current = onSyncTexJump; }, [onSyncTexJump]);
   const [highlight,showChanges]=useState(false);
@@ -350,27 +360,18 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
   return (
     <div
       data-context-zone="pdf"
-      className={`relative flex flex-col h-full ${highlight?"pdf-diff":""} bg-[#07080c] overflow-hidden select-none ${className}`}
+      className={`relative flex flex-col h-full ${highlight?"pdf-diff":""} overflow-hidden select-none ${className}`}
     >
       {/* Top Toolbar */}
-      <div
-        className="pdf-toolbar glass-panel flex items-center justify-between px-3 py-1.5 z-20"
-        style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}
-      >
+      <div className="pdf-toolbar flex items-center justify-between px-3 z-20">
         {/* Left: document status */}
         <div className="flex items-center gap-2">
           <div
-            className="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium"
-            style={{
-                background: 'var(--accent-dim)',
-                color: 'var(--accent-text)',
-              border: '1px solid rgba(99, 102, 241, 0.25)',
-            }}
+            className="vq-pdf-badge"
             title="PDF.js worker · Canvas 2D · visible pages first"
           >
-            <Cpu size={13} />
-            <span className="font-semibold">PDF preview</span>
-
+            <Cpu size={12} />
+            <span>PDF preview</span>
           </div>
 
           {problemControls}
@@ -382,7 +383,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           )}
         </div>
 
-        <details className="vq-more"><summary aria-label="More PDF controls">...</summary><div><button onClick={()=>showChanges(v=>!v)} aria-pressed={highlight}>Highlight changes</button><button onClick={()=>setDarkPaper(d=>!d)} aria-pressed={darkPaper}>Dark paper</button></div></details>
+        <details className="vq-more"><summary aria-label="More PDF controls" title="More PDF controls"><MoreHorizontal size={15} aria-hidden="true" /></summary><div><button onClick={()=>showChanges(v=>!v)} aria-pressed={highlight}>Highlight changes</button><button onClick={()=>setDarkPaper(d=>!d)} aria-pressed={darkPaper}>Dark paper</button></div></details>
         {/* Center: Zoom & View controls */}
         <div className="flex items-center gap-1 ml-auto">
           <button onClick={handleZoomOut} className="btn-icon" title="Zoom Out">
@@ -421,6 +422,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
                     <div className="pdf-zoom-input-row">
                       <input
                         id="pdf-zoom-percent-input"
+                        name="pdfZoomPercent"
                         type="number"
                         min={20}
                         max={300}
@@ -470,13 +472,16 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         {/* Right: dark paper and download */}
         <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={() => setDarkPaper(d => !d)}
-            className={`btn-icon ${darkPaper ? 'text-indigo-400 bg-indigo-500/10' : 'text-amber-400'}`}
+            aria-label={`Toggle Dark Paper Mode: ${darkPaper ? 'ON' : 'OFF'}`}
+            aria-pressed={darkPaper}
+            className="btn-icon"
             title={`Toggle Dark Paper Mode: ${darkPaper ? 'ON' : 'OFF'}`}
           >
             {darkPaper ? <Moon size={15} /> : <Sun size={15} />}
           </button>
-          <button onClick={handleDownload} disabled={!pdfBlob} className="btn-icon" title="Download PDF">
+          <button type="button" onClick={handleDownload} disabled={!pdfBlob} aria-label="Download PDF" className="btn-icon" title="Download PDF">
             <Download size={15} />
           </button>
         </div>
@@ -487,6 +492,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
       <div
         ref={containerRef}
         onScroll={() => {
+          handleScrollFade();
           const container = containerRef.current;
           if (!container) return;
           const pages = pagesContainerRef.current?.querySelectorAll<HTMLElement>('[data-page-num]');
@@ -498,9 +504,6 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           }
         }}
         className="pdf-pages flex-1 overflow-y-auto overflow-x-auto p-6 flex flex-col relative"
-        style={{
-          background: 'radial-gradient(circle at 50% 30%, rgba(17, 21, 33, 0.7) 0%, rgba(7, 8, 12, 1) 100%)',
-        }}
       >
         {renderError && <div role="alert" className="workspace-error">{renderError}</div>}
         {/* Dynamic Canvas Container - Isolated from React DOM reconciliation */}
@@ -514,7 +517,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
               Your next paper starts here
             </h3>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-              Press <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700 font-mono text-[11px]">Ctrl + Enter</kbd> or click <strong>Compile</strong> to generate your PDF preview.
+              Press <kbd>Ctrl + Enter</kbd> or click <strong>Compile</strong> to generate your PDF preview.
             </p>
           </div>
         )}
@@ -533,15 +536,18 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
         )}
       </div>
 
-      {/* Bottom Hint Bar */}
+      {/* Bottom Hint Bar (shown only when a PDF is compiled) */}
+      {numPages > 0 && (
       <div
         className="pdf-hint glass-panel flex items-center justify-between px-3 py-1 text-[11px] text-slate-400 z-10"
         style={{ borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}
       >
         <span>Ctrl+Click PDF to jump to source</span>
-        {numPages > 0 && <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1">
           <button className="btn-icon" aria-label="Previous PDF page" disabled={currentPage <= 1} onClick={() => jumpToPage(currentPage - 1)}><ChevronLeft size={14} /></button>
           <input
+            id="pdf-page-number-input"
+            name="pdfPageNumber"
             aria-label="PDF page number"
             type="number"
             min={1}
@@ -571,11 +577,12 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           />
           <span>/ {numPages}</span>
           <button className="btn-icon" aria-label="Next PDF page" disabled={currentPage >= numPages} onClick={() => jumpToPage(currentPage + 1)}><ChevronRight size={14} /></button>
-        </div>}
+        </div>
         <span className="font-mono text-[10px]">
           {darkPaper ? 'Dark paper' : ''}
         </span>
       </div>
+      )}
     </div>
   );
 };

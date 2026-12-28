@@ -17,7 +17,7 @@ function standardInstallDir(){
   return process.platform==='win32'?path.join(parent,'source'):path.join(parent,'Vezquill');
 }
 
-function read(root){try{const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));if(data.schema!==1||data.root!==path.resolve(root)||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache','crawl4ai'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
+function read(root){try{const resolved=path.resolve(root);const data=JSON.parse(fs.readFileSync(filename(root),'utf8').replace(/^\uFEFF/,''));const sameRoot=typeof data.root==='string'&&(process.platform==='win32'?data.root.toLowerCase()===resolved.toLowerCase():data.root===resolved);if(data.schema!==1||!sameRoot||!/^[-a-f0-9]{36}$/.test(data.id)||!Array.isArray(data.components)||data.components.some(item=>!['tiny','texlive','node','miktex','basictex','mactex','workspace','npm-cache','crawl4ai'].includes(item.id)))throw new Error('Invalid installation record.');return data;}catch(error){if(error.code!=='ENOENT')throw error;return{schema:1,id:crypto.randomUUID(),root:path.resolve(root),components:[]};}}
 function save(root,data){
  const target=filename(root), temporary=target+'.'+crypto.randomUUID()+'.tmp';
  try{

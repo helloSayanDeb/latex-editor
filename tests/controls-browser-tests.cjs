@@ -114,7 +114,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
     await p.goto(base+'/vezquill?project='+id);
     const editor=p.locator('.cm-content').first();
     await editor.getByText('Original text').waitFor();
-    await click('Templates');
+    await button('Templates').click();
     await p.keyboard.press('Escape');
     await click('Tools');
     await click('Journal templates & submission check');

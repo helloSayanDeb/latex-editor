@@ -1202,7 +1202,7 @@ export function GlobalSettingsModal({
                                 setShowCrawlerToken(true);
                                 setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
                                 setAiDirty(true);
-                                setCrawlerCheckStatus('Generated 32-char token. Configure your container or bridge with the same token and click Test bridge.');
+                                setCrawlerCheckStatus('Generated a new 32-char token in this field only. Restart or reconfigure your bridge/container with this same token, then click Test bridge.');
                               }}
                             >
                               Generate token
@@ -1570,6 +1570,17 @@ export function GlobalSettingsModal({
               ? 'Official Crawl4AI Docker container is running and connected on 127.0.0.1:11235.'
               : 'Private local Crawl4AI bridge is running and connected on 127.0.0.1:8769.'
           );
+        }}
+        onDisconnected={({ action }) => {
+          if (action === 'uninstall-local') {
+            setCrawlerReady(false);
+            setCrawlerToken('');
+            setSessionCrawlerConfig({ endpoint: '', token: '' });
+            setAiDirty(true);
+            setCrawlerCheckStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
+          } else {
+            setCrawlerCheckStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');
+          }
         }}
       />
     </div>

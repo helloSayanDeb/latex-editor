@@ -7,7 +7,7 @@
   <p><strong>A space for better papers.</strong><br />Write locally. Typeset beautifully. Keep your work yours.</p>
 
 <p>
-<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.10"><img alt="Release 2.0.10" src="https://img.shields.io/badge/release-v2.0.10-ecbd83" /></a>
+<a href="https://github.com/helloSayanDeb/latex-editor/releases/tag/v2.0.11"><img alt="Release 2.0.11" src="https://img.shields.io/badge/release-v2.0.11-ecbd83" /></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-68aa87" /></a>
 <img alt="Local web app" src="https://img.shields.io/badge/local%20web%20app-Windows%20%7C%20macOS%20%7C%20Linux-343e48" />
 </p>
@@ -26,22 +26,22 @@ For everyday use, choose a platform download below or use the terminal installer
 
 | System | Download | Start setup |
 | --- | --- | --- |
-| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-Windows.zip) | Double-click **Vezquill Setup.cmd** |
-| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
-| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/Vezquill-2.0.10-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
+| Windows x64 or ARM64 | [Windows ZIP](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/Vezquill-2.0.11-Windows.zip) | Double-click **Vezquill Setup.cmd** |
+| macOS on Apple Silicon or Intel x64 | [macOS archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/Vezquill-2.0.11-macOS.tar.gz) | Open **Vezquill Setup.command** or run `bash ./setup.sh` |
+| Linux x64 or ARM64 with glibc | [Linux archive](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/Vezquill-2.0.11-Linux.tar.gz) | Run `bash ./setup.sh` in the extracted folder |
 
 Extract the entire archive, including hidden files, to a writable folder. Setup needs internet access. Windows and macOS can download a private Node.js runtime. Linux requires Node.js 22.13 or later and npm.
 
 Choose **Install and run**, then select a TeX distribution or continue in editing-only mode. From your Desktop or Start Menu shortcut, Vezquill starts a hidden background server, opens `http://127.0.0.1:2303/`, and closes the launcher console automatically; use **Stop server** anytime or let it auto-close 25 minutes after the last tab closes.
 
-[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.10/SHA256SUMS.txt) · [Upgrading from 2.0.9](docs/RELEASE_NOTES.md#upgrading-from-209)
+[SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.10
+## What's new in 2.0.11
 
-- **Windows compiler setup.** MiKTeX now uses its official portable installer. Vezquill verifies the installer, removes bundled TeXworks and keeps the compiler private. TinyTeX and TeX Live also use official downloads.
-- **Mac installation.** The standard installation keeps the launcher, papers, chats and private tools under `~/Applications/Vezquill/`. Opening the updated setup moves verified legacy tools into that folder. Open the uninstaller from dashboard settings or Finder.
-- **Reinstallation.** The macOS and Linux terminal installer recognizes papers and chats kept by the uninstaller. It refuses to merge with unrelated files.
-- **Chat recovery.** Repeating an interrupted import preserves distinct conversations that share an ID and skips identical copies.
+- **Major Liquid Glass UI revamp.** Restored real frosted `backdrop-filter` blur across the `/vezquill` workbench, local dashboard, and public website; aligned all four pane headers (`Explorer`, `Editor`, `PDF preview`, `Assist`) at `46px`; refined responsive topbar layouts down to `320px`; and refreshed Explorer rows, Git pills, AI Chat History, Assistant settings, MissingPackages, Paper tools, Build settings, and Vezquill Setup.
+- **Zero overlapping editor overlays.** Coordinated dismissal and z-index stacking across `English spelling`, `Quick-AI pill`, `Find & Replace`, and `PDF zoom`; equalized spelling arrow pills; and suppressed false spelling flags for LaTeX table/figure options (`[htbp]`, `{lc}`).
+- **Crawl4AI & backend reliability.** Fixed private runtime uninstall confirmation and stale parent state after stop/remove, collapsed manual setup steps by default with smooth scrolling, filtered bot-challenge results, fixed Windows case-insensitive installation-record checks, and fixed direct-server setup acknowledgement.
+- **Public website performance & accessibility.** Added `role="region"` to the live PDF preview, raised WCAG contrast across inactive/meta labels, switched progress animations to GPU-composited `scaleX`, paused off-screen SVG/interval animations, removed duplicate favicon/prefetch churn, added `COOP` + cacheable public CSP, and added modern `browserslist` targets.
 
 ## Setup guide
 
@@ -77,7 +77,7 @@ If package lookup says `tlmgr itself needs to be updated`, update TeX Live Manag
 Paste this command into PowerShell. It starts a fresh installer process with a temporary execution policy. If a school or work policy blocks setup, ask your device administrator.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.ps1 | iex"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.11/bootstrap.ps1 | iex"
 ```
 
 It downloads Vezquill, opens the guided setup, checks that it can create a PDF, and opens your browser when it is ready. Keep the setup window open while using Vezquill; closing it stops the local app.
@@ -127,13 +127,13 @@ For a default bootstrap installation, you can also open the uninstall menu from 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.ps1'))) -Uninstall
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.11/bootstrap.ps1'))) -Uninstall
 ```
 
 **macOS Terminal**
 
 ```sh
-curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.10/bootstrap.sh | bash -s -- --uninstall
+curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent.com/helloSayanDeb/latex-editor/v2.0.11/bootstrap.sh | bash -s -- --uninstall
 ```
 
 **Windows, macOS and Linux**

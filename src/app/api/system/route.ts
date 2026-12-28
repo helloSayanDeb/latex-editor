@@ -272,7 +272,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ok:true});
     }
     if (body.action === 'acknowledge') {
-      if (body.runId !== (process.env.VEZQUILL_RUN_ID || 'direct-server')) throw new Error('Server restarted. Reload the page.');
+      if (body.runId !== PROCESS_RUN_ID) throw new Error('Server restarted. Reload the page.');
       process.env.VEZQUILL_SETUP_ACKNOWLEDGED = '1';
       return NextResponse.json({ ok: true });
     }

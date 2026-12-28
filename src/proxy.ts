@@ -18,6 +18,34 @@ function buildCsp(nonce: string): string {
   ].join('; ');
 }
 
+function buildPublicCsp(): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "connect-src 'self' https://api.github.com",
+    "img-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+function nextWithPublicCsp(): NextResponse {
+  const response = NextResponse.next();
+  response.headers.set('Content-Security-Policy', buildPublicCsp());
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
+  return response;
+}
+
 function nextWithCsp(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64');
   const csp = buildCsp(nonce);
@@ -32,6 +60,7 @@ function nextWithCsp(request: NextRequest): NextResponse {
   response.headers.set('Content-Security-Policy', csp);
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   response.headers.set('Referrer-Policy', 'no-referrer');
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   return response;
@@ -42,7 +71,7 @@ export function proxy(request: NextRequest) {
   if (['/', '/guide', '/faqs', '/support', '/changelog', '/changes', '/troubleshooting', '/license', '/privacy', '/terms'].includes(request.nextUrl.pathname)) {
     const isVercelOrRemote = Boolean(process.env.VERCEL) || process.env.VEZQUILL_PUBLIC_SHOWCASE === '1';
     if (isVercelOrRemote) {
-      return nextWithCsp(request);
+      return nextWithPublicCsp();
     }
   }
 

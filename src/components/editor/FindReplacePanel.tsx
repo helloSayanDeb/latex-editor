@@ -43,12 +43,27 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
     });
   };
 
-  // Focus find input on open
+  // Focus find input on open and dismiss competing inline popovers in the same pane
   useEffect(() => {
     if (isOpen) {
+      window.dispatchEvent(new Event('vezquill:close-inline-popovers'));
+      window.dispatchEvent(new Event('vezquill:close-spell-panel'));
       setTimeout(() => findInputRef.current?.focus(), 50);
     }
   }, [isOpen]);
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const closeFind = () => {
+      onCloseRef.current();
+    };
+    window.addEventListener('vezquill:close-find', closeFind);
+    return () => window.removeEventListener('vezquill:close-find', closeFind);
+  }, []);
 
   // Coalesce changes and read CodeMirror after the document transaction.
   useEffect(() => {
@@ -211,33 +226,29 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
 
   return (
     <div
-      className="absolute top-2 right-4 z-30 flex flex-col gap-2 p-3 rounded-xl shadow-2xl transition-all select-none"
-      style={{
-        background: 'var(--bg-secondary)',
-        backdropFilter: 'blur(20px)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        width: 390,
-        maxWidth: 'calc(100% - 24px)',
-        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.65)',
-      }}
+      className="find-replace-pill select-none"
+      role="search"
+      aria-label="Find and replace"
       onKeyDown={handleKeyDown}
     >
       {/* Row 1: Find */}
       <div className="flex items-center gap-1.5">
-        <div className="relative flex-1 flex items-center">
-          <Search size={14} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+        <div className="vq-find-field">
+          <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
           <input
+            id="find-replace-query"
+            name="findQuery"
             ref={findInputRef}
             type="text"
+            aria-label="Find in document"
             placeholder="Find in document..."
             value={findText}
             onChange={e => setFindText(e.target.value)}
-            className={`input-dark w-full pl-8 ${findText ? (matches.length >= 100 ? 'pr-24' : 'pr-20') : 'pr-3'} text-xs`}
-            style={{ height: 32 }}
+            className={`w-full pl-8 ${findText ? (matches.length >= 100 ? 'pr-24' : 'pr-20') : 'pr-3'} text-xs`}
           />
           {findText && (
             <div ref={findOverlayRef} className="absolute right-1.5 flex items-center gap-1 pointer-events-none">
-              <span className="text-[11px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono text-slate-400">
                 {matches.length > 0 ? `${currentMatchIndex + 1}/${matches.length}` : '0/0'}
               </span>
               <button
@@ -248,52 +259,57 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
                 className="btn-icon"
                 style={{ width: 20, height: 20, pointerEvents: 'auto' }}
               >
-                <X size={13} />
+                <X size={12} />
               </button>
             </div>
           )}
         </div>
 
         <button
+          type="button"
           onClick={handlePrev}
           disabled={matches.length === 0}
+          aria-label="Previous match"
           title="Previous Match (Shift+Enter)"
           className="btn-icon"
-          style={{ width: 28, height: 28 }}
         >
-          <ChevronUp size={16} />
+          <ChevronUp size={15} />
         </button>
         <button
+          type="button"
           onClick={handleNext}
           disabled={matches.length === 0}
+          aria-label="Next match"
           title="Next Match (Enter)"
           className="btn-icon"
-          style={{ width: 28, height: 28 }}
         >
-          <ChevronDown size={16} />
+          <ChevronDown size={15} />
         </button>
         <button
+          type="button"
           onClick={closePanel}
+          aria-label="Close find and replace"
           title="Close (Esc)"
           className="btn-icon hover:text-rose-400"
-          style={{ width: 28, height: 28 }}
         >
-          <X size={15} />
+          <X size={14} />
         </button>
       </div>
 
       {/* Row 2: Replace */}
       <div className="flex items-center gap-1.5">
-        <div className="relative flex-1 flex items-center">
-          <Replace size={14} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+        <div className="vq-find-field">
+          <Replace size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
           <input
+            id="find-replace-replacement"
+            name="replaceQuery"
             ref={replaceInputRef}
             type="text"
+            aria-label="Replace with"
             placeholder="Replace with..."
             value={replaceText}
             onChange={e => setReplaceText(e.target.value)}
-            className={`input-dark w-full pl-8 ${replaceText ? 'pr-8' : 'pr-3'} text-xs`}
-            style={{ height: 32 }}
+            className={`w-full pl-8 ${replaceText ? 'pr-8' : 'pr-3'} text-xs`}
           />
           {replaceText && (
             <button
@@ -304,36 +320,36 @@ export const FindReplacePanel: React.FC<FindReplacePanelProps> = ({
               className="btn-icon absolute right-1.5"
               style={{ width: 20, height: 20 }}
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           )}
         </div>
 
         <button
+          type="button"
           onClick={handleReplaceOne}
           disabled={matches.length === 0}
           title="Replace Current"
-          className="btn-secondary text-xs px-2 py-1"
-          style={{ height: 32 }}
+          className="btn-secondary text-xs"
         >
-          <Check size={13} />
+          <Check size={12} />
           <span>Replace</span>
         </button>
         <button
+          type="button"
           onClick={handleReplaceAll}
           disabled={matches.length === 0}
           title="Replace All"
-          className="btn-secondary text-xs px-2 py-1"
-          style={{ height: 32 }}
+          className="btn-secondary text-xs"
         >
-          <RefreshCw size={13} />
+          <RefreshCw size={12} />
           <span>All</span>
         </button>
       </div>
 
-      {searchError && <p role="alert" className="text-xs text-amber-400">{searchError}</p>}
+      {searchError && <p role="alert" className="text-xs text-amber-400 px-1">{searchError}</p>}
       {/* Row 3: Option toggles */}
-      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/5 text-[11px] text-slate-400">
+      <div className="find-replace-opts">
         <Checkbox checked={caseSensitive} onChange={setCaseSensitive}>Match Case (Aa)</Checkbox>
         <Checkbox checked={useRegex} onChange={setUseRegex}>Regex (.*)</Checkbox>
         <Checkbox checked={wholeWord} onChange={setWholeWord}>Whole Word (\b)</Checkbox>

@@ -8,7 +8,8 @@ export function proseWords(document: string): { from: number; to: number; word: 
   mask(/\\begin\{(equation\*?|align\*?|gather\*?|math|displaymath|tikzpicture|circuitikz|verbatim|lstlisting|minted)\}[\s\S]*?\\end\{\1\}/g);
   mask(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g);
   mask(/(?<!\\)\$\$[\s\S]*?(?<!\\)\$\$|(?<!\\)\$[^$]*?(?<!\\)\$/g);
-  mask(/\\(?:cite\w*|ref|eqref|label|url|includegraphics|input|include|bibliography|bibliographystyle|begin|end|documentclass|usepackage|usetikzlibrary)(?:\[[^\]]*\])?\{[^}]*\}/g);
+  mask(/\\begin\{(?:tabular\*?|tabularx|tabulary|longtable|array)\}(?:\[[^\]]*\])?\{[^}]*\}/g);
+  mask(/\\(?:cite\w*|ref|eqref|label|url|includegraphics|input|include|bibliography|bibliographystyle|begin|end|documentclass|usepackage|usetikzlibrary)(?:\[[^\]]*\])?\{[^}]*\}(?:\[[^\]]*\])?/g);
   mask(/\\href\{[^}]*\}/g);
   mask(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?|\\[^a-zA-Z]/g);
   mask(/https?:\/\/[^\s}]+/g);

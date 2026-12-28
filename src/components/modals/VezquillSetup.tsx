@@ -76,7 +76,7 @@ export function VezquillSetup({
     <details><summary>Install or repair a TeX distribution</summary>
       <p>Run Vezquill Setup to install a private compiler or use a TeX distribution already on this computer. Setup offers portable TeX Live{system?.platform === 'win32' ? ' and other options on supported Windows systems' : ' and TinyTeX'}.</p>
       <p>When setup finishes, select Check again. Package downloads require internet access.</p>
-      <label>Custom TeX bin directory<input value={directory} onChange={event => setDirectory(event.target.value)} placeholder={system?.platform === 'darwin' ? '/Library/TeX/texbin' : 'Absolute directory containing the TeX executables'} disabled={busy} /></label><button type="button" className="btn-secondary" disabled={busy} onClick={configure}>Save directory and check</button>
+      <label htmlFor="setup-tex-bin-dir">Custom TeX bin directory<input id="setup-tex-bin-dir" name="texBinDirectory" value={directory} onChange={event => setDirectory(event.target.value)} placeholder={system?.platform === 'darwin' ? '/Library/TeX/texbin' : 'Absolute directory containing the TeX executables'} disabled={busy} /></label><button type="button" className="btn-secondary" disabled={busy} onClick={configure}>Save directory and check</button>
     </details>
     <div className="vezquill-setup-result" role="status">{verified ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}<pre>{message}</pre></div>
     <footer>{!embedded && <button type="button" className="btn-secondary" onClick={onClose}>Continue editing only</button>}<button type="button" className="btn-primary" disabled={busy || !verified} onClick={() => { onChoose(selected); if (embedded) { setMessage(`Default TeX engine set to ${selected}.`); } else { onClose(); } }}>Use {selected}</button></footer>
@@ -89,7 +89,7 @@ export function VezquillSetup({
   return <div className="vezquill-setup-backdrop" {...backdropDismiss}><section role="dialog" aria-modal="true" aria-labelledby="vezquill-setup-title" className="vezquill-setup-panel" onKeyDown={event => {
     if (event.key === 'Escape' && !busy) onClose();
     if (event.key === 'Tab') {
-      const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]')];
+      const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary, a[href]')];
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
