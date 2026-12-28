@@ -42,7 +42,7 @@ body [data-context-zone=pdf]{container-type:inline-size}
 @container(max-width:515px){body .pdf-toolbar{flex-wrap:nowrap!important;padding-inline:8px;gap:4px}body .pdf-toolbar>div:first-child>:is(.pdf-page-count,[aria-label="Highlight PDF changes"]),body .pdf-toolbar .vq-pdf-badge span,body .pdf-toolbar button[title^="Toggle Dark"]{display:none}body .vq-more{display:block}body .pdf-toolbar .btn-icon{padding:5px;min-width:25px}body .pdf-empty-state{max-height:100%;overflow:auto;padding:6px}}
 @media(max-height:680px){body .pdf-empty-state>:first-child{display:none}body .pdf-empty-state{padding:6px;overflow:auto;max-height:100%}}
 @media(max-width:850px){body .local-home main{padding-bottom:128px}body .local-home .dock-wrap{position:sticky;bottom:8px;margin-inline:auto;left:auto;transform:none;translate:none;width:fit-content;max-width:100%}body .finder8 .doc-head{padding:8px}body .finder8 .doc-head input{max-width:100%;flex:1 1 180px}}
-@media(max-width:720px){body .finder8 .doc-body nav{margin:0;border-radius:0 18px 18px 0}}
+@media(max-width:720px){body .finder8 .doc-body nav{margin:0;inset:8px auto 8px 8px;border-radius:18px;border:0.5px solid rgba(255,255,255,.14)}}
 @media(prefers-reduced-motion:no-preference){.sub-page{animation:vq-enter .15s ease-out}.finder8[open]{animation:vq-enter .23s ease-out;transform-origin:center bottom}@keyframes vq-enter{from{opacity:.2;transform:translateY(8px) scale(.99)}}}
 
 /* Keep scrolling available without native scrollbar tracks. */
@@ -119,3 +119,45 @@ html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(.engine-chip,[d
 html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(button,a,summary,[role=button]) :is(svg,path,span,img,strong){cursor:inherit!important}
 
 html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(button:disabled,[aria-disabled=true]){cursor:var(--cur-default,default)!important}
+
+@media(max-width:720px){
+  body .finder8 .traffic{display:none}
+  body .finder8 .dismiss8{display:inline-flex;order:5;min-width:32px;min-height:32px;padding:6px;border-radius:999px;background:#ffffff0d;border:0.5px solid #ffffff1c}
+  body .finder8 .doc-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px}
+  body .finder8 .doc-head::after{content:'';order:6;flex-basis:100%;height:0}
+  body .finder8 .doc-head .doc-mob-menu-btn{order:1;flex-shrink:0}
+  body .finder8 .doc-head strong{order:2;margin-right:auto;font-size:15.5px;letter-spacing:-.02em}
+  body .finder8 .doc-head .doc-hist-btn{order:3;min-width:30px;min-height:30px;padding:5px;border-radius:999px;background:#ffffff08}
+  body .finder8 .doc-head .doc-quicklook-btn{order:7;min-width:34px;min-height:34px;padding:6px;border-radius:10px;background:#ffffff0a;border:0.5px solid #ffffff1a;flex-shrink:0}
+  body .finder8 .doc-head input{order:8;flex:1 1 200px;width:auto;min-width:0;max-width:none;height:34px;padding:6px 11px;font-size:13px}
+  body .finder8 .doc-head .doc-btn{order:8;flex-shrink:0;min-height:34px;padding:0 10px}
+  body .finder8 .doc-head .doc-view-switch{order:9;margin-left:auto;max-width:100%}
+  body .finder8 .inspection.columns{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;flex:none}
+  body .finder8 .inspection.columns .tiles-columns{grid-column:1;grid-row:1;display:flex;flex-direction:row;overflow-x:auto;gap:8px;padding-bottom:4px;min-height:0}
+  body .finder8 .inspection.columns .tiles-columns>[role=option]{flex:0 0 132px;padding:8px;min-height:0}
+  body .finder8 .inspection.columns .tiles-columns .vq-thumb{height:64px}
+  body .finder8 .inspection.columns .paper-inspector{grid-column:1;grid-row:2;grid-template-columns:1fr;grid-template-rows:auto auto;gap:10px;padding:12px}
+  body .finder8 .inspection.columns .inspect-scroll{grid-row:1;max-height:220px}
+  body .finder8 .inspection.columns .paper-facts{grid-row:2;border-right:none;border-top:1px solid #ffffff18;padding:10px 2px 2px;overflow-wrap:break-word}
+  body .finder8 .inspection.columns .paper-facts strong{display:block;font-size:14px;line-height:1.3;margin-bottom:4px}
+  body .finder8 .inspection.columns .paper-facts dl{grid-template-columns:82px minmax(0,1fr);gap:4px 8px;font-size:12px}
+  body .finder8 .inspection.columns .paper-facts dt{white-space:nowrap}
+  body .finder8 .inspection.columns .paper-facts dd{overflow-wrap:anywhere}
+  body .finder8 .inspection.gallery{grid-template-columns:1fr;grid-template-rows:auto auto;min-height:0;gap:10px;flex:none}
+  body .finder8 .inspection.gallery .paper-inspector{grid-template-columns:1fr;grid-template-rows:auto auto;gap:10px;padding:12px}
+  body .finder8 .inspection.gallery .paper-facts{border-right:none;border-bottom:1px solid #ffffff18;padding:0 0 10px;overflow-wrap:break-word}
+  body .finder8 .inspection.gallery .paper-facts strong{display:block;font-size:14px;line-height:1.3}
+  body .finder8 .inspection.gallery .paper-facts dl{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 0}
+  body .finder8 .inspection.gallery .paper-facts dt{margin-top:0;font-size:10.5px;white-space:nowrap}
+  body .finder8 .inspection.gallery .paper-facts dd{margin:0;font-size:12px}
+  body .finder8 .inspection.gallery .inspect-scroll{max-height:240px}
+  body .finder8 .inspection.gallery .tiles-gallery>[role=option]{flex:0 0 118px;padding:6px;gap:4px}
+  body .crawl-guide-header{position:relative;flex-direction:column;align-items:stretch;gap:12px;padding:18px 18px 14px}
+  body .crawl-guide-title-wrap{padding-right:38px}
+  body .crawl-guide-header-actions{justify-content:flex-start}
+  body .crawl-guide-header-actions>button[aria-label^="Close"]{position:absolute;top:14px;right:14px}
+  body .crawl-guide-top-row{flex-direction:column;align-items:stretch;gap:8px}
+  body .crawl-guide-tabs{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-self:stretch}
+  body .crawl-guide-tab{text-align:center;justify-content:center;padding:7px 8px}
+  body .crawl-guide-top-row>div:last-child{width:100%;justify-content:flex-end}
+}

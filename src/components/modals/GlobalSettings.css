@@ -559,6 +559,11 @@
     gap: 10px;
   }
 
+  .gs-setting-copy {
+    flex: none;
+    width: 100%;
+  }
+
   .gs-inline-actions > input {
     flex-basis: 100% !important;
   }

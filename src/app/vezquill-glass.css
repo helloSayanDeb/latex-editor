@@ -708,50 +708,71 @@ html[data-palette='metallic'] {
     height: auto !important;
     min-height: 0 !important;
     padding: 6px 8px !important;
-    gap: 5px 6px !important;
+    gap: 5px 5px !important;
     border-radius: 20px !important;
   }
-  /* Invisible line break right after Row-1 right actions (order: 2) */
+  /* Invisible line break right after Row-1 right actions (order: 6) */
   .workspace-topbar::after {
     content: '';
-    order: 2;
+    order: 7;
     flex-basis: 100%;
     height: 0;
   }
-  .workspace-topbar .vq-nav-left {
+  .workspace-topbar .vq-nav-left,
+  .workspace-topbar .vq-nav-center,
+  .workspace-topbar .navbar-actions {
+    display: contents !important;
+  }
+  /* Row 1: Logo + wide Project pill + Tools + History + Fullscreen + Assist */
+  .workspace-topbar .dashboard-brand-link {
     order: 1;
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-    gap: 5px;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+  .workspace-topbar .dashboard-brand-link .logo-brand-text,
+  .workspace-topbar .dashboard-brand-link .brand-local {
+    display: none !important;
   }
   .workspace-topbar .vq-nav-left > .relative {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
+    order: 2;
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
   }
   .workspace-topbar .vq-project-trigger {
-    width: auto !important;
+    width: 100% !important;
     max-width: 100% !important;
-    padding: 0 8px !important;
+    padding: 0 9px !important;
     height: 30px !important;
     min-height: 30px !important;
     font-size: 11.5px;
     overflow: hidden;
+  }
+  .workspace-topbar .navbar-actions > .tools-menu {
+    order: 3;
+    flex-shrink: 0;
+  }
+  .workspace-topbar .navbar-actions > .vq-history-btn {
+    order: 4;
+    flex-shrink: 0;
+  }
+  .workspace-topbar .navbar-actions > .vq-fullscreen-btn {
+    order: 5;
+    flex-shrink: 0;
+  }
+  .workspace-topbar .navbar-actions > .assistant-launch-button {
+    order: 6;
+    flex-shrink: 0;
   }
   .workspace-topbar .vq-nav-icon-btn {
     width: 30px;
     height: 30px;
     min-width: 30px;
     min-height: 30px;
-  }
-  .workspace-topbar .navbar-actions {
-    display: contents !important;
-  }
-  .workspace-topbar .navbar-actions > .tools-menu,
-  .workspace-topbar .navbar-actions > .vq-nav-icon-btn,
-  .workspace-topbar .navbar-actions > .assistant-launch-button {
-    order: 2;
-    flex-shrink: 0;
   }
   .workspace-topbar .tools-menu > summary {
     height: 30px;
@@ -767,16 +788,42 @@ html[data-palette='metallic'] {
     min-height: 30px !important;
     padding: 0 4px !important;
   }
-  .workspace-topbar .vq-nav-center {
-    order: 3;
+  /* Row 2: Sidebar toggle (below logo) + wide Search bar + Compile play + View switch */
+  .workspace-topbar .vq-sidebar-toggle-btn {
+    order: 10;
+    flex-shrink: 0;
+  }
+  .workspace-topbar .topbar-command {
+    order: 11;
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 10px !important;
+    justify-content: flex-start !important;
+  }
+  .workspace-topbar .topbar-command .search-mode-hint {
+    display: inline !important;
+    font-size: 11.5px;
+  }
+  .workspace-topbar .topbar-command kbd {
+    display: none !important;
+  }
+  .workspace-topbar .compile-engine-group {
+    order: 12;
     flex: 0 0 auto;
-    justify-content: flex-start;
-    gap: 6px;
-    padding-top: 2px;
+    padding: 2px;
+  }
+  .workspace-topbar .compile-engine-group > .btn-primary {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 26px !important;
+    min-height: 26px !important;
   }
   .workspace-topbar .navbar-actions > .layout-switch.vq-pill-track {
-    order: 4;
-    margin-left: auto;
+    order: 13;
+    flex: 0 0 auto;
     position: relative;
     height: 30px !important;
     min-height: 30px !important;
@@ -1475,6 +1522,7 @@ html[data-palette='metallic'] {
   padding: 11px 14px;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
   gap: 8px;
+  flex-wrap: wrap;
 }
 .workspace .vq-problems-popover .problems-panel header strong {
   font-family: var(--vq-font-display);
@@ -1510,10 +1558,17 @@ html[data-palette='metallic'] {
   color: var(--accent-text, #f4cfa0) !important;
 }
 .workspace .vq-problems-popover .problems-panel header .btn-secondary {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
   font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .workspace .vq-problems-popover .problems-list {
   scrollbar-width: none !important;
@@ -3204,20 +3259,27 @@ html[data-workbench-layout='flush'] .workspace > footer {
   }
 }
 
-/* Mobile Explorer sidebar padding & spacing */
+/* Mobile Explorer sidebar padding & opaque obsidian drawer surface */
 @media (max-width: 760px) {
   html:not([data-workbench-layout='flush']) .workspace .workspace-panes[data-layout='split'] {
     gap: var(--vq-island-gap) !important;
   }
   html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar {
     inset: 6px auto 6px 6px !important;
-    width: min(260px, calc(100vw - 24px)) !important;
+    width: min(264px, calc(100vw - 24px)) !important;
     padding: 4px !important;
+    border-radius: 18px !important;
+    background: rgba(15, 16, 22, 0.96) !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    overflow: hidden !important;
   }
   html[data-workbench-layout='flush'] .workspace .workspace-sidebar {
     inset: 0 auto 0 0 !important;
-    width: min(260px, calc(100vw - 24px)) !important;
+    width: min(264px, calc(100vw - 24px)) !important;
     padding: 6px !important;
+    background: rgba(15, 16, 22, 0.97) !important;
+    overflow: hidden !important;
   }
   .workspace .snapshot-dialog {
     width: calc(100vw - 16px) !important;
@@ -3228,6 +3290,25 @@ html[data-workbench-layout='flush'] .workspace > footer {
   .workspace .snapshot-dialog header,
   .workspace .snapshot-dialog .snapshot-body {
     padding-inline: 14px !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .snapshot-dialog .snapshot-item-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .snapshot-dialog .snapshot-item-meta {
+    flex: 1 1 100%;
+  }
+  .snapshot-dialog .snapshot-item-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+  .snapshot-dialog .snapshot-item-actions .btn-secondary {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 
@@ -3437,6 +3518,13 @@ html:not([data-workbench-layout='flush']) .workspace > footer {
   padding-inline: 14px !important;
 }
 
+/* Floating Zen focus sheet keeps clean margin around rounded glass corners */
+html:not([data-workbench-layout='flush']) .workspace.writing-only .source-pane {
+  inset: var(--vq-island-pad) !important;
+  width: auto !important;
+  height: auto !important;
+}
+
 /* Keep Problems popover hovering cleanly over islands */
 html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
   bottom: 54px !important;
@@ -3460,6 +3548,19 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
     height: 32px !important;
     min-height: 32px !important;
     padding-inline: 10px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar {
+    background: rgba(15, 16, 22, 0.96) !important;
+    border-radius: 18px !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    overflow: hidden !important;
+  }
+  html:not([data-workbench-layout='flush']) .workspace .assistant-shell[data-docked='false'] {
+    background: rgba(15, 16, 22, 0.96) !important;
   }
 }
 

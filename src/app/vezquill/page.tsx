@@ -165,6 +165,10 @@ export default function WorkspacePage() {
 
   // Layout & UI State
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const sidebarOpenRef = useRef(false);
+  useEffect(() => {
+    sidebarOpenRef.current = sidebarOpen;
+  }, [sidebarOpen]);
   const [sidebarTab, setSidebarTab] = useState<'files' | 'outline' | 'git'>('files');
   const panesRef = useRef<HTMLDivElement>(null);
   const workbenchRef = useRef<HTMLDivElement>(null);
@@ -227,6 +231,30 @@ export default function WorkspacePage() {
   const [newFileOpen, setNewFileOpen] = useState<boolean>(false);
   const [snapshotDrawerOpen, setSnapshotDrawerOpen] = useState<boolean>(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState<boolean>(false);
+  const isNarrowOverlay = () => typeof window !== 'undefined' && window.innerWidth < 1040;
+  const toggleSidebar = useCallback(() => {
+    const nextOpen = !sidebarOpenRef.current;
+    sidebarOpenRef.current = nextOpen;
+    if (nextOpen && isNarrowOverlay()) setAiDrawerOpen(false);
+    setSidebarOpen(nextOpen);
+  }, []);
+  const openAssist = useCallback(() => {
+    if (isNarrowOverlay()) {
+      sidebarOpenRef.current = false;
+      setSidebarOpen(false);
+    }
+    setAiDrawerOpen(true);
+  }, []);
+  const toggleAssist = useCallback(() => {
+    setAiDrawerOpen(open => {
+      const nextOpen = !open;
+      if (nextOpen && isNarrowOverlay()) {
+        sidebarOpenRef.current = false;
+        setSidebarOpen(false);
+      }
+      return nextOpen;
+    });
+  }, []);
   const externalPromptSeq = useRef(0);
   const [externalAssistPrompt, setExternalAssistPrompt] = useState<ExternalAssistPrompt | null>(null);
   const [resumeSessionId, setResumeSessionId] = useState<string | null>(null);
@@ -903,7 +931,7 @@ export default function WorkspacePage() {
     if (payload.selectedText) {
       setSelectedText(payload.selectedText);
     }
-    setAiDrawerOpen(true);
+    openAssist();
     setExternalAssistPrompt({
       id: ++externalPromptSeq.current,
       prompt: payload.prompt,
@@ -928,7 +956,7 @@ export default function WorkspacePage() {
         });
       }
     }
-    setAiDrawerOpen(true);
+    openAssist();
     setExternalAssistPrompt({
       id: ++externalPromptSeq.current,
       prompt: `Fix this LaTeX compile error in ${item.file || activeFile}:${item.line || '?'} — ${item.message}`,
@@ -1042,7 +1070,7 @@ export default function WorkspacePage() {
       if ((e.target as HTMLElement)?.closest?.('[role="dialog"], [role="alertdialog"]') || document.querySelector('dialog[open]')) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
-        setSidebarOpen(s => !s);
+        toggleSidebar();
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -1058,7 +1086,7 @@ export default function WorkspacePage() {
     };
     window.addEventListener('keydown', handleGlobalKeys);
     return () => window.removeEventListener('keydown', handleGlobalKeys);
-  }, []);
+  }, [toggleSidebar]);
 
   useEffect(()=>{
     if(currentProject&&!isLoadingProject){
@@ -1141,8 +1169,8 @@ export default function WorkspacePage() {
     { id: 'format', label: 'Format source code', shortcut: 'Ctrl/Cmd + Shift + F', run: handleFormatCode, disabled: isLoadingProject || !activeFile.endsWith('.tex') },
     { id: 'tex', label: 'Set up or repair TeX engines', run: () => setVezquillSetupOpen(true) },
     { id: 'find', label: 'Find and replace in active file', shortcut: 'Ctrl/Cmd + F', run: () => setFindOpen(true) },
-    { id: 'sidebar', label: 'Toggle sidebar', shortcut: 'Ctrl/Cmd + B', run: () => setSidebarOpen(open => !open) },
-    { id: 'assistant', label: 'Open Vezquill Assist', run: () => setAiDrawerOpen(true) },
+    { id: 'sidebar', label: 'Toggle sidebar', shortcut: 'Ctrl/Cmd + B', run: toggleSidebar },
+    { id: 'assistant', label: 'Open Vezquill Assist', run: openAssist },
     { id: 'snapshots', label: 'Open snapshots', run: () => setSnapshotDrawerOpen(true) },
     {id:'paper-tools',label:'Paper tools: health, citations, DOI, words, glossary and snippets',run:()=>setPaperOpen(true)},
     { id: 'templates', label: 'Open templates', run: () => setTemplatesOpen(true) },
@@ -1218,7 +1246,7 @@ export default function WorkspacePage() {
           onJump={jumpToSource}
           onClose={() => setNavigator(null)}
           onResumeChat={id => {
-            setAiDrawerOpen(true);
+            openAssist();
             setResumeSessionId(id);
           }}
           onOpenGlobalSettings={() => setGlobalSettingsTab('tex')}
@@ -1312,13 +1340,13 @@ export default function WorkspacePage() {
         onExportZip={handleExportZip}
         onOpenSnapshots={() => setSnapshotDrawerOpen(true)}
         aiOpen={aiDrawerOpen}
-        onOpenAI={() => setAiDrawerOpen(open => !open)}
+        onOpenAI={toggleAssist}
         onResetDefault={handleResetToDefault}
         canStopServer={canStopServer}
         onStopServer={handleStopServer}
         onOpenGlobalSettings={() => setGlobalSettingsTab('tex')}
         sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen(open => !open)}
+        onToggleSidebar={toggleSidebar}
         layout={layout}
         onChangeLayout={setLayout}
         fullscreen={fullscreen}

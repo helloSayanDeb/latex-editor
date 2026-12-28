@@ -1,13 +1,15 @@
-Vezquill 2.0.11 Build 4 fixes Crawl4AI lifecycle/token handling, adds direct chat URL extraction for local Web research, upgrades mobile/narrow-screen layouts (including a single-line status pill popover and mobile Finder slide-over drawer), makes `Packages & notifications` full clickable toggle cards, and flushes the outer topbar when Floating Glass Islands is turned off.
+Vezquill 2.0.11 Build 5 polishes Zen mode framing, mobile/narrow-screen layouts across `/vezquill`, the local dashboard, Finder (**Documents**), **Vezquill Settings**, **Project Snapshots**, **Problems**, and the **Crawl4AI Setup Guide**, down to `360px` viewports.
 
-## What's new in Build 4
+## What's new in Build 5
 
-- **Crawl4AI lifecycle & token fixes:** Forwarded `onDisconnected` inside `Crawl4AIGuideModal` so removing or stopping Crawl4AI clears tokens and Web research state immediately (plus removes stale `localStorage` crawler fields on uninstall), added live removing/stopping progress banners without leaving the old `100%` install bar behind, reverted unsaved crawler state on **Discard**, unlocked **Save AI Settings** when LM Studio/Ollama is offline, replaced **Generate** with **Rotate & restart bridge** on the managed `:8769` bridge (keeping **Generate** for custom/Docker endpoints), wrapped narrow Settings token rows, and clarified `401` token-mismatch errors in `scripts/crawl4ai-bridge.py`.
-- **AI Web Research chat URLs:** When **Web research** is on for a local model, public HTTPS URLs pasted directly in the chat prompt are extracted, validated with `reviewURL`, merged with Assistant settings URLs (up to 20), and crawled directly — non-HTTPS or private/loopback links are skipped with a brief note.
-- **Settings & flush/stacked layout polish:** Converted **Packages & notifications** options into full clickable mutually exclusive toggle cards, added `14px` top padding inside Crawl4AI manual setup instructions, made the outer workbench topbar and status bar flush when **Floating glass islands** is OFF (inner buttons stay rounded pills), and added the matching open gap between stacked Editor and PDF islands at narrow widths.
-- **Mobile & narrow-screen overhaul (`375px` / `746px`):** Turned the bottom status bar into a crisp single-line pill with a floating details popover (`Ln/Col`, word goal, engine, build status, local compilation, Zen), kept the compact dashboard back link visible at `375px`, prevented clipped header dropdown menus on mobile, improved mobile Settings/Snapshot/Explorer padding, and moved Finder's mobile sidebar behind a left hamburger slide-over drawer.
+- **Workbench Zen, overlays & modals:** Framed distraction-free Zen focus mode cleanly with island gutters so rounded glass corners never clip at viewport edges, prevented the **Problems** popover's **Compile details** pill from wrapping/overflowing, stacked **Project Snapshots** row actions cleanly onto a right-aligned second row on narrow phones, made mobile **Explorer** and **Vezquill Assist** mutually exclusive below `1040px`, and gave mobile **Explorer** an opaque obsidian drawer (`rgba(15, 16, 22, 0.96)` + `overflow: hidden`) so the Git tab never washes out over white PDF pages.
+- **Compact `/vezquill` header (`<=620px`):** Placed the **Vezquill** mark, expanding project pill, **Tools**, **History**, **Fullscreen**, and **Assist** cleanly on row 1, with the **Sidebar** toggle directly beneath the logo, an expanding **Search** pill across the center, and **Compile** directly left of the **Editor | Split | PDF** view switcher on row 2.
+- **Dashboard mobile header, search & `360px` dock:** Compacted **Documents** into a circle icon button right of **Vezquill** on row 1, hid native scrollbars and balanced the four scope tabs on row 2, expanded the **Recent papers** search bar with Grid/List flush right, and tightened the bottom floating dock (`New` label + compact spacing) to fit cleanly inside `360px` screens.
+- **Finder, Settings & Crawl4AI mobile polish:** Replaced the bulky mobile Finder header capsule with a clean hamburger + `Documents` + history + circle close row, full-width Search, and right-aligned view switcher; added `8px` top/bottom/left floating margins on the mobile Library drawer; stacked **Columns** and **Gallery** inspectors vertically with readable font sizes; fixed the `220px` vertical flex-basis gap in mobile **Vezquill Settings** rows; and moved the **Crawl4AI Setup Guide** close button to the top-right corner with `Re-check` aligned flush right beneath the tabs.
 
-## Highlights from Builds 1–3
+## Highlights from Builds 1–4
+
+- **Build 4:** Crawl4AI `onDisconnected` callback forwarding, live Remove/Stop progress, Discard rollback, offline local-LLM **Save AI Settings** unlock, **Rotate & restart bridge** vs custom **Generate token**, `401` token-mismatch errors, direct HTTPS URL extraction for Web research, clickable **Packages & notifications** cards, flush outer topbar/status bar when Islands is OFF, single-line status pill + popover, and Finder mobile drawer.
 
 - **Build 3:** Promoted detached **Floating Glass Islands** as the default `/vezquill` workbench layout with a live **Settings → TeX Engines & Appearance → Appearance** toggle back to the classic flush layout (`vezquill_workbench_layout`).
 - **Build 2:** Rounded all five dashboard maintenance modals (`999px` pills + stacked update cards), tightened the scrolled website mobile drawer gap to `10px` with a morphing two-bar menu button and spring animation, fixed `BAD_BF=0` `-webkit-backdrop-filter` ordering across all stylesheets, spaced `.pdf-page-count` in split view, and fixed `tests/library-browser-tests.cjs` for Finder's `small` grid default.
@@ -27,7 +29,7 @@ Extract the entire archive, including hidden files, to a writable folder. Setup 
 
 ## Upgrading
 
-Save open papers and back up your projects. On a managed **v2.0.11 · Build 1–3** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
+Save open papers and back up your projects. On a managed **v2.0.11 · Build 1–4** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
 
 ## Verification
 

@@ -682,11 +682,13 @@ export default function Dashboard() {
               </button>
               <button
                 type="button"
-                className="btn-accent"
+                className="btn-accent dash-docs-btn"
+                aria-label="Documents"
+                title="Documents"
                 onClick={() => openFinder(SCOPE_TO_FINDER_TAB[scope])}
               >
                 <Folder size={14} />
-                <span>Documents</span>
+                <span className="dash-docs-label">Documents</span>
               </button>
             </div>
           )}
@@ -1199,11 +1201,13 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="dock-btn primary"
+                aria-label="New paper"
+                title="New paper"
                 disabled={creating}
                 onClick={() => void createProject()}
               >
                 <Plus size={15} />
-                <span>New paper</span>
+                <span>New<span className="dock-new-suffix"> paper</span></span>
               </button>
               <button
                 type="button"

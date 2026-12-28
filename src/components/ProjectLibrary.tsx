@@ -925,10 +925,10 @@ export function ProjectLibrary({
             {navDrawerOpen ? <X size={16} /> : <Menu size={16} />}
           </button>
           <div className="traffic"><button aria-label="Close documents" onClick={()=>dialog.current?.close()}/><button aria-label="Maximize documents" onClick={()=>setMax(!max)}/></div>
-          <button aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
-          <button aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
+          <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
+          <button className="doc-hist-btn" aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
           <strong>Documents</strong>
-          <button title="Quick Look (Space)" aria-label="Quick Look" disabled={chosenPapers.length!==1} onClick={()=>showQuick(true)}><ScanEye/></button>
+          <button className="doc-quicklook-btn" title="Quick Look (Space)" aria-label="Quick Look" disabled={chosenPapers.length!==1} onClick={()=>showQuick(true)}><ScanEye/></button>
           <input
             type="search"
             aria-label="Search papers"

@@ -154,7 +154,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onToggleSidebar && (
             <button
               type="button"
-              className="vq-nav-icon-btn"
+              className="vq-nav-icon-btn vq-sidebar-toggle-btn"
               onClick={onToggleSidebar}
               title="Toggle sidebar (Ctrl + B)"
               aria-label="Toggle sidebar"
@@ -515,7 +515,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenSnapshots}
-            className="vq-nav-icon-btn"
+            className="vq-nav-icon-btn vq-history-btn"
             title="Snapshots & Version Rollback"
             aria-label="Version history"
           >
@@ -526,7 +526,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onToggleFullscreen}
-              className="vq-nav-icon-btn"
+              className="vq-nav-icon-btn vq-fullscreen-btn"
               aria-label={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
               aria-pressed={fullscreen}
               title={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}

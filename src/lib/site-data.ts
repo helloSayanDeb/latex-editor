@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 4',
   'v2.0.11 · Build 3',
   'v2.0.11 · Build 2',
   'v2.0.11 · Build 1',
@@ -664,6 +665,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 28, 2026',
     badge: 'Latest',
+    items: [
+      'Framed Zen focus mode cleanly inside Floating Glass Islands gutters instead of clipping rounded corners against viewport edges, fixed Problems popover header wrapping so Compile details stays neatly inside its pill, and wrapped Project Snapshots actions onto a clean second row on narrow phones.',
+      'Made mobile Explorer and Vezquill Assist overlays mutually exclusive below 1040px so they never overlap, gave the mobile Explorer drawer an opaque obsidian glass surface with rounded clipping so Git no longer washes out over white PDF pages, and rearranged the compact <=620px workbench header to align Sidebar toggle under the logo, expand Search across the center, and place Compile beside the view switcher.',
+      'Redesigned the mobile local dashboard header (compact circle Documents button right of Vezquill on row 1, scrollbar-free scope tabs on row 2), stretched the Recent papers search bar with Grid/List aligned flush right, and tightened the bottom floating dock to fit cleanly inside 360px screens.',
+      'Cleaned up the mobile Finder (Documents) header (hiding the macOS capsule, adding a circle close button, right-aligning the view switcher), added top/bottom floating gap around the mobile Library drawer, stacked Columns and Gallery inspectors cleanly with readable typography, fixed the 220px vertical gap in mobile Settings rows, and moved Crawl4AI mobile Close to top-right with right-aligned Re-check.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 4',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Fixed Crawl4AI uninstall/stop callback forwarding (onDisconnected now clears tokens and Web research immediately), added live removing/stopping progress indicators without stale 100% install banners, reverted unsaved session crawler values on Discard, unlocked Save AI Settings when LM Studio/Ollama is offline, replaced Generate with Rotate & restart bridge on the managed :8769 runtime (keeping Generate for custom/Docker endpoints), and clarified 401 token-mismatch errors.',
       'Web research for local models now extracts public HTTPS links pasted directly inside the chat message (merging with Assistant settings URLs up to 20) and skips non-HTTPS/private links with a security note, falling back to web search only when no URLs are provided.',

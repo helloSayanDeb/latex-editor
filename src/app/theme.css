@@ -41,7 +41,7 @@ html, body { font-family: var(--font-ui); font-size: 14px; }
 .dot-grid-bg { background: var(--bg-workspace); }
 .workspace { background: var(--bg-workspace); }
 .glass-panel { background: var(--bg-secondary); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.glass-card { background: var(--bg-secondary); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--border-medium); border-radius: 10px; }
+.glass-card { background: var(--bg-secondary); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--border-medium); border-radius: 10px; }
 .workspace > header { background: #1c1d1f; border-bottom: 1px solid var(--border-medium); }
 .workspace > footer { background: #1c1d1f; font-family: var(--font-ui); color: var(--text-muted); }
 .brand-caption { color: var(--text-dim); font-size: 10px; letter-spacing: .015em; }

@@ -1,5 +1,15 @@
 # Vezquill verification
 
+## 2.0.11 Build 5 - Windows x64 - 28 December 2026
+
+Production build (30/30 routes), TypeScript (`npx tsc --noEmit`), ESLint (`0` errors, `0` warnings), and `BAD_BF=0` stylesheet ordering check (including pre-existing `src/app/theme.css:44` fix) passed cleanly.
+
+- Verified on isolated `127.0.0.1:2304` with Playwright geometry assertions and visual screenshot inspection across `360×800`, `375×892`, `746×920`, and `1440×900`:
+  - **Dashboard `360×800` / `375×892`:** Row-1 brand + `0/3` + Power + Settings + compact circle **Documents** button aligned without overflow, Row-2 scope bar scrollbar-free (`scopeOverflow=0px`), full-width **Search papers** bar with Grid/List flush right, and bottom floating dock fitted cleanly centered (`dock=[42,318]` on `360px`).
+  - **Finder (`Documents`) `375×892`:** macOS traffic capsule hidden, circle close button right-aligned, full-width Search bar, right-aligned view switcher, `8px` floating margins on mobile Library drawer, and stacked **Columns** (`factsW=291px`) / **Gallery** inspectors without narrow letter wrapping.
+  - **Workbench Zen, header, overlays & modals:** Desktop Zen mode framed symmetrically with `12px` glass gutters; `375×892` header aligned with **Sidebar** below logo, expanding **Search** pill (`167px`), and **Compile** beside the view switcher (`11px` gap); mobile **Explorer** & **Assist** mutually exclusive below `1040px` with opaque obsidian drawer surface (`rgba(15, 16, 22, 0.96)`); **Problems → Compile details** contained single-line (`28px` height); **Project Snapshots** mobile actions stacked with `0` clipped buttons; **Vezquill Settings** `220px` flex-basis vertical void fixed (`maxCopyH=66px`); and **Crawl4AI Setup Guide** close button pinned top-right with `Re-check` flush right.
+- `tests/library-browser-tests.cjs` Finder folders, recycle/restore, layout separation, labels, favorites, archive, duplicate, snapshots, and ZIP backup checks passed on `2304`; line 315 hit the first-run welcome modal timing race on unconfigured isolated data dir. Native macOS, Linux, and Windows ARM64 installs were not tested in this run.
+
 ## 2.0.11 Build 4 - Windows x64 - 28 December 2026
 
 Production build (30/30 routes), TypeScript, ESLint, `BAD_BF=0` stylesheet check, and `python -m py_compile scripts/crawl4ai-bridge.py` passed with zero errors.

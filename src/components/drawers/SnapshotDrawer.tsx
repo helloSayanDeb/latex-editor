@@ -228,16 +228,16 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
               key={snap.id}
               className="p-3 rounded-xl bg-white/5 border border-white/5 flex flex-col gap-2 hover:border-white/15 transition-all text-xs"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-200">
+              <div className="snapshot-item-head flex items-start justify-between gap-2">
+                <div className="snapshot-item-meta min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-200 min-w-0">
                     <span className="truncate">{snap.name}</span>
                     {snap.type === 'manual' ? (
-                      <span className="badge-emerald text-[9px] uppercase">
+                      <span className="badge-emerald text-[9px] uppercase shrink-0">
                         Manual
                       </span>
                     ) : (
-                      <span className="badge-amber text-[9px] uppercase">
+                      <span className="badge-amber text-[9px] uppercase shrink-0">
                         Auto
                       </span>
                     )}
@@ -248,7 +248,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="snapshot-item-actions flex items-center gap-1 shrink-0">
                   <button className="btn-secondary text-[11px]" onClick={() => setComparing(snap)} aria-label={`Compare ${snap.name}`}>Compare</button>
                   <button
                     onClick={() => handleRestore(snap)}
