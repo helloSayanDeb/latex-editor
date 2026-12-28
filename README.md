@@ -36,12 +36,12 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11
+## What's new in 2.0.11 (Build 4)
 
-- **Major Liquid Glass UI revamp.** Restored real frosted `backdrop-filter` blur across the `/vezquill` workbench, local dashboard, and public website; aligned all four pane headers (`Explorer`, `Editor`, `PDF preview`, `Assist`) at `46px`; refined responsive topbar layouts down to `320px`; and refreshed Explorer rows, Git pills, AI Chat History, Assistant settings, MissingPackages, Paper tools, Build settings, and Vezquill Setup.
-- **Zero overlapping editor overlays.** Coordinated dismissal and z-index stacking across `English spelling`, `Quick-AI pill`, `Find & Replace`, and `PDF zoom`; equalized spelling arrow pills; and suppressed false spelling flags for LaTeX table/figure options (`[htbp]`, `{lc}`).
-- **Crawl4AI & backend reliability.** Fixed private runtime uninstall confirmation and stale parent state after stop/remove, collapsed manual setup steps by default with smooth scrolling, filtered bot-challenge results, fixed Windows case-insensitive installation-record checks, and fixed direct-server setup acknowledgement.
-- **Public website performance & accessibility.** Added `role="region"` to the live PDF preview, raised WCAG contrast across inactive/meta labels, switched progress animations to GPU-composited `scaleX`, paused off-screen SVG/interval animations, removed duplicate favicon/prefetch churn, added `COOP` + cacheable public CSP, and added modern `browserslist` targets.
+- **Floating Glass Islands (default) & Classic Flush toggle.** Detached `18px` rounded glass islands for **Explorer**, **Editor**, **PDF preview**, and **Assist** with uniform `10px` gutters (including stacked vertical split on narrow screens), floating pill topbar and status dock, and a live **Settings → TeX Engines & Appearance → Appearance** switch back to a truly flush outer header and status bar.
+- **Mobile & narrow-screen overhaul (`375px` / `746px`).** Single-line responsive status pill with a floating details popover (`Ln/Col`, word goal, engine, build status, Zen), always-visible compact dashboard icon at `375px`, viewport-safe header dropdowns, polished mobile Settings/Snapshot/Explorer padding, and a left hamburger slide-over drawer for Finder (**Documents**) on phones.
+- **Crawl4AI & AI Web Research reliability.** Fixed `onDisconnected` callback forwarding so removing/stopping Crawl4AI clears tokens immediately, added live removal/stop progress banners, reverted unsaved crawler state on **Discard**, unlocked **Save AI Settings** even when LM Studio/Ollama is offline, replaced **Generate** with **Rotate & restart bridge** on the managed `:8769` bridge (keeping **Generate** for custom/Docker endpoints), clarified `401` token-mismatch errors, and auto-extracted public HTTPS links pasted directly in chat when **Web research** is on.
+- **Settings & Liquid Glass polish.** Full clickable toggle cards for **Packages & notifications**, comfortable spacing in Crawl4AI manual setup instructions, rounded `999px` pill maintenance modals, floating scrolled mobile menu drawer (`10px` gap + morphing two-bar icon), `BAD_BF=0` `-webkit-backdrop-filter` ordering across all stylesheets, and updated Finder/public-site performance and accessibility.
 
 ## Setup guide
 

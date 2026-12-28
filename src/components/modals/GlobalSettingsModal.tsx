@@ -39,7 +39,8 @@ import {
 import {
   generateCrawlerToken,
   getSessionCrawlerConfig,
-  probeCrawl4AIReady,
+  isManagedPrivateEndpoint,
+  probeCrawl4AIState,
   setSessionCrawlerConfig,
 } from '@/lib/crawler-session';
 import {
@@ -96,16 +97,33 @@ function PackageSettings() {
       <h3>Packages &amp; notifications</h3>
       <p>Only compile trusted documents. Changes apply immediately in this browser.</p>
     </div></div>
-    <div className="gs-zone-grid">
-      <div className="gs-zone-card">
-        <Checkbox checked={mode==='timed'} onChange={on=>change(on?'timed':'review')}>Auto-install missing packages</Checkbox>
+    <div className="gs-zone-grid" role="group" aria-label="Missing package handling">
+      <button
+        type="button"
+        className={`gs-zone-card gs-choice-card${mode==='timed' ? ' is-selected' : ''}`}
+        aria-pressed={mode==='timed'}
+        onClick={()=>change(mode==='timed'?'review':'timed')}
+      >
+        <div className="gs-choice-head">
+          <strong>Auto-install missing packages</strong>
+          <span className="gs-choice-pill">{mode==='timed' ? 'Active' : 'Off'}</span>
+        </div>
         <small>After you click Compile, unique matches install after 10 seconds. Multiple matches always need your choice.</small>
-      </div>
-      <div className="gs-zone-card">
-        <Checkbox checked={mode==='ask'} onChange={on=>change(on?'ask':'review')}>Ask before searching package catalogs</Checkbox>
+      </button>
+      <button
+        type="button"
+        className={`gs-zone-card gs-choice-card${mode==='ask' ? ' is-selected' : ''}`}
+        aria-pressed={mode==='ask'}
+        onClick={()=>change(mode==='ask'?'review':'ask')}
+      >
+        <div className="gs-choice-head">
+          <strong>Ask before searching package catalogs</strong>
+          <span className="gs-choice-pill">{mode==='ask' ? 'Active' : 'Off'}</span>
+        </div>
         <small>Disables automatic installation. Turn both options off to search automatically and review each installation.</small>
-      </div>
+      </button>
     </div>
+    {mode==='review'&&<p className="gs-help">Review mode active: Vezquill searches automatically and asks before installing each package.</p>}
     {error&&<p role="alert">Browser storage is unavailable. Could not save this preference.</p>}
     <CompileAlerts/>
   </div>;
@@ -269,16 +287,20 @@ export function GlobalSettingsModal({
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState('');
   const [crawlerCheckStatus, setCrawlerCheckStatus] = useState('');
   const [crawlerChecking, setCrawlerChecking] = useState(false);
-  const [crawlerReady, setCrawlerReady] = useState(false);
+  const [crawlerRotating, setCrawlerRotating] = useState(false);
+  const [privateCrawlInstalled, setPrivateCrawlInstalled] = useState(false);
   const [showCrawlerToken, setShowCrawlerToken] = useState(false);
   const [copiedCrawlerToken, setCopiedCrawlerToken] = useState(false);
   const [aiMessage, setAiMessage] = useState('');
+  const savedCrawlerRef = useRef<{ endpoint: string; token: string }>({ endpoint: '', token: '' });
 
   useEffect(() => {
     if (!open || activeTab !== 'ai') return;
     const controller = new AbortController();
-    void probeCrawl4AIReady(controller.signal).then(ready => {
-      if (!controller.signal.aborted) setCrawlerReady(ready);
+    void probeCrawl4AIState(controller.signal).then(state => {
+      if (!controller.signal.aborted) {
+        setPrivateCrawlInstalled(state.privateInstalled);
+      }
     });
     return () => controller.abort();
   }, [open, activeTab, crawlGuideOpen]);
@@ -396,6 +418,7 @@ export function GlobalSettingsModal({
             : sessionCrawler.endpoint;
         setCrawlerEndpoint(resolvedCrawlerEndpoint);
         setCrawlerToken(sessionCrawler.token);
+        savedCrawlerRef.current = { endpoint: resolvedCrawlerEndpoint, token: sessionCrawler.token };
         setEncryptedCrawlerToken(typeof parsed.encryptedCrawlerToken === 'string' ? parsed.encryptedCrawlerToken : '');
         setSessionCrawlerConfig({ endpoint: resolvedCrawlerEndpoint });
         profilesRef.current[savedProvider] = {
@@ -408,6 +431,7 @@ export function GlobalSettingsModal({
         const sessionCrawler = getSessionCrawlerConfig();
         setCrawlerEndpoint(sessionCrawler.endpoint);
         setCrawlerToken(sessionCrawler.token);
+        savedCrawlerRef.current = { endpoint: sessionCrawler.endpoint, token: sessionCrawler.token };
         setEncryptedCrawlerToken('');
       }
       setAiDirty(false);
@@ -533,6 +557,7 @@ export function GlobalSettingsModal({
         }
       }
       setSessionCrawlerConfig({ endpoint: trimmedEndpoint, token: resolvedCrawlerToken });
+      savedCrawlerRef.current = { endpoint: trimmedEndpoint, token: resolvedCrawlerToken };
 
       // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
       localStorage.setItem(
@@ -621,6 +646,10 @@ export function GlobalSettingsModal({
         ],
       });
       if (choice === 'discard') {
+        setSessionCrawlerConfig({
+          endpoint: savedCrawlerRef.current.endpoint,
+          token: savedCrawlerRef.current.token,
+        });
         setAiDirty(false);
         onClose();
       } else if (choice === 'save') {
@@ -687,7 +716,7 @@ export function GlobalSettingsModal({
       if (!response.ok || !data.ok) {
         throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
       }
-      if (data.ready) setCrawlerReady(true);
+      if (data.ready) setPrivateCrawlInstalled(prev => prev || isManagedPrivateEndpoint(crawlerEndpoint));
       setCrawlerCheckStatus(
         data.ready
           ? 'Crawl4AI bridge connected and ready.'
@@ -1217,31 +1246,65 @@ export function GlobalSettingsModal({
                             >
                               {copiedCrawlerToken ? <Check size={15} /> : <Copy size={15} />}
                             </button>
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              disabled={!crawlerReady}
-                              title={
-                                crawlerReady
-                                  ? 'Generate a random 32-character bridge token'
-                                  : 'Set up Crawl4AI via the setup guide above before generating a token'
-                              }
-                              onClick={() => {
-                                if (!crawlerReady) return;
-                                const token = generateCrawlerToken();
-                                setCrawlerToken(token);
-                                setShowCrawlerToken(true);
-                                setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
-                                setAiDirty(true);
-                                setCrawlerCheckStatus('Generated a new 32-char token in this field only. Restart or reconfigure your bridge/container with this same token, then click Test bridge.');
-                              }}
-                            >
-                              Generate token
-                            </button>
+                            {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) ? (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                disabled={crawlerRotating}
+                                title="Generate a new token and restart the private Crawl4AI bridge with it"
+                                onClick={() => {
+                                  void (async () => {
+                                    setCrawlerRotating(true);
+                                    setCrawlerCheckStatus('Rotating token & restarting private bridge…');
+                                    try {
+                                      const nextToken = generateCrawlerToken();
+                                      const res = await fetch('/api/crawl4ai', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ action: 'start-bridge', token: nextToken }),
+                                      });
+                                      const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
+                                      if (!res.ok || !data.ok || !data.endpoint || !data.token) {
+                                        throw new Error(data.error || 'Could not restart bridge with the rotated token.');
+                                      }
+                                      setCrawlerEndpoint(data.endpoint);
+                                      setCrawlerToken(data.token);
+                                      setShowCrawlerToken(true);
+                                      setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
+                                      savedCrawlerRef.current = { endpoint: data.endpoint, token: data.token };
+                                      setAiDirty(true);
+                                      setCrawlerCheckStatus('Rotated token and restarted private Crawl4AI bridge.');
+                                    } catch (err) {
+                                      setCrawlerCheckStatus((err as Error).message || 'Could not rotate token.');
+                                    } finally {
+                                      setCrawlerRotating(false);
+                                    }
+                                  })();
+                                }}
+                              >
+                                {crawlerRotating ? 'Rotating…' : 'Rotate & restart bridge'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
+                                onClick={() => {
+                                  const token = generateCrawlerToken();
+                                  setCrawlerToken(token);
+                                  setShowCrawlerToken(true);
+                                  setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
+                                  setAiDirty(true);
+                                  setCrawlerCheckStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token, then click Test bridge.');
+                                }}
+                              >
+                                Generate token
+                              </button>
+                            )}
                           </div>
-                          {!crawlerReady && (
+                          {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) && (
                             <span className="gs-help">
-                              Set up Crawl4AI via the setup guide above before generating a token.
+                              Managed private bridge on :8769 — rotating automatically restarts the bridge with the new token.
                             </span>
                           )}
                         </div>
@@ -1290,7 +1353,7 @@ export function GlobalSettingsModal({
                         <button
                           type="button"
                           className="btn-primary"
-                          disabled={aiSaving || (isLocal && (modelsLoading || !localModelsList.includes(modelName)))}
+                          disabled={aiSaving}
                           onClick={() => void handleSaveAiSettings()}
                         >
                           {aiSaving ? 'Saving…' : 'Save AI Settings'}
@@ -1591,10 +1654,11 @@ export function GlobalSettingsModal({
         open={crawlGuideOpen}
         onClose={() => setCrawlGuideOpen(false)}
         onConfigured={({ endpoint, token, mode }) => {
-          setCrawlerReady(true);
+          if (mode === 'local') setPrivateCrawlInstalled(true);
           setCrawlerEndpoint(endpoint);
           setCrawlerToken(token);
           setSessionCrawlerConfig({ endpoint, token });
+          savedCrawlerRef.current = { endpoint, token };
           setAiDirty(true);
           setCrawlerCheckStatus(
             mode === 'docker'
@@ -1604,10 +1668,21 @@ export function GlobalSettingsModal({
         }}
         onDisconnected={({ action }) => {
           if (action === 'uninstall-local') {
-            setCrawlerReady(false);
+            setPrivateCrawlInstalled(false);
+            setCrawlerEndpoint('');
             setCrawlerToken('');
+            setEncryptedCrawlerToken('');
             setSessionCrawlerConfig({ endpoint: '', token: '' });
-            setAiDirty(true);
+            savedCrawlerRef.current = { endpoint: '', token: '' };
+            try {
+              const raw = localStorage.getItem('vezquill_ai_config');
+              if (raw) {
+                const parsed = JSON.parse(raw) as Record<string, unknown>;
+                delete parsed.crawlerEndpoint;
+                delete parsed.encryptedCrawlerToken;
+                localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
+              }
+            } catch { /* Ignore storage issues. */ }
             setCrawlerCheckStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
           } else {
             setCrawlerCheckStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');

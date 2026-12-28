@@ -13,10 +13,12 @@ import { resolveAIConfig } from '@/lib/ai-config';
 import {
   generateCrawlerToken,
   getSessionCrawlerConfig,
-  probeCrawl4AIReady,
+  isManagedPrivateEndpoint,
+  probeCrawl4AIState,
   setSessionCrawlerConfig,
   subscribeSessionCrawlerConfig,
 } from '@/lib/crawler-session';
+import { reviewURL } from '@/lib/paper-review';
 import {
   parseFocusedEdit,
   minimalAIEdit,
@@ -480,7 +482,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [crawlerUrlsText, setCrawlerUrlsText] = useState<string>('');
   const [crawlerStatus, setCrawlerStatus] = useState<string>('');
   const [crawlerTesting, setCrawlerTesting] = useState<boolean>(false);
-  const [crawlerReady, setCrawlerReady] = useState<boolean>(false);
+  const [crawlerRotating, setCrawlerRotating] = useState<boolean>(false);
+  const [privateCrawlInstalled, setPrivateCrawlInstalled] = useState<boolean>(false);
   const [showCrawlerToken, setShowCrawlerToken] = useState<boolean>(false);
   const [copiedCrawlerToken, setCopiedCrawlerToken] = useState<boolean>(false);
   const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
@@ -549,8 +552,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   useEffect(() => {
     if (!showSettings || !isLocal) return;
     const controller = new AbortController();
-    void probeCrawl4AIReady(controller.signal).then(ready => {
-      if (!controller.signal.aborted) setCrawlerReady(ready);
+    void probeCrawl4AIState(controller.signal).then(state => {
+      if (!controller.signal.aborted) setPrivateCrawlInstalled(state.privateInstalled);
     });
     return () => controller.abort();
   }, [showSettings, isLocal, crawlGuideOpen]);
@@ -1335,7 +1338,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
       }
-      if (data.ready) setCrawlerReady(true);
+      if (data.ready) setPrivateCrawlInstalled(prev => prev || isManagedPrivateEndpoint(crawlerEndpointRef.current));
       setCrawlerStatus(
         data.ready
           ? 'Crawl4AI bridge connected and ready.'
@@ -1667,16 +1670,33 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         image: requestImage || undefined,
       };
 
-      const crawlerUrls = webResearchEnabled
+      const settingsUrls = webResearchEnabled
         ? crawlerUrlsText
             .split(/\r?\n/)
             .map(u => u.trim())
             .filter(Boolean)
         : [];
-      if (webResearchEnabled && !crawlerUrls.length && /https?:\/\/\S+/i.test(trimmed)) {
+      const extractedPromptUrls: string[] = [];
+      let skippedPromptUrls = 0;
+      if (webResearchEnabled) {
+        const rawMatches = trimmed.match(/https?:\/\/[^\s<>"{}|\\^`]+/gi) || [];
+        for (const raw of rawMatches) {
+          const cleaned = raw.replace(/[).,;:\]}>'"]+$/g, '');
+          const safe = reviewURL(cleaned);
+          if (safe) {
+            extractedPromptUrls.push(safe);
+          } else {
+            skippedPromptUrls += 1;
+          }
+        }
+      }
+      const crawlerUrls = webResearchEnabled
+        ? Array.from(new Set([...settingsUrls, ...extractedPromptUrls])).slice(0, 20)
+        : [];
+      if (webResearchEnabled && skippedPromptUrls > 0) {
         setSettingsToast({
           id: Date.now(),
-          text: 'Tip: add URLs under Assistant settings → Optional source URLs to crawl specific pages directly.',
+          text: `Skipped ${skippedPromptUrls} non-HTTPS or private link${skippedPromptUrls === 1 ? '' : 's'} for security.`,
         });
       }
 
@@ -2488,27 +2508,65 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     >
                       {copiedCrawlerToken ? <Check size={14} /> : <Copy size={14} />}
                     </button>
-                    <button
-                      type="button"
-                      className="btn-secondary shrink-0"
-                      disabled={!crawlerReady}
-                      title={crawlerReady ? 'Generate a random 32-character bridge token' : 'Set up Crawl4AI via the setup guide above before generating a token'}
-                      onClick={() => {
-                        if (!crawlerReady) return;
-                        const generated = generateCrawlerToken();
-                        setCrawlerToken(generated);
-                        crawlerTokenRef.current = generated;
-                        setShowCrawlerToken(true);
-                        setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
-                        setCrawlerStatus('Generated a new 32-char token in this field only. Restart or reconfigure your running bridge/container with this same token.');
-                      }}
-                    >
-                      Generate
-                    </button>
+                    {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) ? (
+                      <button
+                        type="button"
+                        className="btn-secondary shrink-0"
+                        disabled={crawlerRotating}
+                        title="Generate a new token and restart the private Crawl4AI bridge with it"
+                        onClick={() => {
+                          void (async () => {
+                            setCrawlerRotating(true);
+                            setCrawlerStatus('Rotating token & restarting private bridge…');
+                            try {
+                              const nextToken = generateCrawlerToken();
+                              const res = await fetch('/api/crawl4ai', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'start-bridge', token: nextToken }),
+                              });
+                              const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
+                              if (!res.ok || !data.ok || !data.endpoint || !data.token) {
+                                throw new Error(data.error || 'Could not restart bridge with the rotated token.');
+                              }
+                              setCrawlerEndpoint(data.endpoint);
+                              crawlerEndpointRef.current = data.endpoint;
+                              setCrawlerToken(data.token);
+                              crawlerTokenRef.current = data.token;
+                              setShowCrawlerToken(true);
+                              setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
+                              setCrawlerStatus('Rotated token and restarted private Crawl4AI bridge.');
+                            } catch (err) {
+                              setCrawlerStatus((err as Error).message || 'Could not rotate token.');
+                            } finally {
+                              setCrawlerRotating(false);
+                            }
+                          })();
+                        }}
+                      >
+                        {crawlerRotating ? 'Rotating…' : 'Rotate'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary shrink-0"
+                        title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
+                        onClick={() => {
+                          const generated = generateCrawlerToken();
+                          setCrawlerToken(generated);
+                          crawlerTokenRef.current = generated;
+                          setShowCrawlerToken(true);
+                          setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
+                          setCrawlerStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token.');
+                        }}
+                      >
+                        Generate
+                      </button>
+                    )}
                   </div>
-                  {!crawlerReady && (
+                  {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) && (
                     <span className="text-[11px] text-slate-400">
-                      Set up Crawl4AI via the setup guide above before generating a token.
+                      Managed private bridge (:8769) — rotating automatically restarts the bridge.
                     </span>
                   )}
                 </div>
@@ -2605,7 +2663,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           <button
             type="button"
             onClick={saveSettings}
-            disabled={isLocal && (modelsLoading || !models.includes(modelName))}
             className="btn-primary mt-3 justify-center"
           >
             Save Provider Configuration
@@ -3072,7 +3129,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         open={crawlGuideOpen}
         onClose={() => setCrawlGuideOpen(false)}
         onConfigured={({ endpoint, token, mode }) => {
-          setCrawlerReady(true);
+          if (mode === 'local') setPrivateCrawlInstalled(true);
           setCrawlerEndpoint(endpoint);
           crawlerEndpointRef.current = endpoint;
           setCrawlerToken(token);
@@ -3086,11 +3143,23 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         }}
         onDisconnected={({ action }) => {
           if (action === 'uninstall-local') {
-            setCrawlerReady(false);
+            setPrivateCrawlInstalled(false);
+            setCrawlerEndpoint('');
+            crawlerEndpointRef.current = '';
             setCrawlerToken('');
             crawlerTokenRef.current = '';
+            setEncryptedCrawlerToken('');
             setSessionCrawlerConfig({ endpoint: '', token: '' });
             setWebResearchEnabled(false);
+            try {
+              const raw = localStorage.getItem('vezquill_ai_config');
+              if (raw) {
+                const parsed = JSON.parse(raw) as Record<string, unknown>;
+                delete parsed.crawlerEndpoint;
+                delete parsed.encryptedCrawlerToken;
+                localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
+              }
+            } catch { /* Ignore storage issues. */ }
             setCrawlerStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
           } else {
             setCrawlerStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');

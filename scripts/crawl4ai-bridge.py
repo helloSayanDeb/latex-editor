@@ -314,8 +314,13 @@ def serve(port, token, bind='127.0.0.1'):
         def authorized(self):
             if self.headers.get('Host') not in (f'127.0.0.1:{port}', f'localhost:{port}'):
                 self.reply(403, {'error': 'Invalid local host'}); return False
-            if self.headers.get('Origin') or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + token):
+            if self.headers.get('Origin'):
+                self.reply(403, {'error': 'Browser origin not permitted'}); return False
+            auth_header = self.headers.get('Authorization', '')
+            if not auth_header:
                 self.reply(401, {'error': 'Crawler token required'}); return False
+            if not hmac.compare_digest(auth_header, 'Bearer ' + token):
+                self.reply(401, {'error': 'Crawler token does not match the running bridge'}); return False
             return True
 
         def do_GET(self):

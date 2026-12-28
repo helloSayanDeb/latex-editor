@@ -112,9 +112,15 @@ function CopySnippet({
 const LOCAL_STAGES = ['Runtime', 'Crawl4AI', 'Chromium', 'Bridge'];
 const DOCKER_STAGES = ['Engine', 'Pull Image', 'Container', 'Health'];
 
-export function Crawl4AIGuideModal({ open, onClose, onConfigured }: Crawl4AIGuideModalProps) {
+export function Crawl4AIGuideModal({ open, onClose, onConfigured, onDisconnected }: Crawl4AIGuideModalProps) {
   if (!open || typeof document === 'undefined') return null;
-  return <Crawl4AIGuideContent onClose={onClose} onConfigured={onConfigured} />;
+  return (
+    <Crawl4AIGuideContent
+      onClose={onClose}
+      onConfigured={onConfigured}
+      onDisconnected={onDisconnected}
+    />
+  );
 }
 
 function readResumeFlag(): boolean {
@@ -137,7 +143,7 @@ function Crawl4AIGuideContent({
   const [statusLoading, setStatusLoading] = useState(false);
   const [lastCheckedLabel, setLastCheckedLabel] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
-  const [activeAction, setActiveAction] = useState<'install-local' | 'start-docker' | 'install-docker' | null>(null);
+  const [activeAction, setActiveAction] = useState<'install-local' | 'start-docker' | 'install-docker' | 'stop-bridge' | 'start-bridge' | 'uninstall-local' | null>(null);
   const [progress, setProgress] = useState<{
     stepIndex: number;
     percent: number;
@@ -371,6 +377,9 @@ function Crawl4AIGuideContent({
       if (!ok) return;
     }
     setActionBusy(true);
+    setActiveAction(bridgeAction);
+    setProgress(null);
+    setLogs([]);
     setActionError('');
     setActionSuccess('');
     try {
@@ -404,6 +413,7 @@ function Crawl4AIGuideContent({
         : raw);
     } finally {
       setActionBusy(false);
+      setActiveAction(null);
       void refreshStatus();
     }
   };
@@ -715,8 +725,28 @@ function Crawl4AIGuideContent({
             </div>
           )}
 
+          {/* Active lifecycle banner for Start / Stop / Remove */}
+          {actionBusy && (activeAction === 'uninstall-local' || activeAction === 'stop-bridge' || activeAction === 'start-bridge') && (
+            <div className="crawl-progress-box" role="status" aria-live="polite">
+              <div className="crawl-meter-head">
+                <span className="flex items-center gap-2">
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  {activeAction === 'uninstall-local'
+                    ? 'Removing private Crawl4AI runtime (Python, venv, Chromium, and bridge)…'
+                    : activeAction === 'stop-bridge'
+                    ? 'Stopping private Crawl4AI bridge…'
+                    : 'Starting private Crawl4AI bridge…'}
+                </span>
+                <strong>Working…</strong>
+              </div>
+              <div className="crawl-meter-track" aria-hidden="true">
+                <div className="crawl-meter-fill is-indeterminate" />
+              </div>
+            </div>
+          )}
+
           {/* Graphical Download / Setup Pipeline & Progress Bar */}
-          {(actionBusy || progress) && (
+          {(activeAction === 'install-local' || activeAction === 'start-docker' || activeAction === 'install-docker' || progress) && (
             <div className="crawl-progress-box" aria-live="polite">
               <div className="crawl-steps-row">
                 {stages.map((label, idx) => {

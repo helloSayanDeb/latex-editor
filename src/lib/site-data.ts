@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 3',
   'v2.0.11 · Build 2',
   'v2.0.11 · Build 1',
   'v2.0.10 · Build 8',
@@ -663,6 +664,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 28, 2026',
     badge: 'Latest',
+    items: [
+      'Fixed Crawl4AI uninstall/stop callback forwarding (onDisconnected now clears tokens and Web research immediately), added live removing/stopping progress indicators without stale 100% install banners, reverted unsaved session crawler values on Discard, unlocked Save AI Settings when LM Studio/Ollama is offline, replaced Generate with Rotate & restart bridge on the managed :8769 runtime (keeping Generate for custom/Docker endpoints), and clarified 401 token-mismatch errors.',
+      'Web research for local models now extracts public HTTPS links pasted directly inside the chat message (merging with Assistant settings URLs up to 20) and skips non-HTTPS/private links with a security note, falling back to web search only when no URLs are provided.',
+      'Turned Packages & notifications options into full clickable toggle cards with mutual exclusion, added vertical breathing room in Crawl4AI manual setup instructions, and made the outer workbench topbar and status bar flush when Floating glass islands is turned off.',
+      'Added a uniform open gap between stacked Editor and PDF islands at narrow widths, converted the bottom status bar to a crisp single-line pill with a floating details popover (Ln/Col, words, engine, build status, Zen), kept a compact dashboard back link visible at 375px, prevented clipped header dropdown menus on mobile, improved mobile Settings/Snapshot/Explorer spacing, and moved Finder’s mobile sidebar behind a left hamburger slide-over drawer.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 3',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Promoted detached Floating Glass Islands as the new default /vezquill workbench layout: rounded translucent glass panels for Explorer, Editor, PDF preview, and Assist with uniform 10px gutters, floating pill topbar and status dock, open-gutter glowing resizer handle, and unclipped floating popovers.',
       'Added a live "Floating glass islands" toggle under Settings → TeX Engines & Appearance → Appearance so you can switch back to the classic flush non-island workbench layout anytime (persisted per browser and synced across tabs).',

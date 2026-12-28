@@ -1,5 +1,28 @@
 # Vezquill verification
 
+## 2.0.11 Build 4 - Windows x64 - 28 December 2026
+
+Production build (30/30 routes), TypeScript, ESLint, `BAD_BF=0` stylesheet check, and `python -m py_compile scripts/crawl4ai-bridge.py` passed with zero errors.
+
+- Verified on isolated `127.0.0.1:2304` with Playwright and screenshot inspection across `375×920`, `746×920`, and `1440×900`:
+  - **Crawl4AI & AI settings:** `onDisconnected` forwarding, live removing/stopping progress indicator, **Discard** session rollback, offline local-LLM **Save AI Settings** unlock, **Rotate & restart bridge** vs custom **Generate token**, wrapped narrow token actions, manual-guide top padding, and distinct `401` token-mismatch errors.
+  - **Packages & notifications:** Full clickable mutually exclusive toggle cards (`Auto-install missing packages` / `Ask before searching package catalogs` / review mode).
+  - **Layout & mobile responsiveness:** Truly flush outer topbar and status bar when **Floating glass islands** is off, open gap between stacked Editor/PDF islands at `746×920`, single-line bottom status pill with floating details popover, always-visible compact dashboard icon at `375×920`, unclipped header dropdown menus, mobile Settings/Snapshot/Explorer spacing, and Finder's mobile hamburger slide-over drawer.
+- `tests/library-browser-tests.cjs` passed end-to-end (Finder & academic tools).
+- Native macOS, Linux, and Windows ARM64 installations were not tested in this run.
+
+## 2.0.11 Build 3 - Windows x64 - 28 December 2026
+
+Production build (30/30 routes), TypeScript, ESLint, and `BAD_BF=0` passed. Verified default **Floating Glass Islands** layout (`18px` panels, `999px` pill topbar/dock, `10px` gutters), the **Settings → Appearance → Floating glass islands** toggle switching cleanly to/from classic flush mode, and reload persistence on isolated `127.0.0.1:2304`.
+
+## 2.0.11 Build 2 - Windows x64 - 28 December 2026
+
+Production build (30/30 routes), TypeScript, ESLint, `BAD_BF=0`, and `tests/library-browser-tests.cjs` passed. Visually verified all five dashboard maintenance modals (`999px` pills + stacked update cards), scrolled website mobile drawer (`10px` gap + morphing two-bar menu animation), populated `AI Chat History`, `WorkbenchTools`, `SnapshotComparison`, `GitRemote`, and `480px`/`620px` `/vezquill` header fit on `127.0.0.1:2304`.
+
+## 2.0.11 Build 1 - Windows x64 - 28 December 2026
+
+Production build (30/30 routes), TypeScript, ESLint, `python -m py_compile scripts/crawl4ai-bridge.py`, and Playwright suites (`controls`, `workspace`, `interaction`, `productivity`, `ai`, `ai-chat-history`, `context-menu`, `major`, `dashboard-update`) passed. Native TeX suites (`quality`, `build-history`, `studio`) passed against live MiKTeX 26.5 Portable (`pdflatex 4.27`, `xelatex 4.18`, `lualatex 1.25.7`).
+
 ## 2.0.10 Build 8 - Windows x64 - 28 December 2026
 
 Build 8 passed all 30 QA groups, production build, TypeScript and ESLint on Windows x64. The additional thumbnail retention test passed. Native macOS, Linux and Windows ARM64 installs and an in-place upgrade from Build 7 were not tested in this run. Chrome checks included all nine palettes and a simulated 114-paper library. Chrome preview checks covered Documents, Quick Look with sample PDFs, Settings and website guide navigation on port 2304.

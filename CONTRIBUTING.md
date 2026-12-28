@@ -27,3 +27,15 @@ The [development guide](docs/DEVELOPMENT.md) covers platform checks and release 
 Target `main`. Describe the problem, the change and the checks you ran, including the operating system and TeX engine when relevant. Include before and after screenshots for visible changes. Use synthetic examples and remove personal paths, private papers and credentials.
 
 Keep generated builds, local settings and release archives out of commits. Update the relevant [workspace](docs/WORKSPACE_GUIDE.md) or [compiler](docs/COMPILER_GUIDE.md) guide when behavior changes.
+
+## Per-build release checklist
+
+Whenever publishing a new version or numbered build (`vX.Y.Z · Build N`), update all of these together in the same commit:
+
+1. `package.json` — bump `vezquillBuild` (and `version` when releasing a new version).
+2. `src/lib/site-data.ts` — add the new entry under `CHANGELOG_RELEASES` and move the previous `currentRelease` into `VERSION_OPTIONS` and release history.
+3. `src/components/site/ArchitectureShowcase.tsx` — update the displayed release/build line inside the install scene.
+4. `docs/RELEASE_NOTES.md` — add the new build's summary, upgrade notes, and honest verification results.
+5. `README.md` — refresh the **What's new** summary and release badge/links if changed.
+6. `docs/QA_REPORT.md` — record the checks executed for this build (and anything intentionally skipped).
+7. GitHub Release — upload all 3 platform archives plus `SHA256SUMS.txt` labeled `(Build N)` and confirm SHA-256 digests match.

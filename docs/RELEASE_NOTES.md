@@ -1,23 +1,17 @@
-Vezquill 2.0.11 Build 3 makes detached **Floating Glass Islands** the default `/vezquill` workbench layout and adds a live **Settings → TeX Engines & Appearance → Appearance** toggle to switch back to the classic flush non-island workspace anytime.
+Vezquill 2.0.11 Build 4 fixes Crawl4AI lifecycle/token handling, adds direct chat URL extraction for local Web research, upgrades mobile/narrow-screen layouts (including a single-line status pill popover and mobile Finder slide-over drawer), makes `Packages & notifications` full clickable toggle cards, and flushes the outer topbar when Floating Glass Islands is turned off.
 
-## What's new in Build 3
+## What's new in Build 4
 
-- **Floating Glass Islands (default workbench layout):** Detached `18px` rounded translucent glass panels for **Explorer**, **Editor**, **PDF preview**, and **Assist** separated by uniform `10px` open gutters (`6px` / `14px` on `<=768px`), hovering alongside a floating `999px` pill topbar, floating pill status dock, open-gutter glowing divider handle, and unclipped floating popovers.
-- **Classic layout toggle:** Added **Floating glass islands** under **Settings → TeX Engines & Appearance → Appearance** (enabled by default, persisted in `localStorage` under `vezquill_workbench_layout`, synced live across tabs). Turning it off restores the classic flush workspace layout instantly with no reload required.
-- **Zero-flash SSR scoping:** Scoped island styles to `html:not([data-workbench-layout='flush'])` so default users see the glass islands immediately on first paint while honoring `prefers-reduced-transparency`.
+- **Crawl4AI lifecycle & token fixes:** Forwarded `onDisconnected` inside `Crawl4AIGuideModal` so removing or stopping Crawl4AI clears tokens and Web research state immediately (plus removes stale `localStorage` crawler fields on uninstall), added live removing/stopping progress banners without leaving the old `100%` install bar behind, reverted unsaved crawler state on **Discard**, unlocked **Save AI Settings** when LM Studio/Ollama is offline, replaced **Generate** with **Rotate & restart bridge** on the managed `:8769` bridge (keeping **Generate** for custom/Docker endpoints), wrapped narrow Settings token rows, and clarified `401` token-mismatch errors in `scripts/crawl4ai-bridge.py`.
+- **AI Web Research chat URLs:** When **Web research** is on for a local model, public HTTPS URLs pasted directly in the chat prompt are extracted, validated with `reviewURL`, merged with Assistant settings URLs (up to 20), and crawled directly — non-HTTPS or private/loopback links are skipped with a brief note.
+- **Settings & flush/stacked layout polish:** Converted **Packages & notifications** options into full clickable mutually exclusive toggle cards, added `14px` top padding inside Crawl4AI manual setup instructions, made the outer workbench topbar and status bar flush when **Floating glass islands** is OFF (inner buttons stay rounded pills), and added the matching open gap between stacked Editor and PDF islands at narrow widths.
+- **Mobile & narrow-screen overhaul (`375px` / `746px`):** Turned the bottom status bar into a crisp single-line pill with a floating details popover (`Ln/Col`, word goal, engine, build status, local compilation, Zen), kept the compact dashboard back link visible at `375px`, prevented clipped header dropdown menus on mobile, improved mobile Settings/Snapshot/Explorer padding, and moved Finder's mobile sidebar behind a left hamburger slide-over drawer.
 
-## Highlights from Build 2
+## Highlights from Builds 1–3
 
-- **Dashboard maintenance modals:** Upgraded **Updates & repair** with stacked status cards and rounded every action button, input, and dropdown trigger/menu across all five maintenance modals into matching `999px` pills and Liquid Glass sheets.
-- **Public website mobile drawer:** Tightened the scrolled floating mobile drawer gap from `22px` to `10px` below the pill header, added a morphing two-bar menu icon, smooth open/close spring and scroll-morph transitions, staggered row reveals, and `Escape` dismissal.
-- **Backdrop-filter ordering, PDF toolbar & tests:** Fixed all remaining `-webkit-backdrop-filter` ordering (`BAD_BF=0`), prevented `.pdf-page-count` from crowding `ZoomOut` in split view, documented public Crawl4AI v0.9.0+ `/health` checks, and fixed `tests/library-browser-tests.cjs` for Finder's `small` grid default.
-
-## Highlights from Build 1
-
-- **Liquid Glass UI revamp & restored blur:** Fixed `-webkit-backdrop-filter` ordering across stylesheets so LightningCSS/Turbopack preserves real frosted blur on the workbench topbar, menus, modals, local dashboard, and public website header.
-- **Workbench alignment & zero overlapping overlays:** Unified all four pane headers (`Explorer`, `Editor`, `PDF preview`, `Assist`) to `46px`, moved **Toggle fullscreen** to the topbar, coordinated `English spelling`, `Quick-AI pill`, `Find & Replace`, and `PDF zoom`, and kept responsive layouts clean down to `320px`.
-- **Refreshed modals & Crawl4AI/backend fixes:** Polished **AI Chat History**, **Assistant settings**, **MissingPackages**, **Paper tools**, **Visual Table Generator**, **Symbol Palette**, **Build settings**, **Vezquill Setup**, and **Crawl4AI Setup Guide**; fixed `uninstall-local` confirmation, Windows case-insensitive installation-record checks, and direct-server acknowledgement.
-- **Public website performance & accessibility:** Added `role="region"` to the live PDF preview, WCAG contrast upgrades, GPU `scaleX` progress bars, off-screen animation pausing, `COOP` + cacheable public CSP, and modern `browserslist` targets.
+- **Build 3:** Promoted detached **Floating Glass Islands** as the default `/vezquill` workbench layout with a live **Settings → TeX Engines & Appearance → Appearance** toggle back to the classic flush layout (`vezquill_workbench_layout`).
+- **Build 2:** Rounded all five dashboard maintenance modals (`999px` pills + stacked update cards), tightened the scrolled website mobile drawer gap to `10px` with a morphing two-bar menu button and spring animation, fixed `BAD_BF=0` `-webkit-backdrop-filter` ordering across all stylesheets, spaced `.pdf-page-count` in split view, and fixed `tests/library-browser-tests.cjs` for Finder's `small` grid default.
+- **Build 1:** Major Liquid Glass revamp across `/vezquill`, local dashboard, and public website; aligned all four pane headers to `46px`; coordinated floating popovers and z-index stacking; refreshed modals/panels; and upgraded public website performance & accessibility.
 
 ## Download Vezquill 2.0.11
 
@@ -33,12 +27,12 @@ Extract the entire archive, including hidden files, to a writable folder. Setup 
 
 ## Upgrading
 
-Save open papers and back up your projects. On a managed **v2.0.11 · Build 1 or Build 2** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
+Save open papers and back up your projects. On a managed **v2.0.11 · Build 1–3** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
 
 ## Verification
 
-- Verified `BAD_BF=0` across `src/**/*.css`, `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors/warnings), and `npm run build` (30/30 routes).
-- Visually verified default **Floating glass islands** mode, the **Settings → Appearance → Floating glass islands** switch, and live switching to/from **Classic flush** mode (plus reload persistence) on an isolated `127.0.0.1:2304` preview server.
-- Previously verified all three native TeX suites (`quality`, `build-history`, `studio`) against MiKTeX 26.5 Portable on Build 1 and `tests/library-browser-tests.cjs` on Build 2.
+- Verified `python -m py_compile scripts/crawl4ai-bridge.py`, `BAD_BF=0` across `src/**/*.css`, `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors/warnings), and `npm run build` (30/30 routes).
+- Verified isolated `127.0.0.1:2304` Playwright checks and screenshots across `375×920`, `746×920`, and `1440×900`: flush outer topbar, stacked split gap, single-line status pill + details popover, visible `375px` dashboard icon, unclipped header dropdown, mobile Finder hamburger drawer, `Packages & notifications` clickable toggle cards, Crawl4AI manual padding, and `onDisconnected` / offline `Save AI Settings` flows.
+- Passed `tests/library-browser-tests.cjs` (Finder & academic tools). Previously verified all three native TeX suites (`quality`, `build-history`, `studio`) against live MiKTeX 26.5 Portable on Build 1.
 
 [Full changelog](https://github.com/helloSayanDeb/latex-editor/compare/v2.0.10...v2.0.11)

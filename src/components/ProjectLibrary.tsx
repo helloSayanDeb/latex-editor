@@ -19,6 +19,7 @@ import {
   Grid3x3,
   LayoutGrid,
   List,
+  Menu,
   MoreHorizontal,
   Plus,
   Star,
@@ -106,6 +107,7 @@ export function ProjectLibrary({
   const [prevControlledOpen, setPrevControlledOpen] = useState<boolean | undefined>(open);
   const [prevInitialTab, setPrevInitialTab] = useState<FinderTab | undefined>(initialTab);
   const [quick,showQuick]=useState(false),[max,setMax]=useState(false);
+  const [navDrawerOpen,setNavDrawerOpen]=useState(false);
   const [past,back]=useState<string[][]>([]),[future,forward]=useState<string[][]>([]);
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('');
@@ -197,6 +199,7 @@ export function ProjectLibrary({
     setAnchorKey(null);
     edit('');
     setMenu(null);
+    setNavDrawerOpen(false);
   }, []);
 
   const applyLibraryData = useCallback(
@@ -912,6 +915,15 @@ export function ProjectLibrary({
         }}
       >
         <div className="doc-head">
+          <button
+            type="button"
+            className="doc-icon-btn doc-mob-menu-btn"
+            aria-label={navDrawerOpen ? 'Close folders menu' : 'Open folders menu'}
+            aria-expanded={navDrawerOpen}
+            onClick={() => setNavDrawerOpen(v => !v)}
+          >
+            {navDrawerOpen ? <X size={16} /> : <Menu size={16} />}
+          </button>
           <div className="traffic"><button aria-label="Close documents" onClick={()=>dialog.current?.close()}/><button aria-label="Maximize documents" onClick={()=>setMax(!max)}/></div>
           <button aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
           <button aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
@@ -989,8 +1001,21 @@ export function ProjectLibrary({
         </div>
 
         {quick&&chosenPapers.length===1&&<QuickLook id={chosenPapers[0]} name={visible.find(p=>p.id===chosenPapers[0])?.name||'Paper'} close={()=>showQuick(false)} open={bin?undefined:()=>openPaper(chosenPapers[0])}/>}
-        <div className="doc-body">
+        <div className="doc-body" data-drawer-open={navDrawerOpen ? 'true' : 'false'}>
+          <button
+            type="button"
+            className="doc-nav-scrim"
+            aria-label="Close folders menu"
+            tabIndex={navDrawerOpen ? 0 : -1}
+            onClick={() => setNavDrawerOpen(false)}
+          />
           <nav aria-label="Library">
+             <div className="doc-nav-mob-head">
+               <strong>Library</strong>
+               <button type="button" className="doc-icon-btn" aria-label="Close folders menu" onClick={() => setNavDrawerOpen(false)}>
+                 <X size={15} />
+               </button>
+             </div>
              <small className="vq-section">Library</small>
             {tabs.map((tab, i) => {
               const Icon = icons[i];

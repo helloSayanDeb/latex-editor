@@ -311,17 +311,83 @@
 .gs-zone-card {
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.02);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
+.gs-choice-card {
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  padding: 12px 14px;
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+
+.gs-choice-card:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.gs-choice-card:active {
+  transform: scale(0.99);
+}
+
+.gs-choice-card.is-selected {
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.12);
+  border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.55);
+  box-shadow: inset 0 0 0 0.5px rgba(var(--accent-rgb, 239, 185, 111), 0.35);
+}
+
+.gs-choice-card:focus-visible {
+  outline: 2px solid var(--accent, #efb96f);
+  outline-offset: 2px;
+}
+
+.gs-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.gs-choice-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vq-ink, #f4f4f6);
+}
+
+.gs-choice-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--vq-ink-3, #a39c91);
+  flex-shrink: 0;
+}
+
+.gs-choice-card.is-selected .gs-choice-pill {
+  background: var(--accent, #efb96f);
+  color: var(--accent-ink, #0b0c0e);
+}
+
 .gs-zone-card small {
   font-size: 11px;
   color: #9e978c;
   padding-left: 24px;
+}
+
+.gs-choice-card small {
+  padding-left: 0;
+  line-height: 1.45;
 }
 
 .gs-storage-box {
@@ -443,11 +509,21 @@
 
 @media (max-width: 720px) {
   .global-settings-backdrop {
-    padding: 10px;
+    padding: 8px;
+  }
+
+  .global-settings-modal {
+    max-height: 94dvh;
+    border-radius: 18px !important;
+  }
+
+  .global-settings-header {
+    padding: 14px 16px;
   }
 
   .global-settings-body {
     grid-template-columns: 1fr;
+    min-height: 0;
   }
 
   .global-settings-tabs {
@@ -455,17 +531,40 @@
     overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-    padding: 10px;
+    padding: 8px 10px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    gap: 6px;
+  }
+
+  .global-settings-tabs .vq-filter {
+    display: none;
   }
 
   .gs-tab {
     width: auto;
     white-space: nowrap;
     flex-shrink: 0;
+    padding: 7px 11px;
+    font-size: 12px;
   }
 
   .global-settings-panel {
-    padding: 16px;
+    padding: 14px;
+  }
+
+  .gs-setting-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .gs-inline-actions > input {
+    flex-basis: 100% !important;
+  }
+
+  .gs-zone-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -474,6 +573,12 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gs-inline-actions > button {
+  max-width: 100%;
 }
 
 .gs-subsection {

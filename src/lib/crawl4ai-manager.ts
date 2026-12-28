@@ -678,6 +678,7 @@ export async function startPrivateBridge(explicitToken?: string): Promise<{ endp
   const oldPid = readBridgePid(paths.pidFile);
   if (oldPid && await isBridgeProcess(oldPid)) {
     try { process.kill(oldPid); } catch { /* Ignore dead handle. */ }
+    await new Promise(resolve => setTimeout(resolve, 180));
   }
 
   const bridgeScript = path.join(resolveAppRoot(), 'scripts', 'crawl4ai-bridge.py');

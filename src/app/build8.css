@@ -41,7 +41,8 @@ body .tools-menu-panel{max-height:calc(100dvh - 138px);overflow-y:auto;overscrol
 body [data-context-zone=pdf]{container-type:inline-size}
 @container(max-width:515px){body .pdf-toolbar{flex-wrap:nowrap!important;padding-inline:8px;gap:4px}body .pdf-toolbar>div:first-child>:is(.pdf-page-count,[aria-label="Highlight PDF changes"]),body .pdf-toolbar .vq-pdf-badge span,body .pdf-toolbar button[title^="Toggle Dark"]{display:none}body .vq-more{display:block}body .pdf-toolbar .btn-icon{padding:5px;min-width:25px}body .pdf-empty-state{max-height:100%;overflow:auto;padding:6px}}
 @media(max-height:680px){body .pdf-empty-state>:first-child{display:none}body .pdf-empty-state{padding:6px;overflow:auto;max-height:100%}}
-@media(max-width:850px){body .local-home main{padding-bottom:128px}body .local-home .dock-wrap{position:sticky;bottom:8px;margin-inline:auto;left:auto;transform:none;translate:none;width:fit-content;max-width:100%}body .finder8 .doc-head{padding:8px}body .finder8 .doc-head input{max-width:150px}}
+@media(max-width:850px){body .local-home main{padding-bottom:128px}body .local-home .dock-wrap{position:sticky;bottom:8px;margin-inline:auto;left:auto;transform:none;translate:none;width:fit-content;max-width:100%}body .finder8 .doc-head{padding:8px}body .finder8 .doc-head input{max-width:100%;flex:1 1 180px}}
+@media(max-width:720px){body .finder8 .doc-body nav{margin:0;border-radius:0 18px 18px 0}}
 @media(prefers-reduced-motion:no-preference){.sub-page{animation:vq-enter .15s ease-out}.finder8[open]{animation:vq-enter .23s ease-out;transform-origin:center bottom}@keyframes vq-enter{from{opacity:.2;transform:translateY(8px) scale(.99)}}}
 
 /* Keep scrolling available without native scrollbar tracks. */
