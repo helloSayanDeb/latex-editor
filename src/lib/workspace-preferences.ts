@@ -18,6 +18,7 @@ export {
 export type FeatureTriMode = 'auto' | 'manual' | 'off';
 export type CsvPasteMode = 'prompt' | 'auto' | 'off';
 export type ZenReadingWidth = 'comfortable' | 'wide';
+export type WorkbenchLayoutMode = 'islands' | 'flush';
 
 export interface EditorProductivityPreferences {
   mathPreviewMode: FeatureTriMode;
@@ -36,6 +37,9 @@ export const AI_CHAT_HISTORY_ENABLED_EVENT = 'vezquill_ai_chat_history_enabled';
 export const CUSTOM_CURSOR_STORAGE_KEY = 'vezquill_custom_cursor';
 export const CUSTOM_CURSOR_EVENT = 'vezquill_custom_cursor';
 
+export const WORKBENCH_LAYOUT_STORAGE_KEY = 'vezquill_workbench_layout';
+export const WORKBENCH_LAYOUT_EVENT = 'vezquill_workbench_layout';
+
 export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferences = {
   mathPreviewMode: 'auto',
   quickAiPillMode: 'auto',
@@ -46,6 +50,7 @@ export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferen
 
 export const DEFAULT_AI_CHAT_HISTORY_ENABLED = true;
 export const DEFAULT_CUSTOM_CURSOR_ENABLED = true;
+export const DEFAULT_WORKBENCH_LAYOUT: WorkbenchLayoutMode = 'islands';
 
 let activeDispatchKey: string | null = null;
 
@@ -278,4 +283,43 @@ export function writeCustomCursorEnabled(enabled: boolean): boolean {
 
 export function subscribeCustomCursorEnabled(cb: (enabled: boolean) => void): () => void {
   return subscribeKey(CUSTOM_CURSOR_EVENT, readCustomCursorEnabled, cb);
+}
+
+export function applyWorkbenchLayout(mode: WorkbenchLayoutMode): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.workbenchLayout = mode;
+}
+
+export function readWorkbenchLayout(): WorkbenchLayoutMode {
+  if (typeof window === 'undefined') {
+    return DEFAULT_WORKBENCH_LAYOUT;
+  }
+  try {
+    const raw = window.localStorage?.getItem(WORKBENCH_LAYOUT_STORAGE_KEY);
+    if (raw === 'flush' || raw === 'islands') {
+      return raw;
+    }
+    return DEFAULT_WORKBENCH_LAYOUT;
+  } catch {
+    return DEFAULT_WORKBENCH_LAYOUT;
+  }
+}
+
+export function writeWorkbenchLayout(mode: WorkbenchLayoutMode): WorkbenchLayoutMode {
+  const value: WorkbenchLayoutMode = mode === 'flush' ? 'flush' : 'islands';
+  applyWorkbenchLayout(value);
+  if (typeof window === 'undefined') {
+    return value;
+  }
+  try {
+    window.localStorage?.setItem(WORKBENCH_LAYOUT_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage quota or disabled storage errors; still notify active listeners.
+  }
+  dispatchPreferenceEvents(WORKBENCH_LAYOUT_EVENT, value);
+  return value;
+}
+
+export function subscribeWorkbenchLayout(cb: (mode: WorkbenchLayoutMode) => void): () => void {
+  return subscribeKey(WORKBENCH_LAYOUT_EVENT, readWorkbenchLayout, cb);
 }

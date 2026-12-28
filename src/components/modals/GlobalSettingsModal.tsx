@@ -57,16 +57,21 @@ import {
   type CsvPasteMode,
   type EditorProductivityPreferences,
   type FeatureTriMode,
+  type WorkbenchLayoutMode,
   type ZenReadingWidth,
+  applyWorkbenchLayout,
   readAiChatHistoryEnabled,
   readCustomCursorEnabled,
   readEditorProductivityPreferences,
+  readWorkbenchLayout,
   subscribeAiChatHistoryEnabled,
   subscribeCustomCursorEnabled,
   subscribeEditorProductivityPreferences,
+  subscribeWorkbenchLayout,
   writeAiChatHistoryEnabled,
   writeCustomCursorEnabled,
   writeEditorProductivityPreferences,
+  writeWorkbenchLayout,
 } from '@/lib/workspace-preferences';
 import './GlobalSettings.css';
 
@@ -291,6 +296,7 @@ export function GlobalSettingsModal({
   // Workspace preferences state
   const [chatHistoryEnabled, setChatHistoryEnabled] = useState<boolean>(() => readAiChatHistoryEnabled());
   const [customCursorEnabled, setCustomCursorEnabled] = useState<boolean>(() => readCustomCursorEnabled());
+  const [workbenchLayout, setWorkbenchLayout] = useState<WorkbenchLayoutMode>(() => readWorkbenchLayout());
   const [historyClearing, setHistoryClearing] = useState(false);
   const [historyStatus, setHistoryStatus] = useState('');
   const [productivity, setProductivity] = useState<EditorProductivityPreferences>(() =>
@@ -304,11 +310,16 @@ export function GlobalSettingsModal({
     const unsubMenu = subscribeContextMenuPolicy(setContextMenus);
     const unsubHist = subscribeAiChatHistoryEnabled(setChatHistoryEnabled);
     const unsubCursor = subscribeCustomCursorEnabled(setCustomCursorEnabled);
+    const unsubLayout = subscribeWorkbenchLayout(mode => {
+      setWorkbenchLayout(mode);
+      applyWorkbenchLayout(mode);
+    });
     return () => {
       unsubProd();
       unsubMenu();
       unsubHist();
       unsubCursor();
+      unsubLayout();
     };
   }, []);
 
@@ -924,6 +935,26 @@ export function GlobalSettingsModal({
                       aria-label="Custom SVG cursor"
                       className="ios-switch"
                       onClick={() => setCustomCursorEnabled(writeCustomCursorEnabled(!customCursorEnabled))}
+                    />
+                  </div>
+                  <div className="gs-setting-item">
+                    <div className="gs-setting-copy">
+                      <strong>Floating glass islands</strong>
+                      <small>
+                        Detached rounded Liquid Glass panels for Explorer, Editor, PDF preview, Assist, and the status
+                        dock. Turn off for the classic flush non-island workbench layout.
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={workbenchLayout === 'islands'}
+                      aria-label="Floating glass islands"
+                      className="ios-switch"
+                      onClick={() => {
+                        const next: WorkbenchLayoutMode = workbenchLayout === 'islands' ? 'flush' : 'islands';
+                        setWorkbenchLayout(writeWorkbenchLayout(next));
+                      }}
                     />
                   </div>
                 </div>

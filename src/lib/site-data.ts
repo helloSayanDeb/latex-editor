@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 2',
   'v2.0.11 · Build 1',
   'v2.0.10 · Build 8',
   "v2.0.10 \u00b7 Build 7",
@@ -662,6 +663,15 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 28, 2026',
     badge: 'Latest',
+    items: [
+      'Promoted detached Floating Glass Islands as the new default /vezquill workbench layout: rounded translucent glass panels for Explorer, Editor, PDF preview, and Assist with uniform 10px gutters, floating pill topbar and status dock, open-gutter glowing resizer handle, and unclipped floating popovers.',
+      'Added a live "Floating glass islands" toggle under Settings → TeX Engines & Appearance → Appearance so you can switch back to the classic flush non-island workbench layout anytime (persisted per browser and synced across tabs).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 2',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Rounded all five local dashboard maintenance modals (Updates & repair, Backups & packages, Diagnostics & storage, Storage & privacy, Uninstall Vezquill) with 999px pill buttons, inputs, dropdown triggers, and stacked update status cards.',
       'Refined the public website scrolled mobile drawer into a floating Liquid Glass card with a tighter 10px gap below the scrolled pill header, morphing two-bar menu icon, smooth open/close spring animation, and staggered row reveals.',

@@ -1,5 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
+import {
+  applyWorkbenchLayout,
+  readWorkbenchLayout,
+  subscribeWorkbenchLayout,
+} from '@/lib/workspace-preferences';
 
 export interface AccentPalette {
   id: string;
@@ -47,6 +52,8 @@ export function RestoreAccent() {
     } catch {
       applyAccent('amber');
     }
+    applyWorkbenchLayout(readWorkbenchLayout());
+    return subscribeWorkbenchLayout(applyWorkbenchLayout);
   }, []);
   return null;
 }

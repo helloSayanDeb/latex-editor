@@ -2994,3 +2994,247 @@ html[data-palette] :is(.vq-modal-sheet, .paper-review-panel, .journal-panel, .gi
     border-color: rgba(255, 255, 255, 0.45) !important;
   }
 }
+
+/* ==========================================================================
+   WORKBENCH LAYOUT: FLOATING GLASS ISLANDS (Default; opt-out via Settings)
+   Scoped to html:not([data-workbench-layout='flush']) so Islands renders on
+   frame 0 with zero flash, while turning off restores the flush IDE layout.
+   ========================================================================== */
+html:not([data-workbench-layout='flush']) .workspace {
+  --vq-island-gap: 10px;
+  --vq-island-pad: 12px;
+  --vq-island-radius: 18px;
+  --vq-island-bg: rgba(18, 19, 25, 0.68);
+  --vq-island-editor-bg: rgba(14, 15, 20, 0.78);
+  --vq-island-border: 0.5px solid rgba(255, 255, 255, 0.14);
+  --vq-island-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.54),
+    0 2px 8px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  background-color: #06070a !important;
+  background-image:
+    radial-gradient(ellipse 68% 44% at 50% -12%, rgba(var(--accent-rgb, 239, 185, 111), 0.18), transparent 68%),
+    radial-gradient(ellipse 46% 38% at 88% 92%, rgba(var(--accent-rgb, 239, 185, 111), 0.085), transparent 72%),
+    radial-gradient(ellipse 42% 36% at 10% 82%, rgba(120, 148, 210, 0.07), transparent 74%),
+    radial-gradient(circle, rgba(244, 244, 246, 0.055) 1px, transparent 1.15px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 52px 52px !important;
+}
+
+/* Floating topbar pill with heightened glass rim */
+html:not([data-workbench-layout='flush']) .workspace .vq-topbar-wrap {
+  padding: 10px var(--vq-island-pad) 0 !important;
+  background: transparent !important;
+}
+html:not([data-workbench-layout='flush']) .workspace > header.workspace-topbar,
+html:not([data-workbench-layout='flush']) .workspace .vq-topbar-wrap > header.workspace-topbar {
+  background: rgba(22, 23, 31, 0.62) !important;
+  -webkit-backdrop-filter: saturate(1.95) blur(30px);
+  backdrop-filter: saturate(1.95) blur(30px);
+  border: 0.5px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Open stage behind detached islands */
+html:not([data-workbench-layout='flush']) .workspace .workspace-body {
+  background: transparent !important;
+  border-top: 0 !important;
+  padding: var(--vq-island-gap) var(--vq-island-pad) !important;
+  gap: var(--vq-island-gap) !important;
+  overflow: visible !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .workspace-main {
+  gap: var(--vq-island-gap) !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .workspace-panes {
+  gap: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+
+/* Explorer Island */
+html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar {
+  border-radius: var(--vq-island-radius) !important;
+  background: var(--vq-island-bg) !important;
+  -webkit-backdrop-filter: saturate(1.85) blur(28px);
+  backdrop-filter: saturate(1.85) blur(28px);
+  border: var(--vq-island-border) !important;
+  border-right: var(--vq-island-border) !important;
+  box-shadow: var(--vq-island-shadow) !important;
+  overflow: hidden !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar .explorer-heading {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-radius: var(--vq-island-radius) var(--vq-island-radius) 0 0 !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar .vq-git-strip {
+  background: rgba(255, 255, 255, 0.022) !important;
+}
+
+/* Editor & PDF Preview Islands (overflow: visible keeps popovers unclipped!) */
+html:not([data-workbench-layout='flush']) .workspace .source-pane,
+html:not([data-workbench-layout='flush']) .workspace .preview-pane {
+  border-radius: var(--vq-island-radius) !important;
+  border: var(--vq-island-border) !important;
+  box-shadow: var(--vq-island-shadow) !important;
+  overflow: visible !important;
+  position: relative;
+}
+html:not([data-workbench-layout='flush']) .workspace .source-pane {
+  background: var(--vq-island-editor-bg) !important;
+  -webkit-backdrop-filter: saturate(1.75) blur(26px);
+  backdrop-filter: saturate(1.75) blur(26px);
+}
+html:not([data-workbench-layout='flush']) .workspace .preview-pane {
+  background: rgba(13, 14, 19, 0.74) !important;
+  -webkit-backdrop-filter: saturate(1.75) blur(26px);
+  backdrop-filter: saturate(1.75) blur(26px);
+}
+html:not([data-workbench-layout='flush']) .workspace .preview-pane > div {
+  background: transparent !important;
+  border-radius: var(--vq-island-radius) !important;
+}
+
+/* Round inner headers & bottom edges cleanly to hug island corners */
+html:not([data-workbench-layout='flush']) .workspace .source-tabbar {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-radius: var(--vq-island-radius) var(--vq-island-radius) 0 0 !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .pdf-toolbar {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-radius: var(--vq-island-radius) var(--vq-island-radius) 0 0 !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .source-pane > .flex-1 {
+  border-radius: 0 0 var(--vq-island-radius) var(--vq-island-radius) !important;
+  overflow: hidden !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .cm-editor,
+html:not([data-workbench-layout='flush']) .workspace .cm-gutters {
+  background: transparent !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .cm-gutters {
+  border-right: 0.5px solid rgba(255, 255, 255, 0.055) !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .pdf-pages {
+  background:
+    radial-gradient(ellipse 68% 46% at 50% 42%, rgba(var(--accent-rgb, 239, 185, 111), 0.06), transparent 72%),
+    transparent !important;
+  border-radius: 0 0 var(--vq-island-radius) var(--vq-island-radius) !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .pdf-hint {
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-radius: 0 0 var(--vq-island-radius) var(--vq-island-radius) !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .format-code-status {
+  border-radius: 0 0 var(--vq-island-radius) var(--vq-island-radius) !important;
+}
+
+/* Open floating gutter divider between Editor & PDF islands */
+html:not([data-workbench-layout='flush']) .workspace .pane-divider {
+  width: var(--vq-island-gap) !important;
+  flex: 0 0 var(--vq-island-gap) !important;
+  background: transparent !important;
+  border: 0 !important;
+  position: relative;
+}
+html:not([data-workbench-layout='flush']) .workspace .pane-divider::after {
+  width: 3px !important;
+  height: 36px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  transition: background 180ms ease, height 220ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1)), box-shadow 180ms ease;
+}
+html:not([data-workbench-layout='flush']) .workspace .pane-divider:hover,
+html:not([data-workbench-layout='flush']) .workspace .pane-divider:focus {
+  background: transparent !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .pane-divider:hover::after,
+html:not([data-workbench-layout='flush']) .workspace .pane-divider:focus::after {
+  height: 64px !important;
+  background: var(--accent, #efb96f) !important;
+  box-shadow: 0 0 14px rgba(var(--accent-rgb, 239, 185, 111), 0.55);
+}
+
+/* Detached Assist Island (docked or overlay) */
+html:not([data-workbench-layout='flush']) .workspace .assistant-shell[data-docked='true'],
+html:not([data-workbench-layout='flush']) .workspace .assistant-shell[data-docked='false'] {
+  border-radius: var(--vq-island-radius) !important;
+  border: var(--vq-island-border) !important;
+  background: var(--vq-island-bg) !important;
+  -webkit-backdrop-filter: saturate(1.9) blur(30px);
+  backdrop-filter: saturate(1.9) blur(30px);
+  box-shadow: var(--vq-island-shadow) !important;
+  overflow: hidden !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .assistant-shell[data-docked='false'] {
+  inset: 0 0 0 auto !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .assist-panel {
+  background: transparent !important;
+  border-left: 0 !important;
+  border-radius: var(--vq-island-radius) !important;
+}
+html:not([data-workbench-layout='flush']) .workspace .assist-panel > .assistant-header {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-radius: var(--vq-island-radius) var(--vq-island-radius) 0 0 !important;
+}
+
+/* Floating Pill Status Dock */
+html:not([data-workbench-layout='flush']) .workspace > footer {
+  margin: 0 var(--vq-island-pad) 10px !important;
+  width: calc(100% - var(--vq-island-pad) * 2) !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 999px !important;
+  background: rgba(20, 21, 28, 0.64) !important;
+  -webkit-backdrop-filter: saturate(1.9) blur(26px);
+  backdrop-filter: saturate(1.9) blur(26px);
+  border: var(--vq-island-border) !important;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  padding-inline: 14px !important;
+}
+
+/* Keep Problems popover hovering cleanly over islands */
+html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
+  bottom: 54px !important;
+  right: 12px !important;
+  border-radius: 18px !important;
+}
+
+/* Compact mobile/tablet island gutters */
+@media (max-width: 768px) {
+  html:not([data-workbench-layout='flush']) .workspace {
+    --vq-island-gap: 6px;
+    --vq-island-pad: 8px;
+    --vq-island-radius: 14px;
+  }
+  html:not([data-workbench-layout='flush']) .workspace .vq-topbar-wrap {
+    padding: 7px var(--vq-island-pad) 0 !important;
+  }
+  html:not([data-workbench-layout='flush']) .workspace > footer {
+    margin: 0 var(--vq-island-pad) 7px !important;
+    width: calc(100% - var(--vq-island-pad) * 2) !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding-inline: 10px !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar,
+  html:not([data-workbench-layout='flush']) .workspace .source-pane,
+  html:not([data-workbench-layout='flush']) .workspace .preview-pane,
+  html:not([data-workbench-layout='flush']) .workspace .assistant-shell,
+  html:not([data-workbench-layout='flush']) .workspace > footer {
+    background: #141519 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
