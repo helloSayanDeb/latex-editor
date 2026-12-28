@@ -107,7 +107,7 @@ function ArchScene({
             ◆ Destination: {os.dest}
           </div>
           <div className={`term-line ${tick >= 2 ? 'on' : ''}`}>
-            ◦ Downloading release v2.0.11 · Build 5
+            ◦ Downloading release v2.0.11 · Build 6
           </div>
           <div className={`term-line ok ${tick >= 3 ? 'on' : ''}`}>
             ◇ Verified SHA-256 manifest · Private Node ready

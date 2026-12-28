@@ -193,8 +193,27 @@ dialog.documents {
 .documents form label {display:grid;gap:4px;font-size:12px;color:rgba(244,244,246,0.72)}
 .documents .doc-menu button:focus-visible {outline-offset:-2px}
 .documents article[draggable=true],.documents .doc-folder-item[draggable=true],.doc-nav-folder[draggable=true] {cursor:grab}
-@media(max-width:720px){
-  .documents .doc-mob-menu-btn {display:inline-flex;min-width:34px;min-height:34px;padding:6px;border-radius:9px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.12)}
+@media(min-width:600px) and (max-width:960px){
+  .doc-body {grid-template-columns:188px minmax(0,1fr);column-gap:12px}
+  .doc-body .paper-library {padding:14px 16px 18px 4px}
+  .doc-list-columns,
+  .doc-list:not(.tiles) article,
+  .doc-list:not(.tiles) .doc-folder-item {
+    grid-template-columns:minmax(130px,1fr) 72px 132px 32px;
+  }
+  .documents .doc-col-items,.documents .doc-col-size {display:none}
+}
+@media(min-width:600px) and (max-width:760px){
+  .doc-body {grid-template-columns:172px minmax(0,1fr);column-gap:10px}
+  .doc-list-columns,
+  .doc-list:not(.tiles) article,
+  .doc-list:not(.tiles) .doc-folder-item {
+    grid-template-columns:minmax(130px,1fr) 128px 32px;
+  }
+  .documents .doc-col-kind {display:none}
+}
+@media(max-width:599px){
+  .documents .doc-mob-menu-btn,.documents .doc-nav-mob-head button {display:none}
   .doc-body {display:flex;flex-direction:column;gap:0;position:relative;overflow:hidden}
   .documents button.doc-nav-scrim {
     display:block;position:absolute;inset:0;z-index:29;border:0;border-radius:0;padding:0;

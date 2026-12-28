@@ -924,7 +924,19 @@ export function ProjectLibrary({
           >
             {navDrawerOpen ? <X size={16} /> : <Menu size={16} />}
           </button>
-          <div className="traffic"><button aria-label="Close documents" onClick={()=>dialog.current?.close()}/><button aria-label="Maximize documents" onClick={()=>setMax(!max)}/></div>
+          <div className="traffic">
+            <button type="button" className="traffic-close" aria-label="Close documents" title="Close documents" onClick={() => dialog.current?.close()} />
+            <button
+              type="button"
+              className="traffic-sidebar"
+              data-open={navDrawerOpen ? 'true' : 'false'}
+              aria-label={navDrawerOpen ? 'Close library sidebar' : 'Open library sidebar'}
+              aria-expanded={navDrawerOpen}
+              title={navDrawerOpen ? 'Close library sidebar' : 'Open library sidebar'}
+              onClick={() => setNavDrawerOpen(v => !v)}
+            />
+            <button type="button" className="traffic-max" aria-label="Maximize documents" title="Maximize documents" onClick={() => setMax(!max)} />
+          </div>
           <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
           <button className="doc-hist-btn" aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
           <strong>Documents</strong>
@@ -1377,13 +1389,13 @@ export function ProjectLibrary({
                 <button type="button" onClick={() => changeSort('Name')}>
                   Name {sort === 'Name' && (sortAsc ? '↑' : '↓')}
                 </button>
-                <button type="button" onClick={() => changeSort('Kind')}>
+                <button type="button" className="doc-col-kind" onClick={() => changeSort('Kind')}>
                   Kind {sort === 'Kind' && (sortAsc ? '↑' : '↓')}
                 </button>
-                <button type="button" onClick={() => changeSort('Files')}>
+                <button type="button" className="doc-col-items" onClick={() => changeSort('Files')}>
                   Items {sort === 'Files' && (sortAsc ? '↑' : '↓')}
                 </button>
-                <button type="button" onClick={() => changeSort('Size')}>
+                <button type="button" className="doc-col-size" onClick={() => changeSort('Size')}>
                   Size {sort === 'Size' && (sortAsc ? '↑' : '↓')}
                 </button>
                 <button type="button" onClick={() => changeSort('Modified')}>
@@ -1455,9 +1467,9 @@ export function ProjectLibrary({
                       </div>
                       {viewMode === 'list' && (
                         <>
-                          <span className="doc-col-meta">Folder</span>
-                          <span className="doc-col-meta">{metrics.totalItems} {metrics.totalItems === 1 ? 'item' : 'items'}</span>
-                          <span className="doc-col-meta">{formatBytes(metrics.bytes)}</span>
+                          <span className="doc-col-meta doc-col-kind">Folder</span>
+                          <span className="doc-col-meta doc-col-items">{metrics.totalItems} {metrics.totalItems === 1 ? 'item' : 'items'}</span>
+                          <span className="doc-col-meta doc-col-size">{formatBytes(metrics.bytes)}</span>
                           <time>{metrics.updatedAt ? new Date(metrics.updatedAt).toLocaleDateString() : '—'}</time>
                         </>
                       )}
@@ -1502,9 +1514,9 @@ export function ProjectLibrary({
                       </div>
                       {viewMode === 'list' && (
                         <>
-                          <span className="doc-col-meta">Folder</span>
-                          <span className="doc-col-meta">—</span>
-                          <span className="doc-col-meta">—</span>
+                          <span className="doc-col-meta doc-col-kind">Folder</span>
+                          <span className="doc-col-meta doc-col-items">—</span>
+                          <span className="doc-col-meta doc-col-size">—</span>
                           <time>{new Date(rec.deletedAt).toLocaleDateString()}</time>
                         </>
                       )}
@@ -1604,9 +1616,9 @@ export function ProjectLibrary({
 
                     {viewMode === 'list' ? (
                       <>
-                        <span className="doc-col-meta">{p.engine || 'pdflatex'}</span>
-                        <span className="doc-col-meta">{count} {count === 1 ? 'file' : 'files'}</span>
-                        <span className="doc-col-meta">{formatBytes(size)}</span>
+                        <span className="doc-col-meta doc-col-kind">{p.engine || 'pdflatex'}</span>
+                        <span className="doc-col-meta doc-col-items">{count} {count === 1 ? 'file' : 'files'}</span>
+                        <span className="doc-col-meta doc-col-size">{formatBytes(size)}</span>
                         <time dateTime={p.updatedAt}>{new Date(p.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
                       </>
                     ) : (

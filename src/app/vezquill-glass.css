@@ -695,144 +695,208 @@ html[data-palette='metallic'] {
   }
 }
 
-/* Compact 2-row Liquid Glass topbar at <= 620px (zero overlap/clipping at 390px & 320px) */
+/* Desktop defaults for mobile-only / responsive toggle helpers */
+.workspace-topbar .vq-mob-r1-actions,
+.workspace-topbar .vq-mob-r1-capsule {
+  display: contents;
+}
+.source-tabbar .vq-editor-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.explorer-heading .vq-explorer-close-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+/* Apple HIG mirrored-capsule 2-row Liquid Glass topbar at <= 620px:
+   14px left logo breathing room, full-width aligned center column,
+   exact matching 128px right column (88px capsule + 6px + 34px circle, mirrored). */
 @media (max-width: 620px) {
   .workspace .vq-topbar-wrap {
     padding: 6px 6px 5px;
   }
   .workspace > header.workspace-topbar,
   .workspace .vq-topbar-wrap > header.workspace-topbar {
-    display: flex !important;
-    flex-wrap: wrap !important;
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) 128px;
+    grid-template-rows: 32px 32px;
     align-items: center;
     height: auto !important;
     min-height: 0 !important;
-    padding: 6px 8px !important;
-    gap: 5px 5px !important;
-    border-radius: 20px !important;
+    padding: 8px 10px 8px 14px !important;
+    gap: 6px 10px !important;
+    border-radius: 18px !important;
   }
-  /* Invisible line break right after Row-1 right actions (order: 6) */
   .workspace-topbar::after {
-    content: '';
-    order: 7;
-    flex-basis: 100%;
-    height: 0;
+    display: none !important;
   }
   .workspace-topbar .vq-nav-left,
   .workspace-topbar .vq-nav-center,
   .workspace-topbar .navbar-actions {
     display: contents !important;
   }
-  /* Row 1: Logo + wide Project pill + Tools + History + Fullscreen + Assist */
+  .explorer-heading .vq-explorer-close-btn {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    border-radius: 999px;
+  }
+  /* Logo vertically centered across both rows with clean unclipped amber stroke */
   .workspace-topbar .dashboard-brand-link {
-    order: 1;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+    justify-self: start;
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 40px;
+    height: 40px;
+    overflow: visible;
     flex-shrink: 0;
+  }
+  .workspace-topbar .dashboard-brand-link svg {
+    width: 38px;
+    height: 38px;
+    display: block;
+    overflow: visible;
   }
   .workspace-topbar .dashboard-brand-link .logo-brand-text,
   .workspace-topbar .dashboard-brand-link .brand-local {
     display: none !important;
   }
+  /* Center column: exact same left & right edge for Project pill & Search bar */
   .workspace-topbar .vq-nav-left > .relative {
-    order: 2;
-    flex: 1 1 0% !important;
+    grid-column: 2;
+    grid-row: 1;
+    width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
   }
   .workspace-topbar .vq-project-trigger {
     width: 100% !important;
     max-width: 100% !important;
-    padding: 0 9px !important;
-    height: 30px !important;
-    min-height: 30px !important;
-    font-size: 11.5px;
+    padding: 0 12px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    font-size: 12px;
     overflow: hidden;
-  }
-  .workspace-topbar .navbar-actions > .tools-menu {
-    order: 3;
-    flex-shrink: 0;
-  }
-  .workspace-topbar .navbar-actions > .vq-history-btn {
-    order: 4;
-    flex-shrink: 0;
-  }
-  .workspace-topbar .navbar-actions > .vq-fullscreen-btn {
-    order: 5;
-    flex-shrink: 0;
-  }
-  .workspace-topbar .navbar-actions > .assistant-launch-button {
-    order: 6;
-    flex-shrink: 0;
-  }
-  .workspace-topbar .vq-nav-icon-btn {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
-  }
-  .workspace-topbar .tools-menu > summary {
-    height: 30px;
-    min-height: 30px;
-    padding: 0 7px;
-    font-size: 11.5px;
-  }
-  .workspace-topbar .tools-menu > summary .vq-tools-label {
-    display: none;
-  }
-  .workspace-topbar .assistant-launch-button {
-    height: 30px !important;
-    min-height: 30px !important;
-    padding: 0 4px !important;
-  }
-  /* Row 2: Sidebar toggle (below logo) + wide Search bar + Compile play + View switch */
-  .workspace-topbar .vq-sidebar-toggle-btn {
-    order: 10;
-    flex-shrink: 0;
+    justify-content: space-between;
   }
   .workspace-topbar .topbar-command {
-    order: 11;
-    flex: 1 1 0% !important;
-    width: auto !important;
+    grid-column: 2;
+    grid-row: 2;
+    width: 100% !important;
     min-width: 0 !important;
-    height: 30px !important;
-    min-height: 30px !important;
-    padding: 0 10px !important;
+    max-width: none !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 12px !important;
     justify-content: flex-start !important;
   }
   .workspace-topbar .topbar-command .search-mode-hint {
     display: inline !important;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .workspace-topbar .topbar-command kbd {
     display: none !important;
   }
-  .workspace-topbar .compile-engine-group {
-    order: 12;
-    flex: 0 0 auto;
+  /* Right column row 1: 88px glass capsule (Tools/History/Fullscreen) + 6px + 34px Assist circle = 128px */
+  .workspace-topbar .vq-mob-r1-actions {
+    grid-column: 3;
+    grid-row: 1;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: 128px;
+    gap: 6px;
+  }
+  .workspace-topbar .vq-mob-r1-capsule {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: 88px;
+    height: 32px;
     padding: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 0.5px solid rgba(255, 255, 255, 0.1);
+  }
+  .workspace-topbar .vq-mob-r1-capsule .tools-menu > summary {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 999px;
+    justify-content: center;
+  }
+  .workspace-topbar .tools-menu > summary .vq-tools-label {
+    display: none;
+  }
+  .workspace-topbar .vq-mob-r1-capsule .vq-nav-icon-btn {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    background: transparent !important;
+    border: 0 !important;
+  }
+  .workspace-topbar .assistant-launch-button {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+    padding: 0 !important;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.065) !important;
+    border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
+  }
+  /* Right column row 2: 32px Compile circle + 6px + 88px View capsule = 128px (mirrors Row 1) */
+  .workspace-topbar .compile-engine-group {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: start;
+    padding: 2px;
+    height: 32px;
+    width: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .workspace-topbar .compile-engine-group > .btn-primary {
-    width: 30px !important;
-    min-width: 30px !important;
+    width: 26px !important;
+    min-width: 26px !important;
     height: 26px !important;
     min-height: 26px !important;
   }
   .workspace-topbar .navbar-actions > .layout-switch.vq-pill-track {
-    order: 13;
-    flex: 0 0 auto;
-    position: relative;
-    height: 30px !important;
-    min-height: 30px !important;
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    width: 88px;
+    height: 32px !important;
+    min-height: 32px !important;
     padding: 2px !important;
+    justify-content: space-between;
   }
   .workspace-topbar .layout-switch.vq-pill-track > button {
-    height: 24px !important;
-    min-height: 24px !important;
-    padding: 0 7px !important;
+    width: 26px;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 !important;
+    justify-content: center;
   }
   /* Allow StatusBar to stay crisp on one row at 320px/390px */
   .workspace > footer {
@@ -868,6 +932,64 @@ html[data-palette='metallic'] {
     max-width: calc(100vw - 20px) !important;
   }
 }
+@media (max-width: 440px) {
+  .workspace > header.workspace-topbar,
+  .workspace .vq-topbar-wrap > header.workspace-topbar {
+    grid-template-columns: auto minmax(0, 1fr) 118px;
+    gap: 5px 8px !important;
+    padding: 7px 8px 7px 12px !important;
+  }
+  .workspace-topbar .dashboard-brand-link {
+    width: 36px;
+    height: 36px;
+  }
+  .workspace-topbar .dashboard-brand-link svg {
+    width: 34px;
+    height: 34px;
+  }
+  .workspace-topbar .vq-mob-r1-actions {
+    width: 118px;
+    gap: 4px;
+  }
+  .workspace-topbar .vq-mob-r1-capsule {
+    width: 84px;
+    height: 30px;
+  }
+  .workspace-topbar .vq-mob-r1-capsule .tools-menu > summary,
+  .workspace-topbar .vq-mob-r1-capsule .vq-nav-icon-btn {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+  }
+  .workspace-topbar .assistant-launch-button,
+  .workspace-topbar .compile-engine-group {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+  }
+  .workspace-topbar .assistant-launch-button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .workspace-topbar .compile-engine-group > .btn-primary {
+    width: 24px !important;
+    min-width: 24px !important;
+    height: 24px !important;
+    min-height: 24px !important;
+  }
+  .workspace-topbar .navbar-actions > .layout-switch.vq-pill-track {
+    width: 84px;
+    height: 30px !important;
+    min-height: 30px !important;
+  }
+  .workspace-topbar .layout-switch.vq-pill-track > button {
+    width: 24px;
+    height: 24px !important;
+    min-height: 24px !important;
+  }
+}
 @media (max-width: 420px) {
   .workspace > footer .status-word-count {
     display: none !important;
@@ -896,6 +1018,7 @@ html[data-palette='metallic'] {
   background: var(--vq-surface) !important;
   border-right: 0.5px solid var(--vq-hairline) !important;
   scrollbar-width: none !important;
+  animation: explorer-panel-enter 180ms ease-out;
 }
 .workspace-sidebar * {
   scrollbar-width: none !important;
@@ -1001,8 +1124,9 @@ html[data-palette='metallic'] {
   flex: 1;
   border-top: 0;
   background: transparent;
-  padding: 6px 10px 10px;
+  padding: 6px 10px 12px;
   overflow-y: auto;
+  border-radius: 0 0 var(--vq-island-radius, 18px) var(--vq-island-radius, 18px);
 }
 .vq-git-strip-head {
   display: flex;
@@ -1167,6 +1291,10 @@ html[data-palette='metallic'] {
   margin-right: 6px !important;
   white-space: nowrap;
   flex-shrink: 0;
+}
+.workspace .editor-tabs-strip {
+  margin-right: auto;
+  min-width: 0;
 }
 .workspace .editor-tabs-strip .file-chip {
   border-radius: 999px;
@@ -1557,6 +1685,9 @@ html[data-palette='metallic'] {
   background: rgba(var(--accent-rgb, 239, 185, 111), 0.18) !important;
   color: var(--accent-text, #f4cfa0) !important;
 }
+.workspace .vq-problems-popover .problems-panel header .problems-details-icon {
+  display: none;
+}
 .workspace .vq-problems-popover .problems-panel header .btn-secondary {
   height: 28px;
   min-height: 28px;
@@ -1569,6 +1700,43 @@ html[data-palette='metallic'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
+}
+@media (max-width: 480px) {
+  .workspace .vq-problems-popover .problems-panel header {
+    flex-wrap: nowrap;
+    padding: 9px 10px;
+    gap: 6px;
+  }
+  .workspace .vq-problems-popover .problems-panel header strong {
+    font-size: 12px;
+    white-space: nowrap;
+    gap: 4px;
+  }
+  .workspace .vq-problems-popover .problems-filters button {
+    padding: 3px 7px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .workspace .vq-problems-popover .problems-panel header .problems-details-label {
+    display: none;
+  }
+  .workspace .vq-problems-popover .problems-panel header .problems-details-icon {
+    display: inline-flex;
+  }
+  .workspace .vq-problems-popover .problems-panel header .problems-details-btn {
+    width: 28px;
+    min-width: 28px;
+    padding: 0;
+    margin-left: auto;
+  }
+  .workspace .vq-problems-popover .problems-panel header .btn-icon {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    flex-shrink: 0;
+  }
 }
 .workspace .vq-problems-popover .problems-list {
   scrollbar-width: none !important;
@@ -3259,7 +3427,7 @@ html[data-workbench-layout='flush'] .workspace > footer {
   }
 }
 
-/* Mobile Explorer sidebar padding & opaque obsidian drawer surface */
+/* Mobile Explorer sidebar sizing & Snapshot drawer */
 @media (max-width: 760px) {
   html:not([data-workbench-layout='flush']) .workspace .workspace-panes[data-layout='split'] {
     gap: var(--vq-island-gap) !important;
@@ -3267,18 +3435,14 @@ html[data-workbench-layout='flush'] .workspace > footer {
   html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar {
     inset: 6px auto 6px 6px !important;
     width: min(264px, calc(100vw - 24px)) !important;
-    padding: 4px !important;
+    padding: 0 !important;
     border-radius: 18px !important;
-    background: rgba(15, 16, 22, 0.96) !important;
-    border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
     overflow: hidden !important;
   }
   html[data-workbench-layout='flush'] .workspace .workspace-sidebar {
     inset: 0 auto 0 0 !important;
     width: min(264px, calc(100vw - 24px)) !important;
-    padding: 6px !important;
-    background: rgba(15, 16, 22, 0.97) !important;
+    padding: 0 !important;
     overflow: hidden !important;
   }
   .workspace .snapshot-dialog {
@@ -3295,16 +3459,28 @@ html[data-workbench-layout='flush'] .workspace > footer {
 
 @media (max-width: 560px) {
   .snapshot-dialog .snapshot-item-head {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
     gap: 8px;
   }
   .snapshot-dialog .snapshot-item-meta {
-    flex: 1 1 100%;
+    min-width: 0;
+    flex: 1 1 auto;
   }
   .snapshot-dialog .snapshot-item-actions {
-    width: 100%;
-    justify-content: flex-end;
-    padding-top: 2px;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .snapshot-dialog .snapshot-restore-label {
+    display: none;
+  }
+  .snapshot-dialog .snapshot-restore-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 !important;
+    justify-content: center;
   }
   .snapshot-dialog .snapshot-item-actions .btn-secondary {
     white-space: nowrap;
@@ -3525,10 +3701,13 @@ html:not([data-workbench-layout='flush']) .workspace.writing-only .source-pane {
   height: auto !important;
 }
 
-/* Keep Problems popover hovering cleanly over islands */
+/* Keep Problems popover floating cleanly inside islands with comfortable side margins */
 html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
   bottom: 54px !important;
-  right: 12px !important;
+  left: 18px !important;
+  right: 18px !important;
+  width: auto !important;
+  max-width: 540px !important;
   border-radius: 18px !important;
 }
 
@@ -3553,14 +3732,11 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
 
 @media (max-width: 760px) {
   html:not([data-workbench-layout='flush']) .workspace .workspace-sidebar {
-    background: rgba(15, 16, 22, 0.96) !important;
     border-radius: 18px !important;
     border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
     overflow: hidden !important;
-  }
-  html:not([data-workbench-layout='flush']) .workspace .assistant-shell[data-docked='false'] {
-    background: rgba(15, 16, 22, 0.96) !important;
+    padding: 0 !important;
   }
 }
 

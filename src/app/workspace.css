@@ -229,6 +229,7 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:
 .assistant-shell[data-docked=false] { position: absolute; inset: 0 0 0 auto; width: min(440px, calc(100% - 24px)); z-index: 40; box-shadow: -12px 0 36px #0008; }
 .assistant-backdrop { position: absolute; inset: 0; z-index: 35; background: #060a1270; cursor: default; }
 @keyframes assist-panel-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes explorer-panel-enter { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
 .pdf-viewport-frame { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; }
 .pdf-viewport-frame > .pdf-pages { width: 100%; }
 .pdf-compiling-overlay { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #070b13d9; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }

@@ -1,13 +1,16 @@
-Vezquill 2.0.11 Build 5 polishes Zen mode framing, mobile/narrow-screen layouts across `/vezquill`, the local dashboard, Finder (**Documents**), **Vezquill Settings**, **Project Snapshots**, **Problems**, and the **Crawl4AI Setup Guide**, down to `360px` viewports.
+Vezquill 2.0.11 Build 6 refines tablet vs phone breakpoints across the dashboard, Finder (**Documents**), and `/vezquill` header, keeps **Problems** and **Project Snapshots** headers single-row on narrow phones, restores translucent rounded **Explorer** drawers with left-to-right slide-in motion, and introduces macOS-style traffic dots on mobile Finder.
 
-## What's new in Build 5
+## What's new in Build 6
 
-- **Workbench Zen, overlays & modals:** Framed distraction-free Zen focus mode cleanly with island gutters so rounded glass corners never clip at viewport edges, prevented the **Problems** popover's **Compile details** pill from wrapping/overflowing, stacked **Project Snapshots** row actions cleanly onto a right-aligned second row on narrow phones, made mobile **Explorer** and **Vezquill Assist** mutually exclusive below `1040px`, and gave mobile **Explorer** an opaque obsidian drawer (`rgba(15, 16, 22, 0.96)` + `overflow: hidden`) so the Git tab never washes out over white PDF pages.
-- **Compact `/vezquill` header (`<=620px`):** Placed the **Vezquill** mark, expanding project pill, **Tools**, **History**, **Fullscreen**, and **Assist** cleanly on row 1, with the **Sidebar** toggle directly beneath the logo, an expanding **Search** pill across the center, and **Compile** directly left of the **Editor | Split | PDF** view switcher on row 2.
-- **Dashboard mobile header, search & `360px` dock:** Compacted **Documents** into a circle icon button right of **Vezquill** on row 1, hid native scrollbars and balanced the four scope tabs on row 2, expanded the **Recent papers** search bar with Grid/List flush right, and tightened the bottom floating dock (`New` label + compact spacing) to fit cleanly inside `360px` screens.
-- **Finder, Settings & Crawl4AI mobile polish:** Replaced the bulky mobile Finder header capsule with a clean hamburger + `Documents` + history + circle close row, full-width Search, and right-aligned view switcher; added `8px` top/bottom/left floating margins on the mobile Library drawer; stacked **Columns** and **Gallery** inspectors vertically with readable font sizes; fixed the `220px` vertical flex-basis gap in mobile **Vezquill Settings** rows; and moved the **Crawl4AI Setup Guide** close button to the top-right corner with `Re-check` aligned flush right beneath the tabs.
+- **Dashboard tablet vs phone scaling:** Tablets (`541px–860px`, including iPad Mini) now retain the full **Documents** pill and cap **Search papers** at `260px`; phones (`<=540px`) keep the compact circle **Documents** icon and full-width search.
+- **Centered `<=620px` `/vezquill` header & universal Explorer toggle:** Redesigned the `<=620px` header with Apple-aligned mirrored geometry (`18px` outer radius, generous `14px` left logo breathing room with unclipped amber stroke, aligned full-width project & search pills, and matching `128px` right-column capsule groups: **Tools/History/Fullscreen + Assist** mirroring **Compile + Editor/Split/PDF**); moved the **Explorer** sidebar toggle permanently beside `main.tex` across all devices without breaking the compact pill file-tab styling.
+- **Problems & Project Snapshots mobile rows:** Swapped **Compile details** to a compact icon button below `480px` so the **Problems** header stays on one clean row without stray wrapped `×` icons; kept **Project Snapshots** actions (**Compare**, icon-only **Restore**, delete) side-by-side on row 1 on narrow phones.
+- **Explorer glass polish & Finder macOS dots:** Restored Explorer's translucent glass opacity (`var(--vq-island-bg)`), removed the `4px` inner seam so header and **Git** tab hug rounded corners seamlessly, added matching left-to-right slide-in motion (`explorer-panel-enter`), switched mobile Finder (`<600px`) to **Red** (close) + **Green/Yellow** (open/close Library sidebar) dots with zero duplicate `×` icons, and hid secondary **Items/Size/Kind** columns on `600px–960px` so Date and `⋯` never clip.
+- **Selective & clean uninstall (`Uninstall selectively` / `Remove everything`):** Launches Crawl4AI's Python bridge with `-B` and `PYTHONDONTWRITEBYTECODE=1` to stop generating `scripts/__pycache__` bytecode; replaces the fixed keep flow with **Uninstall selectively** (multi-select checklist for papers/projects, AI chat history, and app settings, plus `scripts/__pycache__` cleanup without following symlinks and typed `DELETE` confirmation if unchecking papers/chats); and recursively clears the entire managed `source` installation folder (including modified/added files inside it) during **Remove everything**. `bootstrap.ps1` stays strict.
 
-## Highlights from Builds 1–4
+## Highlights from Builds 1–5
+
+- **Build 5:** Framed Zen focus mode inside Floating Glass Islands gutters, mutually exclusive mobile **Explorer**/**Assist** overlays below `1040px`, `360px` bottom dock fit, Finder stacked **Columns**/**Gallery** inspectors, fixed `220px` vertical Settings flex-basis gap, and Crawl4AI top-right close / right-aligned **Re-check**.
 
 - **Build 4:** Crawl4AI `onDisconnected` callback forwarding, live Remove/Stop progress, Discard rollback, offline local-LLM **Save AI Settings** unlock, **Rotate & restart bridge** vs custom **Generate token**, `401` token-mismatch errors, direct HTTPS URL extraction for Web research, clickable **Packages & notifications** cards, flush outer topbar/status bar when Islands is OFF, single-line status pill + popover, and Finder mobile drawer.
 
@@ -29,7 +32,7 @@ Extract the entire archive, including hidden files, to a writable folder. Setup 
 
 ## Upgrading
 
-Save open papers and back up your projects. On a managed **v2.0.11 · Build 1–4** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
+Save open papers and back up your projects. On a managed **v2.0.11 · Build 1–5** install, select **Check for updates** and click **Install latest fixes**. On `v2.0.10`, select **Check for updates** and click **Update now**. Keep the tab open during the restart.
 
 ## Verification
 

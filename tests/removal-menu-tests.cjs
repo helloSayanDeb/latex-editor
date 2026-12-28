@@ -44,7 +44,7 @@ try {
   invoke('-Remove');
   assert(!fs.existsSync(desktop)&&!fs.existsSync(start));
   console.log('PASS Windows generated shortcuts without manifest');
-  for (const mode of ['cancel','wrong','wrong-retry','keep','erase','unrelated','locked']) {
+  for (const mode of ['cancel','wrong','wrong-retry','keep','select-drop-chats','erase','unrelated','locked']) {
     const local = path.join(temp, mode);
     const app = path.join(local,'Vezquill');
     const root = path.join(app,'source');
@@ -75,16 +75,34 @@ try {
       fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
       fs.copyFileSync(path.resolve(__dirname,'..',file),path.join(root,file));
     }
-    for(const name of ['.github/workflows','scripts/fixtures','docs','public/vendor/tex-demo'])
+    for(const name of ['.github/workflows','scripts/fixtures','scripts/__pycache__','docs','public/vendor/tex-demo'])
       fs.mkdirSync(path.join(root,name),{recursive:true});
-    if(mode==='unrelated')fs.writeFileSync(path.join(root,'public/vendor/tex-demo/LICENSE'),'user content');
+    if(mode==='keep'||mode==='select-drop-chats'){
+      fs.writeFileSync(path.join(root,'scripts/__pycache__/crawl4ai-bridge.cpython-312.pyc'),'bytecode');
+      fs.writeFileSync(path.join(root,'scripts/__pycache__/stray.pyc'),'bytecode');
+      fs.writeFileSync(path.join(root,'notes.txt'),'keep user note');
+      fs.writeFileSync(path.join(root,'vezquill-settings.json'),'{"theme":"obsidian"}');
+    }
+    if(mode==='erase'||mode==='unrelated'){
+      fs.writeFileSync(path.join(root,'scripts/__pycache__/crawl4ai-bridge.cpython-312.pyc'),'bytecode');
+    }
+    if(mode==='unrelated'){
+      fs.writeFileSync(path.join(root,'scripts/__pycache__/keep-user.pyc'),'user bytecode');
+      fs.writeFileSync(path.join(root,'public/vendor/tex-demo/LICENSE'),'user content');
+    }
     // Substitute terminal input only. Run the actual CMD, PowerShell and Node removal chain.
     fs.appendFileSync(path.join(root,'scripts/setup-terminal.cjs'),String.raw`
       const mode=process.env.TEST_MODE;
       if(mode==='keep')Object.defineProperty(process.stdout,'isTTY',{value:true});
       module.exports.choose=async (_,choices)=>{
-        require('node:assert/strict').deepEqual(choices.map(item=>item.value),['keep','erase','cancel']);
-        return ['cancel','keep'].includes(mode)?mode:'erase';
+        require('node:assert/strict').deepEqual(choices.map(item=>item.value),['select','erase','cancel']);
+        return ['cancel','keep','select-drop-chats'].includes(mode)?(mode==='cancel'?'cancel':'select'):'erase';
+      };
+      module.exports.chooseMany=async (title, items, defaults)=>{
+        if(mode==='select-drop-chats'){
+          return [...new Set([...defaults,'chats'])].filter(id=>id!=='component:miktex');
+        }
+        return defaults;
       };
       let promptCalls=0;
       const warnings=[];
@@ -133,21 +151,38 @@ try {
     if(mode==='wrong-retry')assert.equal((result.stdout.match(/WARN:Incorrect confirmation\. Please type DELETE in uppercase\./g)||[]).length,6,result.stdout);
     if(mode==='keep')assert(Date.now()-started>=5000,'interactive summary closed too early');
     const cancelled=['cancel','wrong'].includes(mode);
-    for(const tool of owned) assert.equal(fs.existsSync(tool.path),cancelled,mode+' '+tool.id);
+    for(const tool of owned) {
+      if(mode==='select-drop-chats'&&tool.id==='miktex') assert(fs.existsSync(tool.path),mode+' should keep unchecked miktex');
+      else assert.equal(fs.existsSync(tool.path),cancelled,mode+' '+tool.id);
+    }
     assert.equal(fs.readFileSync(external,'utf8'),'independent');
     assert.deepEqual(fs.readdirSync(temp).filter(name=>name.startsWith('vezquill-uninstall-')),[]);
-    assert.equal(fs.existsSync(path.join(root,'Vezquill Setup.cmd')),cancelled,mode);
+    assert.equal(fs.existsSync(path.join(root,'Vezquill Setup.cmd')),cancelled||mode==='select-drop-chats',mode);
     for(const saved of [path.join(projects,'saved.tex'),path.join(chats,'saved.json')])
-      assert.equal(fs.existsSync(saved),cancelled||mode==='keep',mode);
-    if(mode==='erase'||mode==='wrong-retry')assert(!fs.existsSync(app),result.stdout+result.stderr);
+      if(mode==='select-drop-chats'&&saved.endsWith('saved.json')) assert(!fs.existsSync(saved),mode);
+      else assert.equal(fs.existsSync(saved),cancelled||mode==='keep'||mode==='select-drop-chats',mode);
+    if(mode==='erase'||mode==='wrong-retry'||mode==='unrelated')assert(!fs.existsSync(app),result.stdout+result.stderr);
     if(mode==='locked') {
       for(let i=0;i<40 && fs.existsSync(app);i++)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200);
       assert(!fs.existsSync(app),'Locked folder remained after terminal exit: '+result.stdout+result.stderr);
     }
-    if(mode==='unrelated')assert.equal(fs.readFileSync(path.join(root,'public/vendor/tex-demo/LICENSE'),'utf8'),'user content');
-    if(mode==='unrelated')assert.equal(fs.readFileSync(path.join(root,'notes.txt'),'utf8'),'untouched');
+    if(mode==='keep'||mode==='select-drop-chats'){
+      if(mode==='keep') assert(!fs.existsSync(path.join(root,'scripts/__pycache__')),'keep should remove scripts/__pycache__');
+      assert.equal(fs.readFileSync(path.join(root,'notes.txt'),'utf8'),'keep user note');
+      assert.equal(fs.readFileSync(path.join(root,'vezquill-settings.json'),'utf8'),'{"theme":"obsidian"}');
+    }
     console.log('PASS Windows uninstall',mode);
   }
+  // Verify selective __pycache__ cleanup refuses a symlinked/junctioned folder without touching its target.
+  const symOutside=path.join(temp,'sym-outside');
+  fs.mkdirSync(symOutside,{recursive:true});
+  fs.writeFileSync(path.join(symOutside,'outside.txt'),'do-not-delete');
+  const symRoot=path.join(temp,'sym-root');
+  fs.mkdirSync(path.join(symRoot,'scripts'),{recursive:true});
+  fs.symlinkSync(symOutside,path.join(symRoot,'scripts','__pycache__'),'junction');
+  require('../scripts/maintenance/removal-menu.cjs').cleanLegacyBuild(symRoot);
+  assert.equal(fs.readFileSync(path.join(symOutside,'outside.txt'),'utf8'),'do-not-delete');
+  console.log('PASS symlink refusal for scripts/__pycache__');
 } finally {
   fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
 }

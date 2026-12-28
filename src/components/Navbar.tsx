@@ -24,8 +24,6 @@ import {
   SlidersHorizontal,
   Power,
   Settings,
-  PanelLeftClose,
-  PanelLeftOpen,
   Columns2,
   FileCode2,
   Maximize2,
@@ -106,8 +104,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   canStopServer = false,
   onStopServer,
   onOpenGlobalSettings,
-  sidebarOpen = false,
-  onToggleSidebar,
   layout = 'split',
   onChangeLayout,
   fullscreen = false,
@@ -149,21 +145,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <div className="vq-topbar-wrap select-none">
       <header className="workspace-topbar">
-        {/* Left: Sidebar toggle, Wordmark & Project selector */}
+        {/* Left: Wordmark & Project selector (Explorer toggle lives permanently beside EditorTabs) */}
         <div className="vq-nav-left">
-          {onToggleSidebar && (
-            <button
-              type="button"
-              className="vq-nav-icon-btn vq-sidebar-toggle-btn"
-              onClick={onToggleSidebar}
-              title="Toggle sidebar (Ctrl + B)"
-              aria-label="Toggle sidebar"
-              aria-expanded={sidebarOpen}
-            >
-              {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-            </button>
-          )}
-
           <Link
             className="dashboard-brand-link"
             href="/"
@@ -417,137 +400,141 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="vq-btn-label">Templates</span>
           </button>
 
-          <details
-            className="tools-menu"
-            ref={toolsMenu}
-            onToggle={e => setToolsOpen(e.currentTarget.open)}
-          >
-            <summary aria-label="Tools" aria-expanded={toolsOpen} title="Tools & actions">
-              <span className="vq-tools-label">Tools</span>
-              <ChevronDown size={12} />
-            </summary>
-            <div
-              className="tools-menu-panel"
-              onClick={e => {
-                if ((e.target as HTMLElement).closest('button')) {
-                  e.currentTarget.closest('details')?.removeAttribute('open');
-                  setToolsOpen(false);
-                }
-              }}
-            >
-              <div className="tools-menu-group-label">Project</div>
-              <button type="button" onClick={onOpenBuildSettings}>
-                <SlidersHorizontal size={14} />
-                <span>Project &amp; build settings</span>
-              </button>
-              {onOpenGlobalSettings && (
-                <button type="button" onClick={onOpenGlobalSettings}>
-                  <Settings size={14} />
-                  <span>Global settings</span>
-                </button>
-              )}
-              <button type="button" onClick={onOpenCommands}>
-                <Search size={14} />
-                <span>Commands &amp; project search</span>
-              </button>
-              <button type="button" onClick={onExportZip}>
-                <Download size={14} />
-                <span>Export project ZIP</span>
+          <div className="vq-mob-r1-actions">
+            <div className="vq-mob-r1-capsule">
+              <details
+                className="tools-menu"
+                ref={toolsMenu}
+                onToggle={e => setToolsOpen(e.currentTarget.open)}
+              >
+                <summary aria-label="Tools" aria-expanded={toolsOpen} title="Tools & actions">
+                  <span className="vq-tools-label">Tools</span>
+                  <ChevronDown size={12} />
+                </summary>
+                <div
+                  className="tools-menu-panel"
+                  onClick={e => {
+                    if ((e.target as HTMLElement).closest('button')) {
+                      e.currentTarget.closest('details')?.removeAttribute('open');
+                      setToolsOpen(false);
+                    }
+                  }}
+                >
+                  <div className="tools-menu-group-label">Project</div>
+                  <button type="button" onClick={onOpenBuildSettings}>
+                    <SlidersHorizontal size={14} />
+                    <span>Project &amp; build settings</span>
+                  </button>
+                  {onOpenGlobalSettings && (
+                    <button type="button" onClick={onOpenGlobalSettings}>
+                      <Settings size={14} />
+                      <span>Global settings</span>
+                    </button>
+                  )}
+                  <button type="button" onClick={onOpenCommands}>
+                    <Search size={14} />
+                    <span>Commands &amp; project search</span>
+                  </button>
+                  <button type="button" onClick={onExportZip}>
+                    <Download size={14} />
+                    <span>Export project ZIP</span>
+                  </button>
+
+                  <div className="tools-menu-divider" />
+                  <div className="tools-menu-group-label">Writing &amp; insert</div>
+                  <button type="button" onClick={onOpenPaperTools}>
+                    <BookCheck size={14} />
+                    <span>Paper tools</span>
+                  </button>
+                  <button type="button" onClick={onOpenJournal}>
+                    <FileText size={14} />
+                    <span>Journal templates &amp; submission check</span>
+                  </button>
+                  <button type="button" onClick={onOpenTableGen}>
+                    <Table size={14} />
+                    <span>Table generator</span>
+                  </button>
+                  <button type="button" onClick={() => onOpenVisualEditor('equation')}>
+                    <Sigma size={14} />
+                    <span>Visual equation &amp; matrix editor</span>
+                  </button>
+                  <button type="button" onClick={() => onOpenVisualEditor('table')}>
+                    <Table size={14} />
+                    <span>Edit table at cursor</span>
+                  </button>
+                  <button type="button" onClick={() => onOpenVisualEditor('figure')}>
+                    <FileText size={14} />
+                    <span>Edit figure at cursor</span>
+                  </button>
+                  <button type="button" onClick={onOpenSymbols}>
+                    <Sigma size={14} />
+                    <span>Symbols &amp; circuits</span>
+                  </button>
+                  <button type="button" onClick={onOpenWordCount}>
+                    <BarChart3 size={14} />
+                    <span>Word &amp; equation count</span>
+                  </button>
+
+                  <div className="tools-menu-divider" />
+                  <div className="tools-menu-group-label">System</div>
+                  <button type="button" onClick={onOpenVezquillSetup}>
+                    <Cpu size={14} />
+                    <span>Vezquill setup &amp; engine checks</span>
+                  </button>
+
+                  <div className="tools-menu-divider" />
+                  <div className="tools-menu-group-label">Caution</div>
+                  <button type="button" className="is-danger" onClick={onResetDefault}>
+                    <RotateCcw size={14} />
+                    <span>Reset welcome document</span>
+                  </button>
+                  {canStopServer && onStopServer && (
+                    <button type="button" className="is-danger" onClick={() => void onStopServer()}>
+                      <Power size={14} />
+                      <span>Stop server</span>
+                    </button>
+                  )}
+                </div>
+              </details>
+
+              <button
+                type="button"
+                onClick={onOpenSnapshots}
+                className="vq-nav-icon-btn vq-history-btn"
+                title="Snapshots & Version Rollback"
+                aria-label="Version history"
+              >
+                <History size={15} />
               </button>
 
-              <div className="tools-menu-divider" />
-              <div className="tools-menu-group-label">Writing &amp; insert</div>
-              <button type="button" onClick={onOpenPaperTools}>
-                <BookCheck size={14} />
-                <span>Paper tools</span>
-              </button>
-              <button type="button" onClick={onOpenJournal}>
-                <FileText size={14} />
-                <span>Journal templates &amp; submission check</span>
-              </button>
-              <button type="button" onClick={onOpenTableGen}>
-                <Table size={14} />
-                <span>Table generator</span>
-              </button>
-              <button type="button" onClick={() => onOpenVisualEditor('equation')}>
-                <Sigma size={14} />
-                <span>Visual equation &amp; matrix editor</span>
-              </button>
-              <button type="button" onClick={() => onOpenVisualEditor('table')}>
-                <Table size={14} />
-                <span>Edit table at cursor</span>
-              </button>
-              <button type="button" onClick={() => onOpenVisualEditor('figure')}>
-                <FileText size={14} />
-                <span>Edit figure at cursor</span>
-              </button>
-              <button type="button" onClick={onOpenSymbols}>
-                <Sigma size={14} />
-                <span>Symbols &amp; circuits</span>
-              </button>
-              <button type="button" onClick={onOpenWordCount}>
-                <BarChart3 size={14} />
-                <span>Word &amp; equation count</span>
-              </button>
-
-              <div className="tools-menu-divider" />
-              <div className="tools-menu-group-label">System</div>
-              <button type="button" onClick={onOpenVezquillSetup}>
-                <Cpu size={14} />
-                <span>Vezquill setup &amp; engine checks</span>
-              </button>
-
-              <div className="tools-menu-divider" />
-              <div className="tools-menu-group-label">Caution</div>
-              <button type="button" className="is-danger" onClick={onResetDefault}>
-                <RotateCcw size={14} />
-                <span>Reset welcome document</span>
-              </button>
-              {canStopServer && onStopServer && (
-                <button type="button" className="is-danger" onClick={() => void onStopServer()}>
-                  <Power size={14} />
-                  <span>Stop server</span>
+              {onToggleFullscreen && (
+                <button
+                  type="button"
+                  onClick={onToggleFullscreen}
+                  className="vq-nav-icon-btn vq-fullscreen-btn"
+                  aria-label={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+                  aria-pressed={fullscreen}
+                  title={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+                >
+                  {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                 </button>
               )}
             </div>
-          </details>
 
-          <button
-            type="button"
-            onClick={onOpenSnapshots}
-            className="vq-nav-icon-btn vq-history-btn"
-            title="Snapshots & Version Rollback"
-            aria-label="Version history"
-          >
-            <History size={15} />
-          </button>
-
-          {onToggleFullscreen && (
+            {/* AI Assistant Button */}
             <button
               type="button"
-              onClick={onToggleFullscreen}
-              className="vq-nav-icon-btn vq-fullscreen-btn"
-              aria-label={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
-              aria-pressed={fullscreen}
-              title={fullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+              onClick={onOpenAI}
+              aria-expanded={aiOpen}
+              aria-controls="vezquill-assist-panel"
+              aria-label="Vezquill Assist"
+              title="Toggle Vezquill Assist"
+              className="assistant-launch-button"
             >
-              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <Mascot size={22} />
+              <span className="vq-btn-label">Vezquill Assist</span>
             </button>
-          )}
-
-          {/* AI Assistant Button */}
-          <button
-            type="button"
-            onClick={onOpenAI}
-            aria-expanded={aiOpen}
-            aria-controls="vezquill-assist-panel"
-            aria-label="Vezquill Assist"
-            title="Toggle Vezquill Assist"
-            className="assistant-launch-button"
-          >
-            <Mascot size={22} />
-            <span className="vq-btn-label">Vezquill Assist</span>
-          </button>
+          </div>
         </div>
       </header>
     </div>

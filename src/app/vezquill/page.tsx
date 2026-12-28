@@ -23,6 +23,8 @@ import {
   AlignLeft,
   WrapText,
   History,
+  PanelLeftOpen,
+  PanelLeftClose,
 } from 'lucide-react';
 import { FluidPillTrack } from '@/components/FluidPill';
 
@@ -1403,6 +1405,15 @@ export default function WorkspacePage() {
               >
                 <Search size={14} />
               </button>
+              <button
+                type="button"
+                className="btn-icon vq-explorer-close-btn"
+                aria-label="Close Explorer"
+                title="Close Explorer"
+                onClick={toggleSidebar}
+              >
+                <X size={14} />
+              </button>
             </div>
             <FluidPillTrack
               id="workbench-sidebar-tabs"
@@ -1497,8 +1508,18 @@ export default function WorkspacePage() {
         <section
           className="source-pane" aria-label="Source editor"
         >
-          {/* Editor Tab Bar */}
-          <div className="source-tabbar glass-panel flex items-center justify-between px-3 py-1.5 border-b border-white/5 z-10">
+          {/* Editor Tab Bar — Explorer toggle permanently left of file chips, zero wrapper div */}
+          <div className="source-tabbar glass-panel flex items-center gap-1.5 px-3 py-1.5 border-b border-white/5 z-10">
+            <button
+              type="button"
+              className="btn-icon vq-editor-sidebar-toggle"
+              onClick={toggleSidebar}
+              aria-label="Toggle sidebar"
+              aria-expanded={sidebarOpen}
+              title="Toggle sidebar (Ctrl + B)"
+            >
+              {sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+            </button>
             <EditorTabs
               tabs={tabs}
               activeFile={activeFile}
@@ -1511,7 +1532,7 @@ export default function WorkspacePage() {
               multiFileTabs={editorPrefs.multiFileTabs}
             />
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 ml-auto shrink-0">
               {focus && (
                 <button
                   type="button"

@@ -1719,7 +1719,7 @@
     gap: 7px;
   }
   .top-right {
-    gap: 5px;
+    gap: 6px;
     margin-left: auto;
   }
   .engine-chip {
@@ -1730,16 +1730,6 @@
   .top-right .icon-btn {
     width: 32px;
     height: 32px;
-  }
-  .top-right .dash-docs-btn {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border-radius: 999px;
-    flex-shrink: 0;
-  }
-  .top-right .dash-docs-label {
-    display: none;
   }
   .scope-bar {
     order: 3;
@@ -1761,12 +1751,13 @@
     text-align: center;
   }
   .dash-controls {
-    width: 100%;
+    justify-content: flex-end;
     flex-wrap: nowrap;
   }
   .local-home .search-box {
-    flex: 1 1 auto;
-    width: auto;
+    flex: 0 1 260px;
+    width: 260px;
+    max-width: 260px;
     min-width: 0;
   }
   .view-toggle {
@@ -1792,6 +1783,29 @@
 @media (max-width: 540px) {
   .brand-tag {
     display: none;
+  }
+  .top-right {
+    gap: 5px;
+  }
+  .top-right .dash-docs-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .top-right .dash-docs-label {
+    display: none;
+  }
+  .dash-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .local-home .search-box {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
   }
 }
 

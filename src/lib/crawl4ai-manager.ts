@@ -175,6 +175,7 @@ function sanitizedSubprocessEnv(dir: string): NodeJS.ProcessEnv {
     UV_NO_CONFIG: '1',
     PLAYWRIGHT_BROWSERS_PATH: paths.browsersDir,
     PYTHONUTF8: '1',
+    PYTHONDONTWRITEBYTECODE: '1',
   });
 }
 
@@ -689,7 +690,7 @@ export async function startPrivateBridge(explicitToken?: string): Promise<{ endp
   const env = sanitizedSubprocessEnv(dir);
   env.VEZQUILL_CRAWL_TOKEN = token;
 
-  const child = spawn(paths.venvPython, [bridgeScript, '--port', '8769'], {
+  const child = spawn(paths.venvPython, ['-B', bridgeScript, '--port', '8769'], {
     cwd: dir,
     env,
     detached: true,

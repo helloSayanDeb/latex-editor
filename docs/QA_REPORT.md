@@ -1,5 +1,17 @@
 # Vezquill verification
 
+## 2.0.11 Build 6 - Windows x64 - 29 December 2026
+
+Production build (`30/30` routes), TypeScript (`npx tsc --noEmit`), ESLint (`0` errors, `0` warnings), PowerShell `bootstrap.ps1` syntax check, and `backdrop-filter` declaration ordering check (`0` inverted pairs) passed cleanly. Three pre-existing `::backdrop`/overlay rules (`src/app/build8.css:53`, `src/app/premium.css:65`, `src/app/workspace.css:92`) remain unprefixed with `-webkit-backdrop-filter`.
+
+- Verified on isolated `127.0.0.1:2304` with Playwright geometry assertions and visual screenshot inspection across `360×800`, `375×892`, `415×892`, `450×892`, `616×892`, `664×892`, `768×1024`, `796×892`, and `1440×900`:
+  - **Dashboard & tablet breakpoints:** `360×800` phone shows the compact circle **Documents** icon, full-width **Search papers**, and centered dock; `768×1024` tablet keeps the full **Documents** pill and caps **Search papers** at `260px`.
+  - **Workbench mobile header & Explorer toggle:** `375×892` and `616×892` render mirrored `128px` right-column capsules (`[Tools ▾ | History | Fullscreen]` + Assist above Compile + `[Code | Split | PDF]`), unclipped `14px`-inset logo, `18px` outer radius, and aligned **Project** & **Search** pills; the **Explorer** toggle sits permanently left of `main.tex` across all widths while preserving Build 5's compact `main.tex` chip (`27.6px` high, `6px` radius, visually confirmed at `1440×900`; the script's `chipR === '999px'` check was outdated).
+  - **Explorer glass, Problems & Snapshots:** Mobile Explorer drawer restores `rgba(18, 19, 25, 0.68)` translucent glass, `0px` inner seam, and `explorer-panel-enter` slide-in animation; **Problems** popover at `415×892` and `450×892` uses a single-row header with icon-only **Compile details** and `18px` horizontal inset inside the PDF pane; **Project Snapshots** at `375×892` keeps `Compare`, icon-only `Restore`, and `Trash` side-by-side on Row 1.
+  - **Finder (`Documents`) macOS dots & tablet columns:** Below `600px`, hamburger and duplicate `×` icons are replaced by macOS dots (Red = close Documents, Green = open Library sidebar, Yellow = collapse Library sidebar); `664×892` and `796×892` keep the sidebar visible and hide secondary columns so **Modified** dates and `⋯` actions never clip.
+- `tests/removal-menu-tests.cjs` passed all 10 assertions (`shortcuts`, `cancel`, `wrong`, `wrong-retry`, `keep`, `select-drop-chats`, `erase`, `unrelated`, `locked`, and symlink refusal for `scripts/__pycache__`), verifying selective uninstall, total-wipe standard removal, receipt retention when keeping a managed tool, and `PYTHONDONTWRITEBYTECODE=1` / `-B` bytecode suppression.
+- Native macOS, Linux, and Windows ARM64 installs were not tested in this run.
+
 ## 2.0.11 Build 5 - Windows x64 - 28 December 2026
 
 Production build (30/30 routes), TypeScript (`npx tsc --noEmit`), ESLint (`0` errors, `0` warnings), and `BAD_BF=0` stylesheet ordering check (including pre-existing `src/app/theme.css:44` fix) passed cleanly.

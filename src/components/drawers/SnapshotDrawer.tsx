@@ -252,11 +252,12 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
                   <button className="btn-secondary text-[11px]" onClick={() => setComparing(snap)} aria-label={`Compare ${snap.name}`}>Compare</button>
                   <button
                     onClick={() => handleRestore(snap)}
-                    className="btn-secondary text-[11px] px-2 py-1 text-emerald-400 hover:text-emerald-300"
+                    className="btn-secondary snapshot-restore-btn text-[11px] px-2 py-1 text-emerald-400 hover:text-emerald-300"
+                    aria-label={`Restore ${snap.name}`}
                     title="Rollback to this snapshot"
                   >
                     <RotateCcw size={12} />
-                    <span>Restore</span>
+                    <span className="snapshot-restore-label">Restore</span>
                   </button>
                   <button
                     onClick={() => handleDelete(snap.id)}

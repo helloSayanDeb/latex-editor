@@ -143,6 +143,8 @@ async function resolveSettingsMode(root,data,{interactive=true,defaultChangedMod
 }
 async function removeInstallation(root,data,options={}){
  const settingsMode=options?.settingsMode??'strict';
+ const selected=options?.selected?new Set(options.selected):null;
+ const wants=key=>!selected||selected.has(key);
  if(!['strict','keep','overwrite'].includes(settingsMode))throw new Error('Invalid settings restore mode: '+settingsMode);
  // Pre-flight settings check BEFORE removing any compiler, cache, shortcut, or build artifact.
  const settingsStatus=installSettings.inspectSettings(root,data);
@@ -152,24 +154,31 @@ async function removeInstallation(root,data,options={}){
  const failures=[];
  const attempt=async(label,action)=>{try{await action();}catch(error){failures.push(label+': '+error.message);}};
  const entries=ledger.read(root).components;
- if(process.platform==='darwin'){
-  await attempt('Mac application',()=>require('./installer/mac-launcher.cjs').removeMacLauncher(root));
- }
- if(process.platform==='win32'&&(fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))||
-    (ledger.read(root).sourceManifestHash && fs.existsSync(path.join(root,'Vezquill Setup.cmd'))))){
-  await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
+ if(wants('shortcuts')){
+  if(process.platform==='darwin'){
+   await attempt('Mac application',()=>require('./installer/mac-launcher.cjs').removeMacLauncher(root));
+  }
+  if(process.platform==='win32'&&(fs.existsSync(path.join(root,'.vezquill-shortcuts.json'))||
+     (ledger.read(root).sourceManifestHash && fs.existsSync(path.join(root,'Vezquill Setup.cmd'))))){
+   await attempt('Windows shortcuts',()=>core.run(PS_BIN,['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'setup-shortcut.ps1'),'-Root',root,'-Remove']));
+  }
  }
  for(const item of entries.filter(item=>compilerIds.includes(item.id)||item.id==='npm-cache'||item.id==='crawl4ai')){
+  if(!wants('component:'+item.id))continue;
   await attempt(item.id,()=>removeComponent(root,item));
  }
- if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>spinTask('Restoring workspace build outputs...',async()=>require('./workspace-install.cjs').restore(root),{successMessage:'Removed workspace build outputs'}));
- else await logInfo('No ownership record for build outputs. Legacy or untracked files are retained.');
- await attempt('settings',()=>installSettings.restore(root,data,{mode:settingsMode}));
- removeServerLog(data);
+ if(wants('generated')){
+  if(ledger.read(root).outputs)await attempt('workspace build outputs',()=>spinTask('Restoring workspace build outputs...',async()=>require('./workspace-install.cjs').restore(root),{successMessage:'Removed workspace build outputs'}));
+  else await logInfo('No ownership record for build outputs. Legacy or untracked files are retained.');
+  removeServerLog(data);
+ }
+ if(selected===null||wants('settings')){
+  await attempt('settings',()=>installSettings.restore(root,data,{mode:settingsMode}));
+ }
  if(failures.length)throw new Error(failures.join('\n'));
  const runtime=entries.find(item=>item.id==='node');
- if(runtime)await removeComponent(root,runtime);
- if(entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
+ if(runtime&&wants('component:node'))await removeComponent(root,runtime);
+ if(wants('source')&&wants('generated')&&entries.some(item=>item.id==='workspace'))ledger.forget(root,'workspace');
 }
 function parseSettingsModeArg(argv){
  const flag=argv.find(arg=>arg.startsWith('--settings-mode='));

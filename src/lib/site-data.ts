@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 5',
   'v2.0.11 · Build 4',
   'v2.0.11 · Build 3',
   'v2.0.11 · Build 2',
@@ -663,8 +664,19 @@ export const ENGINE_OPTIONS = [
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: currentRelease,
-    date: 'Dec 28, 2026',
+    date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Refined dashboard tablet vs phone breakpoints: tablets (541px–860px, e.g. iPad Mini) now keep the full Documents pill and cap Search papers at 260px, while phones (<=540px) use the compact circle Documents icon and full-width Search.',
+      'Redesigned the <=620px /vezquill header with Apple-aligned mirrored capsule geometry (18px outer radius, 14px left logo breathing room, full-width aligned project & search pills, and matching 128px right-column rows: Tools/History/Fullscreen + Assist mirroring Compile + Editor/Split/PDF), moved the Explorer toggle permanently beside main.tex across all devices (restoring the compact pill file chips), and inset the Problems popover inside the PDF pane with balanced left/right margins.',
+      'Kept the Problems popover header on a single clean row below 480px by swapping "Compile details" to a compact icon button, kept Project Snapshots row actions (Compare, icon-only Restore, delete) side-by-side on row 1 on mobile, restored Explorer translucent glass opacity with seamless inner rounded corners, and added a matching left-to-right slide-in animation.',
+      'Replaced mobile Finder (<600px) hamburger/duplicate × controls with macOS-style dots (Red = close, Green = open Library sidebar, Yellow = close Library sidebar), and kept Finder sidebar visible on 600px–960px tablets while hiding secondary Items/Size/Kind columns so Date and ⋯ actions never clip.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 5',
+    date: 'Dec 28, 2026',
+    badge: 'Released',
     items: [
       'Framed Zen focus mode cleanly inside Floating Glass Islands gutters instead of clipping rounded corners against viewport edges, fixed Problems popover header wrapping so Compile details stays neatly inside its pill, and wrapped Project Snapshots actions onto a clean second row on narrow phones.',
       'Made mobile Explorer and Vezquill Assist overlays mutually exclusive below 1040px so they never overlap, gave the mobile Explorer drawer an opaque obsidian glass surface with rounded clipping so Git no longer washes out over white PDF pages, and rearranged the compact <=620px workbench header to align Sidebar toggle under the logo, expand Search across the center, and place Compile beside the view switcher.',

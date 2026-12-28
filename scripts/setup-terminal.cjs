@@ -635,8 +635,41 @@ async function logInfo(msg){
  console.log(`${muted(sym('●','•'))}  ${clean(msg)}`);
 }
 
+async function chooseMany(title,options,initialValues=[]){
+ const clack=await loadClack();
+ if(clack&&process.stdin.isTTY&&process.stdout.isTTY){
+  const result=await clack.prompts.multiselect({
+   message:clean(title),
+   options:options.map(option=>({
+    value:option.value,
+    label:clean(option.label),
+    hint:option.hint?clean(option.hint):undefined,
+   })),
+   initialValues,
+   required:false,
+  });
+  if(clack.prompts.isCancel(result)){
+   clack.prompts.cancel('Setup cancelled.');
+   const err=new Error('Setup cancelled.');
+   err.clackCancelled=true;
+   throw err;
+  }
+  return result;
+ }
+ console.log(clean(title));
+ options.forEach((option,index)=>console.log(`  ${index+1}. ${clean(option.label)}${initialValues.includes(option.value)?' [keep]':''}${option.hint?' ('+clean(option.hint)+')':''}`));
+ const raw=await question('Enter numbers to keep separated by commas (blank = keep none): ',{placeholder:options.map((_,i)=>i+1).join(','),silentCancel:true});
+ if(raw===null){const err=new Error('Setup cancelled.');err.clackCancelled=true;throw err;}
+ const picked=new Set();
+ for(const part of String(raw).split(',').map(s=>s.trim()).filter(Boolean)){
+  const n=Number(part);
+  if(Number.isInteger(n)&&n>=1&&n<=options.length)picked.add(options[n-1].value);
+ }
+ return [...picked];
+}
+
 module.exports={
- choose,question,pressEnter,confirmChoice,amber,accent,muted,successText,warnText,errorText,bold,
+ choose,chooseMany,question,pressEnter,confirmChoice,amber,accent,muted,successText,warnText,errorText,bold,
  frame,printBanner,renderHeader,spinTask,progressTask,logTask,showNote,showOutro,
  logStep,logSuccess,logWarn,logError,logInfo,hasClack,loadClack,isUnicode,
 };
