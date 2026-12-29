@@ -1,4 +1,14 @@
-import { PREFERENCES_CHANGE_EVENT } from './preferences';
+import { PREFERENCES_CHANGE_EVENT, readPreference } from './preferences';
+import {
+  DEFAULT_AI_STORED_PREFERENCES,
+  migrateAIConfig,
+  sanitizeAIProfiles,
+  serializeAIConfigForStorage,
+  type AIProvider,
+  type AIProviderProfile,
+  type AIStoredPreferences,
+  type MigratedAIConfigResult,
+} from './ai-config';
 
 export { PREFERENCES_CHANGE_EVENT } from './preferences';
 export {
@@ -39,6 +49,10 @@ export const CUSTOM_CURSOR_EVENT = 'vezquill_custom_cursor';
 
 export const WORKBENCH_LAYOUT_STORAGE_KEY = 'vezquill_workbench_layout';
 export const WORKBENCH_LAYOUT_EVENT = 'vezquill_workbench_layout';
+
+export const AI_CONFIG_STORAGE_KEY = 'vezquill_ai_config';
+export const AI_PROFILES_STORAGE_KEY = 'vezquill_ai_profiles';
+export const AI_CONFIG_EVENT = 'vezquill:ai-config-updated';
 
 export const DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES: EditorProductivityPreferences = {
   mathPreviewMode: 'auto',
@@ -322,4 +336,123 @@ export function writeWorkbenchLayout(mode: WorkbenchLayoutMode): WorkbenchLayout
 
 export function subscribeWorkbenchLayout(cb: (mode: WorkbenchLayoutMode) => void): () => void {
   return subscribeKey(WORKBENCH_LAYOUT_EVENT, readWorkbenchLayout, cb);
+}
+
+function resolveStorage(): Storage | null {
+  if (typeof window !== 'undefined') {
+    return typeof window.localStorage !== 'undefined' ? window.localStorage : null;
+  }
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  return desc && 'value' in desc && desc.value && typeof (desc.value as Storage).getItem === 'function'
+    ? (desc.value as Storage)
+    : null;
+}
+
+export function readStoredAIConfig(): MigratedAIConfigResult {
+  const storage = resolveStorage();
+  if (!storage) {
+    return {
+      preferences: { ...DEFAULT_AI_STORED_PREFERENCES },
+      sessionApiKey: '',
+      migrated: false,
+      strippedPlaintextSecret: false,
+    };
+  }
+  try {
+    const raw = readPreference(AI_CONFIG_STORAGE_KEY);
+    if (!raw) {
+      return {
+        preferences: { ...DEFAULT_AI_STORED_PREFERENCES },
+        sessionApiKey: '',
+        migrated: false,
+        strippedPlaintextSecret: false,
+      };
+    }
+    const result = migrateAIConfig(raw);
+    if (result.migrated) {
+      try {
+        storage.setItem(AI_CONFIG_STORAGE_KEY, serializeAIConfigForStorage(result.preferences));
+      } catch {
+        // Ignore storage quota or disabled storage errors.
+      }
+    }
+    return result;
+  } catch {
+    return {
+      preferences: { ...DEFAULT_AI_STORED_PREFERENCES },
+      sessionApiKey: '',
+      migrated: false,
+      strippedPlaintextSecret: false,
+    };
+  }
+}
+
+export function readStoredAIProfiles(): Partial<Record<AIProvider, AIProviderProfile>> {
+  const storage = resolveStorage();
+  if (!storage) return {};
+  try {
+    const raw = readPreference(AI_PROFILES_STORAGE_KEY);
+    const sanitized = sanitizeAIProfiles(raw);
+    const serialized = JSON.stringify(sanitized);
+    if (raw !== serialized && raw !== null) {
+      try {
+        storage.setItem(AI_PROFILES_STORAGE_KEY, serialized);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    return sanitized;
+  } catch {
+    return {};
+  }
+}
+
+export function writeStoredAIConfig(
+  next: Partial<AIStoredPreferences>
+): AIStoredPreferences {
+  const { preferences: current } = readStoredAIConfig();
+  const merged = migrateAIConfig({ ...current, ...next, schemaVersion: 2 }).preferences;
+  const storage = resolveStorage();
+  if (storage) {
+    try {
+      storage.setItem(AI_CONFIG_STORAGE_KEY, serializeAIConfigForStorage(merged));
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+  dispatchPreferenceEvents(AI_CONFIG_EVENT, merged);
+  return merged;
+}
+
+export function resetStoredAIConfigDefaults(): AIStoredPreferences {
+  const defaults: AIStoredPreferences = { ...DEFAULT_AI_STORED_PREFERENCES };
+  const storage = resolveStorage();
+  if (storage) {
+    try {
+      storage.setItem(AI_CONFIG_STORAGE_KEY, serializeAIConfigForStorage(defaults));
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+  dispatchPreferenceEvents(AI_CONFIG_EVENT, defaults);
+  return defaults;
+}
+
+/**
+ * Runs non-destructive preference migration across AI config, AI profiles, productivity,
+ * and layout keys while preserving model selection, accent palette, existing chats, and layout.
+ */
+export function migrateWorkspacePreferences(): {
+  ai: MigratedAIConfigResult;
+  profiles: Partial<Record<AIProvider, AIProviderProfile>>;
+  productivity: EditorProductivityPreferences;
+  workbenchLayout: WorkbenchLayoutMode;
+  chatHistoryEnabled: boolean;
+} {
+  const ai = readStoredAIConfig();
+  const profiles = readStoredAIProfiles();
+  const productivity = readEditorProductivityPreferences();
+  const workbenchLayout = readWorkbenchLayout();
+  const chatHistoryEnabled = readAiChatHistoryEnabled();
+  return { ai, profiles, productivity, workbenchLayout, chatHistoryEnabled };
 }

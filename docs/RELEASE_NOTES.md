@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 11 adds bounded full-content reading (up to 250,000 characters), model-aware context budgeting, an adaptive parallel research worker queue, expandable progress/cancellation controls, and a multi-section long-document writing pipeline.
+Vezquill 2.0.11 Build 12 reorganizes **Settings → AI Assistant & History** into seven clear groups with collapsed advanced options, provider-accurate controls, masked credentials, safe legacy preference migration, and the final verification matrix across 48 configurations and 12 viewports.
 
-## What's new in Build 11
+## What's new in Build 12
 
-- **Bounded extraction & context budgets:** Removes 10K/4.5K cuts, strips boilerplate while preserving formulas/tables/source offsets, indexes sections, reports partial coverage honestly, and adapts chunking to loaded model context (skipping chunking when complete input fits).
-- **Adaptive worker queue & progress UI:** Supports **Auto**, **Sequential (1)**, **Balanced (up to 3)**, and **Maximum (up to 4)** with pressure backoff, cloud budgets, recursive merging, cancellation of active and queued work, expandable progress/failure summaries, and zero intermediate clutter in chat history.
-- **Long-document writing pipeline:** Builds an outline, drafts sections against a shared citation registry, reconciles duplicate citations, and validates assembled LaTeX before preview.
+- **Grouped AI Settings:** Organizes settings into **Provider & Models**, **Generation**, **Source & Context**, **Web Research**, **Performance**, **Writing**, and **Privacy & Storage** with advanced options collapsed and managed installation deferred to a later phase.
+- **Clarity & privacy:** Displays only supported controls for the selected provider, keeps credentials masked, explains local inference vs external search, saved vs temporary threads, scope overrides, model limits, and cloud token costs.
+- **Migration & recovery:** Safely migrates older preferences while keeping model choice, accent palette, chats, and layout; guarantees per-message overrides do not alter saved defaults; adds a recovery/reset path.
+
+## Highlights from Builds 1–11
+
+- **Build 11:** Bounded full-content reading (up to 250K chars), model-aware context budgeting, adaptive parallel research workers (`Auto / Sequential / Balanced / Maximum`), expandable progress/cancel UI, and long-document writing pipeline.
 
 ## Highlights from Builds 1–10
 

@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 11)
+## What's new in 2.0.11 (Build 12)
 
-- **Full-content reading & context budgets.** Replaces the 10,000-char extraction and 4,500-char prompt cuts with bounded extraction (up to 250,000 chars), repeated navigation stripping, formula/table preservation, section offset indexing, and explicit partial-coverage reporting. Estimates usable context from loaded model metadata (reserving instructions, question, history, output, and safety margin) and skips chunking whenever full input fits.
-- **Adaptive parallel research queue.** Adds **Auto**, **Sequential (1)**, **Balanced (up to 3)**, and **Maximum (up to 4)** worker modes via a shared bounded queue separate from user-job guards, honoring runtime capacity, memory, active chats, cloud budgets, and pressure backoff. Sends structured passage findings with source IDs, recursively merges safely, keeps intermediate notes out of chat history, and shows expandable progress with **Cancel**.
-- **Long-document writing pipeline.** Adds **Long document pipeline (outline + shared citations)** inside collapsible Write options to generate outlines, draft sections with a shared citation registry, reconcile duplicates, and validate assembled LaTeX before preview.
+- **Grouped AI Settings with sane defaults.** Organizes **Settings → AI Assistant & History** into **Provider & Models**, **Generation**, **Source & Context**, **Web Research**, **Performance**, **Writing**, and **Privacy & Storage**, keeping advanced options collapsed so users can start writing right away. Managed AI runtime installation stays deferred to a later phase.
+- **Provider-accurate controls & clear disclosures.** Shows only controls supported by the active provider, masks credentials, and explains local inference, external searches, saved vs temporary conversations, scope overrides, model limits, and cloud token costs.
+- **Safe migration & non-mutating overrides.** Migrates older preferences safely while preserving model selection, all 9 accent palettes, existing chats, and layout; ensures per-message overrides never silently alter defaults; and documents recovery/reset paths.
+
+## Highlights from 2.0.11 (Builds 1–11)
+
+- **Build 11:** Bounded full-content reading (up to 250,000 chars), model-aware context budgeting, adaptive parallel worker queue (**Auto / Sequential / Balanced / Maximum**), expandable progress & cancellation UI, and the multi-section long-document writing pipeline.
 
 ## Highlights from 2.0.11 (Builds 1–10)
 

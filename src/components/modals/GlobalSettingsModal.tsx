@@ -8,10 +8,14 @@ import {
   Cpu,
   Eye,
   EyeOff,
+  FileText,
+  Gauge,
+  Globe,
   HardDrive,
-  History,
   MousePointerClick,
+  PenLine,
   RotateCcw,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Trash2,
@@ -27,7 +31,24 @@ import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
 import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
-import { isSourceSharing, type SourceSharing } from '@/lib/ai-privacy';
+import {
+  AI_PROVIDER_CAPABILITIES,
+  DEFAULT_AI_STORED_PREFERENCES,
+  type AIContextBudgetMode,
+  type AIMode,
+  type AIParallelResearchMode,
+  type AIProviderProfile,
+  type AISourceSharingDefault,
+  type AIWriteKind,
+  type AIWriteLength,
+  type AIWriteScope,
+  defaultModelForProvider,
+  isLocalAIProvider,
+  migrateAIConfig,
+  normalizeTemperature,
+  sanitizeAIProfiles,
+  serializeAIConfigForStorage,
+} from '@/lib/ai-config';
 import {
   type AIConfig,
   DEFAULT_AI_TIMEOUT_SECONDS,
@@ -140,14 +161,6 @@ export interface GlobalSettingsModalProps {
   onStorageChanged?: () => void;
 }
 
-type ProviderProfile = {
-  apiKey?: string;
-  encryptedKey?: string;
-  baseUrl?: string;
-  modelName?: string;
-  timeoutSeconds?: number;
-};
-
 type SystemSnapshot = {
   settings?: {
     defaultEngine?: ProjectMetadata['engine'];
@@ -182,10 +195,52 @@ const TIMEOUT_PRESETS = [
 ];
 
 const SOURCE_SHARING_OPTIONS = [
-  { value: 'auto', label: 'Automatic', detail: 'Active selection in Ask; selection or active document in Edit' },
+  { value: 'auto', label: 'Auto (recommended)', detail: 'Use selection when highlighted, or active file only when Edit needs it' },
   { value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' },
-  { value: 'selection', label: 'Selection', detail: 'Selected text in the active editor' },
+  { value: 'selection', label: 'Selection', detail: 'Selected text or the last valid edit range' },
   { value: 'document', label: 'Active document', detail: 'Share the active file; never other project files' },
+];
+
+const DEFAULT_MODE_OPTIONS: { value: AIMode; label: string; detail: string }[] = [
+  { value: 'ask', label: 'Ask', detail: 'Explain, diagnose, and give examples without editing files' },
+  { value: 'write', label: 'Write', detail: 'Draft sections, equations, diagrams, or full papers' },
+  { value: 'edit', label: 'Edit source', detail: 'Propose focused inline diffs for your approval' },
+];
+
+const PARALLEL_MODE_OPTIONS: { value: AIParallelResearchMode; label: string; detail: string }[] = [
+  { value: 'auto', label: 'Auto', detail: 'Adapts worker concurrency with rate-limit backoff' },
+  { value: 'sequential', label: 'Sequential (1)', detail: 'One source/chunk at a time for low-memory setups' },
+  { value: 'balanced', label: 'Balanced (≤3)', detail: 'Up to 3 parallel workers with backoff' },
+  { value: 'maximum', label: 'Maximum (≤4)', detail: 'Up to 4 parallel workers when resources allow' },
+];
+
+const CONTEXT_BUDGET_OPTIONS: { value: AIContextBudgetMode; label: string; detail: string }[] = [
+  { value: 'auto', label: 'Auto (model limit)', detail: 'Use loaded model metadata with conservative fallback' },
+  { value: 'compact', label: 'Compact', detail: 'Smaller chunks for fast local inference or lower token cost' },
+  { value: 'standard', label: 'Standard', detail: 'Balanced chunk size with overlap' },
+  { value: 'large', label: 'Large', detail: 'Larger context windows on high-memory models' },
+];
+
+const WRITE_KIND_OPTIONS: { value: AIWriteKind; label: string; detail: string }[] = [
+  { value: 'article', label: 'Article', detail: 'Structured academic or technical article' },
+  { value: 'paper', label: 'Paper', detail: 'Full research paper with abstract and references' },
+  { value: 'section', label: 'Section', detail: 'Focused section or subsection draft' },
+  { value: 'equation', label: 'Equation', detail: 'Derivations and amsmath formulations' },
+  { value: 'diagram', label: 'Diagram', detail: 'TikZ / CircuiTikZ vector figures' },
+  { value: 'report', label: 'Report', detail: 'Technical or lab report structure' },
+  { value: 'slides', label: 'Slides', detail: 'Beamer presentation frames' },
+  { value: 'custom', label: 'Custom', detail: 'Follow prompt format instructions' },
+];
+
+const WRITE_SCOPE_OPTIONS: { value: AIWriteScope; label: string }[] = [
+  { value: 'body', label: 'Body only' },
+  { value: 'full', label: 'Full document' },
+];
+
+const WRITE_LENGTH_OPTIONS: { value: AIWriteLength; label: string }[] = [
+  { value: 'short', label: 'Short' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'long', label: 'Long' },
 ];
 
 const CONTEXT_ZONE_META: Record<ContextMenuZone, { label: string; detail: string }> = {
@@ -218,9 +273,6 @@ const CONTEXT_ZONE_META: Record<ContextMenuZone, { label: string; detail: string
     detail: 'Cut, copy, paste, and select all inside text fields and textareas.',
   },
 };
-
-const defaultModelFor = (provider: AIConfig['provider']) =>
-  provider === 'gemini' ? 'gemini-3.8-flash' : provider === 'openai' ? 'gpt-4o-mini' : '';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -288,9 +340,43 @@ export function GlobalSettingsModal({
   const [masterPass, setMasterPass] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [modelName, setModelName] = useState('gemini-3.8-flash');
+  const [defaultMode, setDefaultMode] = useState<AIMode>(DEFAULT_AI_STORED_PREFERENCES.defaultMode);
+  const [temperature, setTemperature] = useState<number>(DEFAULT_AI_STORED_PREFERENCES.temperature);
+  const [followUpSuggestions, setFollowUpSuggestions] = useState<boolean>(
+    DEFAULT_AI_STORED_PREFERENCES.followUpSuggestions
+  );
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
-  const [defaultSourceSharing, setDefaultSourceSharing] = useState<SourceSharing>('auto');
+  const [defaultSourceSharing, setDefaultSourceSharing] = useState<AISourceSharingDefault>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultSourceSharing
+  );
+  const [includeHistoryByDefault, setIncludeHistoryByDefault] = useState<boolean>(
+    DEFAULT_AI_STORED_PREFERENCES.includeHistoryByDefault
+  );
+  const [confirmScopeExpansion, setConfirmScopeExpansion] = useState<boolean>(
+    DEFAULT_AI_STORED_PREFERENCES.confirmScopeExpansion
+  );
+  const [defaultWebResearch, setDefaultWebResearch] = useState<boolean>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultWebResearch
+  );
+  const [parallelResearchMode, setParallelResearchMode] = useState<AIParallelResearchMode>(
+    DEFAULT_AI_STORED_PREFERENCES.parallelResearchMode
+  );
+  const [contextBudgetMode, setContextBudgetMode] = useState<AIContextBudgetMode>(
+    DEFAULT_AI_STORED_PREFERENCES.contextBudgetMode
+  );
+  const [defaultWriteKind, setDefaultWriteKind] = useState<AIWriteKind>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultWriteKind
+  );
+  const [defaultWriteScope, setDefaultWriteScope] = useState<AIWriteScope>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultWriteScope
+  );
+  const [defaultWriteLength, setDefaultWriteLength] = useState<AIWriteLength>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultWriteLength
+  );
+  const [defaultBibtexSeparate, setDefaultBibtexSeparate] = useState<boolean>(
+    DEFAULT_AI_STORED_PREFERENCES.defaultBibtexSeparate
+  );
   const [crawlerEndpoint, setCrawlerEndpoint] = useState('');
   const [crawlerToken, setCrawlerToken] = useState('');
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState('');
@@ -314,10 +400,11 @@ export function GlobalSettingsModal({
     return () => controller.abort();
   }, [open, activeTab, crawlGuideOpen]);
   const [aiSaving, setAiSaving] = useState(false);
-  const profilesRef = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
+  const profilesRef = useRef<Partial<Record<AIConfig['provider'], AIProviderProfile>>>({});
 
   // Local model discovery state
-  const isLocal = provider === 'lmstudio' || provider === 'ollama';
+  const isLocal = isLocalAIProvider(provider);
+  const providerCaps = AI_PROVIDER_CAPABILITIES[provider];
   const [localModelsList, setLocalModelsList] = useState<string[]>([]);
   const [localModelDetails, setLocalModelDetails] = useState<AIModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -356,88 +443,75 @@ export function GlobalSettingsModal({
 
   const loadAiPreferences = useCallback(() => {
     try {
-      const parsedProfiles = JSON.parse(readPreference('vezquill_ai_profiles') || '{}') as Partial<
-        Record<AIConfig['provider'], ProviderProfile>
-      >;
+      const parsedProfiles = sanitizeAIProfiles(readPreference('vezquill_ai_profiles'));
       profilesRef.current = parsedProfiles;
       // Strip any legacy plaintext apiKey from localStorage immediately.
-      localStorage.setItem(
-        'vezquill_ai_profiles',
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(parsedProfiles).map(([name, profile]) => [
-              name,
-              {
-                encryptedKey: profile?.encryptedKey || '',
-                baseUrl: profile?.baseUrl || '',
-                modelName: profile?.modelName || '',
-                ...(profile?.timeoutSeconds !== undefined
-                  ? { timeoutSeconds: normalizeAITimeout(profile.timeoutSeconds) }
-                  : {}),
-              },
-            ])
-          )
-        )
-      );
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(parsedProfiles));
 
       const savedConfig = readPreference('vezquill_ai_config');
       if (savedConfig) {
-        const parsed = JSON.parse(savedConfig) as {
-          provider?: string;
-          encryptedKey?: string;
-          apiKey?: string;
-          baseUrl?: string;
-          modelName?: string;
-          timeoutSeconds?: unknown;
-          defaultSourceSharing?: unknown;
-          crawlerEndpoint?: unknown;
-          encryptedCrawlerToken?: unknown;
-        };
-        const savedProvider: AIConfig['provider'] = PROVIDER_OPTIONS.some(o => o.value === parsed.provider)
-          ? (parsed.provider as AIConfig['provider'])
-          : 'gemini';
-        setProvider(savedProvider);
-        const local = savedProvider === 'lmstudio' || savedProvider === 'ollama';
-        setEncryptedKey(!local && parsed.encryptedKey ? parsed.encryptedKey : '');
-        if (!local && parsed.apiKey) {
-          setApiKey(parsed.apiKey);
-          delete parsed.apiKey;
-          localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
+        const { preferences: prefs, sessionApiKey, migrated, strippedPlaintextSecret } = migrateAIConfig(savedConfig);
+        if (migrated) {
+          localStorage.setItem('vezquill_ai_config', serializeAIConfigForStorage(prefs));
+        }
+        setProvider(prefs.provider);
+        const local = isLocalAIProvider(prefs.provider);
+        setEncryptedKey(!local && prefs.encryptedKey ? prefs.encryptedKey : '');
+        if (!local && sessionApiKey) {
+          setApiKey(sessionApiKey);
           setAiMessage('Your previously stored key is now session-only. Set a master password to save it encrypted.');
         } else {
           setApiKey('');
         }
-        setBaseUrl(parsed.baseUrl || '');
-        const normalized =
-          parsed.timeoutSeconds !== undefined
-            ? normalizeAITimeout(parsed.timeoutSeconds)
-            : DEFAULT_AI_TIMEOUT_SECONDS;
-        setTimeoutSeconds(normalized);
-        setTimeoutInput(String(normalized));
-        const savedModel =
-          parsed.modelName === 'gemini-1.5-flash' && savedProvider === 'gemini'
-            ? defaultModelFor('gemini')
-            : parsed.modelName || defaultModelFor(savedProvider);
-        setModelName(savedModel);
-        setDefaultSourceSharing(isSourceSharing(parsed.defaultSourceSharing) ? parsed.defaultSourceSharing : 'auto');
+        if (strippedPlaintextSecret && local) {
+          setAiMessage('Migrated local provider configuration safely (cloud keys removed).');
+        }
+        setBaseUrl(prefs.baseUrl);
+        setModelName(prefs.modelName);
+        setDefaultMode(prefs.defaultMode);
+        setTemperature(prefs.temperature);
+        setFollowUpSuggestions(prefs.followUpSuggestions);
+        setTimeoutSeconds(prefs.timeoutSeconds);
+        setTimeoutInput(String(prefs.timeoutSeconds));
+        setDefaultSourceSharing(prefs.defaultSourceSharing);
+        setIncludeHistoryByDefault(prefs.includeHistoryByDefault);
+        setConfirmScopeExpansion(prefs.confirmScopeExpansion);
+        setDefaultWebResearch(prefs.defaultWebResearch);
+        setParallelResearchMode(prefs.parallelResearchMode);
+        setContextBudgetMode(prefs.contextBudgetMode);
+        setDefaultWriteKind(prefs.defaultWriteKind);
+        setDefaultWriteScope(prefs.defaultWriteScope);
+        setDefaultWriteLength(prefs.defaultWriteLength);
+        setDefaultBibtexSeparate(prefs.defaultBibtexSeparate);
+
         const sessionCrawler = getSessionCrawlerConfig();
-        const resolvedCrawlerEndpoint =
-          typeof parsed.crawlerEndpoint === 'string' && parsed.crawlerEndpoint.trim()
-            ? parsed.crawlerEndpoint.trim()
-            : sessionCrawler.endpoint;
+        const resolvedCrawlerEndpoint = prefs.crawlerEndpoint || sessionCrawler.endpoint;
         setCrawlerEndpoint(resolvedCrawlerEndpoint);
         setCrawlerToken(sessionCrawler.token);
         savedCrawlerRef.current = { endpoint: resolvedCrawlerEndpoint, token: sessionCrawler.token };
-        setEncryptedCrawlerToken(typeof parsed.encryptedCrawlerToken === 'string' ? parsed.encryptedCrawlerToken : '');
+        setEncryptedCrawlerToken(prefs.encryptedCrawlerToken);
         setSessionCrawlerConfig({ endpoint: resolvedCrawlerEndpoint });
-        profilesRef.current[savedProvider] = {
-          encryptedKey: !local && parsed.encryptedKey ? parsed.encryptedKey : '',
-          baseUrl: parsed.baseUrl || '',
-          modelName: savedModel,
-          timeoutSeconds: normalized,
+        profilesRef.current[prefs.provider] = {
+          encryptedKey: !local && prefs.encryptedKey ? prefs.encryptedKey : '',
+          baseUrl: prefs.baseUrl,
+          modelName: prefs.modelName,
+          timeoutSeconds: prefs.timeoutSeconds,
         };
       } else {
         const sessionCrawler = getSessionCrawlerConfig();
+        setDefaultMode(DEFAULT_AI_STORED_PREFERENCES.defaultMode);
+        setTemperature(DEFAULT_AI_STORED_PREFERENCES.temperature);
+        setFollowUpSuggestions(DEFAULT_AI_STORED_PREFERENCES.followUpSuggestions);
+        setDefaultSourceSharing(DEFAULT_AI_STORED_PREFERENCES.defaultSourceSharing);
+        setIncludeHistoryByDefault(DEFAULT_AI_STORED_PREFERENCES.includeHistoryByDefault);
+        setConfirmScopeExpansion(DEFAULT_AI_STORED_PREFERENCES.confirmScopeExpansion);
+        setDefaultWebResearch(DEFAULT_AI_STORED_PREFERENCES.defaultWebResearch);
+        setParallelResearchMode(DEFAULT_AI_STORED_PREFERENCES.parallelResearchMode);
+        setContextBudgetMode(DEFAULT_AI_STORED_PREFERENCES.contextBudgetMode);
+        setDefaultWriteKind(DEFAULT_AI_STORED_PREFERENCES.defaultWriteKind);
+        setDefaultWriteScope(DEFAULT_AI_STORED_PREFERENCES.defaultWriteScope);
+        setDefaultWriteLength(DEFAULT_AI_STORED_PREFERENCES.defaultWriteLength);
+        setDefaultBibtexSeparate(DEFAULT_AI_STORED_PREFERENCES.defaultBibtexSeparate);
         setCrawlerEndpoint(sessionCrawler.endpoint);
         setCrawlerToken(sessionCrawler.token);
         savedCrawlerRef.current = { endpoint: sessionCrawler.endpoint, token: sessionCrawler.token };
@@ -568,44 +642,45 @@ export function GlobalSettingsModal({
       setSessionCrawlerConfig({ endpoint: trimmedEndpoint, token: resolvedCrawlerToken });
       savedCrawlerRef.current = { endpoint: trimmedEndpoint, token: resolvedCrawlerToken };
 
+      const normalizedTemp = normalizeTemperature(temperature);
+      const effectiveBaseUrl = provider === 'gemini' ? '' : baseUrl.trim();
+      const storedPrefs = {
+        schemaVersion: 2 as const,
+        provider,
+        encryptedKey: cipher,
+        baseUrl: effectiveBaseUrl,
+        modelName,
+        defaultMode,
+        temperature: normalizedTemp,
+        timeoutSeconds: normalizedTimeout,
+        followUpSuggestions,
+        defaultSourceSharing,
+        includeHistoryByDefault,
+        confirmScopeExpansion,
+        defaultWebResearch,
+        crawlerEndpoint: trimmedEndpoint,
+        encryptedCrawlerToken: crawlerCipher,
+        parallelResearchMode,
+        contextBudgetMode,
+        defaultWriteKind,
+        defaultWriteScope,
+        defaultWriteLength,
+        defaultBibtexSeparate,
+      };
+
       // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
-      localStorage.setItem(
-        'vezquill_ai_config',
-        JSON.stringify({
-          provider,
-          encryptedKey: cipher,
-          baseUrl,
-          modelName,
-          timeoutSeconds: normalizedTimeout,
-          defaultSourceSharing,
-          ...(trimmedEndpoint ? { crawlerEndpoint: trimmedEndpoint } : {}),
-          ...(crawlerCipher ? { encryptedCrawlerToken: crawlerCipher } : {}),
-        })
-      );
+      localStorage.setItem('vezquill_ai_config', serializeAIConfigForStorage(storedPrefs));
       profilesRef.current[provider] = {
         apiKey: isLocal ? '' : apiKey,
         encryptedKey: cipher,
-        baseUrl,
+        baseUrl: effectiveBaseUrl,
         modelName,
         timeoutSeconds: normalizedTimeout,
       };
-      localStorage.setItem(
-        'vezquill_ai_profiles',
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(profilesRef.current).map(([name, profile]) => [
-              name,
-              {
-                encryptedKey: profile?.encryptedKey || '',
-                baseUrl: profile?.baseUrl || '',
-                modelName: profile?.modelName || '',
-                timeoutSeconds: profile?.timeoutSeconds ?? normalizedTimeout,
-              },
-            ])
-          )
-        )
-      );
+      localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizeAIProfiles(profilesRef.current)));
 
+      setBaseUrl(effectiveBaseUrl);
+      setTemperature(normalizedTemp);
       setEncryptedKey(cipher);
       setEncryptedCrawlerToken(crawlerCipher);
       if (resolvedCrawlerToken) setCrawlerToken(resolvedCrawlerToken);
@@ -620,10 +695,22 @@ export function GlobalSettingsModal({
         new CustomEvent('vezquill:ai-config-updated', {
           detail: {
             provider,
-            baseUrl,
+            baseUrl: effectiveBaseUrl,
             modelName,
+            defaultMode,
+            temperature: normalizedTemp,
             timeoutSeconds: normalizedTimeout,
+            followUpSuggestions,
             defaultSourceSharing,
+            includeHistoryByDefault,
+            confirmScopeExpansion,
+            defaultWebResearch,
+            parallelResearchMode,
+            contextBudgetMode,
+            defaultWriteKind,
+            defaultWriteScope,
+            defaultWriteLength,
+            defaultBibtexSeparate,
             crawlerEndpoint: trimmedEndpoint,
           },
         })
@@ -681,19 +768,25 @@ export function GlobalSettingsModal({
 
   const handleProviderChange = (value: string) => {
     const next = value as AIConfig['provider'];
-    profilesRef.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
+    profilesRef.current[provider] = {
+      apiKey,
+      encryptedKey,
+      baseUrl: provider === 'gemini' ? '' : baseUrl,
+      modelName,
+      timeoutSeconds,
+    };
     const profile = profilesRef.current[next] || {};
-    const nextIsLocal = next === 'lmstudio' || next === 'ollama';
+    const nextIsLocal = isLocalAIProvider(next);
     setProvider(next);
     setMasterPass('');
     setAiMessage('');
     setApiKey(nextIsLocal ? '' : profile.apiKey || '');
     setEncryptedKey(nextIsLocal ? '' : profile.encryptedKey || '');
-    setBaseUrl(profile.baseUrl || '');
+    setBaseUrl(next === 'gemini' ? '' : profile.baseUrl || '');
     setModelName(
       next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
-        ? defaultModelFor(next)
-        : profile.modelName || defaultModelFor(next)
+        ? defaultModelForProvider(next)
+        : profile.modelName || defaultModelForProvider(next)
     );
     const normalized = normalizeAITimeout(profile.timeoutSeconds);
     setTimeoutSeconds(normalized);
@@ -701,6 +794,26 @@ export function GlobalSettingsModal({
     setLocalModelsList([]);
     setModelsError('');
     setAiDirty(true);
+  };
+
+  const handleResetAiDefaults = () => {
+    setDefaultMode(DEFAULT_AI_STORED_PREFERENCES.defaultMode);
+    setTemperature(DEFAULT_AI_STORED_PREFERENCES.temperature);
+    setFollowUpSuggestions(DEFAULT_AI_STORED_PREFERENCES.followUpSuggestions);
+    setTimeoutSeconds(DEFAULT_AI_STORED_PREFERENCES.timeoutSeconds);
+    setTimeoutInput(String(DEFAULT_AI_STORED_PREFERENCES.timeoutSeconds));
+    setDefaultSourceSharing(DEFAULT_AI_STORED_PREFERENCES.defaultSourceSharing);
+    setIncludeHistoryByDefault(DEFAULT_AI_STORED_PREFERENCES.includeHistoryByDefault);
+    setConfirmScopeExpansion(DEFAULT_AI_STORED_PREFERENCES.confirmScopeExpansion);
+    setDefaultWebResearch(DEFAULT_AI_STORED_PREFERENCES.defaultWebResearch);
+    setParallelResearchMode(DEFAULT_AI_STORED_PREFERENCES.parallelResearchMode);
+    setContextBudgetMode(DEFAULT_AI_STORED_PREFERENCES.contextBudgetMode);
+    setDefaultWriteKind(DEFAULT_AI_STORED_PREFERENCES.defaultWriteKind);
+    setDefaultWriteScope(DEFAULT_AI_STORED_PREFERENCES.defaultWriteScope);
+    setDefaultWriteLength(DEFAULT_AI_STORED_PREFERENCES.defaultWriteLength);
+    setDefaultBibtexSeparate(DEFAULT_AI_STORED_PREFERENCES.defaultBibtexSeparate);
+    setAiDirty(true);
+    setAiMessage('AI defaults restored in form. Click Save AI Settings to apply (saved chats, accent, and layout stay intact).');
   };
 
   const handleTestCrawler = async () => {
@@ -1020,13 +1133,17 @@ export function GlobalSettingsModal({
 
             {activeTab === 'ai' && (
               <>
-                <div className="gs-section">
+                <section className="gs-section" aria-labelledby="gs-ai-provider-heading">
                   <div className="gs-section-head">
                     <div>
-                      <h3>AI Provider &amp; Credentials</h3>
+                      <h3 id="gs-ai-provider-heading" className="gs-section-title">
+                        <Sparkles size={16} aria-hidden="true" />
+                        <span>Provider &amp; Models</span>
+                      </h3>
                       <p>
-                        Plaintext API keys are never stored in browser storage. Enter a master password to store keys
-                        encrypted locally.
+                        Choose an on-device server for offline local inference or connect a cloud API key. Managed AI
+                        runtime installation and hardware model downloads are deferred to a later phase; connect an
+                        already-installed LM Studio or Ollama server here.
                       </p>
                     </div>
                   </div>
@@ -1038,305 +1155,90 @@ export function GlobalSettingsModal({
                     onChange={handleProviderChange}
                   />
 
-                      {!isLocal && (
-                        <label className="gs-field">
-                          <span className="gs-field-label">API Key</span>
-                          <input
-                            type="password"
-                            autoComplete="off"
-                            className="input-dark"
-                            placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : 'Enter API Key...'}
-                            value={apiKey}
-                            onChange={e => { setApiKey(e.target.value); setAiDirty(true); }}
-                          />
-                        </label>
-                      )}
+                  <div className="gs-info-strip" role="note">
+                    <span>{providerCaps.costSummary}</span>
+                  </div>
 
-                      {(provider === 'ollama' || provider === 'lmstudio' || provider === 'openai') && (
+                  {providerCaps.supportsApiKey && (
+                    <label className="gs-field">
+                      <span className="gs-field-label">API Key (masked)</span>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        className="input-dark"
+                        placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : 'Enter API Key...'}
+                        value={apiKey}
+                        onChange={e => { setApiKey(e.target.value); setAiDirty(true); }}
+                      />
+                    </label>
+                  )}
+
+                  {isLocal ? (
+                    <div className="local-model-settings">
+                      <Dropdown
+                        label="Local model"
+                        value={modelName}
+                        options={localModelsList.map(model => {
+                          const detail = localModelDetails.find(item => item.id === model);
+                          return {
+                            value: model,
+                            label: detail?.label || model,
+                            capability: detail?.vision || 'unknown',
+                            detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
+                          };
+                        })}
+                        onChange={val => { setModelName(val); setAiDirty(true); }}
+                        disabled={modelsLoading || !localModelsList.length}
+                        placeholder={modelsLoading ? 'Detecting models…' : localModelsList.length ? 'Choose a model' : 'No models detected'}
+                      />
+                      <div className="local-model-status">
+                        <span role="status">
+                          {modelsLoading
+                            ? 'Connecting to your local server…'
+                            : modelsError ||
+                              `${localModelsList.length} chat ${localModelsList.length === 1 ? 'model' : 'models'} detected`}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setRefreshModelsTick(v => v + 1)}
+                          disabled={modelsLoading}
+                        >
+                          Refresh
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="gs-field">
+                      <span className="gs-field-label">Model Name</span>
+                      <input
+                        type="text"
+                        className="input-dark"
+                        placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini'}
+                        value={modelName}
+                        onChange={e => { setModelName(e.target.value); setAiDirty(true); }}
+                      />
+                    </label>
+                  )}
+
+                  <details className="gs-advanced">
+                    <summary>Advanced provider &amp; credential options</summary>
+                    <div className="gs-advanced-body">
+                      {providerCaps.supportsBaseUrl && (
                         <label className="gs-field">
                           <span className="gs-field-label">Base URL / Endpoint</span>
                           <input
                             type="text"
                             className="input-dark"
-                            placeholder={
-                              provider === 'ollama'
-                                ? 'http://localhost:11434'
-                                : provider === 'lmstudio'
-                                ? 'http://localhost:1234/v1'
-                                : 'https://api.openai.com/v1'
-                            }
+                            placeholder={providerCaps.defaultBaseUrl}
                             value={baseUrl}
                             onChange={e => { setBaseUrl(e.target.value); setAiDirty(true); }}
                           />
                         </label>
                       )}
 
-                      {isLocal ? (
-                        <div className="local-model-settings">
-                          <Dropdown
-                            label="Local model"
-                            value={modelName}
-                            options={localModelsList.map(model => {
-                              const detail = localModelDetails.find(item => item.id === model);
-                              return {
-                                value: model,
-                                label: detail?.label || model,
-                                capability: detail?.vision || 'unknown',
-                                detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
-                              };
-                            })}
-                            onChange={val => { setModelName(val); setAiDirty(true); }}
-                            disabled={modelsLoading || !localModelsList.length}
-                            placeholder={modelsLoading ? 'Detecting models…' : localModelsList.length ? 'Choose a model' : 'No models detected'}
-                          />
-                          <div className="local-model-status">
-                            <span role="status">
-                              {modelsLoading
-                                ? 'Connecting to your local server…'
-                                : modelsError ||
-                                  `${localModelsList.length} chat ${localModelsList.length === 1 ? 'model' : 'models'} detected`}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              onClick={() => setRefreshModelsTick(v => v + 1)}
-                              disabled={modelsLoading}
-                            >
-                              Refresh
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <label className="gs-field">
-                          <span className="gs-field-label">Model Name</span>
-                          <input
-                            type="text"
-                            className="input-dark"
-                            placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini'}
-                            value={modelName}
-                            onChange={e => { setModelName(e.target.value); setAiDirty(true); }}
-                          />
-                        </label>
-                      )}
-
-                      <div className="assist-timeout-settings">
-                        <div className="gs-row-between">
-                          <span className="gs-field-label">Request timeout</span>
-                          <span className="gs-help">{formatAITimeout(timeoutSeconds)}</span>
-                        </div>
-                        <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
-                          {TIMEOUT_PRESETS.map(preset => (
-                            <button
-                              key={preset.value}
-                              type="button"
-                              className="assist-timeout-preset"
-                              aria-pressed={timeoutSeconds === preset.value}
-                              onClick={() => {
-                                setTimeoutSeconds(preset.value);
-                                setTimeoutInput(String(preset.value));
-                                setAiDirty(true);
-                              }}
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="gs-field">
-                          <span className="gs-help">Custom seconds (30–3600, or 0 for no limit)</span>
-                          <NumberStepper
-                            ariaLabel="Request timeout in seconds"
-                            min={0}
-                            max={3600}
-                            step={30}
-                            inputStep={1}
-                            defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
-                            value={timeoutInput}
-                            inputClassName="input-dark"
-                            onChange={raw => {
-                              setTimeoutInput(raw);
-                              setAiDirty(true);
-                              if (raw.trim() === '') return;
-                              const val = Number(raw);
-                              if (Number.isFinite(val) && val >= 0) {
-                                setTimeoutSeconds(Math.min(3600, Math.round(val)));
-                              }
-                            }}
-                            onBlur={() => {
-                              const normalized = normalizeAITimeout(
-                                timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
-                              );
-                              setTimeoutSeconds(normalized);
-                              setTimeoutInput(String(normalized));
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <Dropdown
-                        label="Default source context"
-                        value={defaultSourceSharing}
-                        options={SOURCE_SHARING_OPTIONS}
-                        onChange={val => { setDefaultSourceSharing(val as SourceSharing); setAiDirty(true); }}
-                      />
-
-                      <div className="gs-subsection">
-                        <div className="gs-subsection-head">
-                          <div>
-                            <span className="gs-field-label">Crawl4AI Web Research Bridge (Optional)</span>
-                            <p className="gs-help">
-                              Enables opt-in web search &amp; page retrieval for local models (Ollama / LM Studio) and Local Paper Review.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => setCrawlGuideOpen(true)}
-                          >
-                            <BookOpen size={14} aria-hidden="true" />
-                            Crawl4AI setup guide
-                          </button>
-                        </div>
-
-                        <label className="gs-field">
-                          <span className="gs-field-label">Crawler bridge endpoint</span>
-                          <input
-                            type="text"
-                            className="input-dark"
-                            placeholder="http://127.0.0.1:8769"
-                            value={crawlerEndpoint}
-                            onChange={e => {
-                              setCrawlerEndpoint(e.target.value);
-                              setSessionCrawlerConfig({ endpoint: e.target.value.trim() });
-                              setAiDirty(true);
-                            }}
-                          />
-                        </label>
-
-                        <div className="gs-field">
-                          <label htmlFor="gs-crawler-token" className="gs-field-label">Crawler access token</label>
-                          <div className="gs-inline-actions">
-                            <input
-                              id="gs-crawler-token"
-                              type={showCrawlerToken ? 'text' : 'password'}
-                              autoComplete="off"
-                              className="input-dark"
-                              style={{ flex: '1 1 200px', minWidth: 0, fontFamily: 'var(--font-mono, monospace)' }}
-                              placeholder={
-                                encryptedCrawlerToken
-                                  ? 'Encrypted token saved — enter new token to replace'
-                                  : 'VEZQUILL_CRAWL_TOKEN or CRAWL4AI_API_TOKEN (24+ chars)'
-                              }
-                              value={crawlerToken}
-                              onChange={e => {
-                                setCrawlerToken(e.target.value);
-                                setSessionCrawlerConfig({ token: e.target.value.trim() });
-                                setAiDirty(true);
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="btn-icon shrink-0"
-                              aria-label={showCrawlerToken ? 'Hide crawler token' : 'Show crawler token'}
-                              title={showCrawlerToken ? 'Hide token' : 'Show token'}
-                              onClick={() => setShowCrawlerToken(v => !v)}
-                            >
-                              {showCrawlerToken ? <EyeOff size={15} /> : <Eye size={15} />}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-icon shrink-0"
-                              aria-label="Copy crawler token"
-                              title="Copy crawler token"
-                              disabled={!crawlerToken.trim()}
-                              onClick={() => {
-                                if (!crawlerToken.trim()) return;
-                                void navigator.clipboard?.writeText(crawlerToken.trim());
-                                setCopiedCrawlerToken(true);
-                                setTimeout(() => setCopiedCrawlerToken(false), 1800);
-                              }}
-                            >
-                              {copiedCrawlerToken ? <Check size={15} /> : <Copy size={15} />}
-                            </button>
-                            {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) ? (
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                disabled={crawlerRotating}
-                                title="Generate a new token and restart the private Crawl4AI bridge with it"
-                                onClick={() => {
-                                  void (async () => {
-                                    setCrawlerRotating(true);
-                                    setCrawlerCheckStatus('Rotating token & restarting private bridge…');
-                                    try {
-                                      const nextToken = generateCrawlerToken();
-                                      const res = await fetch('/api/crawl4ai', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ action: 'start-bridge', token: nextToken }),
-                                      });
-                                      const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
-                                      if (!res.ok || !data.ok || !data.endpoint || !data.token) {
-                                        throw new Error(data.error || 'Could not restart bridge with the rotated token.');
-                                      }
-                                      setCrawlerEndpoint(data.endpoint);
-                                      setCrawlerToken(data.token);
-                                      setShowCrawlerToken(true);
-                                      setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
-                                      savedCrawlerRef.current = { endpoint: data.endpoint, token: data.token };
-                                      setAiDirty(true);
-                                      setCrawlerCheckStatus('Rotated token and restarted private Crawl4AI bridge.');
-                                    } catch (err) {
-                                      setCrawlerCheckStatus((err as Error).message || 'Could not rotate token.');
-                                    } finally {
-                                      setCrawlerRotating(false);
-                                    }
-                                  })();
-                                }}
-                              >
-                                {crawlerRotating ? 'Rotating…' : 'Rotate & restart bridge'}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
-                                onClick={() => {
-                                  const token = generateCrawlerToken();
-                                  setCrawlerToken(token);
-                                  setShowCrawlerToken(true);
-                                  setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
-                                  setAiDirty(true);
-                                  setCrawlerCheckStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token, then click Test bridge.');
-                                }}
-                              >
-                                Generate token
-                              </button>
-                            )}
-                          </div>
-                          {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) && (
-                            <span className="gs-help">
-                              Managed private bridge on :8769 — rotating automatically restarts the bridge with the new token.
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="gs-inline-actions">
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            disabled={crawlerChecking}
-                            onClick={() => void handleTestCrawler()}
-                          >
-                            {crawlerChecking ? 'Testing bridge…' : 'Test bridge'}
-                          </button>
-                          {crawlerCheckStatus && (
-                            <span className="gs-help" role="status">{crawlerCheckStatus}</span>
-                          )}
-                        </div>
-                      </div>
-
                       <label className="gs-field">
-                        <span className="gs-field-label">Master password</span>
+                        <span className="gs-field-label">Master password (masked)</span>
                         <input
                           type="password"
                           autoComplete="off"
@@ -1350,41 +1252,464 @@ export function GlobalSettingsModal({
                           }
                         />
                         <span className="gs-help">
-                          Never stored. Without a password, secrets stay only in memory and are omitted from browser storage.
+                          Never stored. Without a password, secrets stay only in memory and are omitted from browser
+                          storage.
                         </span>
                       </label>
+                    </div>
+                  </details>
+                </section>
 
-                      {aiMessage && (
-                        <div className="gs-status" role="status">
-                          {aiMessage}
+                <section className="gs-section" aria-labelledby="gs-ai-generation-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-generation-heading" className="gs-section-title">
+                        <Sliders size={16} aria-hidden="true" />
+                        <span>Generation</span>
+                      </h3>
+                      <p>
+                        Set the starting assistant mode and request timeout. Partial answers are preserved if a stream
+                        is stopped or interrupted.
+                      </p>
+                    </div>
+                  </div>
+
+                  <Dropdown
+                    label="Default assistant mode"
+                    value={defaultMode}
+                    options={DEFAULT_MODE_OPTIONS}
+                    onChange={val => { setDefaultMode(val as AIMode); setAiDirty(true); }}
+                  />
+
+                  <div className="assist-timeout-settings">
+                    <div className="gs-row-between">
+                      <span className="gs-field-label">Request timeout</span>
+                      <span className="gs-help">{formatAITimeout(timeoutSeconds)}</span>
+                    </div>
+                    <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
+                      {TIMEOUT_PRESETS.map(preset => (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          className="assist-timeout-preset"
+                          aria-pressed={timeoutSeconds === preset.value}
+                          onClick={() => {
+                            setTimeoutSeconds(preset.value);
+                            setTimeoutInput(String(preset.value));
+                            setAiDirty(true);
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="gs-field">
+                      <span className="gs-help">Custom seconds (30–3600, or 0 for no limit)</span>
+                      <NumberStepper
+                        ariaLabel="Request timeout in seconds"
+                        min={0}
+                        max={3600}
+                        step={30}
+                        inputStep={1}
+                        defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
+                        value={timeoutInput}
+                        inputClassName="input-dark"
+                        onChange={raw => {
+                          setTimeoutInput(raw);
+                          setAiDirty(true);
+                          if (raw.trim() === '') return;
+                          const val = Number(raw);
+                          if (Number.isFinite(val) && val >= 0) {
+                            setTimeoutSeconds(Math.min(3600, Math.round(val)));
+                          }
+                        }}
+                        onBlur={() => {
+                          const normalized = normalizeAITimeout(
+                            timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
+                          );
+                          setTimeoutSeconds(normalized);
+                          setTimeoutInput(String(normalized));
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <details className="gs-advanced">
+                    <summary>Advanced generation options</summary>
+                    <div className="gs-advanced-body">
+                      <div className="gs-field">
+                        <div className="gs-row-between">
+                          <span className="gs-field-label">Sampling temperature</span>
+                          <span className="gs-help">{temperature.toFixed(2)}</span>
                         </div>
-                      )}
+                        <NumberStepper
+                          ariaLabel="Sampling temperature"
+                          min={0}
+                          max={1.5}
+                          step={0.1}
+                          inputStep={0.05}
+                          defaultValue={DEFAULT_AI_STORED_PREFERENCES.temperature}
+                          value={String(temperature)}
+                          inputClassName="input-dark"
+                          onChange={raw => {
+                            const val = Number(raw);
+                            if (Number.isFinite(val)) {
+                              setTemperature(normalizeTemperature(val));
+                              setAiDirty(true);
+                            }
+                          }}
+                        />
+                        <span className="gs-help">
+                          Lower values (0.1–0.3) keep LaTeX syntax and focused edits predictable.
+                        </span>
+                      </div>
 
-                      <div className="gs-actions">
+                      <Checkbox
+                        checked={followUpSuggestions}
+                        onChange={checked => { setFollowUpSuggestions(checked); setAiDirty(true); }}
+                      >
+                        Show up to 3 follow-up suggestion chips after completed responses
+                      </Checkbox>
+                    </div>
+                  </details>
+                </section>
+
+                <section className="gs-section" aria-labelledby="gs-ai-context-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-context-heading" className="gs-section-title">
+                        <FileText size={16} aria-hidden="true" />
+                        <span>Source &amp; Context</span>
+                      </h3>
+                      <p>
+                        Control which document content may be shared by default. Per-message scope overrides and context
+                        chips in Vezquill Assist apply only to that turn or chat and never silently alter these defaults.
+                      </p>
+                    </div>
+                  </div>
+
+                  <Dropdown
+                    label="Default source context"
+                    value={defaultSourceSharing}
+                    options={SOURCE_SHARING_OPTIONS}
+                    onChange={val => { setDefaultSourceSharing(val as AISourceSharingDefault); setAiDirty(true); }}
+                  />
+
+                  <details className="gs-advanced">
+                    <summary>Advanced context &amp; scope override options</summary>
+                    <div className="gs-advanced-body">
+                      <Checkbox
+                        checked={includeHistoryByDefault}
+                        onChange={checked => { setIncludeHistoryByDefault(checked); setAiDirty(true); }}
+                      >
+                        Include recent conversation turns by default
+                      </Checkbox>
+                      <Checkbox
+                        checked={confirmScopeExpansion}
+                        onChange={checked => { setConfirmScopeExpansion(checked); setAiDirty(true); }}
+                      >
+                        Ask confirmation before expanding source scope beyond current selection
+                      </Checkbox>
+                    </div>
+                  </details>
+                </section>
+
+                <section className="gs-section" aria-labelledby="gs-ai-web-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-web-heading" className="gs-section-title">
+                        <Globe size={16} aria-hidden="true" />
+                        <span>Web Research</span>
+                      </h3>
+                      <p>
+                        Web research is opt-in and sends search queries externally—even when using local inference
+                        (LM Studio or Ollama via your loopback Crawl4AI bridge). {providerCaps.webSearchSummary}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setCrawlGuideOpen(true)}
+                    >
+                      <BookOpen size={14} aria-hidden="true" />
+                      Crawl4AI setup guide
+                    </button>
+                  </div>
+
+                  <Checkbox
+                    checked={defaultWebResearch}
+                    onChange={checked => { setDefaultWebResearch(checked); setAiDirty(true); }}
+                  >
+                    Enable Web Research by default for new chats
+                  </Checkbox>
+
+                  <details className="gs-advanced">
+                    <summary>Advanced Crawl4AI bridge configuration</summary>
+                    <div className="gs-advanced-body">
+                      <label className="gs-field">
+                        <span className="gs-field-label">Crawler bridge endpoint</span>
+                        <input
+                          type="text"
+                          className="input-dark"
+                          placeholder="http://127.0.0.1:8769"
+                          value={crawlerEndpoint}
+                          onChange={e => {
+                            setCrawlerEndpoint(e.target.value);
+                            setSessionCrawlerConfig({ endpoint: e.target.value.trim() });
+                            setAiDirty(true);
+                          }}
+                        />
+                      </label>
+
+                      <div className="gs-field">
+                        <label htmlFor="gs-crawler-token" className="gs-field-label">Crawler access token (masked)</label>
+                        <div className="gs-inline-actions">
+                          <input
+                            id="gs-crawler-token"
+                            type={showCrawlerToken ? 'text' : 'password'}
+                            autoComplete="off"
+                            className="input-dark"
+                            style={{ flex: '1 1 200px', minWidth: 0, fontFamily: 'var(--font-mono, monospace)' }}
+                            placeholder={
+                              encryptedCrawlerToken
+                                ? 'Encrypted token saved — enter new token to replace'
+                                : 'VEZQUILL_CRAWL_TOKEN or CRAWL4AI_API_TOKEN (24+ chars)'
+                            }
+                            value={crawlerToken}
+                            onChange={e => {
+                              setCrawlerToken(e.target.value);
+                              setSessionCrawlerConfig({ token: e.target.value.trim() });
+                              setAiDirty(true);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-icon shrink-0"
+                            aria-label={showCrawlerToken ? 'Hide crawler token' : 'Show crawler token'}
+                            title={showCrawlerToken ? 'Hide token' : 'Show token'}
+                            onClick={() => setShowCrawlerToken(v => !v)}
+                          >
+                            {showCrawlerToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon shrink-0"
+                            aria-label="Copy crawler token"
+                            title="Copy crawler token"
+                            disabled={!crawlerToken.trim()}
+                            onClick={() => {
+                              if (!crawlerToken.trim()) return;
+                              void navigator.clipboard?.writeText(crawlerToken.trim());
+                              setCopiedCrawlerToken(true);
+                              setTimeout(() => setCopiedCrawlerToken(false), 1800);
+                            }}
+                          >
+                            {copiedCrawlerToken ? <Check size={15} /> : <Copy size={15} />}
+                          </button>
+                          {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) ? (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={crawlerRotating}
+                              title="Generate a new token and restart the private Crawl4AI bridge with it"
+                              onClick={() => {
+                                void (async () => {
+                                  setCrawlerRotating(true);
+                                  setCrawlerCheckStatus('Rotating token & restarting private bridge…');
+                                  try {
+                                    const nextToken = generateCrawlerToken();
+                                    const res = await fetch('/api/crawl4ai', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ action: 'start-bridge', token: nextToken }),
+                                    });
+                                    const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
+                                    if (!res.ok || !data.ok || !data.endpoint || !data.token) {
+                                      throw new Error(data.error || 'Could not restart bridge with the rotated token.');
+                                    }
+                                    setCrawlerEndpoint(data.endpoint);
+                                    setCrawlerToken(data.token);
+                                    setShowCrawlerToken(true);
+                                    setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
+                                    savedCrawlerRef.current = { endpoint: data.endpoint, token: data.token };
+                                    setAiDirty(true);
+                                    setCrawlerCheckStatus('Rotated token and restarted private Crawl4AI bridge.');
+                                  } catch (err) {
+                                    setCrawlerCheckStatus((err as Error).message || 'Could not rotate token.');
+                                  } finally {
+                                    setCrawlerRotating(false);
+                                  }
+                                })();
+                              }}
+                            >
+                              {crawlerRotating ? 'Rotating…' : 'Rotate & restart bridge'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
+                              onClick={() => {
+                                const token = generateCrawlerToken();
+                                setCrawlerToken(token);
+                                setShowCrawlerToken(true);
+                                setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
+                                setAiDirty(true);
+                                setCrawlerCheckStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token, then click Test bridge.');
+                              }}
+                            >
+                              Generate token
+                            </button>
+                          )}
+                        </div>
+                        {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) && (
+                          <span className="gs-help">
+                            Managed private bridge on :8769 — rotating automatically restarts the bridge with the new token.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="gs-inline-actions">
                         <button
                           type="button"
-                          className="btn-primary"
-                          disabled={aiSaving}
-                          onClick={() => void handleSaveAiSettings()}
+                          className="btn-secondary"
+                          disabled={crawlerChecking}
+                          onClick={() => void handleTestCrawler()}
                         >
-                          {aiSaving ? 'Saving…' : 'Save AI Settings'}
+                          {crawlerChecking ? 'Testing bridge…' : 'Test bridge'}
                         </button>
+                        {crawlerCheckStatus && (
+                          <span className="gs-help" role="status">{crawlerCheckStatus}</span>
+                        )}
                       </div>
                     </div>
+                  </details>
+                </section>
 
-                    <div className="gs-section">
-                      <div className="gs-section-head">
-                        <div>
-                          <h3 className="gs-section-title">
-                            <History size={16} aria-hidden="true" />
-                            <span>Local Chat History</span>
-                          </h3>
-                          <p>
-                            Conversations are stored outside the Vezquill installation and project folders so upgrades,
-                            repairs, and uninstalls keep your chat history intact.
-                          </p>
+                <section className="gs-section" aria-labelledby="gs-ai-perf-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-perf-heading" className="gs-section-title">
+                        <Gauge size={16} aria-hidden="true" />
+                        <span>Performance</span>
+                      </h3>
+                      <p>
+                        Manage model context limits, chunking budgets, and parallel research workers. When a model does
+                        not report its context size, Vezquill uses a conservative fallback to avoid truncation failures.
+                      </p>
+                    </div>
+                  </div>
+
+                  <Dropdown
+                    label="Parallel research workers"
+                    value={parallelResearchMode}
+                    options={PARALLEL_MODE_OPTIONS}
+                    onChange={val => { setParallelResearchMode(val as AIParallelResearchMode); setAiDirty(true); }}
+                  />
+
+                  <details className="gs-advanced">
+                    <summary>Advanced context &amp; model-limit options</summary>
+                    <div className="gs-advanced-body">
+                      <Dropdown
+                        label="Context budget mode"
+                        value={contextBudgetMode}
+                        options={CONTEXT_BUDGET_OPTIONS}
+                        onChange={val => { setContextBudgetMode(val as AIContextBudgetMode); setAiDirty(true); }}
+                      />
+                      <span className="gs-help">
+                        Vision image uploads require a model with verified vision capability; unverified models keep
+                        text-only chat enabled.
+                      </span>
+                    </div>
+                  </details>
+                </section>
+
+                <section className="gs-section" aria-labelledby="gs-ai-writing-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-writing-heading" className="gs-section-title">
+                        <PenLine size={16} aria-hidden="true" />
+                        <span>Writing</span>
+                      </h3>
+                      <p>
+                        Default document structure for Write mode. Changing Write options in the composer applies only
+                        to that conversation.
+                      </p>
+                    </div>
+                  </div>
+
+                  <Dropdown
+                    label="Default document type"
+                    value={defaultWriteKind}
+                    options={WRITE_KIND_OPTIONS}
+                    onChange={val => { setDefaultWriteKind(val as AIWriteKind); setAiDirty(true); }}
+                  />
+
+                  <details className="gs-advanced">
+                    <summary>Advanced writing defaults</summary>
+                    <div className="gs-advanced-body">
+                      <div className="gs-setting-item">
+                        <div className="gs-setting-copy">
+                          <strong>Default draft scope</strong>
+                          <small>Choose whether Write mode drafts document body content or a full preamble + document.</small>
+                        </div>
+                        <div className="gs-segmented" role="group" aria-label="Default draft scope">
+                          {WRITE_SCOPE_OPTIONS.map(opt => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={defaultWriteScope === opt.value}
+                              onClick={() => { setDefaultWriteScope(opt.value); setAiDirty(true); }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
+
+                      <div className="gs-setting-item">
+                        <div className="gs-setting-copy">
+                          <strong>Default draft length</strong>
+                          <small>Target detail level for generated sections and reports.</small>
+                        </div>
+                        <div className="gs-segmented" role="group" aria-label="Default draft length">
+                          {WRITE_LENGTH_OPTIONS.map(opt => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={defaultWriteLength === opt.value}
+                              onClick={() => { setDefaultWriteLength(opt.value); setAiDirty(true); }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <Checkbox
+                        checked={defaultBibtexSeparate}
+                        onChange={checked => { setDefaultBibtexSeparate(checked); setAiDirty(true); }}
+                      >
+                        Prepare separate BibTeX entries by default when citations are included
+                      </Checkbox>
+                    </div>
+                  </details>
+                </section>
+
+                <section className="gs-section" aria-labelledby="gs-ai-privacy-heading">
+                  <div className="gs-section-head">
+                    <div>
+                      <h3 id="gs-ai-privacy-heading" className="gs-section-title">
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        <span>Privacy &amp; Storage</span>
+                      </h3>
+                      <p>
+                        <strong>Saved</strong> conversations are stored locally outside the Vezquill installation and
+                        project folders so updates, repairs, and uninstalls keep your chat history intact.{' '}
+                        <strong>Temporary</strong> threads stay only in this browser tab and are never written to disk.
+                      </p>
+                    </div>
+                  </div>
 
                   <Checkbox checked={chatHistoryEnabled} onChange={handleToggleChatHistory}>
                     Save chat history locally
@@ -1413,6 +1738,45 @@ export function GlobalSettingsModal({
                     >
                       <Trash2 size={14} />
                       {historyClearing ? 'Deleting…' : 'Delete all chat history'}
+                    </button>
+                  </div>
+
+                  <details className="gs-advanced">
+                    <summary>Recovery &amp; preference reset</summary>
+                    <div className="gs-advanced-body">
+                      <p className="gs-help">
+                        Reset AI settings back to stable defaults without touching saved conversations, workspace
+                        accent, or Floating Glass Islands layout.
+                      </p>
+                      <div className="gs-actions">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleResetAiDefaults}
+                        >
+                          <RotateCcw size={14} />
+                          Reset AI defaults
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                </section>
+
+                <div className="gs-ai-save-bar">
+                  {aiMessage && (
+                    <div className="gs-status" role="status">
+                      {aiMessage}
+                    </div>
+                  )}
+
+                  <div className="gs-actions">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={aiSaving}
+                      onClick={() => void handleSaveAiSettings()}
+                    >
+                      {aiSaving ? 'Saving…' : 'Save AI Settings'}
                     </button>
                   </div>
                 </div>

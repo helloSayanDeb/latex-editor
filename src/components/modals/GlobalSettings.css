@@ -595,6 +595,13 @@
   .gs-zone-grid {
     grid-template-columns: 1fr;
   }
+
+  .global-settings-modal .btn-primary,
+  .global-settings-modal .btn-secondary,
+  .global-settings-modal .gs-danger-btn,
+  .gs-advanced > summary {
+    min-height: 40px;
+  }
 }
 
 .gs-inline-actions {
@@ -624,6 +631,81 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.gs-info-strip {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c7c0b5;
+  overflow-wrap: anywhere;
+}
+
+.gs-advanced {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 0;
+  overflow: hidden;
+}
+
+.gs-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text, #e9c397);
+  list-style: none;
+  user-select: none;
+}
+
+.gs-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gs-advanced > summary::after {
+  content: '+';
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.gs-advanced[open] > summary::after {
+  content: '−';
+}
+
+.gs-advanced > summary:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.gs-advanced > summary:focus-visible {
+  outline: 2px solid var(--accent, #efb96f);
+  outline-offset: -2px;
+}
+
+.gs-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.gs-ai-save-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
 }
 
 .crawl-guide-backdrop {

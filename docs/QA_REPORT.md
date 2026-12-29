@@ -1,5 +1,17 @@
 # Vezquill verification
 
+## 2.0.11 Build 12 - Windows x64 - 29 December 2026
+
+Verified on `main` (`vezquillBuild: 12`, `version: 2.0.11`) on top of Build 11 (`d18ee2a`).
+
+- **Static & automated QA:** Full `npm run qa` **36/36** groups passed (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings after removing the unused `prev` parameter in `tests/build12-matrix-browser-tests.cjs`; includes `build08-context-insert-tests`, `build09-write-prompts-tests`, `build10-research-tests`, `build11-research-tests`, `build12-settings-regressions`, `release-validation-tests`, `maintenance-tests`, `removal-menu-tests`). `npm run build` (**30/30** routes) **PASS**.
+- **Isolated `127.0.0.1:2304` Build 12 acceptance matrix (`tests/build12-matrix-browser-tests.cjs`):** **PASS** — `48` live UI configs (`Ask/Write/Edit × Auto/None/Selection/Document × web off/on × Saved/Temp`), `48/48` contract configs, all 4 provider fixtures (`lmstudio`, `ollama`, `gemini`, `openai`), offline error/recovery, streaming interruption + partial text + retry (no duplicated prompt), cancellation via Stop generation, reopened saved chat persistence, Build 8 `Expand source context?` confirmation dialog on `Edit + No source`, and 7-group AI Settings (`Provider & Models`, `Generation`, `Source & Context`, `Web Research`, `Performance`, `Writing`, `Privacy & Storage`) with collapsed advanced controls, masked credentials, legacy plaintext key scrubbing, `gemini-1.5-flash` migration, preserved accent/layout, and non-mutating per-message overrides.
+- **12-viewport Chrome check (`verify_b12_viewports.cjs`):** **PASS** — `320×568`, `360×640`, `360×800`, `375×667`, `390×844`, `667×375`, `844×390`, `768×1024`, `820×600`, `1024×768`, `1280×720`, `1440×900` (`0` overflow on Dashboard, Workbench, and Assist drawer; drawer bounds within viewport; `/guide`, `/faqs`, `/changelog` `0` overflow; `0` page errors).
+- **Local TeX & platform boundaries (recorded separately):**
+  - Windows x64 private MiKTeX 26.5 Portable exists in `%LOCALAPPDATA%\Vezquill\toolchains` (verified in Build 1; left untouched during Build 12 isolated runs).
+  - **Untested / unavailable in this environment:** Windows standalone TinyTeX / TeX Live, Windows ARM64, native macOS (Apple Silicon / Intel), native Linux (x64 / ARM64), physical Android/iOS touchscreens and native Safari, live paid Gemini/OpenAI API calls, and live external multi-worker LLM throughput.
+- **Residual risk notes:** Build 7 desktop Lighthouse was `95/96/100/100/100`; local mobile dashboard Lighthouse had `70/86/100/100/41` (LCP `8.1s`, CLS `0.13`, `button-name`, `color-contrast`, `link-name`, `agent-accessibility-tree`), remaining worth improving in a future UI polish release. Managed AI runtime installation and hardware-based model downloads remain deferred by scope.
+
 ## 2.0.11 Build 11 - Windows x64 - 29 December 2026
 
 Verified on `main` (`vezquillBuild: 11`, `version: 2.0.11`) on top of Build 10 (`4ecef69`).

@@ -484,17 +484,17 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: 'ai-assist',
     group: 'AI & privacy',
-    title: 'Vezquill Assist & local AI models',
-    intro: 'AI assistance is completely optional. Connect an on-device server for offline privacy or configure an API key explicitly.',
+    title: 'Vezquill Assist, AI Settings & local models',
+    intro: 'AI assistance is completely optional. Connect an on-device server (LM Studio or Ollama) for offline local inference or configure a cloud API key explicitly.',
     steps: [
-      'Local models: start LM Studio or Ollama on your computer. Vezquill discovers available models automatically inside Assist Settings and remembers your choice.',
-      'Ask vs Edit source: Ask mode explains concepts; Edit mode proposes focused inline diffs for review before changing your file.',
-      'Saved conversations persist on disk. Temporary conversations stay out of saved history. Remove everything also deletes saved chats.',
-      'Two-pane AI Chat History modal: filter by This paper / All papers, search, filter provider, pin, rename inline, copy individual messages, or resume older threads.',
+      'Grouped AI Settings: Settings → AI Assistant & History organizes preferences into Provider & Models, Generation, Source & Context, Web Research, Performance, Writing, and Privacy & Storage, with advanced options collapsed so you can start writing immediately.',
+      'Local inference vs cloud costs: LM Studio and Ollama run locally on your machine with no API key or token fees. Google Gemini and OpenAI bill your API account per token; larger context and Web Research increase usage. Managed runtime installation and hardware model downloads are deferred to a later phase.',
+      'Scope overrides & model limits: per-message composer controls (Ask / Write / Edit, source context chips, Web research, Saved / Temp) override only the active turn or session without silently altering your saved Global Settings defaults. Vision image uploads require verified vision support; conservative context fallbacks apply when model limits are unknown.',
+      'Saved vs Temporary conversations: Saved conversations persist locally in your personal OS chat-history folder outside the app and project workspaces (surviving updates, repairs, and uninstalls unless removed); Temporary threads stay in browser tab memory only.',
     ],
     callout: {
       type: 'important',
-      text: 'Check the sharing preview before sending. Cloud providers receive your prompt and any included context, source or reference images.',
+      text: 'Check the sharing preview before sending. Cloud providers receive your prompt and any included context, source or reference images. External Web Research sends queries externally even when using a local model.',
     },
   },
   {
@@ -503,20 +503,20 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Optional Crawl4AI web research',
     intro: 'Fresh web research is off by default and explicitly toggled per prompt when you want current paper or documentation lookups.',
     steps: [
-      'Open Assist Settings → Web research to launch the OS-aware graphical Crawl4AI setup guide.',
-      'Choose either the isolated private AppData Python/uv/Chromium runtime or the official Crawl4AI Docker container (/health + /md).',
-      'Run Re-check to confirm the bridge responds. Keep the token private. Independently installed Docker environments remain after uninstall.',
+      'Open Settings → AI Assistant & History → Web Research (or Assist Settings) to launch the OS-aware graphical Crawl4AI setup guide.',
+      'Even with local inference (LM Studio / Ollama), turning Web research on performs external lookups through your loopback Crawl4AI bridge; Gemini and OpenAI use their native web search tools.',
+      'Run Re-check or Test bridge (under Advanced Crawl4AI bridge configuration) to confirm the bridge responds. Keep tokens masked and private; independent Docker installations remain after uninstall.',
     ],
   },
   {
     id: 'settings-menus',
     group: 'Customization',
-    title: 'Global Settings, accents & right-click menus',
+    title: 'Global Settings, migration & recovery',
     intro: 'Open Settings on the dashboard and search by section name.',
     steps: [
       'TeX & Appearance: switch between all 9 dynamic workspace accents (amber, slate, cyan, emerald, crimson, violet, blue, sage, rose), default engine, custom SVG cursor, and package recovery.',
-      'AI Assistant & History controls saved conversations and timeouts. Editor & Productivity covers writing helpers. Backups & Storage controls snapshots and preview cleanup.',
-      'Right-click controls: native browser context menus are replaced with themed keyboard-navigable menus across 7 configurable zones.',
+      'AI preference migration & recovery: older saved preferences migrate safely while keeping your model selection, accent palette, existing chats, and layout. Use Privacy & Storage → Recovery & preference reset to restore default AI settings safely anytime.',
+      'Editor & Productivity covers writing helpers. Backups & Storage controls snapshots and preview cleanup. Right-click controls replace native menus across 7 configurable zones.',
     ],
   },
   {
@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 11',
   'v2.0.11 · Build 10',
   'v2.0.11 · Build 9',
   'v2.0.11 · Build 8',
@@ -671,6 +672,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Reorganized Settings → AI Assistant & History into 7 groups (Provider & Models, Generation, Source & Context, Web Research, Performance, Writing, and Privacy & Storage) with advanced controls collapsed by default and managed runtime installation deferred to a later phase.',
+      'Filtered controls strictly by selected provider capability (no API key for local servers, no custom base URL for Gemini), masked credentials, and documented local inference, external web searches, saved vs temporary threads, scope overrides, model limits, and cloud token costs.',
+      'Added safe legacy preference migration (preserving model choice, accent palette, chats, and layout), non-mutating per-message composer overrides, and a Privacy & Storage recovery/reset path.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 11',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Replaced 10,000-character extraction and 4,500-character prompt cuts with bounded extraction (up to 250,000 chars), boilerplate stripping, formula/table preservation, section indexing with source offsets, and explicit partial-coverage reporting.',
       'Added model-aware context budgeting (reserving instructions, question, history, output, and safety margin; conservative defaults when unknown; skipping chunking when input fits) and semantic chunking with overlap.',
