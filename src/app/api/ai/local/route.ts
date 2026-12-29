@@ -9,7 +9,11 @@ import {
   type AIStreamEvent,
   type AIWebSource,
 } from '@/lib/ai-providers';
-import type { AIContext } from '@/lib/ai-conversation';
+import {
+  normalizeAssistantMode,
+  validateWriteOptions,
+  type AIContext,
+} from '@/lib/ai-conversation';
 import { localAIBase, localModelDetails } from '@/lib/local-ai';
 import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
@@ -69,12 +73,28 @@ export async function POST(request: NextRequest) {
       if (model?.vision !== 'vision') return NextResponse.json({ error: 'Select a model with verified vision support before attaching an image.' }, { status: 400 });
     }
 
+    if (body.context !== undefined && (typeof body.context !== 'object' || body.context === null || Array.isArray(body.context))) {
+      return NextResponse.json({ error: 'Invalid assistant context.' }, { status: 400 });
+    }
+    if (body.context?.mode !== undefined && !['ask', 'write', 'edit'].includes(body.context.mode)) {
+      return NextResponse.json({ error: 'Invalid assistant mode.' }, { status: 400 });
+    }
+    const writeOptionsCheck = validateWriteOptions(body.context?.writeOptions);
+    if (!writeOptionsCheck.ok) {
+      return NextResponse.json({ error: writeOptionsCheck.error }, { status: 400 });
+    }
+    if (body.context?.suggestFollowUps !== undefined && typeof body.context.suggestFollowUps !== 'boolean') {
+      return NextResponse.json({ error: 'Invalid follow-up suggestion flag.' }, { status: 400 });
+    }
+
     let effectiveContext: AIContext | undefined = body.context
       ? {
           ...(typeof body.context.selectedText === 'string' ? { selectedText: body.context.selectedText } : {}),
           ...(typeof body.context.fullDocument === 'string' ? { fullDocument: body.context.fullDocument } : {}),
           ...(typeof body.context.activeFile === 'string' ? { activeFile: body.context.activeFile.slice(0, 240) } : {}),
-          ...(body.context.mode === 'edit' ? { mode: 'edit' as const } : body.context.mode === 'ask' ? { mode: 'ask' as const } : {}),
+          ...(body.context.mode !== undefined ? { mode: normalizeAssistantMode(body.context.mode) } : {}),
+          ...(body.context.writeOptions !== undefined ? { writeOptions: writeOptionsCheck.value } : {}),
+          ...(typeof body.context.suggestFollowUps === 'boolean' ? { suggestFollowUps: body.context.suggestFollowUps } : {}),
           ...(typeof body.context.compilerErrors === 'string' ? { compilerErrors: body.context.compilerErrors } : {}),
         }
       : undefined;

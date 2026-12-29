@@ -380,7 +380,7 @@ export function resolveAssistantContext(input: AssistantContextInput): Assistant
     editTarget: null,
     lineCount: 0,
     hint: hasDocumentContent
-      ? 'Automatic sharing sends only selected text in Ask mode. Select lines or switch to Active document to share the file.'
+      ? `Automatic sharing sends only selected text in ${input.mode === 'write' ? 'Write' : 'Ask'} mode. Select lines or switch to Active document to share the file.`
       : 'Blank editor — sending message without source context.',
   };
 }

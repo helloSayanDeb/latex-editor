@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  normalizeWriteOptions,
+  sanitizeFollowUps,
+  type AIAssistantMode,
+  type AIWriteOptions,
+} from './ai-conversation';
 
 export type ChatProvider = 'gemini' | 'openai' | 'ollama' | 'lmstudio';
 
@@ -36,6 +42,9 @@ export interface ChatHistoryMessage {
   isAcademic: boolean;
   contextSnippet?: string;
   timestamp: string;
+  mode?: AIAssistantMode;
+  writeOptions?: AIWriteOptions;
+  followUps?: string[];
   editTarget?: ChatHistoryEditTarget;
   editOutcome?: 'proposed' | 'accepted' | 'rejected' | 'saved';
   error?: boolean;
@@ -57,6 +66,7 @@ export interface ChatHistorySession {
   projectName: string;
   provider: ChatProvider;
   model: string;
+  lastMode?: AIAssistantMode;
   createdAt: string;
   updatedAt: string;
   messages: ChatHistoryMessage[];
@@ -490,6 +500,16 @@ function normalizeMessages(rawMessages: unknown[]): ChatHistoryMessage[] {
     if (image) msg.image = image;
     const sources = normalizeMessageSources(m.sources);
     if (sources) msg.sources = sources;
+    if (m.mode === 'ask' || m.mode === 'write' || m.mode === 'edit') {
+      msg.mode = m.mode;
+    }
+    if (msg.mode === 'write' && m.writeOptions && typeof m.writeOptions === 'object' && !Array.isArray(m.writeOptions)) {
+      msg.writeOptions = normalizeWriteOptions(m.writeOptions);
+    }
+    if (sender === 'assistant' && !msg.error && !msg.stopped && Array.isArray(m.followUps)) {
+      const cleanedFollowUps = sanitizeFollowUps(m.followUps);
+      if (cleanedFollowUps.length > 0) msg.followUps = cleanedFollowUps;
+    }
 
     normalized.push(msg);
   }
@@ -578,6 +598,7 @@ function parseSessionObject(raw: unknown, expectedId?: string): ChatHistorySessi
     projectName: typeof obj.projectName === 'string' && obj.projectName.trim() ? obj.projectName.trim().slice(0, 200) : 'Default Workspace',
     provider: normalizeProvider(obj.provider),
     model: typeof obj.model === 'string' ? obj.model.trim().slice(0, 200) : '',
+    ...(obj.lastMode === 'ask' || obj.lastMode === 'write' || obj.lastMode === 'edit' ? { lastMode: obj.lastMode } : {}),
     createdAt: normalizeIsoTimestamp(obj.createdAt, nowIso),
     updatedAt: normalizeIsoTimestamp(obj.updatedAt, nowIso),
     messages,
@@ -872,6 +893,11 @@ export function saveSession(
       typeof scrubbedInput.model === 'string'
         ? scrubbedInput.model.trim().slice(0, 200)
         : existing?.model ?? '',
+    ...(scrubbedInput.lastMode === 'ask' || scrubbedInput.lastMode === 'write' || scrubbedInput.lastMode === 'edit'
+      ? { lastMode: scrubbedInput.lastMode }
+      : existing?.lastMode
+      ? { lastMode: existing.lastMode }
+      : {}),
     createdAt: existing?.createdAt ?? normalizeIsoTimestamp(scrubbedInput.createdAt, nowIso),
     updatedAt: nowIso,
     messages,

@@ -616,6 +616,9 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 8',
+  'v2.0.11 · Build 7',
+  'v2.0.11 · Build 6',
   'v2.0.11 · Build 5',
   'v2.0.11 · Build 4',
   'v2.0.11 · Build 3',
@@ -666,6 +669,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Added Write mode alongside Ask and Edit with collapsible output controls (article, paper, section, equation, diagram, report, slides, custom), body-only or full LaTeX scope, length, references, and separate BibTeX blocks without inventing citations when evidence is unavailable.',
+      'Reordered the composer footer to Ask / Write / Edit, icon-only Web research globe (tooltip, pressed state, accessible name), and Saved / Temp, plus a clickable context sharing summary popover while keeping controls independent.',
+      'Moved the quick-prompts sparkle inside the right edge of the composer input (hidden while typing or generating, restored when empty) with drawer-contained popover, Escape, outside-click, focus return, and arrow-key navigation.',
+      'Replaced PromptCarousel fixed items with 48 curated prompts (sampling 4 distinct starters once per new chat with shuffle and image/diagnostics defaults) and added single-response follow-up suggestions parsed separately from visible prose, edit JSON, and code (never auto-sent, retaining last valid set or local fallback, persisted only with saved chats).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 8',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Added Automatic source sharing alongside No source, Selection, and Active document using a single context resolver across manual sends, retries, quick actions, and external prompts; Ask now works cleanly in a blank editor or without selection.',
       'Replaced the selection bar with removable context chips (filename + line count, recent chat with previous-share warning, compiler errors, image, provider, and external web research) where clearing a chip immediately updates the outgoing payload.',

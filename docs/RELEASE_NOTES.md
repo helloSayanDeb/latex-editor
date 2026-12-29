@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 8 decouples Ask from source-selection guards, adds **Automatic** source sharing with removable context chips and explicit confirmation before scope expansion, and adds sticky per-block **Copy code** / **Insert** controls with revision-checked safe application.
+Vezquill 2.0.11 Build 9 adds **Write** mode with collapsible LaTeX/BibTeX options, refines the assistant composer (**Ask / Write / Edit**, icon-only Web globe, **Saved / Temp**, clickable context summary, inline sparkle quick prompts), introduces 48 curated starter prompts with shuffle, and parses up to three follow-up suggestions from the same response.
 
-## What's new in Build 8
+## What's new in Build 9
 
-- **Unified context resolver (`resolveAssistantContext`):** Separates assistant mode, source preference (`auto` / `none` / `selection` / `document`), attachments, and edit target across manual sends, retries, quick actions, and external prompts. Preserves stored preferences, never silently expands selection to whole-file uploads in Ask, and never reuses stale previous edit ranges.
-- **Removable context chips:** Displays filename + line count, recent chat (with previous-share warning), diagnostics, image, provider destination, and external web research independently; removing a chip immediately excludes it from the outgoing payload.
-- **Sticky per-block code actions:** Adds **Wrap**, **Copy code**, **Insert**, and overflow actions (**Replace selection**, **Append before `\end{document}`**, **New file**, **Preview**, **Download**, **Insert & compile**, **Replace document**) while preserving whole-message copy, undo history, CRLF/Unicode fidelity, revision/range revalidation, safe path/collision guards, and incomplete-output protection.
+- **Write mode & safe history:** Supports `ask`, `write`, and `edit` across UI, prompts, `/api/ai/local` validation, and chat history while loading older histories safely. Collapsible Write options cover `article`, `paper`, `section`, `equation`, `diagram`, `report`, `slides`, and `custom` outputs, body-only vs full LaTeX, length, references, and separate BibTeX without fabricating citations.
+- **Composer & inline sparkle:** Orders controls `Ask / Write / Edit`, icon-only Web research globe, and `Saved / Temp`, adds a clickable context summary popover, and moves quick-prompt sparkle inside the right edge of the composer input (hidden while typing/generating, restored when empty) with Escape, outside click, focus return, and keyboard navigation.
+- **Curated PromptCarousel & follow-ups:** Samples 4 distinct starters once per new chat from 48 curated prompts (with image/diagnostics defaults and shuffle). Parses follow-ups separately from visible prose, edit JSON, and code blocks with zero extra model requests, never auto-sends, excludes malformed/stopped/partial responses, and persists follow-ups only in saved chats.
+
+## Highlights from Builds 1–8
+
+- **Build 8:** Unified `resolveAssistantContext` resolver, **Automatic** source sharing, removable context chips, confirmation before scope expansion, and sticky per-block **Copy code** / **Insert** controls with overflow actions.
 
 ## Highlights from Builds 1–7
 

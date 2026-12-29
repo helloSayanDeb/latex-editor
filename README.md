@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 8)
+## What's new in 2.0.11 (Build 9)
 
-- **Context sharing & blank-editor Ask.** Adds **Automatic** source sharing alongside **No source**, **Selection**, and **Active document** using a single `resolveAssistantContext` resolver across manual sends, retries, quick actions, and external prompts. Ask sends message-only with a hint when the editor or selection is empty, never reuses stale ranges, and requires confirmation before expanding Edit scope.
-- **Removable context chips & disclosures.** Shows active source filename/line count, recent chat (with a warning that history may contain previously shared text), compiler errors, attached image, provider destination, and external web research separately; clearing a chip changes the outgoing payload immediately.
-- **Sticky per-block Copy code & Insert.** Every Markdown code block now provides a sticky header with **Wrap**, **Copy code** (pure code only, excluding fences/prose/reasoning), **Insert**, and an overflow menu (**Replace selection**, **Append before `\end{document}`**, **New file**, **Preview**, **Download**, **Insert & compile**, and **Replace document**) with revision/range checks, undo preservation, unsafe-path/collision rejection, and destination prompts when ambiguous.
+- **Write mode & collapsible options.** Adds **Write** alongside **Ask** and **Edit** across `AIAssistantDrawer.tsx`, `ai-conversation.ts`, `/api/ai/local`, and chat history. Choose **article**, **paper**, **section**, **equation**, **diagram**, **report**, **slides**, or **custom** output, **Full LaTeX** or **Body only**, length (**Concise** / **Standard** / **Detailed**), references (**None** / **Verified only** / **Bibliography**), and **Separate BibTeX block**, reusing Build 8 diff review and insertion actions without fabricating citations when evidence is unavailable.
+- **Refined composer layout & inline sparkle.** Lays out **Ask / Write / Edit**, an icon-only **Web research** globe (tooltip, pressed state, accessible name), and **Saved / Temp** independently, adds a clickable context summary popover, and places the quick-prompts sparkle inside the right edge of the input (hidden while typing or generating, restored when empty) with Escape, outside click, focus return, and arrow-key selection.
+- **Curated PromptCarousel & single-response follow-ups.** Replaces fixed starter chips with **48 curated prompts** (4 distinct starters sampled once per new chat with shuffle and image/diagnostics defaults) and parses up to 3 follow-up suggestions from the same response without extra requests, auto-sending, or polluting edit JSON/code blocks. Older chat histories load safely.
+
+## Highlights from 2.0.11 (Builds 1–8)
+
+- **Build 8:** Unified `resolveAssistantContext` resolver with **Automatic** source sharing, removable context chips, confirmation before expanding Edit scope, and sticky per-block **Copy code** / **Insert** controls with overflow actions and revision/range/path safeguards.
 
 ## Highlights from 2.0.11 (Builds 1–7)
 

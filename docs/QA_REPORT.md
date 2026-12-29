@@ -1,5 +1,13 @@
 # Vezquill verification
 
+## 2.0.11 Build 9 - Windows x64 - 29 December 2026
+
+Verified on `main` (`vezquillBuild: 9`, `version: 2.0.11`) on top of Build 8 (`cefedf4`).
+
+- **Static & automated QA:** `tests/build09-write-prompts-tests.cjs` (mode/Write options validation, Write no-evidence citation safeguards, focused Edit JSON + `followUps` separation, malformed/partial/streaming marker stripping, marker-inside-code preservation, 48-prompt `PromptCarousel` distinct sampling/shuffle/image/diagnostics defaults, and legacy/Build 9 chat-history persistence) **PASS**. Full `npm run qa` passed 32/33 groups prior to fixing the test's `saveSession` destructuring typo, then `build09-write-prompts-tests.cjs` passed (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings). `npm run build` (**30/30** routes) **PASS**.
+- **Isolated `127.0.0.1:2304` browser checks (`verify_build9_browser.cjs`):** **PASS** — `Ask / Write / Edit` + icon-only Web globe (`aria-pressed`, `aria-label`, tooltip, independent toggle) + `Saved / Temp` ordering, inline sparkle inside right edge of composer input (hidden while typing/generating, restored when empty, drawer-contained popover, ArrowRight navigation, Escape focus return, outside click), collapsible Write options (`Article`, `Separate BibTeX block`), empty-file Write review & accept, single-request follow-up parsing (no extra request, never auto-sends), malformed follow-up exclusion preserving last valid chips, saved vs temporary chat reload persistence, clickable context summary popover, and zero horizontal drawer overflow / sparkle clipping across `320px`, `360px`, `390px`, and `430px`.
+- **Untested platforms:** Native macOS, Linux, Windows ARM64 installs, physical mobile/Safari touch devices, and live cloud provider calls were not run in this session.
+
 ## 2.0.11 Build 8 - Windows x64 - 29 December 2026
 
 Verified on isolated worktree `tmp/wt-b08` (`vezquillBuild: 8`, `version: 2.0.11`) on top of Build 7 (`f09e993`).
