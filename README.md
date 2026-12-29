@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 9)
+## What's new in 2.0.11 (Build 10)
 
-- **Write mode & collapsible options.** Adds **Write** alongside **Ask** and **Edit** across `AIAssistantDrawer.tsx`, `ai-conversation.ts`, `/api/ai/local`, and chat history. Choose **article**, **paper**, **section**, **equation**, **diagram**, **report**, **slides**, or **custom** output, **Full LaTeX** or **Body only**, length (**Concise** / **Standard** / **Detailed**), references (**None** / **Verified only** / **Bibliography**), and **Separate BibTeX block**, reusing Build 8 diff review and insertion actions without fabricating citations when evidence is unavailable.
-- **Refined composer layout & inline sparkle.** Lays out **Ask / Write / Edit**, an icon-only **Web research** globe (tooltip, pressed state, accessible name), and **Saved / Temp** independently, adds a clickable context summary popover, and places the quick-prompts sparkle inside the right edge of the input (hidden while typing or generating, restored when empty) with Escape, outside click, focus return, and arrow-key selection.
-- **Curated PromptCarousel & single-response follow-ups.** Replaces fixed starter chips with **48 curated prompts** (4 distinct starters sampled once per new chat with shuffle and image/diagnostics defaults) and parses up to 3 follow-up suggestions from the same response without extra requests, auto-sending, or polluting edit JSON/code blocks. Older chat histories load safely.
+- **Query planner & search relevance.** Replaces raw prompt truncation with `src/lib/research-planner.ts`, stripping writing directions, extracting topic/entities/date range/intent, preserving explicit user queries, preferring official/primary sources for biography/company/software queries, and never leaking full manuscripts or private history into search terms. Deduplicates canonical URLs, rejects unrelated medical/ceramics/writing-guide records (including surname-only traps), and avoids silently substituting unrelated arXiv/Crossref results when discovery fails.
+- **Citation integrity & reviewed BibTeX.** Tracks stable source IDs, providers, retrieval times, and supporting passages; distinguishes retrieved vs cited IDs; flags fabricated IDs, unverified URLs, and unsupported claims; validates BibTeX fields; and marks insufficient evidence instead of inventing references.
+- **Clear external-search feedback.** Reports distinct states (`bridge-unreachable`, `search-failed`, `empty-results`, `rejected-irrelevant`, `partial-coverage`) with secret redaction, and explicitly marks web search as external even when inference runs locally.
+
+## Highlights from 2.0.11 (Builds 1–9)
+
+- **Build 9:** **Write** mode with collapsible LaTeX/BibTeX options, `Ask / Write / Edit` + icon-only Web globe + `Saved / Temp` composer footer, clickable context summary popover, inline sparkle quick prompts inside the input, 48 curated starters with shuffle, and single-response follow-up suggestions.
 
 ## Highlights from 2.0.11 (Builds 1–8)
 

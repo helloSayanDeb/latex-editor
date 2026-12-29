@@ -20,11 +20,30 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote_plus, unquote, urljoin, urlsplit
+from urllib.parse import parse_qsl, parse_qs, quote_plus, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 MAX_URLS = 20
 DEFAULT_SEARCH_LIMIT = 6
 MAX_SEARCH_CANDIDATES = 12
+MAX_QUERIES = 4
+
+TRACKING_PARAMS = {
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+    'utm_id', 'fbclid', 'gclid', 'msclkid', 'mc_cid', 'mc_eid', 'ref_src', 'spm',
+}
+
+ACADEMIC_DISCOVERY_RE = re.compile(
+    r'\b(?:theorem|lemma|proof|arxiv|doi|preprint|clinical|experiment|neural|attention|'
+    r'transformer|oscillator|lagrangian|euler-lagrange|hamiltonian|quantum|crispr|genomics|'
+    r'dataset|benchmark|algorithm|citation|scholarly|journal|conference)\b',
+    re.I,
+)
+
+IRRELEVANT_DOMAIN_PATTERNS = (
+    ('medical', re.compile(r'\b(?:clinical\s+case|patient|diagnosis|carcinoma|tumor|chemotherapy|surgery|syndrome|randomized\s+trial|hospital|pediatric|pathology|serum|dosage)\b', re.I)),
+    ('ceramics', re.compile(r'\b(?:ceramic|ceramics|porcelain|pottery|kiln|glaze|clay|sintering|earthenware|stoneware|kaolin)\b', re.I)),
+    ('writing-guide', re.compile(r'\b(?:how\s+to\s+write\s+an?\s+(?:article|essay|paper)|writing\s+tips|grammar\s+guide|style\s+manual|citation\s+style\s+guide|thesis\s+statement\s+tips)\b', re.I)),
+)
 
 
 def approved_url(value):
@@ -47,6 +66,27 @@ def approved_url(value):
     if not address:
         raise ValueError('This bridge currently requires a public IPv4 address')
     return host, address
+
+
+def canonicalize_url(value):
+    if not isinstance(value, str) or len(value) > 2048:
+        return None
+    parsed = urlsplit(value.strip())
+    host = (parsed.hostname or '').rstrip('.').lower()
+    if parsed.scheme != 'https' or not host or parsed.username or parsed.password or parsed.port not in (None, 443):
+        return None
+    kept = []
+    for k, v in parse_qsl(parsed.query, keep_blank_values=True):
+        kl = k.lower()
+        if kl in TRACKING_PARAMS or kl.startswith('utm_'):
+            continue
+        kept.append((k, v))
+    kept.sort(key=lambda item: (item[0], item[1]))
+    path = parsed.path or '/'
+    if len(path) > 1 and path.endswith('/'):
+        path = path.rstrip('/')
+    query = urlencode(kept, doseq=True)
+    return urlunsplit(('https', host, path, query, ''))
 
 
 class PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -204,41 +244,181 @@ def discover_crossref(query, limit=4):
     return results
 
 
-def discover_urls(query, max_candidates=MAX_SEARCH_CANDIDATES):
-    cleaned = re.sub(r'\s+', ' ', str(query or '')).strip()[:400]
-    if not cleaned:
-        return [], []
-    candidates = []
+def _normalize_queries(query, queries=None):
+    raw_list = []
+    if isinstance(queries, list):
+        for item in queries:
+            if isinstance(item, str):
+                cleaned = re.sub(r'\s+', ' ', item).strip()[:180]
+                if cleaned:
+                    raw_list.append(cleaned)
+    if isinstance(query, str) and query.strip():
+        cleaned = re.sub(r'\s+', ' ', query).strip()[:180]
+        if cleaned and cleaned.lower() not in {q.lower() for q in raw_list}:
+            raw_list.insert(0, cleaned)
     seen = set()
+    out = []
+    for item in raw_list:
+        key = item.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+        if len(out) >= MAX_QUERIES:
+            break
+    return out
+
+
+def discover_urls(query, max_candidates=MAX_SEARCH_CANDIDATES, queries=None, discovery_scope='mixed'):
+    query_list = _normalize_queries(query, queries)
+    if not query_list:
+        return [], [], [], []
+    candidates = []
+    seen_canonical = set()
     used_sources = []
-    for label, fn in (
-        ('duckduckgo', lambda: discover_duckduckgo(cleaned, limit=max_candidates)),
-        ('arxiv', lambda: discover_arxiv(cleaned, limit=4)),
-        ('crossref', lambda: discover_crossref(cleaned, limit=4)),
-    ):
+    discovery_errors = []
+
+    def add_found(items, provider):
+        for raw_url in items:
+            canon = canonicalize_url(raw_url) or raw_url
+            if canon in seen_canonical:
+                continue
+            seen_canonical.add(canon)
+            candidates.append({'url': raw_url, 'canonical': canon, 'provider': provider})
+            if len(candidates) >= max_candidates:
+                return True
+        return False
+
+    ddg_failed = False
+    for q in query_list:
         try:
-            found = fn()
+            found = discover_duckduckgo(q, limit=max_candidates)
             if found:
-                used_sources.append(label)
-            for item in found:
-                if item not in seen:
-                    seen.add(item)
-                    candidates.append(item)
-                    if len(candidates) >= max_candidates:
-                        return candidates, used_sources
-        except Exception:
-            continue
-    return candidates, used_sources
+                if 'duckduckgo' not in used_sources:
+                    used_sources.append('duckduckgo')
+                if add_found(found, 'duckduckgo'):
+                    break
+        except Exception as err:
+            ddg_failed = True
+            discovery_errors.append({'provider': 'duckduckgo', 'error': str(err)[:180]})
+
+    # Use academic indexes ONLY for academic queries (or mixed queries with explicit academic terms when DDG did not fail).
+    allow_academic = (
+        discovery_scope == 'academic'
+        or (discovery_scope == 'mixed' and not ddg_failed and any(ACADEMIC_DISCOVERY_RE.search(q) for q in query_list))
+    )
+
+    if allow_academic and len(candidates) < max_candidates:
+        primary_q = query_list[0]
+        for label, fn in (
+            ('arxiv', lambda: discover_arxiv(primary_q, limit=4)),
+            ('crossref', lambda: discover_crossref(primary_q, limit=4)),
+        ):
+            try:
+                found = fn()
+                if found:
+                    if label not in used_sources:
+                        used_sources.append(label)
+                    if add_found(found, label):
+                        break
+            except Exception as err:
+                discovery_errors.append({'provider': label, 'error': str(err)[:180]})
+
+    return candidates, used_sources, discovery_errors, query_list
 
 
-async def collect(urls, best_effort=False):
+def extract_supporting_passages(text, entities=None, topic='', max_passages=3):
+    clean = re.sub(r'\r\n?', '\n', str(text or ''))
+    clean = re.sub(r'\n{3,}', '\n\n', clean).strip()
+    if not clean:
+        return []
+    blocks = [
+        re.sub(r'\s+', ' ', b).strip()
+        for b in re.split(r'\n{2,}|(?<=[.!?])\s+(?=[A-Z0-9])', clean)
+        if len(b.strip()) >= 24
+    ]
+    if not blocks:
+        return [clean[:280]]
+    needles = [e.lower() for e in (entities or []) if isinstance(e, str) and len(e) >= 2]
+    needles += [t.lower() for t in re.split(r'[^a-z0-9.-]+', topic or '') if len(t) >= 4][:8]
+    scored = []
+    for idx, block in enumerate(blocks):
+        lower = block.lower()
+        hits = sum((3 if ' ' in n else 1) for n in needles if n in lower)
+        scored.append((hits, -idx, block[:320]))
+    scored.sort(reverse=True)
+    top = [item[2] for item in scored if item[0] > 0][:max_passages]
+    return top if top else [blocks[0][:320]]
+
+
+def score_source_relevance(title, url, text, entities=None, topic='', intent='general', preferred_domains=None, is_explicit=False):
+    entities = [e for e in (entities or []) if isinstance(e, str) and len(e.strip()) >= 2]
+    topic_tokens = [t.lower() for t in re.split(r'[^a-z0-9.-]+', topic or '') if len(t) >= 4]
+    title_str = str(title or '').strip()
+    text_str = str(text or '').strip()
+    title_url_lower = f'{title_str} {url}'.lower()
+    combined_lower = f'{title_str} {url} {text_str[:5000]}'.lower()
+    host = (urlsplit(url).hostname or '').lower()
+    preferred = [d.lower() for d in (preferred_domains or []) if isinstance(d, str)]
+    is_official = (
+        any(host == d or host.endswith('.' + d) for d in preferred)
+        or host.endswith('.edu')
+        or host.endswith('.gov')
+        or host.startswith(('docs.', 'news.', 'nvidianews.', 'developer.', 'about.'))
+    )
+    passages = extract_supporting_passages(text_str, entities, topic, 3)
+
+    if is_explicit:
+        return True, (100 if is_official else 80), passages, is_official, 'explicit-url'
+
+    entity_matches = 0
+    strong_title_hits = 0
+    partial_trap = False
+    for entity in entities:
+        el = entity.lower()
+        if el in combined_lower:
+            entity_matches += 1
+            if el in title_url_lower:
+                strong_title_hits += 1
+        elif ' ' in el:
+            parts = [p for p in el.split() if len(p) >= 3]
+            matched = [p for p in parts if re.search(r'\b' + re.escape(p) + r'\b', combined_lower)]
+            if len(matched) == 1 and len(parts) >= 2:
+                partial_trap = True
+
+    topic_matches = sum(1 for tok in topic_tokens if tok in combined_lower)
+    plan_lower = f'{topic} {" ".join(entities)}'.lower()
+    unrelated = [lbl for lbl, pat in IRRELEVANT_DOMAIN_PATTERNS if not pat.search(plan_lower) and pat.search(combined_lower)]
+
+    if entities:
+        if entity_matches == 0:
+            reason = f'partial-entity-mismatch ({unrelated[0]})' if (partial_trap and unrelated) else 'missing-core-entities'
+            return False, 0, passages, is_official, reason
+        if unrelated and strong_title_hits == 0 and entity_matches < 2:
+            return False, 0, passages, is_official, 'unrelated-domain:' + ','.join(unrelated)
+    else:
+        required = min(2, max(1, len(topic_tokens)))
+        if topic_matches < required or (unrelated and topic_matches < 2):
+            return False, 0, passages, is_official, 'insufficient-topic-overlap'
+
+    score = entity_matches * 25 + strong_title_hits * 20 + topic_matches * 5 + (30 if is_official else 0)
+    if intent in ('biography', 'company', 'software') and score < 20:
+        return False, score, passages, is_official, 'low-relevance-score'
+    return score >= 15, score, passages, is_official, 'relevant'
+
+
+async def collect(urls, best_effort=False, provider_map=None):
     from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
     pinned = {}
     valid_urls = []
+    seen_canonical = set()
     for url in urls:
         try:
+            canon = canonicalize_url(url) or url
+            if canon in seen_canonical:
+                continue
             host, address = approved_url(url)
             pinned[host] = address
+            seen_canonical.add(canon)
             valid_urls.append(url)
         except Exception:
             if not best_effort:
@@ -270,6 +450,7 @@ async def collect(urls, best_effort=False):
             return page
         crawler.crawler_strategy.set_hook('on_page_context_created', restrict)
         sources = []
+        seen_final = set()
         for url in valid_urls:
             try:
                 result = await asyncio.wait_for(crawler.arun(url=url, config=CrawlerRunConfig(page_timeout=20000, cache_mode=CacheMode.BYPASS, check_robots_txt=False, verbose=False)), timeout=25)
@@ -285,11 +466,21 @@ async def collect(urls, best_effort=False):
                     raise ValueError('A source redirected outside the approved origins')
                 if not text.strip():
                     raise ValueError('Source contained no extractable text')
+                final_canon = canonicalize_url(final_url) or final_url
+                if final_canon in seen_final:
+                    continue
+                seen_final.add(final_canon)
                 title = str((result.metadata or {}).get('title', final_url))[:200]
                 if best_effort and re.match(r'^\s*(client challenge|just a moment\.{0,3}|attention required|access denied)\s*$', title, re.I):
                     continue
-                sources.append({'url': final_url, 'title': title,
-                                'text': text[:10000], 'retrievedAt': datetime.now(timezone.utc).isoformat()})
+                provider = (provider_map or {}).get(url) or (provider_map or {}).get(final_canon) or 'crawl4ai'
+                sources.append({
+                    'url': final_canon,
+                    'title': title,
+                    'text': text[:10000],
+                    'provider': provider,
+                    'retrievedAt': datetime.now(timezone.utc).isoformat(),
+                })
             except Exception:
                 if not best_effort:
                     raise
@@ -348,41 +539,102 @@ def serve(port, token, bind='127.0.0.1'):
                         raise ValueError(f'Approve one to {MAX_URLS} URLs')
                     for url in urls:
                         approved_url(url)
-                    sources = asyncio.run(asyncio.wait_for(collect(urls, best_effort=False), timeout=150))
+                    sources = asyncio.run(asyncio.wait_for(collect(urls, best_effort=False, provider_map={u: 'explicit-url' for u in urls}), timeout=150))
                     self.reply(200, {'sources': sources})
                     return
 
                 query = body.get('query') if isinstance(body.get('query'), str) else ''
+                queries = body.get('queries') if isinstance(body.get('queries'), list) else None
+                entities = body.get('entities') if isinstance(body.get('entities'), list) else []
+                topic = body.get('topic') if isinstance(body.get('topic'), str) else query
+                intent = body.get('intent') if isinstance(body.get('intent'), str) else 'general'
+                discovery_scope = body.get('discoveryScope') if isinstance(body.get('discoveryScope'), str) else 'mixed'
+                preferred_domains = body.get('preferredDomains') if isinstance(body.get('preferredDomains'), list) else []
                 urls = body.get('urls') if isinstance(body.get('urls'), list) else []
                 if len(urls) > MAX_URLS:
                     raise ValueError(f'Use up to {MAX_URLS} URLs')
                 limit = body.get('limit') if type(body.get('limit')) is int else DEFAULT_SEARCH_LIMIT
                 limit = max(1, min(MAX_URLS, limit))
                 explicit_urls = []
+                seen_explicit = set()
+                provider_map = {}
                 for url in urls:
                     approved_url(url)
-                    if url not in explicit_urls:
+                    canon = canonicalize_url(url) or url
+                    if canon not in seen_explicit:
+                        seen_explicit.add(canon)
                         explicit_urls.append(url)
+                        provider_map[url] = 'explicit-url'
+                        provider_map[canon] = 'explicit-url'
                 discovered = []
-                queries = []
-                if query.strip():
-                    discovered, queries = discover_urls(query.strip(), max_candidates=max(limit, MAX_SEARCH_CANDIDATES))
+                discovery_sources = []
+                discovery_errors = []
+                queries_executed = []
+                if query.strip() or (queries and len(queries) > 0):
+                    discovered, discovery_sources, discovery_errors, queries_executed = discover_urls(
+                        query.strip(),
+                        max_candidates=max(limit * 2, MAX_SEARCH_CANDIDATES),
+                        queries=queries,
+                        discovery_scope=discovery_scope,
+                    )
                 combined = list(explicit_urls)
-                for candidate in discovered:
-                    if candidate not in combined:
-                        combined.append(candidate)
-                    if len(combined) >= max(limit, len(explicit_urls)):
+                seen_combined = set(seen_explicit)
+                for item in discovered:
+                    u = item['url']
+                    c = item['canonical']
+                    if c not in seen_combined:
+                        seen_combined.add(c)
+                        combined.append(u)
+                        provider_map[u] = item['provider']
+                        provider_map[c] = item['provider']
+                    if len(combined) >= MAX_URLS:
                         break
-                combined = combined[:MAX_URLS]
                 if not combined:
-                    self.reply(200, {'sources': [], 'queries': queries})
+                    self.reply(200, {
+                        'sources': [],
+                        'queries': discovery_sources,
+                        'queriesExecuted': queries_executed,
+                        'discoverySources': discovery_sources,
+                        'discoveryErrors': discovery_errors,
+                        'rejectedIrrelevant': 0,
+                        'partial': bool(discovery_errors),
+                    })
                     return
-                sources = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True), timeout=150))
-                fallback_used = bool(queries) and 'duckduckgo' not in queries and any(src in ('arxiv', 'crossref') for src in queries)
+
+                raw_sources = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True, provider_map=provider_map), timeout=150))
+                accepted = []
+                rejected_irrelevant = 0
+                for src in raw_sources:
+                    is_explicit = (canonicalize_url(src['url']) or src['url']) in seen_explicit or src.get('provider') == 'explicit-url'
+                    ok, score, passages, _official, _reason = score_source_relevance(
+                        src.get('title', ''),
+                        src.get('url', ''),
+                        src.get('text', ''),
+                        entities=entities,
+                        topic=topic,
+                        intent=intent,
+                        preferred_domains=preferred_domains,
+                        is_explicit=is_explicit,
+                    )
+                    if not ok:
+                        rejected_irrelevant += 1
+                        continue
+                    src['passages'] = passages
+                    src['relevanceScore'] = score
+                    accepted.append(src)
+
+                accepted.sort(key=lambda item: (item.get('provider') == 'explicit-url', item.get('relevanceScore', 0)), reverse=True)
+                final_sources = accepted[:limit if not explicit_urls else MAX_URLS]
+                fallback_used = bool(discovery_sources) and 'duckduckgo' not in discovery_sources and any(src in ('arxiv', 'crossref') for src in discovery_sources)
+                partial = bool(discovery_errors) or (len(raw_sources) < len(combined) and len(final_sources) > 0)
                 self.reply(200, {
-                    'sources': sources[:limit if not explicit_urls else MAX_URLS],
-                    'queries': queries,
-                    'discoverySources': queries,
+                    'sources': final_sources,
+                    'queries': discovery_sources,
+                    'queriesExecuted': queries_executed,
+                    'discoverySources': discovery_sources,
+                    'discoveryErrors': discovery_errors,
+                    'rejectedIrrelevant': rejected_irrelevant,
+                    'partial': partial,
                     'fallbackUsed': fallback_used,
                 })
             except ValueError as error:

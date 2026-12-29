@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 9',
   'v2.0.11 · Build 8',
   'v2.0.11 · Build 7',
   'v2.0.11 · Build 6',
@@ -669,6 +670,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Replaced raw prompt truncation in local web research with a deterministic query planner (src/lib/research-planner.ts) that strips writing directions, extracts entities/date ranges/intent, preserves explicit user searches, and never leaks full manuscripts or private chat history into queries.',
+      'Added canonical URL deduplication, entity/domain relevance filtering, supporting passage extraction, primary-source preference for biography/company/software queries, and strict separation from unrelated arXiv/Crossref records on discovery failure.',
+      'Added stable source IDs, provider/timestamp metadata, citation auditing (distinguishing retrieved vs cited IDs, flagging invalid IDs/URLs/unsupported claims, and marking insufficient evidence), reviewed BibTeX generation/validation, distinct external-search status feedback (unreachable bridge, search failure, empty, rejected irrelevant, partial coverage), and explicit external-search labels even during local inference.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 9',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Added Write mode alongside Ask and Edit with collapsible output controls (article, paper, section, equation, diagram, report, slides, custom), body-only or full LaTeX scope, length, references, and separate BibTeX blocks without inventing citations when evidence is unavailable.',
       'Reordered the composer footer to Ask / Write / Edit, icon-only Web research globe (tooltip, pressed state, accessible name), and Saved / Temp, plus a clickable context sharing summary popover while keeping controls independent.',

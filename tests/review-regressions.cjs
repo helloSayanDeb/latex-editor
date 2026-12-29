@@ -77,7 +77,7 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
     const address=String(endpoint),body=options.body?JSON.parse(options.body):null;
     manyCalls.push({address,body,headers:options.headers});
     if(address.endsWith('/search')){
-      return Response.json({sources:[{url:'https://example.org/search-hit',title:'Search Hit',text:'Discovered evidence snippet.'}]});
+      return Response.json({sources:[{url:'https://example.org/search-hit',title:'Stability of Coupled Oscillators',text:'Discovered evidence snippet on the stability of coupled oscillators.'}]});
     }
     return Response.json({choices:[{message:{content:JSON.stringify({findings:[{file:'paper.tex',line:2,quote:'A broad claim.',category:'unsupported_claim',severity:'warning',explanation:'Checked.',suggestion:'Keep.',source_urls:['https://example.org/search-hit']}]})}}]});
   };
@@ -94,7 +94,7 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
     manyCalls.push({address,body,headers:options.headers});
     if(address.endsWith('/search')){
       assert.equal(options.headers.Authorization,'Bearer '+token);
-      return Response.json({sources:[{url:'https://example.org/assist-src',title:'Assist Evidence',text:'Verified proof outline.'}]});
+      return Response.json({sources:[{url:'https://example.org/assist-src',title:'Euler-Lagrange Proof Outline',text:'Verified Euler-Lagrange variational proof outline.'}]});
     }
     assert(!JSON.stringify(body).includes(token),'Crawler token must never enter local AI request');
     return Response.json({choices:[{message:{content:'Here is the summary [S1].'}}]});

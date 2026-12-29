@@ -33,7 +33,17 @@ export const DEFAULT_AI_TIMEOUT_SECONDS = 600;
 export const MIN_AI_TIMEOUT_SECONDS = 30;
 export const MAX_AI_TIMEOUT_SECONDS = 3600;
 
-export type AIWebSource = { id: string; url: string; title: string; retrievedAt?: string };
+export type AIWebSource = { id: string; url: string; title: string; retrievedAt?: string; provider?: string; passages?: string[] };
+export type AIResearchStatusEvent = {
+  type: 'research_status';
+  status: string;
+  message: string;
+  searchExternal: boolean;
+  acceptedCount: number;
+  rejectedCount: number;
+  duplicateCount: number;
+  partial: boolean;
+};
 export type AIWebResearchConfig = {
   enabled: boolean;
   urls?: string[];
@@ -57,6 +67,7 @@ export type AIStreamEvent =
   | { type: 'reasoning'; text: string }
   | { type: 'delta'; text: string }
   | { type: 'sources'; sources: AIWebSource[] }
+  | AIResearchStatusEvent
   | { type: 'done'; text: string; reasoning?: string }
   | { type: 'error'; message: string };
 
@@ -74,7 +85,18 @@ export function normalizeWebSources(raw: unknown): AIWebSource[] {
     const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 220) : rawUrl;
     const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 32) : `S${sources.length + 1}`;
     const retrievedAt = typeof obj.retrievedAt === 'string' && obj.retrievedAt.trim() ? obj.retrievedAt.trim().slice(0, 64) : undefined;
-    sources.push({ id, url: rawUrl, title, ...(retrievedAt ? { retrievedAt } : {}) });
+    const provider = typeof obj.provider === 'string' && obj.provider.trim() ? obj.provider.trim().slice(0, 48) : undefined;
+    const passages = Array.isArray(obj.passages)
+      ? obj.passages.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map(p => p.trim().slice(0, 320)).slice(0, 3)
+      : undefined;
+    sources.push({
+      id,
+      url: rawUrl,
+      title,
+      ...(retrievedAt ? { retrievedAt } : {}),
+      ...(provider ? { provider } : {}),
+      ...(passages?.length ? { passages } : {}),
+    });
     if (sources.length >= 20) break;
   }
   return sources;
@@ -348,6 +370,21 @@ export async function streamAIPrompt(
     const result = await response.json();
     if (!result?.text) throw new Error(result?.error || 'Local AI returned no response text.');
     const sources = normalizeWebSources(result.sources);
+    if (result.researchMeta && typeof result.researchMeta === 'object') {
+      const m = result.researchMeta as Record<string, unknown>;
+      if (typeof m.status === 'string' && typeof m.message === 'string') {
+        onEvent?.({
+          type: 'research_status',
+          status: m.status,
+          message: m.message,
+          searchExternal: Boolean(m.searchExternal),
+          acceptedCount: Number(m.acceptedCount) || 0,
+          rejectedCount: Number(m.rejectedCount) || 0,
+          duplicateCount: Number(m.duplicateCount) || 0,
+          partial: Boolean(m.partial),
+        });
+      }
+    }
     if (sources.length) onEvent?.({ type: 'sources', sources });
     onEvent?.({ type: 'status', stage: 'generating' });
     onEvent?.({ type: 'delta', text: result.text });
@@ -410,6 +447,8 @@ async function readLocalSSEStream(
     } else if (event.type === 'sources') {
       const sources = normalizeWebSources(event.sources);
       if (sources.length) onEvent?.({ type: 'sources', sources });
+    } else if (event.type === 'research_status') {
+      onEvent?.(event);
     } else if (event.type === 'delta') {
       fullText += event.text;
       onEvent?.(event);

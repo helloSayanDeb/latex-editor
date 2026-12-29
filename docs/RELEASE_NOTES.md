@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 9 adds **Write** mode with collapsible LaTeX/BibTeX options, refines the assistant composer (**Ask / Write / Edit**, icon-only Web globe, **Saved / Temp**, clickable context summary, inline sparkle quick prompts), introduces 48 curated starter prompts with shuffle, and parses up to three follow-up suggestions from the same response.
+Vezquill 2.0.11 Build 10 replaces raw prompt search truncation with a relevance-filtered query planner, canonical URL deduplication, citation auditing, reviewed BibTeX validation, and distinct external-search status feedback.
 
-## What's new in Build 9
+## What's new in Build 10
 
-- **Write mode & safe history:** Supports `ask`, `write`, and `edit` across UI, prompts, `/api/ai/local` validation, and chat history while loading older histories safely. Collapsible Write options cover `article`, `paper`, `section`, `equation`, `diagram`, `report`, `slides`, and `custom` outputs, body-only vs full LaTeX, length, references, and separate BibTeX without fabricating citations.
-- **Composer & inline sparkle:** Orders controls `Ask / Write / Edit`, icon-only Web research globe, and `Saved / Temp`, adds a clickable context summary popover, and moves quick-prompt sparkle inside the right edge of the composer input (hidden while typing/generating, restored when empty) with Escape, outside click, focus return, and keyboard navigation.
-- **Curated PromptCarousel & follow-ups:** Samples 4 distinct starters once per new chat from 48 curated prompts (with image/diagnostics defaults and shuffle). Parses follow-ups separately from visible prose, edit JSON, and code blocks with zero extra model requests, never auto-sends, excludes malformed/stopped/partial responses, and persists follow-ups only in saved chats.
+- **Query planner & relevance filtering:** Extracts topic, entities, date range, and intent while removing writing directions and preserving explicit user searches. Prefers primary/official sites for biography/company/software queries, reserves academic discovery for academic topics, deduplicates canonical URLs, rejects unrelated results (including surname-only traps), and stops substituting unrelated arXiv/Crossref records on failure.
+- **Citation integrity & BibTeX:** Tracks source IDs, provider, retrieval time, and supporting passages. Separates retrieved from cited sources, flags invalid IDs/unverified URLs/unsupported claims, indicates insufficient evidence, and builds/validates reviewed BibTeX entries.
+- **Explicit external-search feedback:** Distinguishes unreachable bridge, search failure, empty results, rejected irrelevant results, and partial coverage without storing secrets in diagnostics, and labels external web search clearly even during local model inference.
+
+## Highlights from Builds 1–9
+
+- **Build 9:** **Write** mode with collapsible LaTeX/BibTeX options, refined composer (`Ask / Write / Edit`, icon-only Web globe, `Saved / Temp`, inline sparkle quick prompts), 48 curated starters with shuffle, and single-response follow-ups.
 
 ## Highlights from Builds 1–8
 

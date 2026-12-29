@@ -230,6 +230,7 @@ interface Message {
   error?: boolean;
   stopped?: boolean;
   sources?: AIWebSource[];
+  researchNotice?: string;
   elapsedSeconds?: number;
   provider?: AIConfig['provider'];
   model?: string;
@@ -244,6 +245,7 @@ interface StreamState {
   reasoning: string;
   content: string;
   sources?: AIWebSource[];
+  researchNotice?: string;
   editSource: boolean;
   mode: AIAssistantMode;
 }
@@ -1573,6 +1575,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       let partialReasoning = '';
       let partialContent = '';
       let collectedSources: AIWebSource[] = [];
+      let collectedResearchNotice = '';
       setStreaming({
         stage: 'connecting',
         startedAt,
@@ -1644,6 +1647,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             } else if (event.type === 'sources') {
               collectedSources = normalizeWebSources(event.sources);
               setStreaming(current => (current ? { ...current, sources: collectedSources } : null));
+            } else if (event.type === 'research_status') {
+              collectedResearchNotice = event.message;
+              setStreaming(current => (current ? { ...current, researchNotice: event.message } : null));
             } else if (event.type === 'delta') {
               partialContent += event.text;
               setStreaming(current =>
@@ -1684,6 +1690,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           editTarget: payload.editSource ? payload.target || undefined : undefined,
           editOutcome: hasDiffChange ? 'proposed' : undefined,
           ...(collectedSources.length ? { sources: collectedSources } : {}),
+          ...(collectedResearchNotice ? { researchNotice: collectedResearchNotice } : {}),
           elapsedSeconds,
           provider: activeProvider,
           model: activeModel || undefined,
@@ -3122,6 +3129,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   )}
 
+                  {msg.researchNotice && (
+                    <div className="assist-sources-box" role="status" aria-label="External web research status">
+                      <span className="assist-sources-label">
+                        {isLocal ? 'External search (local model)' : 'Web search'}: {msg.researchNotice}
+                      </span>
+                    </div>
+                  )}
+
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="assist-sources-box" aria-label="Retrieved web sources">
                       <span className="assist-sources-label">Retrieved sources</span>
@@ -3245,6 +3260,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <summary>Reasoning ({streaming.reasoning.length.toLocaleString()} chars)</summary>
                     <pre>{streaming.reasoning}</pre>
                   </details>
+                )}
+                {streaming.researchNotice && (
+                  <div className="assist-sources-box" role="status" aria-label="External web research status">
+                    <span className="assist-sources-label">
+                      {isLocal ? 'External search (local model)' : 'Web search'}: {streaming.researchNotice}
+                    </span>
+                  </div>
                 )}
                 {streaming.sources && streaming.sources.length > 0 && (
                   <div className="assist-sources-box" aria-label="Retrieved web sources">

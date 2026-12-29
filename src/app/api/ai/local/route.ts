@@ -17,8 +17,9 @@ import {
 import { localAIBase, localModelDetails } from '@/lib/local-ai';
 import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
-import { collectCrawlerEvidence, MAX_CRAWLER_URLS } from '@/lib/review-service';
-import { reviewURL } from '@/lib/paper-review';
+import { collectCrawlerEvidenceDetailed, MAX_CRAWLER_URLS, ResearchRetrievalError } from '@/lib/review-service';
+import { extractSourceTopicHint } from '@/lib/research-planner';
+import { reviewURL, type ResearchRetrievalMeta } from '@/lib/paper-review';
 import { publicErrorMessage } from '@/lib/security';
 
 export async function GET(request: NextRequest) {
@@ -100,6 +101,7 @@ export async function POST(request: NextRequest) {
       : undefined;
 
     let retrievedSources: AIWebSource[] = [];
+    let researchMeta: ResearchRetrievalMeta | undefined;
     if (body.webResearch?.enabled === true) {
       const rawUrls: unknown[] = Array.isArray(body.webResearch.urls) ? body.webResearch.urls : [];
       if (rawUrls.length > MAX_CRAWLER_URLS || rawUrls.some(url => typeof url !== 'string' || url.length > 2048 || !reviewURL(url))) {
@@ -111,33 +113,47 @@ export async function POST(request: NextRequest) {
       const explicitQuery = typeof body.webResearch?.searchQuery === 'string'
         ? body.webResearch.searchQuery.trim().slice(0, 400)
         : '';
-      const searchQuery = explicitQuery || (!urls.length ? body.prompt.trim().slice(0, 400) : '');
+      // Extract only brief title/section metadata (never full document or private history) for query planning.
+      const sourceHeading = !urls.length && !explicitQuery && !body.prompt.trim()
+        ? extractSourceTopicHint(body.context?.selectedText || body.context?.fullDocument || '')
+        : '';
       try {
-        const evidence = await collectCrawlerEvidence(
+        const detailed = await collectCrawlerEvidenceDetailed(
           {
             urls,
-            query: searchQuery || undefined,
+            query: explicitQuery || undefined,
+            prompt: !urls.length ? body.prompt.trim().slice(0, 2000) : undefined,
+            sourceTitleOrHeading: sourceHeading || undefined,
             crawler: { endpoint: crawlerEndpoint, token: crawlerSecret },
             limit: 6,
-            useSearchEndpoint: Boolean(searchQuery) || !urls.length,
+            useSearchEndpoint: Boolean(explicitQuery) || !urls.length,
           },
           request.signal
         );
-        if (evidence.length) {
-          effectiveContext = { ...(effectiveContext || {}), webEvidence: evidence };
-          retrievedSources = evidence.map(item => ({
+        researchMeta = detailed.meta;
+        if (detailed.evidence.length) {
+          effectiveContext = { ...(effectiveContext || {}), webEvidence: detailed.evidence };
+          retrievedSources = detailed.evidence.map(item => ({
             id: item.id,
             url: item.url,
             title: item.title,
+            ...(item.provider ? { provider: item.provider } : {}),
+            ...(item.passages?.length ? { passages: item.passages.slice(0, 3) } : {}),
             ...(item.retrievedAt ? { retrievedAt: item.retrievedAt } : {}),
           }));
+        } else {
+          effectiveContext = { ...(effectiveContext || {}), webResearchNotice: detailed.meta.message };
         }
       } catch (err) {
+        const code = err instanceof ResearchRetrievalError ? err.code : 'search-failed';
         const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim()]);
         if (body.stream === true) {
           const encoder = new TextEncoder();
           return new Response(
-            encoder.encode(`data: ${JSON.stringify({ type: 'error', message: safeMsg })}\n\n`),
+            encoder.encode(
+              `data: ${JSON.stringify({ type: 'research_status', status: code, message: safeMsg, searchExternal: true, acceptedCount: 0, rejectedCount: 0, duplicateCount: 0, partial: false })}\n\n` +
+              `data: ${JSON.stringify({ type: 'error', message: safeMsg })}\n\n`
+            ),
             {
               status: 200,
               headers: {
@@ -148,7 +164,7 @@ export async function POST(request: NextRequest) {
             }
           );
         }
-        return NextResponse.json({ error: safeMsg }, { status: 400 });
+        return NextResponse.json({ error: safeMsg, code }, { status: code === 'bridge-unreachable' ? 503 : 400 });
       }
     }
 
@@ -173,6 +189,18 @@ export async function POST(request: NextRequest) {
         async start(controller) {
           try {
             sendFrame(controller, { type: 'status', stage: 'connecting' });
+            if (researchMeta) {
+              sendFrame(controller, {
+                type: 'research_status',
+                status: researchMeta.status,
+                message: researchMeta.message,
+                searchExternal: researchMeta.searchExternal,
+                acceptedCount: researchMeta.acceptedCount,
+                rejectedCount: researchMeta.rejectedCount,
+                duplicateCount: researchMeta.duplicateCount,
+                partial: researchMeta.partial,
+              });
+            }
             if (retrievedSources.length) {
               sendFrame(controller, { type: 'sources', sources: retrievedSources });
             }
@@ -223,7 +251,11 @@ export async function POST(request: NextRequest) {
     }
 
     const text = await sendAIPrompt(config, body.prompt, effectiveContext, body.history, images, request.signal);
-    return NextResponse.json({ text, ...(retrievedSources.length ? { sources: retrievedSources } : {}) });
+    return NextResponse.json({
+      text,
+      ...(retrievedSources.length ? { sources: retrievedSources } : {}),
+      ...(researchMeta ? { researchMeta } : {}),
+    });
   } catch (error) {
     return NextResponse.json({ error: redactAIError(publicErrorMessage(error, 'Local AI request failed.'), [crawlerSecret, crawlerSecret.trim()]) }, { status: 502 });
   } finally {

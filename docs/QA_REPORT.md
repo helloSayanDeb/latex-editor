@@ -1,5 +1,12 @@
 # Vezquill verification
 
+## 2.0.11 Build 10 - Windows x64 - 29 December 2026
+
+Verified on `main` (`vezquillBuild: 10`, `version: 2.0.11`) on top of Build 9 (`1a1bf99`).
+
+- **Static & automated QA:** `python -m py_compile scripts/crawl4ai-bridge.py` **PASS**; full `npm run qa` passed 32/34 groups before fixing the quote-stripping bug in `src/lib/research-planner.ts` and updating two off-topic mock stubs in `tests/review-regressions.cjs`; `tests/review-regressions.cjs` and `tests/build10-research-tests.cjs` (Jensen Huang biography/NVIDIA/Oregon State fixture rejecting medical/ceramics/writing-guide surname traps, all-irrelevant set, scientific query routing, canonical URL dedupe, explicit direct links, misleading page instructions kept as untrusted data, citation auditing, invalid IDs/URLs, reviewed BibTeX generation/validation, web-off zero discovery traffic, unreachable bridge distinct code, and secret redaction) **PASS** (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings). `npm run build` (**30/30** routes) **PASS**.
+- **Untested platforms:** Live external web/provider queries, native macOS, Linux, Windows ARM64 installs, and physical mobile/Safari devices were not run in this session.
+
 ## 2.0.11 Build 9 - Windows x64 - 29 December 2026
 
 Verified on `main` (`vezquillBuild: 9`, `version: 2.0.11`) on top of Build 8 (`cefedf4`).
