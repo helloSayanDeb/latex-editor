@@ -1,48 +1,342 @@
 'use client';
 
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeKatex from 'rehype-katex';
+import { Check, Copy, CornerDownLeft, MoreHorizontal, WrapText } from 'lucide-react';
 import { useAppDialog } from '@/components/AppDialog';
+import { normalizeCodeBlockText } from '@/lib/ai-conversation';
 import { safeExternalUrl } from '@/lib/security';
+
+export type CodeBlockActionType =
+  | 'insert'
+  | 'replace-selection'
+  | 'append-end'
+  | 'new-file'
+  | 'preview'
+  | 'download'
+  | 'replace-document'
+  | 'insert-and-compile';
+
+export interface CodeBlockActionRequest {
+  action: CodeBlockActionType;
+  code: string;
+  language: string;
+}
 
 // Normalize common model-generated TeX delimiters only outside fenced/inline code.
 export function normalizeChatMath(text: string) {
-  return text.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g).map((part, index) =>
-    index % 2 ? part : part
-      .replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `\n$$\n${math}\n$$\n`)
-      .replace(/\\\((.*?)\\\)/g, (_, math) => `$${math}$`)
-      .replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => `\n$$\n${math.trim()}\n$$\n`),
-  ).join('');
+  return text
+    .split(/(```[\s\S]*?```|~~~[\s\S]*~~~|`[^`\n]*`)/g)
+    .map((part, index) =>
+      index % 2
+        ? part
+        : part
+            .replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `\n$$\n${math}\n$$\n`)
+            .replace(/\\\((.*?)\\\)/g, (_, math) => `$${math}$`)
+            .replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => `\n$$\n${math.trim()}\n$$\n`)
+    )
+    .join('');
 }
 
-export const ChatMarkdown = memo(function ChatMarkdown({ content }: { content: string }) {
+function extractNodeText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join('');
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode };
+    return extractNodeText(props.children);
+  }
+  return '';
+}
+
+function extractCodeMetadata(children: React.ReactNode): { language: string; code: string } {
+  const childArray = React.Children.toArray(children);
+  for (const child of childArray) {
+    if (React.isValidElement(child)) {
+      const props = child.props as { className?: string; children?: React.ReactNode };
+      const langMatch = typeof props.className === 'string' ? props.className.match(/language-([\w+-]+)/i) : null;
+      const language = langMatch ? langMatch[1].toLowerCase() : 'code';
+      const code = normalizeCodeBlockText(extractNodeText(props.children));
+      return { language, code };
+    }
+  }
+  return { language: 'code', code: normalizeCodeBlockText(extractNodeText(children)) };
+}
+
+interface ChatCodeBlockProps {
+  language: string;
+  code: string;
+  incomplete?: boolean;
+  onCodeAction?: (req: CodeBlockActionRequest) => void | Promise<void>;
+  onClipboardError?: (message: string) => void;
+  children: React.ReactNode;
+}
+
+const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
+  language,
+  code,
+  incomplete = false,
+  onCodeAction,
+  onClipboardError,
+  children,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const [softWrap, setSoftWrap] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      if (menuWrapRef.current && ev.target instanceof Node && !menuWrapRef.current.contains(ev.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [menuOpen]);
+
+  const handleCopyCode = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      onClipboardError?.('Could not access clipboard. Select the code block and press Ctrl+C / Cmd+C.');
+    }
+  };
+
+  const triggerAction = (action: CodeBlockActionType) => {
+    setMenuOpen(false);
+    if (incomplete && action !== 'download') return;
+    void onCodeAction?.({ action, code, language });
+  };
+
+  return (
+    <div className="chat-code-block" data-language={language} data-soft-wrap={softWrap ? 'true' : 'false'}>
+      <div className="chat-code-header">
+        <span className="chat-code-lang">{language}</span>
+        <div className="chat-code-actions">
+          <button
+            type="button"
+            className="chat-code-btn"
+            aria-pressed={softWrap}
+            aria-label="Toggle soft wrap"
+            title={softWrap ? 'Disable soft wrap' : 'Enable soft wrap'}
+            onClick={() => setSoftWrap(v => !v)}
+          >
+            <WrapText size={12} aria-hidden="true" />
+            <span className="chat-code-btn-label">Wrap</span>
+          </button>
+          <button
+            type="button"
+            className="chat-code-btn"
+            aria-label="Copy code"
+            title="Copy code"
+            onClick={() => void handleCopyCode()}
+          >
+            {copied ? <Check size={12} className="text-emerald-400" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+            <span>{copied ? 'Copied' : 'Copy code'}</span>
+          </button>
+          {onCodeAction && (
+            <>
+              <button
+                type="button"
+                className="chat-code-btn chat-code-insert-btn"
+                aria-label="Insert"
+                title={incomplete ? 'Wait for generation to finish before inserting' : 'Insert at cursor'}
+                disabled={incomplete || !code}
+                onClick={() => triggerAction('insert')}
+              >
+                <CornerDownLeft size={12} aria-hidden="true" />
+                <span>Insert</span>
+              </button>
+              <div className="chat-code-more-wrap" ref={menuWrapRef}>
+                <button
+                  type="button"
+                  className="chat-code-btn"
+                  aria-label="More code actions"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  title="More insertion and file options"
+                  onClick={() => setMenuOpen(v => !v)}
+                >
+                  <MoreHorizontal size={13} aria-hidden="true" />
+                </button>
+                {menuOpen && (
+                  <div className="chat-code-menu" role="menu" aria-label="Code block actions">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('replace-selection')}
+                    >
+                      Replace selection
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('append-end')}
+                    >
+                      Append before \end&#123;document&#125;
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('new-file')}
+                    >
+                      New file
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('preview')}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!code}
+                      onClick={() => triggerAction('download')}
+                    >
+                      Download
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('insert-and-compile')}
+                    >
+                      Insert &amp; compile
+                    </button>
+                    <hr />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="is-destructive"
+                      disabled={incomplete || !code}
+                      onClick={() => triggerAction('replace-document')}
+                    >
+                      Replace document
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <pre className={softWrap ? 'is-soft-wrap' : ''}>{children}</pre>
+    </div>
+  );
+};
+
+export const ChatMarkdown = memo(function ChatMarkdown({
+  content,
+  incomplete = false,
+  onCodeAction,
+  onClipboardError,
+}: {
+  content: string;
+  incomplete?: boolean;
+  onCodeAction?: (req: CodeBlockActionRequest) => void | Promise<void>;
+  onClipboardError?: (message: string) => void;
+}) {
   const { ask, dialog } = useAppDialog();
-  return <div className="chat-markdown">
-    <Markdown
-      remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeRaw, [rehypeSanitize, {
-        ...defaultSchema,
-        tagNames: [...(defaultSchema.tagNames || []), 'u'],
-        attributes: { ...defaultSchema.attributes, code: [['className', /^language-./, 'math-inline', 'math-display']] },
-      }], [rehypeKatex, { strict: false, throwOnError: false, trust: false, maxExpand: 500, maxSize: 10 }]]}
-      components={{
-        // Images from generated messages must not make unsolicited network requests.
-        img: ({ alt }) => <span className="chat-image-description">{alt || 'Image'}</span>,
-        // A button prevents middle-click, drag or context-menu navigation bypassing confirmation.
-        a: ({ children, href }) => {
-          const safeUrl = safeExternalUrl(href);
-          return !safeUrl ? <span>{children}</span> : <button type="button" className="chat-reference-link" title={safeUrl} onClick={async () => {
-            const confirmed = await ask({ title: 'Open external reference?', message: `This link was suggested by AI. Its address or query may contain shared text. Check the complete destination before opening:\n\n${safeUrl}`, confirmLabel: 'Open link' });
-            if (confirmed) window.open(safeUrl, '_blank', 'noopener,noreferrer');
-          }}>{children}</button>;
-        },
-      }}
-    >{normalizeChatMath(content)}</Markdown>
-    {dialog}
-  </div>;
+  return (
+    <div className="chat-markdown">
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[
+          rehypeRaw,
+          [
+            rehypeSanitize,
+            {
+              ...defaultSchema,
+              tagNames: [...(defaultSchema.tagNames || []), 'u'],
+              attributes: {
+                ...defaultSchema.attributes,
+                code: [['className', /^language-./, 'math-inline', 'math-display']],
+              },
+            },
+          ],
+          [rehypeKatex, { strict: false, throwOnError: false, trust: false, maxExpand: 500, maxSize: 10 }],
+        ]}
+        components={{
+          pre: ({ children }) => {
+            const { language, code } = extractCodeMetadata(children);
+            return (
+              <ChatCodeBlock
+                language={language}
+                code={code}
+                incomplete={incomplete}
+                onCodeAction={onCodeAction}
+                onClipboardError={onClipboardError}
+              >
+                {children}
+              </ChatCodeBlock>
+            );
+          },
+          // Images from generated messages must not make unsolicited network requests.
+          img: ({ alt }) => <span className="chat-image-description">{alt || 'Image'}</span>,
+          // A button prevents middle-click, drag or context-menu navigation bypassing confirmation.
+          a: ({ children, href }) => {
+            const safeUrl = safeExternalUrl(href);
+            return !safeUrl ? (
+              <span>{children}</span>
+            ) : (
+              <button
+                type="button"
+                className="chat-reference-link"
+                title={safeUrl}
+                onClick={async () => {
+                  const confirmed = await ask({
+                    title: 'Open external reference?',
+                    message: `This link was suggested by AI. Its address or query may contain shared text. Check the complete destination before opening:\n\n${safeUrl}`,
+                    confirmLabel: 'Open link',
+                  });
+                  if (confirmed) window.open(safeUrl, '_blank', 'noopener,noreferrer');
+                }}
+              >
+                {children}
+              </button>
+            );
+          },
+        }}
+      >
+        {normalizeChatMath(content)}
+      </Markdown>
+      {dialog}
+    </div>
+  );
 });

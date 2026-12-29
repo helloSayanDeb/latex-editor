@@ -27,7 +27,7 @@ import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
 import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
-import type { SourceSharing } from '@/lib/ai-privacy';
+import { isSourceSharing, type SourceSharing } from '@/lib/ai-privacy';
 import {
   type AIConfig,
   DEFAULT_AI_TIMEOUT_SECONDS,
@@ -182,8 +182,9 @@ const TIMEOUT_PRESETS = [
 ];
 
 const SOURCE_SHARING_OPTIONS = [
+  { value: 'auto', label: 'Automatic', detail: 'Active selection in Ask; selection or active document in Edit' },
   { value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' },
-  { value: 'selection', label: 'Selection', detail: 'Selected text or the last valid edit range' },
+  { value: 'selection', label: 'Selection', detail: 'Selected text in the active editor' },
   { value: 'document', label: 'Active document', detail: 'Share the active file; never other project files' },
 ];
 
@@ -227,10 +228,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
-}
-
-function isSourceSharing(value: unknown): value is SourceSharing {
-  return value === 'none' || value === 'selection' || value === 'document';
 }
 
 export function GlobalSettingsModal({
@@ -293,7 +290,7 @@ export function GlobalSettingsModal({
   const [modelName, setModelName] = useState('gemini-3.8-flash');
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
-  const [defaultSourceSharing, setDefaultSourceSharing] = useState<SourceSharing>('none');
+  const [defaultSourceSharing, setDefaultSourceSharing] = useState<SourceSharing>('auto');
   const [crawlerEndpoint, setCrawlerEndpoint] = useState('');
   const [crawlerToken, setCrawlerToken] = useState('');
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState('');
@@ -422,7 +419,7 @@ export function GlobalSettingsModal({
             ? defaultModelFor('gemini')
             : parsed.modelName || defaultModelFor(savedProvider);
         setModelName(savedModel);
-        setDefaultSourceSharing(isSourceSharing(parsed.defaultSourceSharing) ? parsed.defaultSourceSharing : 'none');
+        setDefaultSourceSharing(isSourceSharing(parsed.defaultSourceSharing) ? parsed.defaultSourceSharing : 'auto');
         const sessionCrawler = getSessionCrawlerConfig();
         const resolvedCrawlerEndpoint =
           typeof parsed.crawlerEndpoint === 'string' && parsed.crawlerEndpoint.trim()

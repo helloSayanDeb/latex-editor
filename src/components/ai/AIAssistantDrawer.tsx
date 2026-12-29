@@ -22,7 +22,6 @@ import { reviewURL } from '@/lib/paper-review';
 import {
   parseFocusedEdit,
   minimalAIEdit,
-  validEditTarget,
   type AIEditTarget,
   type AIChatTurn,
 } from '@/lib/ai-conversation';
@@ -42,7 +41,16 @@ import { PaperReviewPanel } from './PaperReviewPanel';
 import { AIChatHistoryModal } from './AIChatHistoryModal';
 import { preferredLocalModel, cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
 import { Mascot } from '../Mascot';
-import { sharedSource, conversationScope, type SourceSharing } from '@/lib/ai-privacy';
+import {
+  isSourceSharing,
+  normalizeSourceSharing,
+  resolveAssistantContext,
+  sharedSource,
+  conversationScope,
+  type ResolvedSourceScope,
+  type SourceSharing,
+} from '@/lib/ai-privacy';
+import type { CodeBlockActionRequest, CodeBlockActionType } from './ChatMarkdown';
 import { safeExternalUrl } from '@/lib/security';
 import {
   Sparkles,
@@ -85,6 +93,30 @@ import {
 
 export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' | 'storage';
 
+export interface EditorStateSnapshot {
+  projectId: string;
+  file: string;
+  document: string;
+  selectionFrom: number;
+  selectionTo: number;
+  selectedText: string;
+  revision: number;
+  readOnly: boolean;
+}
+
+export interface CodeBlockApplyRequest {
+  action: CodeBlockActionType;
+  code: string;
+  language: string;
+  sourceFile?: string;
+  sourceProjectId?: string;
+  expectedRevision?: number;
+  expectedDocument?: string;
+  selectionFrom?: number;
+  selectionTo?: number;
+  incomplete?: boolean;
+}
+
 export interface ExternalAssistPrompt {
   id: number;
   prompt: string;
@@ -124,6 +156,8 @@ interface RetryPayload {
   prompt: string;
   editSource: boolean;
   sourceSharing: SourceSharing;
+  resolvedScope: ResolvedSourceScope;
+  includeHistory: boolean;
   includeDiagnostics: boolean;
   webResearchEnabled: boolean;
   crawlerUrls: string[];
@@ -134,6 +168,7 @@ interface RetryPayload {
   academic: boolean;
   history: AIChatTurn[];
   diagnosticsSnapshot: string;
+  sourceChipCleared?: boolean;
 }
 
 interface Message {
@@ -271,6 +306,8 @@ interface AIAssistantDrawerProps {
   selectedText: string;
   activeFile: string;
   getEditTarget: (finalizePending?: boolean) => AIEditTarget | null;
+  getEditorSnapshot?: () => EditorStateSnapshot;
+  onApplyCodeBlock?: (req: CodeBlockApplyRequest) => Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string };
   onRequestDiff: (target: AIEditTarget, suggestedText: string) => void;
   projectFiles: Record<string, string>;
   onJumpToSource: (file: string, line: number) => void;
@@ -290,6 +327,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   activeFile,
   onRequestDiff,
   getEditTarget,
+  getEditorSnapshot,
+  onApplyCodeBlock,
   projectId,
   projectName,
   cursorLine,
@@ -328,7 +367,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     code: string;
   } | null>(null);
 
-  const [sourceSharing, setSourceSharing] = useState<SourceSharing>('none');
+  const [sourceSharing, setSourceSharing] = useState<SourceSharing>('auto');
+  const [sourceChipCleared, setSourceChipCleared] = useState(false);
+  const [contextHint, setContextHint] = useState('');
+  const [prevChipContextKey, setPrevChipContextKey] = useState(`${activeFile}::${selectedText}::auto`);
+  const nextChipContextKey = `${activeFile}::${selectedText}::${sourceSharing}`;
+  if (nextChipContextKey !== prevChipContextKey) {
+    setPrevChipContextKey(nextChipContextKey);
+    if (sourceChipCleared) setSourceChipCleared(false);
+  }
   const [includeHistory, setIncludeHistory] = useState(true);
   const [showSourcePreview, setShowSourcePreview] = useState(false);
   const [sourcePreviewText, setSourcePreviewText] = useState('');
@@ -393,7 +440,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const savingLocalConfigRef = useRef<boolean>(false);
   const lastResumeSessionIdRef = useRef<string | null>(null);
 
-  const { ask, dialog } = useAppDialog();
+  const { ask, choose, dialog } = useAppDialog();
   const showContextMenuToast = useContextMenuToast();
 
   useEffect(() => {
@@ -589,7 +636,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setStreaming(null);
     setPrompt('');
     setEditSource(false);
-    setSourceSharing('none');
+    setSourceSharing('auto');
+    setSourceChipCleared(false);
+    setContextHint('');
     setShowSourcePreview(false);
     setMessages(
       conversations.current[scope] || [
@@ -912,7 +961,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         setTimeoutInput(String(normalized));
       }
 
-      if (parsed.defaultSourceSharing === 'none' || parsed.defaultSourceSharing === 'selection' || parsed.defaultSourceSharing === 'document') {
+      if (isSourceSharing(parsed.defaultSourceSharing)) {
         setSourceSharing(parsed.defaultSourceSharing);
       }
 
@@ -1353,22 +1402,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const requestTarget = useCallback(
     (finalizePending = false, overrideSharing?: SourceSharing) => {
-      const effectiveSharing = overrideSharing ?? sourceSharing;
-      const current = effectiveSharing === 'none' ? null : getEditTarget(finalizePending);
-      const previous = messagesRef.current.findLast(
-        message => message.sender === 'assistant' && !message.error && !message.stopped && message.editTarget
-      )?.editTarget;
-      const target =
-        effectiveSharing === 'selection' &&
-        !selectedText &&
-        current &&
-        previous &&
-        validEditTarget(previous, current.project, current.file, current.document)
-          ? previous
-          : current;
-      return effectiveSharing === 'document' && target
-        ? { ...target, from: 0, to: target.document.length }
-        : target;
+      const effectiveSharing = normalizeSourceSharing(overrideSharing ?? sourceSharing, 'auto');
+      if (effectiveSharing === 'none') return null;
+      const current = getEditTarget(finalizePending);
+      if (!current) return null;
+      if (effectiveSharing === 'document') {
+        return { ...current, from: 0, to: current.document.length };
+      }
+      if (effectiveSharing === 'selection') {
+        if (!selectedText || current.from >= current.to) return null;
+        return current;
+      }
+      // Automatic: live selection only, never silently expand or reuse a stale range.
+      if (selectedText && current.from < current.to) return current;
+      return null;
     },
     [sourceSharing, getEditTarget, selectedText]
   );
@@ -1441,9 +1488,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           { ...config, ...(webResearch ? { webResearch } : {}) },
           payload.prompt,
           {
-            selectedText: payload.sourceSharing === 'selection' ? payload.requestSelection : undefined,
-            fullDocument: payload.sourceSharing === 'document' ? payload.requestSelection : undefined,
-            activeFile: payload.sourceSharing === 'none' ? undefined : payload.requestFile,
+            selectedText: payload.resolvedScope === 'selection' ? payload.requestSelection : undefined,
+            fullDocument: payload.resolvedScope === 'document' ? payload.requestSelection : undefined,
+            activeFile: payload.resolvedScope === 'none' ? undefined : payload.requestFile,
             mode: payload.editSource ? 'edit' : 'ask',
             compilerErrors:
               payload.editSource && payload.includeDiagnostics ? payload.diagnosticsSnapshot : undefined,
@@ -1607,7 +1654,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     ) => {
       const trimmed = (overridePromptText ?? prompt).trim();
       const effectiveEditSource = overrideOpts?.editSource ?? editSource;
-      const effectiveSourceSharing = overrideOpts?.sourceSharing ?? sourceSharing;
+      const effectiveSourceSharing = normalizeSourceSharing(overrideOpts?.sourceSharing ?? sourceSharing, 'auto');
       const effectiveIncludeDiagnostics = overrideOpts?.includeDiagnostics ?? includeDiagnostics;
 
       if (!trimmed || loading || imagePreparing || (image && !imageAllowed)) return;
@@ -1617,41 +1664,95 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         return;
       }
 
-      if (effectiveEditSource && effectiveSourceSharing === 'none') {
-        setSettingsMessage(
-          'Choose Selection or Active document to request an inline edit. No source is shared in Ask mode.'
-        );
+      const snap = getEditorSnapshot?.() ?? null;
+      const targetDoc = snap ? snap.document : projectFiles[activeFile] || '';
+      const hasHistoryMsgs = messagesRef.current.some(m => m.id !== 'welcome' && !m.error && !m.stopped);
+      const liveSelText = snap ? snap.selectedText : selectedText;
+      const liveSelRange = snap && snap.selectionFrom < snap.selectionTo
+        ? { from: snap.selectionFrom, to: snap.selectionTo }
+        : null;
+
+      let resolved = resolveAssistantContext({
+        mode: effectiveEditSource ? 'edit' : 'ask',
+        sourceSharing: effectiveSourceSharing,
+        projectId: snap?.projectId || projectId,
+        activeFile: snap?.file || activeFile,
+        documentText: targetDoc,
+        selectedText: liveSelText,
+        selectionRange: liveSelRange,
+        fileReadOnly: snap?.readOnly,
+        sourceChipCleared,
+        confirmedScopeExpansion: false,
+        includeHistory,
+        hasHistory: hasHistoryMsgs,
+        includeDiagnostics: effectiveIncludeDiagnostics,
+        diagnostics,
+        diagnosticsStale,
+        webResearchEnabled,
+        image,
+        intent: 'send',
+      });
+
+      if (resolved.status === 'confirm-expand' && resolved.expandTo) {
+        const expandChoice = await choose({
+          title: 'Expand source context?',
+          message: resolved.message || `Share the current ${resolved.expandTo} to propose an inline edit?`,
+          choices: [
+            { id: 'cancel', label: 'Cancel', variant: 'secondary' },
+            {
+              id: 'expand',
+              label: resolved.expandTo === 'selection' ? 'Share selection' : 'Share active document',
+              variant: 'primary',
+            },
+          ],
+        });
+        if (expandChoice !== 'expand') {
+          setSettingsMessage('Cancelled — source sharing scope was not expanded.');
+          return;
+        }
+        resolved = resolveAssistantContext({
+          mode: effectiveEditSource ? 'edit' : 'ask',
+          sourceSharing: effectiveSourceSharing,
+          projectId: snap?.projectId || projectId,
+          activeFile: snap?.file || activeFile,
+          documentText: targetDoc,
+          selectedText: liveSelText,
+          selectionRange: liveSelRange,
+          fileReadOnly: snap?.readOnly,
+          sourceChipCleared: false,
+          confirmedScopeExpansion: true,
+          includeHistory,
+          hasHistory: hasHistoryMsgs,
+          includeDiagnostics: effectiveIncludeDiagnostics,
+          diagnostics,
+          diagnosticsStale,
+          webResearchEnabled,
+          image,
+          intent: 'send',
+        });
+      }
+
+      if (resolved.status !== 'ready') {
+        setSettingsMessage(resolved.message || 'Select valid source content before requesting an edit.');
         return;
       }
-      const target = requestTarget(effectiveEditSource, effectiveSourceSharing);
-      const shared = sharedSource(effectiveSourceSharing, selectedText, target);
-      if (effectiveSourceSharing !== 'none' && !shared) {
-        setSettingsMessage(
-          effectiveSourceSharing === 'selection'
-            ? 'Select source text first, or choose No source / Active document.'
-            : 'The active document is empty or unavailable. Choose No source to generate new code.'
-        );
-        return;
-      }
-      if (effectiveEditSource && !target) {
-        setSettingsMessage('Source is unavailable. Select the source file before requesting an edit.');
-        return;
-      }
-      if (effectiveEditSource && effectiveIncludeDiagnostics && (diagnosticsStale || !diagnostics)) {
-        setSettingsMessage(
-          'Compile the current source first to obtain current errors, or turn off diagnostic sharing.'
-        );
-        return;
-      }
-      const requestSelection = shared;
-      const requestFile = target?.file || activeFile;
+
+      setContextHint(resolved.hint || '');
+      const target = effectiveEditSource && resolved.editTarget ? getEditTarget(true) ?? resolved.editTarget : resolved.editTarget;
+      const requestSelection =
+        resolved.resolvedScope === 'selection'
+          ? resolved.selectedText || ''
+          : resolved.resolvedScope === 'document'
+          ? resolved.fullDocument || ''
+          : '';
+      const requestFile = resolved.activeFile || activeFile;
       const requestImage = image;
       const academic =
         isAcademicPrompt(trimmed) ||
         Boolean(requestSelection || requestImage) ||
         messagesRef.current.some(message => message.id !== 'welcome' && message.isAcademic);
       // Historical raw attachments are not reattached. Prior answers can still contain source text.
-      const history: AIChatTurn[] = includeHistory
+      const history: AIChatTurn[] = resolved.includeHistory
         ? messagesRef.current
             .filter(message => message.id !== 'welcome' && !message.error && !message.stopped)
             .map(message => ({ role: message.sender, content: message.content }))
@@ -1704,7 +1805,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         prompt: trimmed,
         editSource: effectiveEditSource,
         sourceSharing: effectiveSourceSharing,
-        includeDiagnostics: effectiveIncludeDiagnostics,
+        resolvedScope: resolved.resolvedScope,
+        includeHistory: resolved.includeHistory,
+        includeDiagnostics: resolved.includeDiagnostics,
         webResearchEnabled,
         crawlerUrls,
         requestSelection,
@@ -1714,6 +1817,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         academic,
         history,
         diagnosticsSnapshot: diagnostics,
+        sourceChipCleared,
       };
 
       const nextMessages = [...messagesRef.current, userMsg];
@@ -1740,7 +1844,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       models,
       modelName,
       modelsError,
-      requestTarget,
+      getEditorSnapshot,
+      projectFiles,
+      projectId,
+      sourceChipCleared,
+      choose,
+      getEditTarget,
       selectedText,
       diagnosticsStale,
       diagnostics,
@@ -1829,12 +1938,80 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     abortControllerRef.current?.abort();
   };
 
+  const handleCodeBlockAction = useCallback(
+    async (req: CodeBlockActionRequest, messageSourceFile?: string, incomplete = false) => {
+      if (!onApplyCodeBlock) return;
+      const snap = getEditorSnapshot?.();
+      const result = await onApplyCodeBlock({
+        action: req.action,
+        code: req.code,
+        language: req.language,
+        sourceFile: messageSourceFile || activeFile,
+        sourceProjectId: snap?.projectId || projectId,
+        expectedRevision: snap?.revision,
+        expectedDocument: snap?.document,
+        selectionFrom: snap?.selectionFrom,
+        selectionTo: snap?.selectionTo,
+        incomplete,
+      });
+      if (result?.message) {
+        setSettingsToast({ id: Date.now(), text: result.message });
+      }
+    },
+    [onApplyCodeBlock, getEditorSnapshot, activeFile, projectId]
+  );
+
   const handleRetry = useCallback(
     async (msg: Message) => {
       if (loadingRef.current || !msg.retryPayload) return;
-      await runPrompt(msg.retryPayload, msg.id);
+      const retrySrc = msg.retryPayload;
+      const snap = getEditorSnapshot?.() ?? null;
+      const targetDoc = snap ? snap.document : projectFiles[activeFile] || '';
+      const liveSelText = snap ? snap.selectedText : selectedText;
+      const liveSelRange = snap && snap.selectionFrom < snap.selectionTo
+        ? { from: snap.selectionFrom, to: snap.selectionTo }
+        : null;
+      const resolved = resolveAssistantContext({
+        mode: retrySrc.editSource ? 'edit' : 'ask',
+        sourceSharing: normalizeSourceSharing(retrySrc.sourceSharing, 'auto'),
+        projectId: snap?.projectId || projectId,
+        activeFile: snap?.file || activeFile,
+        documentText: targetDoc,
+        selectedText: liveSelText,
+        selectionRange: liveSelRange,
+        fileReadOnly: snap?.readOnly,
+        sourceChipCleared: retrySrc.sourceChipCleared,
+        confirmedScopeExpansion: retrySrc.editSource && retrySrc.resolvedScope !== 'none',
+        includeHistory: retrySrc.includeHistory,
+        hasHistory: retrySrc.history.length > 0,
+        includeDiagnostics: retrySrc.includeDiagnostics,
+        diagnostics: retrySrc.diagnosticsSnapshot,
+        diagnosticsStale,
+        webResearchEnabled: retrySrc.webResearchEnabled,
+        image: retrySrc.requestImage,
+        intent: 'send',
+      });
+      if (resolved.status !== 'ready') {
+        setSettingsMessage(resolved.message || 'Source changed since the original attempt. Update selection before retrying.');
+        return;
+      }
+      const nextPayload: RetryPayload = {
+        ...retrySrc,
+        resolvedScope: resolved.resolvedScope,
+        requestSelection:
+          resolved.resolvedScope === 'selection'
+            ? resolved.selectedText || ''
+            : resolved.resolvedScope === 'document'
+            ? resolved.fullDocument || ''
+            : '',
+        requestFile: resolved.activeFile || activeFile,
+        target: resolved.editTarget,
+        includeHistory: resolved.includeHistory,
+        includeDiagnostics: resolved.includeDiagnostics,
+      };
+      await runPrompt(nextPayload, msg.id);
     },
-    [runPrompt]
+    [runPrompt, getEditorSnapshot, projectFiles, activeFile, selectedText, projectId, diagnosticsStale]
   );
 
   const handleCopy = useCallback(async (id: string, text: string) => {
@@ -2207,11 +2384,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               label="Source context"
               value={sourceSharing}
               options={[
+                {
+                  value: 'auto',
+                  label: 'Automatic',
+                  detail: 'Live selection in Ask; selection or active document in Edit',
+                },
                 { value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' },
                 {
                   value: 'selection',
                   label: 'Selection',
-                  detail: 'Selected text or the last valid edit range',
+                  detail: 'Currently selected text only (never reuses stale ranges)',
                 },
                 {
                   value: 'document',
@@ -2220,8 +2402,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 },
               ]}
               onChange={value => {
-                setSourceSharing(value as SourceSharing);
-                if (value === 'none') setEditSource(false);
+                setSourceSharing(normalizeSourceSharing(value, 'auto'));
+                setSourceChipCleared(false);
+                setContextHint('');
                 setShowSourcePreview(false);
                 setSettingsMessage('');
               }}
@@ -2722,7 +2905,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </details>
                   )}
                   {msg.sender === 'assistant' ? (
-                    <ChatMarkdown content={msg.content} />
+                    <ChatMarkdown
+                      content={msg.content}
+                      incomplete={Boolean(msg.stopped || msg.error)}
+                      onCodeAction={
+                        onApplyCodeBlock
+                          ? req => void handleCodeBlockAction(req, msg.editTarget?.file || activeFile, Boolean(msg.stopped || msg.error))
+                          : undefined
+                      }
+                      onClipboardError={message => showContextMenuToast(message)}
+                    />
                   ) : (
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   )}
@@ -2813,7 +3005,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       Receiving focused edit ({streaming.content.length.toLocaleString()} chars)…
                     </p>
                   ) : (
-                    <ChatMarkdown content={streaming.content} />
+                    <ChatMarkdown
+                      content={streaming.content}
+                      incomplete
+                      onCodeAction={onApplyCodeBlock ? req => void handleCodeBlockAction(req, activeFile, true) : undefined}
+                      onClipboardError={message => showContextMenuToast(message)}
+                    />
                   ))}
               </div>
             )}
@@ -2825,20 +3022,105 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <div ref={conversationEnd} />
           </div>
 
-          {/* Selection context indicator */}
-          {selectedText && sourceSharing === 'selection' && (
-            <div className="mx-3 my-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-between text-xs text-indigo-300">
-              <div className="flex items-center gap-1.5 truncate">
-                <FileText size={13} />
-                <span className="truncate">
-                  Selected {selectedText.split('\n').length} lines from {activeFile}
-                </span>
+          {/* Removable context chips + separate privacy/history/provider/research indicators */}
+          {(() => {
+            const previewDoc = projectFiles[activeFile] || '';
+            const previewResolution = resolveAssistantContext({
+              mode: editSource ? 'edit' : 'ask',
+              sourceSharing,
+              projectId,
+              activeFile,
+              documentText: previewDoc,
+              selectedText,
+              sourceChipCleared,
+              includeHistory,
+              hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
+              includeDiagnostics,
+              diagnostics,
+              diagnosticsStale,
+              webResearchEnabled,
+              image,
+              intent: 'preview',
+            });
+            const hasSourceChip = previewResolution.resolvedScope !== 'none' && previewResolution.lineCount > 0;
+            const hintText = contextHint || previewResolution.hint || '';
+            return (
+              <div className="assist-context-area">
+                <div className="assist-context-chips" aria-label="Context included in next message">
+                  <span className={`assist-meta-chip${isLocal ? ' is-local' : ' is-cloud'}`}>
+                    {isLocal ? 'Local model' : `${provider.toUpperCase()} cloud`}
+                  </span>
+                  {hasSourceChip && (
+                    <span className="assist-context-chip">
+                      <FileText size={11} aria-hidden="true" />
+                      <span>
+                        {activeFile} · {previewResolution.lineCount} {previewResolution.lineCount === 1 ? 'line' : 'lines'}
+                        {previewResolution.resolvedScope === 'selection' ? ' (sel)' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${activeFile} context`}
+                        title="Remove source context from next message"
+                        onClick={() => {
+                          setSourceChipCleared(true);
+                          setContextHint('Source context chip removed — next send excludes file content.');
+                        }}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {previewResolution.includeHistory && (
+                    <span className="assist-context-chip" title="Recent chat history may contain previously shared source text.">
+                      <span>Recent chat</span>
+                      <button
+                        type="button"
+                        aria-label="Remove recent chat history from next message"
+                        onClick={() => setIncludeHistory(false)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {includeDiagnostics && editSource && (
+                    <span className="assist-context-chip">
+                      <span>Diagnostics</span>
+                      <button
+                        type="button"
+                        aria-label="Remove compiler diagnostics from next message"
+                        onClick={() => setIncludeDiagnostics(false)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {webResearchEnabled && (
+                    <span className="assist-meta-chip is-web">
+                      External web research
+                    </span>
+                  )}
+                  {image && (
+                    <span className="assist-context-chip">
+                      <span>Image</span>
+                      <button
+                        type="button"
+                        aria-label="Remove attached image"
+                        onClick={() => setImage(null)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                {previewResolution.includeHistory && (
+                  <p className="assist-history-warn">History may include previously shared source text.</p>
+                )}
+                {hintText && (
+                  <p className="assist-context-hint" role="status">{hintText}</p>
+                )}
               </div>
-              <span className="text-[10px] bg-indigo-500/20 text-indigo-200 px-1.5 py-0.5 rounded">
-                Included
-              </span>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Input Area */}
           <div className="assist-edit-mode" role="group" aria-label="Assistant mode">
@@ -2851,8 +3133,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               title="Propose focused source changes inline"
               onClick={() => {
                 setEditSource(true);
+                setSourceChipCleared(false);
                 if (sourceSharing === 'none') {
-                  setSourceSharing(selectedText ? 'selection' : 'document');
+                  setSourceSharing('auto');
                 }
               }}
             >
@@ -2972,19 +3255,33 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </span>
             </div>
           )}
-          <div className="px-3 py-1 text-xs" role="status" style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}>
-            {isLocal ? 'Local model' : 'Online request to ' + provider.toUpperCase()} / Message
-            {sourceSharing === 'none'
-              ? ' (no active source)'
-              : sourceSharing === 'document'
-              ? ' + active document and filename'
-              : ' + selection and filename'}
-            {includeHistory && messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped)
-              ? ' + recent chat'
-              : ''}
-            {webResearchEnabled ? ' + web research' : ''}
-            {editSource && includeDiagnostics ? ' + compiler errors' : ''}
-            {image ? ' + image' : ''}
+          <div className="px-3 py-1 text-xs assist-scope-summary" role="status" style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}>
+            {(() => {
+              const scopeSummary =
+                sourceChipCleared || sourceSharing === 'none'
+                  ? 'no active source'
+                  : sourceSharing === 'document'
+                  ? projectFiles[activeFile] ? 'active document and filename' : 'no active source (empty file)'
+                  : sourceSharing === 'selection'
+                  ? selectedText ? 'selection and filename' : 'no active source (no selection)'
+                  : selectedText
+                  ? 'automatic (selection)'
+                  : editSource && projectFiles[activeFile]
+                  ? 'automatic (active document)'
+                  : 'automatic (message only)';
+              return (
+                <>
+                  {isLocal ? 'Local model' : 'Online request to ' + provider.toUpperCase()} / Message
+                  {scopeSummary === 'no active source' ? ' (no active source)' : ` + ${scopeSummary}`}
+                  {includeHistory && messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped)
+                    ? ' + recent chat'
+                    : ''}
+                  {webResearchEnabled ? ' + web research (external)' : ''}
+                  {editSource && includeDiagnostics ? ' + compiler errors' : ''}
+                  {image ? ' + image' : ''}
+                </>
+              );
+            })()}
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2" ref={promptsPopoverRef}>
             {promptsOpen && messages.some(m => m.id !== 'welcome') && (

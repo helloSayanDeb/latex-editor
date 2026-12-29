@@ -1,5 +1,26 @@
 # Vezquill verification
 
+## 2.0.11 Build 8 - Windows x64 - 29 December 2026
+
+Verified on isolated worktree `tmp/wt-b08` (`vezquillBuild: 8`, `version: 2.0.11`) on top of Build 7 (`f09e993`).
+
+- **Targeted Build 8 tests:** `tests/build08-context-insert-tests.cjs` exercises Ask/Edit across all four scopes (`auto`, `none`, `selection`, `document`), web off/on, Saved/Temp, blank files, deselection, stale ranges, chip removal, confirm-before-expand, code-block fence stripping, CRLF/Unicode preservation, `validateCodeApply` (incomplete/read-only/stale revision/wrong file/out-of-bounds), commented/missing `\end{document}`, unsafe path & collision checks, and ambiguous destination detection.
+- **Untested platforms:** Native macOS, Linux, Windows ARM64 installs, physical mobile/Safari touch devices, and live cloud provider calls were not run in this session.
+
+## 2.0.11 Build 7 — Post-commit verification (`f09e9936bc798675774a89081c9a954edef9815e`) - 29 December 2026
+
+- **Release validation & static QA:** `node tools/release/validate.cjs --assets tmp/release-4EFrBy/assets --skip-tag` **PASS** (all 3 archives + `SHA256SUMS.txt` verified); `--check-remote` correctly flagged stale remote `v2.0.11` (`765a843` Build 1) and Build 6 asset labels; `tsc --noEmit`, `eslint` (`0` errors / `0` warnings), `next build` (`30/30` routes), `npm run qa` (`31/31` groups), and `tests/thumbnail-retention-regressions.cjs` **PASS**.
+- **Isolated Build 6 (`7e8370d`) → Build 7 (`f09e993`) upgrade & rollback (`step4.cjs`):**
+  - Rollback Test A (pre-swap build failure keeps Build 6 intact): **PASS**.
+  - Rollback Test B (post-swap `verifyStartup` failure triggers `recoverUpdate`, restores Build 6 + papers/settings): **PASS**.
+  - Upgrade Test C (Build 6 → Build 7 via `scripts/maintenance.cjs` preserves papers/settings): **PASS**.
+- **Isolated `127.0.0.1:2304` browser & Lighthouse checks:**
+  - Clean & returning profile `tests/library-browser-tests.cjs` + `tests/dashboard-update-browser-tests.cjs`: **PASS**.
+  - Compiled multi-page PDF Quick Look (`1440×900` & `360×640`): **PASS**.
+  - Lighthouse desktop (`http://127.0.0.1:2304/`): Performance `95`, Accessibility `96`, Best Practices `100`, SEO `100`, Agentic Browsing `100` (FCP `0.4s`, LCP `1.5s`, TBT `0ms`, CLS `0.023`).
+  - Lighthouse mobile (`http://127.0.0.1:2304/`): Performance `70`, Accessibility `86`, Best Practices `100`, SEO `100`, Agentic Browsing `41` (FCP `1.7s`, LCP `8.1s`, TBT `70ms`, CLS `0.13`; flags `button-name`, `color-contrast`, `link-name`, `agent-accessibility-tree` on local mobile dashboard route).
+- **Untested platforms:** Native macOS, Linux, Windows ARM64 installs, and physical mobile/Safari devices.
+
 ## 2.0.11 Build 7 - Windows x64 - 29 December 2026
 
 Verified from baseline commit `7e8370d` (uncommitted Build 7 working tree; clean-commit packaging via `npm run release:build` pending user review/commit).

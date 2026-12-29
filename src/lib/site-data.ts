@@ -667,6 +667,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Dec 29, 2026',
     badge: 'Latest',
     items: [
+      'Added Automatic source sharing alongside No source, Selection, and Active document using a single context resolver across manual sends, retries, quick actions, and external prompts; Ask now works cleanly in a blank editor or without selection.',
+      'Replaced the selection bar with removable context chips (filename + line count, recent chat with previous-share warning, compiler errors, image, provider, and external web research) where clearing a chip immediately updates the outgoing payload.',
+      'Added sticky per-block code actions (Wrap, Copy code without fences/prose/reasoning, Insert, Replace selection, Append before \\end{document}, New file, Preview, Download, Insert & compile, and Replace document) with revision/range revalidation, undo preservation, and path/collision safeguards.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 7',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
+    items: [
       'Added release validation tooling (tools/release/validate.cjs and guarded-tag.cjs) checking package version/build, resolved tag commits, START-HERE revision/build, source manifests, checksums, GitHub digests, and (Build N) asset labels, with regression coverage against stale tags, missing labels, wrong builds, and downgrade attempts.',
       'Aligned Uninstall selectively and Remove everything explanations across the dashboard, maintenance modals, README, guide, and FAQs.',
       'Stabilized responsive layouts across phones, tablets, and laptops: dashboard dock clearance at 1280×720, balanced 1–2 paper grids, side-by-side Editor/PDF on 667×375 landscape phones, overflow-safe 320px PDF toolbar, single-line 360px Quick Look actions, larger mobile hit areas, simplified Finder mobile controls with a PanelLeft sidebar toggle and no duplicate Library heading, auto-scrolling Settings tabs, compact AI assistant footer, unified small-screen welcome screen, and improved secondary contrast with hidden scrollbars.',

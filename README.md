@@ -36,7 +36,13 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 7)
+## What's new in 2.0.11 (Build 8)
+
+- **Context sharing & blank-editor Ask.** Adds **Automatic** source sharing alongside **No source**, **Selection**, and **Active document** using a single `resolveAssistantContext` resolver across manual sends, retries, quick actions, and external prompts. Ask sends message-only with a hint when the editor or selection is empty, never reuses stale ranges, and requires confirmation before expanding Edit scope.
+- **Removable context chips & disclosures.** Shows active source filename/line count, recent chat (with a warning that history may contain previously shared text), compiler errors, attached image, provider destination, and external web research separately; clearing a chip changes the outgoing payload immediately.
+- **Sticky per-block Copy code & Insert.** Every Markdown code block now provides a sticky header with **Wrap**, **Copy code** (pure code only, excluding fences/prose/reasoning), **Insert**, and an overflow menu (**Replace selection**, **Append before `\end{document}`**, **New file**, **Preview**, **Download**, **Insert & compile**, and **Replace document**) with revision/range checks, undo preservation, unsafe-path/collision rejection, and destination prompts when ambiguous.
+
+## Highlights from 2.0.11 (Builds 1–7)
 
 - **Release integrity & validation.** Added `tools/release/validate.cjs` and `tools/release/guarded-tag.cjs` to check `package.json` version/build, resolved Git tags, `START-HERE.txt` revision/build, `.vezquill-source.sha256` manifests, `SHA256SUMS.txt`, GitHub digests, and `(Build N)` platform asset labels before tagging or publishing. Added regression tests (`tests/release-validation-tests.cjs`) verifying failures on stale tags, missing labels, wrong builds, digest mismatches, and downgrade attempts.
 - **Aligned uninstall guidance.** Synchronized **Uninstall selectively** and **Remove everything** copy across the dashboard, maintenance modals, README, guide, and FAQs, explaining exactly what each choice keeps or permanently deletes.

@@ -1,12 +1,14 @@
-Vezquill 2.0.11 Build 7 stabilizes release metadata validation, aligns selective/clean uninstall guidance across the app and docs, fixes the responsive UI regressions observed in Build 6 across phones/tablets/laptops, replaces identical placeholder covers with deterministic project-named **Sample preview** artwork, and fixes the remaining Safari backdrop-filter prefixes and browser-test welcome race.
+Vezquill 2.0.11 Build 8 decouples Ask from source-selection guards, adds **Automatic** source sharing with removable context chips and explicit confirmation before scope expansion, and adds sticky per-block **Copy code** / **Insert** controls with revision-checked safe application.
 
-## What's new in Build 7
+## What's new in Build 8
 
-- **Release integrity & guarded tags:** Added `tools/release/validate.cjs` (hooked into `tools/release/build.cjs`) and `tools/release/guarded-tag.cjs` to verify `package.json` version/build, resolved tag commit, `START-HERE.txt` revision/build, `.vezquill-source.sha256`, `SHA256SUMS.txt`, GitHub digests, and `(Build N)` labels, plus `tests/release-validation-tests.cjs` in `npm run qa`. Also added a defensive downgrade guard inside `stageReleaseFromAsset` (`scripts/maintenance.cjs`).
-- **Uninstall copy alignment:** Replaced outdated **Uninstall and keep my work** references in `Dashboard.tsx`, `DashboardModals.tsx`, `README.md`, and `src/lib/site-data.ts` with **Uninstall selectively** and an explicit description of everything **Remove everything** permanently deletes.
-- **Responsive UI & accessibility:** Reserved dashboard dock clearance at `1280×720`, balanced 1–2 paper grids, boosted secondary contrast and concealed native scrollbars while preserving keyboard scrolling, split mobile archive status cleanly, kept Editor & PDF side-by-side at `667×375`, moved narrow PDF controls into the overflow menu at `320px`, kept Quick Look actions on one line at `360px` with an actionable empty state, enlarged mobile hit areas toward `40–44px`, simplified Finder mobile header/footer/selection/view controls (adding a `PanelLeft` sidebar icon and removing duplicate **Library** headings), auto-scrolled active Settings tabs into view with an edge fade, compacted the AI assistant footer on narrow screens, and unified small-screen welcome guidance (`MobileWelcome`).
-- **Sample previews & Safari glass:** Added `src/lib/sample-cover.ts` for deterministic, project-named **Sample preview** covers across Dashboard, Finder, and Quick Look (replaced strictly by real compiled full-document previews). Added `-webkit-backdrop-filter` before `backdrop-filter` in `src/app/build8.css`, `src/app/premium.css`, and `src/app/workspace.css`.
-- **Deterministic first-run browser test:** Fixed the welcome modal race in `tests/library-browser-tests.cjs` by awaiting `/api/system` before asserting/dismissing **Welcome to Vezquill**.
+- **Unified context resolver (`resolveAssistantContext`):** Separates assistant mode, source preference (`auto` / `none` / `selection` / `document`), attachments, and edit target across manual sends, retries, quick actions, and external prompts. Preserves stored preferences, never silently expands selection to whole-file uploads in Ask, and never reuses stale previous edit ranges.
+- **Removable context chips:** Displays filename + line count, recent chat (with previous-share warning), diagnostics, image, provider destination, and external web research independently; removing a chip immediately excludes it from the outgoing payload.
+- **Sticky per-block code actions:** Adds **Wrap**, **Copy code**, **Insert**, and overflow actions (**Replace selection**, **Append before `\end{document}`**, **New file**, **Preview**, **Download**, **Insert & compile**, **Replace document**) while preserving whole-message copy, undo history, CRLF/Unicode fidelity, revision/range revalidation, safe path/collision guards, and incomplete-output protection.
+
+## Highlights from Builds 1–7
+
+- **Build 7:** Release metadata validation (`tools/release/validate.cjs`, `guarded-tag.cjs`), aligned **Uninstall selectively** / **Remove everything** copy, deterministic project-named **Sample preview** covers, Safari `-webkit-backdrop-filter` prefixes, responsive stabilization across `320×568` through `1440×900`, and deterministic welcome-modal browser checks.
 
 ## Highlights from Builds 1–6
 

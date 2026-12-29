@@ -5,7 +5,16 @@ import { RestoreAccent } from '@/components/AccentPicker';
 import { readPreference } from '@/lib/preferences';
 
 import { isolateHistory } from '@codemirror/commands';
-import { minimalAIEdit, validEditTarget, type AIEditTarget } from '@/lib/ai-conversation';
+import {
+  computeAppendBeforeDocumentEnd,
+  minimalAIEdit,
+  resolveCodeBlockDestination,
+  suggestCodeFileName,
+  validateCodeApply,
+  validateNewCodeFilePath,
+  validEditTarget,
+  type AIEditTarget,
+} from '@/lib/ai-conversation';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
@@ -60,7 +69,12 @@ import { SymbolPalette } from '@/components/modals/SymbolPalette';
 import { WordCountModal } from '@/components/modals/WordCountModal';
 import { NewFileModal } from '@/components/modals/NewFileModal';
 import { SnapshotDrawer } from '@/components/drawers/SnapshotDrawer';
-import { AIAssistantDrawer, type ExternalAssistPrompt } from '@/components/ai/AIAssistantDrawer';
+import {
+  AIAssistantDrawer,
+  type CodeBlockApplyRequest,
+  type EditorStateSnapshot,
+  type ExternalAssistPrompt,
+} from '@/components/ai/AIAssistantDrawer';
 import type { CodeEditorHandle } from '@/components/editor/CodeEditor';
 import { EditorTabs } from '@/components/editor/EditorTabs';
 import type { QuickAIPayload } from '@/components/editor/QuickAIPill';
@@ -275,13 +289,12 @@ export default function WorkspacePage() {
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const diffTarget = useRef<AIEditTarget | null>(null);
   const diffCode = useRef('');
-  const lastAIEdit = useRef<AIEditTarget | null>(null);
+  const docRevisionRef = useRef(1);
   const aiSourceIdentity = useRef({ project: currentProject?.id || 'default', file: activeFile });
   useLayoutEffect(() => { aiSourceIdentity.current = { project: currentProject?.id || 'default', file: activeFile }; }, [currentProject?.id,activeFile]);
   useEffect(() => {
     editorRef.current?.previewAIEdit(null);
     diffTarget.current = null;
-    lastAIEdit.current = null;
   }, [activeFile, currentProject?.id]);
   const router=useRouter();
   const openedId=currentProject?.id;
@@ -341,7 +354,7 @@ export default function WorkspacePage() {
   const syncRevision = useRef(0);
   const [sourceJump, setSourceJump] = useState<{ project: string; file: string; line: number; column: number } | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
-  const { ask, dialog } = useAppDialog();
+  const { ask, choose, dialog } = useAppDialog();
   const [compiledEngine, setCompiledEngine] = useState('');
   const [compilerBanner, setCompilerBanner] = useState('');
 
@@ -547,6 +560,7 @@ export default function WorkspacePage() {
         const main = data.project.metadata.mainFile || 'main.tex';
         setBaseline(data.project.files||{});
         setTabs([main]);setActiveFile(main);
+        docRevisionRef.current += 1;
         try{
           const session=JSON.parse(localStorage.getItem('vezquill-session-'+id)||'null');
           const valid=(name:string)=>Object.hasOwn(data.project.files,name)&&!data.project.files[name].startsWith('data:');
@@ -662,6 +676,7 @@ export default function WorkspacePage() {
 
   // Editor content change handler
   const handleEditorChange = (newVal: string) => {
+    docRevisionRef.current += 1;
     const updated = { ...files, [activeFile]: newVal };
     setFiles(updated);
     scheduleSave(updated);
@@ -670,6 +685,7 @@ export default function WorkspacePage() {
   // Switch active file
   const handleSelectFile = (fileName: string) => {
     if (fileName === activeFile) return;
+    docRevisionRef.current += 1;
     setTabs(prev=>[...new Set([...prev,fileName])]);
     setActiveFile(fileName);
     setCursorLine(1);
@@ -717,6 +733,9 @@ export default function WorkspacePage() {
     setFormatMessage(changed ? 'Code formatted · Ctrl+Z to undo' : 'Indentation is already clean');
   };
 
+  const handleCompileRef = useRef<(() => Promise<void>) | null>(null);
+  const handleSelectFileRef = useRef<((fileName: string) => void) | null>(null);
+  const acceptAIEditRef = useRef<((target: AIEditTarget, suggestedText: string) => boolean) | null>(null);
   const retryCompilation=()=>{
     const args=retryBuild.current;
     if(args&&args[3]===(currentProject?.id||'default')&&args[2]===engine)void compileWithPayload(...args);
@@ -733,7 +752,7 @@ export default function WorkspacePage() {
     if (gitBusyRef.current) return;
     if (isCompiling || isLoadingProject) return;
 
-    if (diffTarget.current && !acceptAIEdit(diffTarget.current, diffCode.current)) return;
+    if (diffTarget.current && !acceptAIEditRef.current?.(diffTarget.current, diffCode.current)) return;
 
     // Ensure latest text is in files
     const latestFiles = { ...files };
@@ -880,15 +899,38 @@ export default function WorkspacePage() {
     await response.body?.cancel(); return { ok: true, message: 'Candidate compiled successfully with ' + candidateEngine + '. Review and accept the inline edit to apply it.' };
   };
 
+  const getEditorSnapshot = useCallback((): EditorStateSnapshot => {
+    const view = editorRef.current?.getEditorView();
+    const projectId = currentProject?.id || 'default';
+    const doc = view ? view.state.doc.toString() : files[activeFile] || '';
+    const sel = view ? view.state.selection.main : { from: 0, to: 0 };
+    const isBinary = Boolean(files[activeFile]?.startsWith('data:')) || /\.(png|jpe?g|pdf|eps|svg)$/i.test(activeFile);
+    const readOnly = Boolean(view?.state.readOnly) || isLoadingProject || copyingConflict || diffState.isOpen || gitBusy || isBinary;
+    return {
+      projectId,
+      file: activeFile,
+      document: doc,
+      selectionFrom: sel.from,
+      selectionTo: sel.to,
+      selectedText: sel.from < sel.to ? doc.slice(sel.from, sel.to) : '',
+      revision: docRevisionRef.current,
+      readOnly,
+    };
+  }, [currentProject?.id, files, activeFile, isLoadingProject, copyingConflict, diffState.isOpen, gitBusy]);
+
   const getAIEditTarget = (finalizePending = false): AIEditTarget | null => {
     if (finalizePending && diffTarget.current && !acceptAIEdit(diffTarget.current, diffCode.current)) return null;
     const view = editorRef.current?.getEditorView();
     if (!view || isLoadingProject) return null;
     const document = view.state.doc.toString();
     const selection = view.state.selection.main;
-    if (selection.empty && lastAIEdit.current && validEditTarget(lastAIEdit.current, aiSourceIdentity.current.project, activeFile, document)) return lastAIEdit.current;
-    return { project: currentProject?.id || 'default', file: activeFile, document,
-      from: selection.empty ? 0 : selection.from, to: selection.empty ? document.length : selection.to };
+    return {
+      project: currentProject?.id || 'default',
+      file: activeFile,
+      document,
+      from: selection.from,
+      to: selection.to,
+    };
   };
 
   const handleRequestDiff = (target: AIEditTarget, suggestedText: string) => {
@@ -915,12 +957,320 @@ export default function WorkspacePage() {
       return false;
     }
     view.dispatch({ changes: { from: target.from, to: target.to, insert: suggestedText }, selection: { anchor: target.from + suggestedText.length }, effects: setAIReview.of(null), annotations: isolateHistory.of('full'), userEvent: 'input.ai' });
-    lastAIEdit.current = { ...target, document: view.state.doc.toString(), to: target.from + suggestedText.length };
     view.focus();
     diffTarget.current = null;
     setDiffState({ isOpen: false, originalText: '', suggestedText: '' });
     return true;
   };
+  useLayoutEffect(() => {
+    handleCompileRef.current = handleCompile;
+    handleSelectFileRef.current = handleSelectFile;
+    acceptAIEditRef.current = acceptAIEdit;
+  });
+
+  const pendingCodeBlockRef = useRef<{
+    action: CodeBlockApplyRequest['action'];
+    code: string;
+    language: string;
+    targetFile: string;
+  } | null>(null);
+
+  const executeCodeApplyOnActiveView = useCallback(
+    async (
+      req: CodeBlockApplyRequest,
+      targetFile: string
+    ): Promise<{ ok: boolean; message?: string }> => {
+      const view = editorRef.current?.getEditorView();
+      if (!view || isLoadingProject || copyingConflict || gitBusyRef.current) {
+        return { ok: false, message: 'Editor is currently busy or unavailable.' };
+      }
+      const snapshotProject = currentProject?.id || 'default';
+      const snapshotDoc = view.state.doc.toString();
+      const snapshotRev = docRevisionRef.current;
+      const sel = view.state.selection.main;
+      const isBinary =
+        Boolean(files[targetFile]?.startsWith('data:')) ||
+        /\.(png|jpe?g|pdf|eps|svg)$/i.test(targetFile);
+      const isReadOnly = view.state.readOnly || diffState.isOpen || isBinary;
+
+      const recheck = (from: number, to: number) => {
+        const liveView = editorRef.current?.getEditorView();
+        if (!liveView) return { ok: false as const, reason: 'Editor is no longer mounted.' };
+        const liveBinary =
+          Boolean(files[activeFile]?.startsWith('data:')) ||
+          /\.(png|jpe?g|pdf|eps|svg)$/i.test(activeFile);
+        return validateCodeApply({
+          incomplete: req.incomplete,
+          readOnly: liveView.state.readOnly || diffState.isOpen || liveBinary,
+          projectId: currentProject?.id || 'default',
+          targetProjectId: snapshotProject,
+          file: activeFile,
+          targetFile,
+          document: liveView.state.doc.toString(),
+          expectedDocument: snapshotDoc,
+          expectedRevision: snapshotRev,
+          currentRevision: docRevisionRef.current,
+          from,
+          to,
+          code: req.code,
+        });
+      };
+
+      if (req.action === 'preview') {
+        const hasSel = sel.from < sel.to;
+        const previewText = req.code.length > 1400 ? req.code.slice(0, 1400) + '\n…' : req.code;
+        if (isReadOnly) {
+          await choose({
+            title: `Preview code for ${targetFile} (read-only)`,
+            message: `${targetFile} is currently read-only.\n\n${previewText}`,
+            choices: [{ id: 'cancel', label: 'Close', variant: 'secondary' }],
+          });
+          return { ok: false, message: 'This file is read-only and cannot be modified.' };
+        }
+        const choice = await choose({
+          title: `Preview code block for ${targetFile}`,
+          message: `Lines: ${req.code.split('\n').length} · Target: ${hasSel ? 'Current selection' : 'Cursor position'}\n\n${previewText}`,
+          choices: [
+            { id: 'cancel', label: 'Cancel', variant: 'secondary' },
+            { id: 'insert', label: hasSel ? 'Replace selection' : 'Insert at cursor', variant: 'primary' },
+          ],
+        });
+        if (choice !== 'insert') return { ok: false, message: 'Preview closed — no changes made.' };
+        const check = recheck(sel.from, sel.to);
+        if (!check.ok) return { ok: false, message: check.reason };
+        const liveView = editorRef.current!.getEditorView()!;
+        liveView.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: req.code },
+          selection: { anchor: sel.from + req.code.length },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai.insert',
+        });
+        liveView.focus();
+        return { ok: true, message: `Applied to ${targetFile} · Ctrl+Z to undo` };
+      }
+
+      if (isReadOnly) {
+        return { ok: false, message: `${targetFile} is read-only and cannot be modified.` };
+      }
+
+      if (req.action === 'insert' || req.action === 'insert-and-compile') {
+        const check = recheck(sel.from, sel.to);
+        if (!check.ok) return { ok: false, message: check.reason };
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: req.code },
+          selection: { anchor: sel.from + req.code.length },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai.insert',
+        });
+        view.focus();
+        if (req.action === 'insert-and-compile') {
+          void handleCompileRef.current?.();
+          return { ok: true, message: `Inserted into ${targetFile} and started compile · Ctrl+Z to undo` };
+        }
+        return { ok: true, message: `Inserted into ${targetFile} · Ctrl+Z to undo` };
+      }
+
+      if (req.action === 'replace-selection') {
+        if (sel.from === sel.to) {
+          const choice = await choose({
+            title: 'No text selected',
+            message: `No text is currently selected in ${targetFile}. Insert at the cursor instead?`,
+            choices: [
+              { id: 'cancel', label: 'Cancel', variant: 'secondary' },
+              { id: 'insert', label: 'Insert at cursor', variant: 'primary' },
+            ],
+          });
+          if (choice !== 'insert') {
+            return { ok: false, message: 'Cancelled — select text or insert at cursor.' };
+          }
+          const check = recheck(sel.from, sel.to);
+          if (!check.ok) return { ok: false, message: check.reason };
+          const liveView = editorRef.current!.getEditorView()!;
+          liveView.dispatch({
+            changes: { from: sel.from, to: sel.to, insert: req.code },
+            selection: { anchor: sel.from + req.code.length },
+            annotations: isolateHistory.of('full'),
+            userEvent: 'input.ai.insert',
+          });
+          liveView.focus();
+          return { ok: true, message: `Inserted into ${targetFile} · Ctrl+Z to undo` };
+        }
+        const check = recheck(sel.from, sel.to);
+        if (!check.ok) return { ok: false, message: check.reason };
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: req.code },
+          selection: { anchor: sel.from + req.code.length },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai.replace',
+        });
+        view.focus();
+        return { ok: true, message: `Replaced selection in ${targetFile} · Ctrl+Z to undo` };
+      }
+
+      if (req.action === 'append-end') {
+        const plan = computeAppendBeforeDocumentEnd(snapshotDoc, req.code);
+        if (!plan.ok) {
+          return { ok: false, message: plan.reason };
+        }
+        const check = recheck(plan.from, plan.to);
+        if (!check.ok) return { ok: false, message: check.reason };
+        view.dispatch({
+          changes: { from: plan.from, to: plan.to, insert: plan.insert },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai.append',
+        });
+        view.focus();
+        return { ok: true, message: `Appended before \\end{document} in ${targetFile} · Ctrl+Z to undo` };
+      }
+
+      if (req.action === 'replace-document') {
+        const oldLines = snapshotDoc ? snapshotDoc.split('\n').length : 0;
+        const newLines = req.code.split('\n').length;
+        const preview = req.code.length > 600 ? req.code.slice(0, 600) + '\n…' : req.code;
+        const confirmed = await ask({
+          title: `Replace entire ${targetFile}?`,
+          message: `This will replace all ${oldLines} lines of ${targetFile} with ${newLines} lines. You can undo with Ctrl+Z.\n\nPreview:\n${preview}`,
+          confirmLabel: 'Replace document',
+          cancelLabel: 'Cancel',
+          tone: 'danger',
+        });
+        if (!confirmed) {
+          return { ok: false, message: 'Document replacement cancelled — no changes made.' };
+        }
+        const check = recheck(0, snapshotDoc.length);
+        if (!check.ok) return { ok: false, message: check.reason };
+        const liveView = editorRef.current!.getEditorView()!;
+        liveView.dispatch({
+          changes: { from: 0, to: snapshotDoc.length, insert: req.code },
+          selection: { anchor: 0 },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai.replace-doc',
+        });
+        liveView.focus();
+        return { ok: true, message: `Replaced ${targetFile} · Ctrl+Z to undo` };
+      }
+
+      return { ok: false, message: 'Unsupported action.' };
+    },
+    [
+      isLoadingProject,
+      copyingConflict,
+      currentProject?.id,
+      files,
+      diffState.isOpen,
+      activeFile,
+      choose,
+      ask,
+    ]
+  );
+
+  useEffect(() => {
+    const pending = pendingCodeBlockRef.current;
+    if (!pending || pending.targetFile !== activeFile) return;
+    if (!editorRef.current?.getEditorView()) return;
+    pendingCodeBlockRef.current = null;
+    void executeCodeApplyOnActiveView(
+      { action: pending.action, code: pending.code, language: pending.language },
+      pending.targetFile
+    ).then(res => {
+      if (!res.ok && res.message) setWorkspaceError(res.message);
+    });
+  }, [activeFile, editorEpoch, executeCodeApplyOnActiveView]);
+
+  // New file creation (declared before handleApplyCodeBlock)
+  const handleCreateFile = useCallback((fileName: string, initialContent = '') => {
+    const updated = { ...files, [fileName]: initialContent };
+    setFiles(updated);
+    setTabs(prev => [...new Set([...prev, fileName])]);
+    setActiveFile(fileName);
+    scheduleSave(updated);
+  }, [files, scheduleSave]);
+
+  const handleApplyCodeBlock = useCallback(
+    async (req: CodeBlockApplyRequest): Promise<{ ok: boolean; message?: string }> => {
+      if (req.incomplete) {
+        return { ok: false, message: 'Cannot apply incomplete or interrupted output.' };
+      }
+      if (!req.code) {
+        return { ok: false, message: 'Code block is empty.' };
+      }
+      if (req.action === 'new-file') {
+        const defaultName = suggestCodeFileName(req.language, Object.keys(files));
+        const entered = await ask({
+          title: 'Create new file from code block',
+          message: 'Enter a relative project file path (for example sections/intro.tex or refs.bib).',
+          input: true,
+          inputLabel: 'File path',
+          defaultValue: defaultName,
+          confirmLabel: 'Create file',
+          cancelLabel: 'Cancel',
+        });
+        if (!entered) {
+          return { ok: false, message: 'File creation cancelled.' };
+        }
+        const validated = validateNewCodeFilePath(entered, Object.keys(files));
+        if (!validated.ok) {
+          return { ok: false, message: validated.reason };
+        }
+        handleCreateFile(validated.path, req.code);
+        return { ok: true, message: `Created ${validated.path}` };
+      }
+
+      if (req.action === 'download') {
+        const name = suggestCodeFileName(req.language, []);
+        const blob = new Blob([req.code], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+        return { ok: true, message: `Downloaded ${name}` };
+      }
+
+      const dest = resolveCodeBlockDestination({
+        activeFile,
+        sourceFile: req.sourceFile,
+        projectFiles: files,
+        action: req.action,
+      });
+
+      let targetFile = activeFile;
+      if (dest.status === 'ambiguous') {
+        const picked = await choose({
+          title: 'Choose destination file',
+          message: dest.reason,
+          choices: [
+            ...dest.candidates.map(f => ({ id: 'file:' + f, label: f, variant: 'secondary' as const })),
+            { id: 'cancel', label: 'Cancel', variant: 'secondary' as const },
+          ],
+        });
+        if (!picked || !picked.startsWith('file:')) {
+          return { ok: false, message: 'Cancelled — no file was modified.' };
+        }
+        targetFile = picked.slice(5);
+      } else {
+        targetFile = dest.file;
+      }
+
+      if (targetFile !== activeFile) {
+        if (!Object.hasOwn(files, targetFile)) {
+          return { ok: false, message: `Destination file "${targetFile}" no longer exists.` };
+        }
+        pendingCodeBlockRef.current = {
+          action: req.action,
+          code: req.code,
+          language: req.language,
+          targetFile,
+        };
+        handleSelectFileRef.current?.(targetFile);
+        return { ok: true, message: `Switched to ${targetFile} and applied code.` };
+      }
+
+      return executeCodeApplyOnActiveView(req, targetFile);
+    },
+    [files, activeFile, ask, choose, handleCreateFile, executeCodeApplyOnActiveView]
+  );
 
   const handleRejectDiff = () => {
     editorRef.current?.previewAIEdit(null);
@@ -967,15 +1317,6 @@ export default function WorkspacePage() {
       includeDiagnostics: !problemsStale,
       autoSend: false,
     });
-  };
-
-  // New file creation
-  const handleCreateFile = (fileName: string, initialContent = '') => {
-    const updated = { ...files, [fileName]: initialContent };
-    setFiles(updated);
-    setTabs(prev => [...new Set([...prev, fileName])]);
-    setActiveFile(fileName);
-    scheduleSave(updated);
   };
 
   // Delete file
@@ -1569,7 +1910,7 @@ export default function WorkspacePage() {
           {/* CodeMirror 6 Editor Container */}
           <div className="flex-1 relative overflow-hidden">
             <CodeEditor
-              readOnly={isLoadingProject || copyingConflict || diffState.isOpen || gitBusy}
+              readOnly={isLoadingProject || copyingConflict || diffState.isOpen || gitBusy || Boolean(files[activeFile]?.startsWith('data:'))}
               ref={editorRef}
               key={(currentProject?.id || 'loading') + '/' + activeFile}
               initialValue={files[activeFile] || ''}
@@ -1636,6 +1977,8 @@ export default function WorkspacePage() {
           selectedText={selectedText}
           activeFile={activeFile}
           getEditTarget={getAIEditTarget}
+          getEditorSnapshot={getEditorSnapshot}
+          onApplyCodeBlock={handleApplyCodeBlock}
           onRequestDiff={handleRequestDiff}
           projectFiles={files}
           projectId={currentProject?.id || 'default'}

@@ -31,13 +31,16 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
   const dialogOutput = path.resolve('tests/.chat-dialog-test.mjs');
   const focusOutput = path.resolve('tests/.chat-focus-test.mjs');
   const securityOutput = path.resolve('tests/.chat-security-test.mjs');
+  const aiConvOutput = path.resolve('tests/.chat-ai-conv-test.mjs');
   fs.writeFileSync(securityOutput, ts.transpileModule(fs.readFileSync('src/lib/security.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
+  fs.writeFileSync(aiConvOutput, ts.transpileModule(fs.readFileSync('src/lib/ai-conversation.ts', 'utf8').replace('./security', './.chat-security-test.mjs'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(focusOutput, ts.transpileModule(fs.readFileSync('src/components/modals/usePanelFocus.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(dialogOutput, ts.transpileModule(fs.readFileSync('src/components/AppDialog.tsx', 'utf8').replace('./modals/usePanelFocus', './.chat-focus-test.mjs'), { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText);
   fs.writeFileSync(output, ts.transpileModule(
     fs.readFileSync('src/components/ai/ChatMarkdown.tsx', 'utf8')
       .replace('@/components/AppDialog', './.chat-dialog-test.mjs')
-      .replace('@/lib/security', './.chat-security-test.mjs'),
+      .replace('@/lib/security', './.chat-security-test.mjs')
+      .replace('@/lib/ai-conversation', './.chat-ai-conv-test.mjs'),
     { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }
   ).outputText);
   try {
@@ -54,7 +57,7 @@ async function until(check) { for (let i = 0; i < 100; i++) { if (check()) retur
     assert.doesNotMatch(reference, /<a\b|href=/);
     console.log('PASS real Markdown formatting, math, code preservation and unsafe HTML/URL stripping');
   } finally {
-    for (const tempFile of [output, dialogOutput, focusOutput, securityOutput]) {
+    for (const tempFile of [output, dialogOutput, focusOutput, securityOutput, aiConvOutput]) {
       if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
     }
   }
