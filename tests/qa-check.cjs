@@ -12,7 +12,7 @@ checks.push(['tests/installer-regressions.cjs'],['tests/update-source-tests.cjs'
 checks.push(['tests/package-regressions.cjs']);
 checks.push(['tests/private-compiler-setup.cjs']);
 checks.push(['tests/compiler-foundation-regressions.cjs']);
-checks.push(['tests/chat-history-regressions.cjs'],['tests/context-menu-policy-tests.cjs'],['tests/editor-productivity-tests.cjs'],['tests/build08-context-insert-tests.cjs'],['tests/build09-write-prompts-tests.cjs'],['tests/build10-research-tests.cjs'],['tests/build11-research-tests.cjs'],['tests/build12-settings-regressions.cjs']);
+checks.push(['tests/chat-history-regressions.cjs'],['tests/context-menu-policy-tests.cjs'],['tests/editor-productivity-tests.cjs'],['tests/build08-context-insert-tests.cjs'],['tests/build09-write-prompts-tests.cjs'],['tests/build10-research-tests.cjs'],['tests/build11-research-tests.cjs'],['tests/build12-settings-regressions.cjs'],['tests/build13-reliability-tests.cjs']);
 checks.push([path.join(path.dirname(require.resolve('typescript/package.json')),'bin','tsc'),'--noEmit']);
 checks.push([path.join(path.dirname(require.resolve('eslint/package.json')),'bin','eslint.js'),'.','--format','json','--output-file','tmp/qa-eslint.json']);
 const env = { ...process.env, VEZQUILL_TEST_URL: process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306' };

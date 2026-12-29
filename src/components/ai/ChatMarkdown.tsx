@@ -98,6 +98,7 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
 
   useEffect(() => {
     if (!menuOpen) return;
+    menuWrapRef.current?.querySelector('.chat-code-menu')?.scrollIntoView({ block: 'nearest' });
     const onPointerDown = (ev: PointerEvent) => {
       if (menuWrapRef.current && ev.target instanceof Node && !menuWrapRef.current.contains(ev.target)) {
         setMenuOpen(false);

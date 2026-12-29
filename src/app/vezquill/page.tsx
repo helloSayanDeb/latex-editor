@@ -217,6 +217,7 @@ export default function WorkspacePage() {
   useEffect(() => { const update = () => setFullscreen(Boolean(document.fullscreenElement)); document.addEventListener('fullscreenchange', update); return () => document.removeEventListener('fullscreenchange', update); }, []);
   const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => setWorkspaceError('Fullscreen is unavailable in this browser. Try F11.')); };
   const [navigatorMode, setNavigator] = useState<NavigatorMode | null>(null);
+  const [chatSettingsHost, setChatSettingsHost] = useState<HTMLDivElement | null>(null);
   const [globalSettingsTab, setGlobalSettingsTab] = useState<GlobalSettingsTab | null>(null);
   const [editorPrefs, setEditorPrefs] = useState<EditorProductivityPreferences>(
     DEFAULT_EDITOR_PRODUCTIVITY_PREFERENCES
@@ -1970,6 +1971,7 @@ export default function WorkspacePage() {
       {aiDrawerOpen && !assistantDocked && <button className="assistant-backdrop" aria-label="Close Vezquill Assist overlay" onClick={closeAssistant} />}
       <aside className="assistant-shell" data-open={aiDrawerOpen} data-docked={assistantDocked} style={{ '--assistant-width': `${effectiveAssistantWidth}px` } as React.CSSProperties} aria-label="Assistant panel">
         <AIAssistantDrawer
+          settingsHost={chatSettingsHost}
           key={currentProject?.id || 'default'}
           isOpen={aiDrawerOpen}
           docked={assistantDocked}
@@ -2045,6 +2047,7 @@ export default function WorkspacePage() {
       />
 
       <GlobalSettingsModal
+        chatSettingsRef={setChatSettingsHost}
         open={globalSettingsTab !== null}
         initialTab={globalSettingsTab ?? 'tex'}
         onClose={() => setGlobalSettingsTab(null)}

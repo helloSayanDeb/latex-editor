@@ -1,5 +1,28 @@
 # Vezquill verification
 
+## 2.0.11 Build 13 - Windows x64 - 29 December 2026
+
+Verified locally on `main` (`vezquillBuild: 13`, `version: 2.0.11`) on top of Build 12 (`fb8fdbe`), preserving Codex's eight WIP files and incorporating Build 13 research/edit/UI/credential fixes.
+
+- **Static & automated QA:** `python -m py_compile scripts/crawl4ai-bridge.py` **PASS**; full `npm run qa` **37/37** groups passed (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings; includes new `tests/build13-reliability-tests.cjs` covering TS/Python HTTP/soft-404/login-wall parity, DuckDuckGo challenge regex, Jensen Huang/NVIDIA + Oregon State fixture filtering, prompt-injection & `WEB_RESEARCH_STATUS` marker stripping outside fenced code blocks, `/evidence` partial 404 rejection, Edit title/CRLF/Unicode/zero/dup/stale/file-switch/malformed-JSON/confirm-expand, credential normalization/clearing, and Stop releasing queued workers; updated `tests/build10-research-tests.cjs` for removed `WEB_RESEARCH_STATUS=` prompt literal). `npm run build` (**30/30** routes) and `git diff --check` **PASS**.
+- **Isolated `127.0.0.1:2304` Build 12 acceptance matrix (`tests/build12-matrix-browser-tests.cjs`, disposable data/history dirs; installed app on `2303` & Crawl4AI on `8769` untouched):** **PASS** — `48` live UI configs, `48/48` contract configs, 4 provider fixtures (`lmstudio`, `ollama`, `gemini`, `openai`), offline disconnect via `route.abort('internetdisconnected')` + retry recovery, partial stream + retry (no duplicate turn), Stop generation, reload persistence, portal Write options, sparkle starters (4, no Shuffle), Edit target retention, and `0` page errors.
+- **Isolated `127.0.0.1:2304` Build 13 UI, viewport & credential lifecycle verification (`verify-build13-browser.cjs`):** **PASS** — Dashboard & Workbench Global Settings → AI with Assist closed (`Tools → Global settings`), memory-only OpenAI/Gemini dummy-key lifecycle (omitted from `localStorage`/`sessionStorage`/logs), `v3:` encryption + reload + wrong password rejection, endpoint change clearing previous `encryptedKey` so it cannot carry over to another endpoint, single provider header pill, sparkle 4 distinct starters remaining stable across unmount/remount (`PromptCarousel` per-`chatKey` bounded seed cache), contextual follow-ups honoring `followUpSuggestions` toggle (no auto-send; stopped/error fallback to starters; New chat reset), portal save preserving composer draft and active-chat Write overrides (`writeOptionsDirtyRef`), Edit cancel-expand hint + malformed JSON clean rejection without raw payload exposure, `More code actions` horizontal bounds & first/last item reachability, single-line narrow placeholders (`Write in LaTeX…`, `Describe a change…`), `0` leaked secrets, `0` cloud requests, `0` page errors (`consoleErrorCount: 1` from the simulated HTTP 500 error route).
+- **Measured chat message region heights (Write + history + web enabled, no popup):**
+  - `1440×900` desktop (`318px` panel): `575 / 774px` (**74.2%**), `Send` reachable.
+  - `390×844` mobile, keyboard closed (`348px` panel): `489 / 690px` (**70.8%**), `Send` reachable.
+  - `390×520` mobile, simulated keyboard (`348px` panel): `165 / 366px` (**44.9%**), `Send` reachable.
+  - `320×568` small phone (`278px` panel): `213 / 414px` (**51.3%**), `Send` reachable.
+  - `667×375` landscape phone (`438px` panel): `105 / 275px` (**38.0%**), `Send` reachable.
+- **Additional Build 13 fixes verified from browser checks:**
+  - `GlobalSettingsModal.tsx`: Clearing previous endpoint's `encryptedKey` when changing `baseUrl` without entering a new key (shared `normalizeCredentialEndpoint` + `savedEndpointsRef`).
+  - `AIAssistantDrawer.tsx`: Enforcing Global Settings `followUpSuggestions` toggle (previously hardcoded `suggestFollowUps: true`), resetting `writeOptionsDirtyRef` in `handleNewChat` / syncing in `applyRestoredSession`, and single-line narrow placeholders (`Write in LaTeX…`, `Describe a change…`, `Ask about selection…`).
+  - `PromptCarousel.tsx`: Bounded per-`chatKey` seed cache so the 4 starters stay stable until a new chat even when the menu unmounts/remounts.
+- **Legacy inline fallback inventory:** Legacy inline settings in `AIAssistantDrawer.tsx` remain gated behind `!onOpenGlobalSettings`; `Compiler repair pipeline` (`includeDiagnostics` + `Prepare focused repair`) and `Preview source to share` are not yet migrated into the Context popover and should move before deleting the fallback (Build 14 / follow-up).
+- **Live / external / untested items (separated honestly):**
+  - **LM Studio (`127.0.0.1:1234`) offline:** Live Qwen3.5 9B `17+25` reasoning timing and live Edit were not run in this session (re-verify once LM Studio is running).
+  - **DuckDuckGo HTML challenge:** Read-only live probe returned a 15,134-byte anti-bot/anomaly challenge page (`HAS_RESULT_A: False`, `HAS_ANOMALY: True`); surfaced honestly as `search-failed` via `discoveryErrors` with no bypass attempted.
+  - **Untested platforms:** Native macOS, Linux, Windows ARM64 installs, physical Android/iOS touchscreens and Safari, live paid Gemini/OpenAI API calls, and live external multi-worker LLM throughput.
+
 ## 2.0.11 Build 12 - Windows x64 - 29 December 2026
 
 Verified on `main` (`vezquillBuild: 12`, `version: 2.0.11`) on top of Build 11 (`d18ee2a`).

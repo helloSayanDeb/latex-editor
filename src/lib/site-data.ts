@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 12',
   'v2.0.11 · Build 11',
   'v2.0.11 · Build 10',
   'v2.0.11 · Build 9',
@@ -672,6 +673,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Rejected HTTP >= 400 responses, soft 404s ("Page Not Found"), and login/challenge walls in both Crawl4AI bridge and review-service before assigning evidence IDs, while recording sanitized rejectionCounts, httpOutcomes, and DuckDuckGo anti-bot challenge diagnostics.',
+      'Removed internal WEB_RESEARCH_STATUS prompt tokens and added out-of-fence marker sanitization across streaming, visible replies, Copy, Insert, and saved chat history so internal labels never leak into answers.',
+      'Consolidated AI Settings into Global Settings → AI (with Current chat · Writing and research portal, single provider header badge, compact context summary button, single welcome, no Shuffle, and compact mobile code-block actions) while preserving active-chat Write overrides across unrelated saves.',
+      'Retained authorized Edit ranges across editor focus loss, kept confirm-before-expand notices synchronized on cancellation, hardened endpoint-normalized memory-only credential handoff (preventing stale profile keys from resurrecting after clear/endpoint switch), and added firstAnswerMs/completionMs/reasoningChars stream metadata.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 12',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Reorganized Settings → AI Assistant & History into 7 groups (Provider & Models, Generation, Source & Context, Web Research, Performance, Writing, and Privacy & Storage) with advanced controls collapsed by default and managed runtime installation deferred to a later phase.',
       'Filtered controls strictly by selected provider capability (no API key for local servers, no custom base URL for Gemini), masked credentials, and documented local inference, external web searches, saved vs temporary threads, scope overrides, model limits, and cloud token costs.',

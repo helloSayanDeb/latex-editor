@@ -27,6 +27,43 @@ DEFAULT_SEARCH_LIMIT = 6
 MAX_SEARCH_CANDIDATES = 12
 MAX_SOURCE_CHARS = 250_000
 
+_SOFT_404_TITLE_RE = re.compile(
+    r'\b(?:404\b|page\s+not\s+found|not\s+found\s*[-|:]|error\s*404|file\s+not\s+found|missing\s+page)\b',
+    re.I,
+)
+_SOFT_404_BODY_RE = re.compile(
+    r'(?:page\s+(?:could|can)\s*not\s+be\s+found|page\s+you\s+(?:are\s+)?looking\s+for\s+(?:does\s+not|doesn\'t|could\s+not|was\s+not)\s+(?:exist|be\s+found)|we\s+couldn\'?t\s+find\s+(?:that|the)\s+page|error\s+404\b|404\s+not\s+found)',
+    re.I,
+)
+_LOGIN_WALL_TITLE_RE = re.compile(
+    r'^\s*(?:client\s+challenge|just\s+a\s+moment\.{0,3}|attention\s+required|access\s+denied|sign\s+in|log\s+in|login|verify\s+you\s+are\s+human|robot\s+or\s+human)\b',
+    re.I,
+)
+_LOGIN_WALL_BODY_RE = re.compile(
+    r'(?:sign\s+in\s+to\s+continue|log\s+in\s+to\s+(?:view|continue)|please\s+(?:sign|log)\s+in\s+to|enable\s+javascript\s+and\s+cookies\s+to\s+continue|verify\s+you\s+are\s+(?:a\s+)?human|checking\s+your\s+browser\s+before\s+accessing)',
+    re.I,
+)
+_DDG_CHALLENGE_RE = re.compile(
+    r'(?:anomaly-modal|challenge-form|cc=botnet|bots\s+use\s+duckduckgo|unfortunately,\s+bots|select\s+all\s+squares\s+containing)',
+    re.I,
+)
+
+
+def classify_fetched_page(status_code, title, text):
+    if isinstance(status_code, int) and status_code >= 400:
+        return False, 'http-error'
+    title_str = str(title or '').strip()
+    lead_text = str(text or '').strip()[:2500]
+    if _LOGIN_WALL_TITLE_RE.search(title_str):
+        return False, 'login-wall'
+    if len(lead_text) < 1800 and _LOGIN_WALL_BODY_RE.search(lead_text):
+        return False, 'login-wall'
+    if _SOFT_404_TITLE_RE.search(title_str):
+        return False, 'soft-404'
+    if len(lead_text) < 2500 and _SOFT_404_BODY_RE.search(lead_text):
+        return False, 'soft-404'
+    return True, 'ok'
+
 _BOILERPLATE_EXACT_RE = re.compile(
     r'^(?:skip to (?:main )?content|toggle navigation|menu|home|about|contact|privacy policy|terms of (?:use|service)|cookie policy|accept cookies|all rights reserved|back to top|table of contents|share this|print|sign in|log in|register|subscribe|advertisement)$',
     re.I,
@@ -276,6 +313,8 @@ def unwrap_ddg_href(href):
 def discover_duckduckgo(query, limit=6):
     url = f'https://html.duckduckgo.com/html/?q={quote_plus(query)}'
     body = pinned_https_get(url)
+    if _DDG_CHALLENGE_RE.search(body):
+        raise ValueError('DuckDuckGo returned an anti-bot challenge page; primary web discovery is blocked.')
     parser = DuckDuckGoHTMLParser()
     parser.feed(body)
     results = []
@@ -503,11 +542,13 @@ def score_source_relevance(title, url, text, entities=None, topic='', intent='ge
     return score >= 15, score, passages, is_official, 'relevant'
 
 
-async def collect(urls, best_effort=False, provider_map=None):
+async def collect(urls, best_effort=False, provider_map=None, return_diagnostics=False):
     from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
     pinned = {}
     valid_urls = []
     seen_canonical = set()
+    rejection_counts = {'httpError': 0, 'soft404': 0, 'loginWall': 0, 'emptyText': 0, 'failed': 0}
+    http_outcomes = []
     for url in urls:
         try:
             canon = canonicalize_url(url) or url
@@ -518,10 +559,13 @@ async def collect(urls, best_effort=False, provider_map=None):
             seen_canonical.add(canon)
             valid_urls.append(url)
         except Exception:
+            rejection_counts['failed'] += 1
+            http_outcomes.append({'url': str(url)[:240], 'statusCode': None, 'outcome': 'rejected', 'reason': 'invalid-url'})
             if not best_effort:
                 raise
     if not valid_urls:
-        return []
+        diag = {'rejectionCounts': rejection_counts, 'httpOutcomes': http_outcomes}
+        return ([], diag) if return_diagnostics else []
     rules = ','.join('MAP ' + host + ' ' + address for host, address in pinned.items())
     browser = BrowserConfig(headless=True, java_script_enabled=False, ignore_https_errors=False, verbose=False,
                             text_mode=True, extra_args=['--host-resolver-rules=' + rules, '--no-proxy-server', '--disable-background-networking', '--disable-quic'])
@@ -549,9 +593,16 @@ async def collect(urls, best_effort=False, provider_map=None):
         sources = []
         seen_final = set()
         for url in valid_urls:
+            status_code = None
             try:
                 result = await asyncio.wait_for(crawler.arun(url=url, config=CrawlerRunConfig(page_timeout=20000, cache_mode=CacheMode.BYPASS, check_robots_txt=False, verbose=False)), timeout=25)
+                raw_status = getattr(result, 'status_code', None)
+                status_code = raw_status if isinstance(raw_status, int) else None
                 if not result.success:
+                    rejection_counts['failed'] += 1
+                    http_outcomes.append({'url': str(url)[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': 'fetch-failed'})
+                    if best_effort:
+                        continue
                     raise ValueError('A source could not be retrieved. Check access and approved redirect origins.')
                 markdown = result.markdown
                 text = markdown.raw_markdown if hasattr(markdown, 'raw_markdown') else str(markdown)
@@ -560,24 +611,44 @@ async def collect(urls, best_effort=False, provider_map=None):
                 final_url = getattr(result, 'redirected_url', None) or result.url or url
                 final_host = (urlsplit(final_url).hostname or '').rstrip('.').lower()
                 if final_host not in pinned or urlsplit(final_url).scheme != 'https':
+                    rejection_counts['failed'] += 1
+                    http_outcomes.append({'url': str(url)[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': 'redirect-blocked'})
+                    if best_effort:
+                        continue
                     raise ValueError('A source redirected outside the approved origins')
-                if not text.strip():
-                    raise ValueError('Source contained no extractable text')
                 final_canon = canonicalize_url(final_url) or final_url
                 if final_canon in seen_final:
                     continue
                 seen_final.add(final_canon)
                 title = str((result.metadata or {}).get('title', final_url))[:200]
-                if best_effort and re.match(r'^\s*(client challenge|just a moment\.{0,3}|attention required|access denied)\s*$', title, re.I):
-                    continue
+                if not text.strip():
+                    rejection_counts['emptyText'] += 1
+                    http_outcomes.append({'url': final_canon[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': 'empty-text'})
+                    if best_effort:
+                        continue
+                    raise ValueError('Source contained no extractable text')
+                page_ok, page_reason = classify_fetched_page(status_code, title, text)
+                if not page_ok:
+                    key = 'httpError' if page_reason == 'http-error' else 'soft404' if page_reason == 'soft-404' else 'loginWall'
+                    rejection_counts[key] += 1
+                    http_outcomes.append({'url': final_canon[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': page_reason})
+                    if best_effort:
+                        continue
+                    raise ValueError(f'Source rejected ({page_reason})')
                 provider = (provider_map or {}).get(url) or (provider_map or {}).get(final_canon) or 'crawl4ai'
                 indexed = clean_and_index_markdown(text, max_chars=MAX_SOURCE_CHARS)
                 if not indexed['text'].strip():
+                    rejection_counts['emptyText'] += 1
+                    http_outcomes.append({'url': final_canon[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': 'empty-text'})
+                    if best_effort:
+                        continue
                     raise ValueError('Source contained no extractable text')
+                http_outcomes.append({'url': final_canon[:240], 'statusCode': status_code, 'outcome': 'fetched', 'reason': 'ok'})
                 sources.append({
                     'url': final_canon,
                     'title': title,
                     'text': indexed['text'],
+                    'statusCode': status_code,
                     'originalLength': indexed['originalLength'],
                     'extractedLength': indexed['extractedLength'],
                     'truncated': indexed['truncated'],
@@ -586,10 +657,14 @@ async def collect(urls, best_effort=False, provider_map=None):
                     'provider': provider,
                     'retrievedAt': datetime.now(timezone.utc).isoformat(),
                 })
-            except Exception:
+            except Exception as err:
                 if not best_effort:
                     raise
-        return sources
+                if not any(item['url'] == str(url)[:240] for item in http_outcomes):
+                    rejection_counts['failed'] += 1
+                    http_outcomes.append({'url': str(url)[:240], 'statusCode': status_code, 'outcome': 'rejected', 'reason': str(err)[:60] or 'error'})
+        diag = {'rejectionCounts': rejection_counts, 'httpOutcomes': http_outcomes}
+        return (sources, diag) if return_diagnostics else sources
 
 
 def serve(port, token, bind='127.0.0.1'):
@@ -644,8 +719,12 @@ def serve(port, token, bind='127.0.0.1'):
                         raise ValueError(f'Approve one to {MAX_URLS} URLs')
                     for url in urls:
                         approved_url(url)
-                    sources = asyncio.run(asyncio.wait_for(collect(urls, best_effort=False, provider_map={u: 'explicit-url' for u in urls}), timeout=150))
-                    self.reply(200, {'sources': sources})
+                    sources, diag = asyncio.run(asyncio.wait_for(collect(urls, best_effort=True, provider_map={u: 'explicit-url' for u in urls}, return_diagnostics=True), timeout=150))
+                    self.reply(200, {
+                        'sources': sources,
+                        'rejectionCounts': diag['rejectionCounts'],
+                        'httpOutcomes': diag['httpOutcomes'],
+                    })
                     return
 
                 query = body.get('query') if isinstance(body.get('query'), str) else ''
@@ -706,7 +785,7 @@ def serve(port, token, bind='127.0.0.1'):
                     })
                     return
 
-                raw_sources = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True, provider_map=provider_map), timeout=150))
+                raw_sources, diag = asyncio.run(asyncio.wait_for(collect(combined, best_effort=True, provider_map=provider_map, return_diagnostics=True), timeout=150))
                 accepted = []
                 rejected_irrelevant = 0
                 for src in raw_sources:
@@ -732,6 +811,8 @@ def serve(port, token, bind='127.0.0.1'):
                 final_sources = accepted[:limit if not explicit_urls else MAX_URLS]
                 fallback_used = bool(discovery_sources) and 'duckduckgo' not in discovery_sources and any(src in ('arxiv', 'crossref') for src in discovery_sources)
                 partial = bool(discovery_errors) or (len(raw_sources) < len(combined) and len(final_sources) > 0)
+                rejection_counts = dict(diag['rejectionCounts'])
+                rejection_counts['irrelevant'] = rejected_irrelevant
                 self.reply(200, {
                     'sources': final_sources,
                     'queries': discovery_sources,
@@ -739,6 +820,8 @@ def serve(port, token, bind='127.0.0.1'):
                     'discoverySources': discovery_sources,
                     'discoveryErrors': discovery_errors,
                     'rejectedIrrelevant': rejected_irrelevant,
+                    'rejectionCounts': rejection_counts,
+                    'httpOutcomes': diag['httpOutcomes'],
                     'partial': partial,
                     'fallbackUsed': fallback_used,
                 })

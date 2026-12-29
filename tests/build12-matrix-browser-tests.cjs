@@ -94,6 +94,7 @@ function build48Matrix() {
 
     // Provider fixture state for LM Studio & Ollama (/api/ai/local) + Gemini + OpenAI.
     let localScenario = 'normal';
+    let offlineSimulated = false;
     const localRequests = [];
     const geminiRequests = [];
     const openaiRequests = [];
@@ -115,6 +116,9 @@ function build48Matrix() {
       const isEdit = body.context?.mode === 'edit';
       const webOn = Boolean(body.webResearch?.enabled);
 
+      if (offlineSimulated) {
+        return route.abort('internetdisconnected');
+      }
       if (localScenario === 'hang') {
         await new Promise(resolve => setTimeout(resolve, 4000));
         return route.abort().catch(() => {});
@@ -132,7 +136,7 @@ function build48Matrix() {
         const src = body.context?.selectedText || body.context?.fullDocument || '';
         const targetText = src.includes('Matrix body text.') ? 'Matrix body text.' : 'Second paragraph.';
         const jsonReply = JSON.stringify({
-          summary: 'Focused matrix edit proposed.',
+          summary: 'Proposed ' + body.prompt,
           edits: src.includes(targetText) ? [{ search: targetText, replace: `${targetText} (edited)` }] : [],
         });
         return route.fulfill({
@@ -293,12 +297,14 @@ function build48Matrix() {
     const drawer = page.locator('#vezquill-assist-panel');
     await drawer.waitFor();
 
-    // Detect UI capability level (allows clean validation in wt-b12 AND full 48-config live execution once stacked onto b11).
-    const hasWriteButton = (await drawer.getByRole('button', { name: 'Write', exact: true }).count()) > 0;
-    const sharingCheck = await drawer.evaluate(() => {
-      const txt = document.body.innerText;
-      return txt.includes('Auto');
-    });
+    assert.equal(await drawer.locator('.assist-welcome-prompts, .assist-prompt-shuffle').count(), 0);
+    await drawer.getByRole('button', { name: 'Quick prompts' }).click();
+    assert.equal(await drawer.locator('.assist-prompts-popover button').count(), 4);
+    await page.keyboard.press('Escape');
+    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    await settingsDialog.getByText('Current chat · Writing and research').click();
+    await settingsDialog.locator('#assist-write-options-panel').waitFor();
+    await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
     const matrix = build48Matrix();
     let liveUiExecuted = 0;
     let contractVerified = 0;
@@ -311,29 +317,10 @@ function build48Matrix() {
     };
 
     const setDrawerSourceSharing = async targetSharing => {
-      if (targetSharing === 'auto' && !sharingCheck) return false;
-      const menuBtn = drawer.getByRole('button', { name: 'Assistant menu' });
-      await menuBtn.click();
-      await drawer.getByRole('menuitem', { name: 'Assistant settings' }).click();
-      const dd = drawer.getByRole('button', { name: 'Source context', exact: true });
-      await dd.click();
-      const optLabel =
-        targetSharing === 'auto'
-          ? /Auto/
-          : targetSharing === 'none'
-          ? /No source/
-          : targetSharing === 'selection'
-          ? /Selection/
-          : /Active document/;
-      const opt = page.getByRole('option', { name: optLabel });
-      if ((await opt.count()) === 0) {
-        await page.keyboard.press('Escape');
-        await drawer.getByRole('button', { name: 'Back to chat' }).click();
-        return false;
-      }
-      await opt.click();
-      await drawer.getByRole('button', { name: 'Back to chat' }).click();
-      return true;
+      await drawer.getByRole('button', { name: /Context sharing summary/ }).click();
+      const label = {auto:'Auto', none:'No source', selection:'Selection', document:'Document'}[targetSharing];
+      await drawer.getByRole('group', { name:'Quick source sharing' }).getByRole('button', {name:label, exact:true}).click();
+      await drawer.getByRole('button', { name:'Close context options' }).click();
     };
 
     const setDrawerPersistence = async targetPersistence => {
@@ -365,9 +352,6 @@ function build48Matrix() {
       assert.equal(effectiveContract.temporary, cfg.persistence === 'temp');
       contractVerified += 1;
 
-      const modeSupportedInUi = cfg.mode !== 'write' || hasWriteButton;
-      const sharingSupportedInUi = cfg.sharing !== 'auto' || sharingCheck;
-      if (!modeSupportedInUi || !sharingSupportedInUi) continue;
 
       // Start fresh thread per config so history state is isolated.
       await drawer.getByRole('button', { name: 'New chat' }).click();
@@ -407,7 +391,9 @@ function build48Matrix() {
       } else {
         // Wait for reply & verify transmitted payload + persistence + permitted actions.
         if (cfg.mode === 'edit') {
-          await drawer.getByText('Focused matrix edit proposed.').waitFor();
+          await drawer.getByText('Proposed ' + promptText, { exact: true }).waitFor().catch(async err => {
+            throw new Error(promptText + ' ' + await drawer.innerText(), { cause: err });
+          });
           // Reject pending edit so the editor stays clean for the next matrix iteration.
           await page.keyboard.press('Escape');
         } else {
@@ -436,8 +422,7 @@ function build48Matrix() {
       }
       liveUiExecuted += 1;
     }
-
-    assert(liveUiExecuted >= 12, `Expected at least 12 live UI matrix configs (48 when stacked on b11), ran ${liveUiExecuted}`);
+    assert.equal(liveUiExecuted, 48);
     assert.equal(contractVerified, 48, 'All 48 configurations must pass contract verification');
 
     // Verify per-message overrides in drawer did NOT alter saved Global Settings defaults!
@@ -448,23 +433,14 @@ function build48Matrix() {
     // 2. Test all remaining 3 providers via fixture adapters: Ollama, Gemini, OpenAI + edge scenarios.
     const switchProviderInDrawer = async (provName, opts = {}) => {
       const isLocalTarget = /Ollama|LM Studio/i.test(String(provName));
-      await drawer.getByRole('button', { name: 'Assistant menu' }).click();
-      await drawer.getByRole('menuitem', { name: 'Assistant settings' }).click();
-      const modelsReady = isLocalTarget
-        ? page.waitForResponse(r => r.url().includes('/api/ai/local') && r.request().method() === 'GET').catch(() => null)
-        : null;
-      await drawer.getByRole('button', { name: 'Provider', exact: true }).click();
+      await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+      await settingsDialog.getByRole('button', { name: 'Provider', exact: true }).click();
       await page.getByRole('option', { name: provName }).click();
-      if (modelsReady) {
-        await modelsReady;
-        await page.waitForTimeout(150);
-      }
-      if (opts.apiKey) await drawer.locator('#assist-api-key').fill(opts.apiKey);
-      if (opts.model) await drawer.locator('#assist-model-name').fill(opts.model);
-      await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
-      if (await drawer.getByRole('button', { name: 'Back to chat' }).count()) {
-        await drawer.getByRole('button', { name: 'Back to chat' }).click();
-      }
+      if (opts.apiKey) await settingsDialog.getByLabel('API Key (masked)').fill(opts.apiKey);
+      if (opts.model) await settingsDialog.getByLabel('Model Name').fill(opts.model);
+      await settingsDialog.getByRole('button', { name: 'Save AI Settings' }).click();
+      await settingsDialog.getByText(/AI provider settings saved|memory only|session.only/i).first().waitFor();
+      await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
       if (isLocalTarget) await page.waitForTimeout(450);
     };
 
@@ -523,12 +499,16 @@ function build48Matrix() {
     await drawer.getByText('Generation stopped.').waitFor();
     localScenario = 'normal';
 
-    // Offline mode error & recovery
+    // Offline mode error & recovery (abort mocked route to simulate real disconnect through page.route)
+    offlineSimulated = true;
     await context.setOffline(true);
     await drawer.getByRole('textbox', { name: 'Message Vezquill Assist' }).fill('Offline check prompt');
     await drawer.getByRole('button', { name: 'Send message' }).click();
     await drawer.getByText(/Error:/).waitFor();
+    offlineSimulated = false;
     await context.setOffline(false);
+    await drawer.getByRole('button', { name: 'Retry' }).last().click();
+    await drawer.getByText('Fixture reply [lmstudio]: Offline check prompt').waitFor();
 
     // Reopened chat restores saved thread after reload
     await page.reload();

@@ -182,8 +182,8 @@ async function main() {
     writeOptions: { kind: 'article', scope: 'full', length: 'concise', references: 'bibtex', separateBibtex: true },
     webResearchNotice: 'Rejected 3 irrelevant search results.',
   });
-  assert.match(noEvidencePrompt, /WEB_RESEARCH_STATUS=/);
-  assert.match(noEvidencePrompt, /insufficient/i);
+  assert.equal(noEvidencePrompt.includes('WEB_RESEARCH_STATUS='), false);
+  assert.match(noEvidencePrompt, /unavailable|insufficient/i);
 
   // 7. Citation audit, unsupported claims, and reviewed BibTeX validation
   const answer = [

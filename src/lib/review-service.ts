@@ -26,9 +26,12 @@ import {
 import {
   buildReviewedBibtex,
   canonicalizeResearchUrl,
+  classifyFetchedPage,
   dedupeAndRankEvidence,
   extractSourceTopicHint,
   planResearchQueries,
+  type HttpOutcomeEntry,
+  type PageRejectionCounts,
   type RelevanceCandidate,
   type ResearchPlan,
 } from './research-planner';
@@ -187,6 +190,11 @@ async function discoverPublicUrls(
         continue;
       }
       const html = await readRequestText(ddgRes, 512 * 1024);
+      if (/(?:anomaly-modal|challenge-form|cc=botnet|bots\s+use\s+duckduckgo|unfortunately,\s+bots|select\s+all\s+squares\s+containing)/i.test(html)) {
+        ddgFailed = true;
+        discoveryErrors.push({ provider: 'duckduckgo', error: 'DuckDuckGo returned an anti-bot challenge page (HTTP 200).' });
+        continue;
+      }
       const anchorRe = /<a\b([^>]{1,2048})>/gi;
       let match: RegExpExecArray | null;
       let added = 0;
@@ -309,6 +317,16 @@ async function collectOfficialRestEvidence(
 
   const seenCanonical = new Set<string>();
   const rawCandidates: RelevanceCandidate[] = [];
+  const rejectionCounts: PageRejectionCounts = {
+    httpError: 0,
+    soft404: 0,
+    loginWall: 0,
+    irrelevant: 0,
+    duplicate: 0,
+    emptyText: 0,
+    failed: 0,
+  };
+  const httpOutcomes: HttpOutcomeEntry[] = [];
   let fetchFailures = 0;
 
   for (const item of candidateList) {
@@ -322,6 +340,12 @@ async function collectOfficialRestEvidence(
       const addresses = await lookup(new URL(valid).hostname, { all: true, verbatim: true });
       if (!addresses.length || addresses.some(({ address }) => isBlockedIpAddress(address))) continue;
       const mdRes = await jsonRequest(`${base}/md`, { url: valid, f: 'fit' }, { Authorization: `Bearer ${token}` }, signal);
+      const statusCode =
+        typeof mdRes?.status_code === 'number'
+          ? mdRes.status_code
+          : typeof mdRes?.status === 'number'
+          ? mdRes.status
+          : null;
       const rawText =
         typeof mdRes?.markdown === 'string'
           ? mdRes.markdown
@@ -333,17 +357,35 @@ async function collectOfficialRestEvidence(
           ? mdRes.markdown.fit_markdown
           : '';
       const trimmed = rawText.trim();
-      if (!trimmed) continue;
+      const pageTitle = typeof mdRes?.metadata?.title === 'string' ? mdRes.metadata.title.slice(0, 200) : canon;
+      const pageCheck = classifyFetchedPage({ statusCode, title: pageTitle, text: trimmed });
+      if (!pageCheck.ok) {
+        if (pageCheck.reason === 'http-error') rejectionCounts.httpError += 1;
+        else if (pageCheck.reason === 'soft-404') rejectionCounts.soft404 += 1;
+        else if (pageCheck.reason === 'login-wall') rejectionCounts.loginWall += 1;
+        else rejectionCounts.emptyText += 1;
+        httpOutcomes.push({ url: canon, statusCode, outcome: 'rejected', reason: pageCheck.reason });
+        continue;
+      }
+      httpOutcomes.push({ url: canon, statusCode, outcome: 'fetched', reason: 'ok' });
       rawCandidates.push({
         url: canon,
-        title: typeof mdRes?.metadata?.title === 'string' ? mdRes.metadata.title.slice(0, 200) : canon,
+        title: pageTitle,
         text: trimmed.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
+        statusCode,
         provider: item.provider,
         isExplicitUrl: item.isExplicitUrl,
         retrievedAt: new Date().toISOString(),
       });
     } catch (err) {
       fetchFailures += 1;
+      rejectionCounts.failed += 1;
+      httpOutcomes.push({
+        url: canon,
+        statusCode: err instanceof HttpStatusError ? err.status : null,
+        outcome: 'rejected',
+        reason: err instanceof HttpStatusError ? 'http-error' : 'fetch-failed',
+      });
       if (isBridgeUnreachableError(err)) {
         throw new ResearchRetrievalError(
           redactAIError(`Crawl4AI service is unreachable at ${base}. Start the service and retry.`, [token]),
@@ -364,6 +406,15 @@ async function collectOfficialRestEvidence(
   }
 
   const ranked = dedupeAndRankEvidence(rawCandidates, plan, limit);
+  rejectionCounts.irrelevant = ranked.rejectedCount;
+  rejectionCounts.duplicate = ranked.duplicateCount;
+  const totalNonAccepted =
+    rejectionCounts.httpError +
+    rejectionCounts.soft404 +
+    rejectionCounts.loginWall +
+    rejectionCounts.irrelevant +
+    rejectionCounts.emptyText +
+    rejectionCounts.failed;
   const evidence: ReviewEvidence[] = ranked.accepted.map(item => {
     const extracted = extractStructuredDocument(
       {
@@ -439,13 +490,16 @@ async function collectOfficialRestEvidence(
       providersUsed: discovered.providersUsed,
       retrievedCount: rawCandidates.length,
       acceptedCount: evidence.length,
-      rejectedCount: ranked.rejectedCount,
+      rejectedCount: totalNonAccepted,
       duplicateCount: ranked.duplicateCount,
       partial,
       insufficientEvidence: evidence.length === 0,
       intent: plan.intent,
       entities: plan.entities,
       ...(plan.dateRange ? { dateRange: plan.dateRange } : {}),
+      rejectionCounts,
+      httpOutcomes,
+      ...(discovered.discoveryErrors.length ? { discoveryErrors: discovered.discoveryErrors } : {}),
     },
   };
 }
@@ -520,20 +574,66 @@ export async function collectCrawlerEvidenceDetailed(
     if (!Array.isArray(result.sources) || result.sources.length > MAX_CRAWLER_URLS) {
       throw new ResearchRetrievalError('Invalid crawler result.', 'search-failed');
     }
-    const rawCandidates: RelevanceCandidate[] = result.sources.flatMap((entry: { url?: unknown; title?: unknown; text?: unknown; retrievedAt?: unknown; provider?: unknown; passages?: unknown }) => {
+    const bridgeDiag = result as {
+      rejectionCounts?: Partial<PageRejectionCounts>;
+      httpOutcomes?: HttpOutcomeEntry[];
+    };
+    const explicitRejections: PageRejectionCounts = {
+      httpError: Number(bridgeDiag.rejectionCounts?.httpError) || 0,
+      soft404: Number(bridgeDiag.rejectionCounts?.soft404) || 0,
+      loginWall: Number(bridgeDiag.rejectionCounts?.loginWall) || 0,
+      irrelevant: 0,
+      duplicate: 0,
+      emptyText: Number(bridgeDiag.rejectionCounts?.emptyText) || 0,
+      failed: Number(bridgeDiag.rejectionCounts?.failed) || 0,
+    };
+    const explicitOutcomes: HttpOutcomeEntry[] = Array.isArray(bridgeDiag.httpOutcomes)
+      ? bridgeDiag.httpOutcomes.slice(0, 25)
+      : [];
+    const rawCandidates: RelevanceCandidate[] = [];
+    for (const entry of result.sources as Array<{
+      url?: unknown;
+      title?: unknown;
+      text?: unknown;
+      statusCode?: unknown;
+      retrievedAt?: unknown;
+      provider?: unknown;
+      passages?: unknown;
+    }>) {
       const valid = typeof entry?.url === 'string' ? reviewURL(entry.url) : null;
-      if (!valid || typeof entry?.text !== 'string' || !entry.text.trim()) return [];
-      return [{
+      if (!valid || typeof entry?.text !== 'string') continue;
+      const pageTitle = typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid;
+      const statusCode = typeof entry.statusCode === 'number' ? entry.statusCode : null;
+      const pageCheck = classifyFetchedPage({ statusCode, title: pageTitle, text: entry.text });
+      if (!pageCheck.ok) {
+        if (pageCheck.reason === 'http-error') explicitRejections.httpError += 1;
+        else if (pageCheck.reason === 'soft-404') explicitRejections.soft404 += 1;
+        else if (pageCheck.reason === 'login-wall') explicitRejections.loginWall += 1;
+        else explicitRejections.emptyText += 1;
+        explicitOutcomes.push({ url: valid, statusCode, outcome: 'rejected', reason: pageCheck.reason });
+        continue;
+      }
+      rawCandidates.push({
         url: valid,
-        title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid,
+        title: pageTitle,
         text: entry.text.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
+        statusCode,
         provider: typeof entry.provider === 'string' ? entry.provider : 'explicit-url',
         retrievedAt: typeof entry.retrievedAt === 'string' ? entry.retrievedAt.slice(0, 80) : undefined,
         passages: Array.isArray(entry.passages) ? entry.passages.filter((p): p is string => typeof p === 'string').slice(0, 3) : undefined,
         isExplicitUrl: true,
-      }];
-    });
+      });
+    }
     const ranked = dedupeAndRankEvidence(rawCandidates, plan, MAX_CRAWLER_URLS);
+    explicitRejections.irrelevant = ranked.rejectedCount;
+    explicitRejections.duplicate = ranked.duplicateCount;
+    const totalExplicitRejected =
+      explicitRejections.httpError +
+      explicitRejections.soft404 +
+      explicitRejections.loginWall +
+      explicitRejections.irrelevant +
+      explicitRejections.emptyText +
+      explicitRejections.failed;
     const evidence: ReviewEvidence[] = ranked.accepted.map(item => ({
       id: item.id,
       url: item.url,
@@ -544,8 +644,8 @@ export async function collectCrawlerEvidenceDetailed(
       passages: item.passages,
       relevanceScore: item.relevanceScore,
     }));
-    const partial = evidence.length > 0 && evidence.length < dedupedExplicit.length;
-    const status: ResearchRetrievalMeta['status'] = evidence.length === 0 ? 'empty-results' : partial ? 'partial-coverage' : 'ok';
+    const partial = evidence.length > 0 && (evidence.length < dedupedExplicit.length || totalExplicitRejected > 0);
+    const status: ResearchRetrievalMeta['status'] = evidence.length === 0 ? (totalExplicitRejected > 0 ? 'rejected-irrelevant' : 'empty-results') : partial ? 'partial-coverage' : 'ok';
     return {
       evidence,
       meta: {
@@ -556,17 +656,21 @@ export async function collectCrawlerEvidenceDetailed(
         message:
           status === 'empty-results'
             ? 'Provided public URLs returned no extractable text.'
+            : status === 'rejected-irrelevant'
+            ? 'Provided public URLs failed HTTP, 404, or login-wall checks. No usable evidence retained.'
             : status === 'partial-coverage'
-            ? `Retrieved ${evidence.length} of ${dedupedExplicit.length} explicit URLs.`
+            ? `Retrieved ${evidence.length} of ${dedupedExplicit.length} explicit URLs (${totalExplicitRejected} rejected).`
             : `Retrieved ${evidence.length} explicit public URL${evidence.length === 1 ? '' : 's'}.`,
         queriesExecuted: [],
         providersUsed: ['explicit-url'],
-        retrievedCount: rawCandidates.length,
+        retrievedCount: rawCandidates.length + totalExplicitRejected,
         acceptedCount: evidence.length,
-        rejectedCount: 0,
+        rejectedCount: totalExplicitRejected,
         duplicateCount: ranked.duplicateCount,
         partial,
         insufficientEvidence: evidence.length === 0,
+        rejectionCounts: explicitRejections,
+        httpOutcomes: explicitOutcomes,
       },
     };
   }
@@ -577,6 +681,16 @@ export async function collectCrawlerEvidenceDetailed(
   const queriesExecuted: string[] = [];
   const providersUsed = new Set<string>();
   const discoveryErrors: Array<{ provider: string; error: string }> = [];
+  const searchRejectionCounts: PageRejectionCounts = {
+    httpError: 0,
+    soft404: 0,
+    loginWall: 0,
+    irrelevant: 0,
+    duplicate: 0,
+    emptyText: 0,
+    failed: 0,
+  };
+  const searchHttpOutcomes: HttpOutcomeEntry[] = [];
   let bridgeRejectedCount = 0;
   let bridgePartial = false;
 
@@ -618,6 +732,8 @@ export async function collectCrawlerEvidenceDetailed(
       discoverySources?: unknown;
       discoveryErrors?: unknown;
       rejectedIrrelevant?: unknown;
+      rejectionCounts?: Partial<PageRejectionCounts>;
+      httpOutcomes?: HttpOutcomeEntry[];
       partial?: unknown;
     };
     try {
@@ -660,12 +776,25 @@ export async function collectCrawlerEvidenceDetailed(
     if (typeof result.rejectedIrrelevant === 'number' && result.rejectedIrrelevant > 0) {
       bridgeRejectedCount += result.rejectedIrrelevant;
     }
+    if (result.rejectionCounts && typeof result.rejectionCounts === 'object') {
+      searchRejectionCounts.httpError += Number(result.rejectionCounts.httpError) || 0;
+      searchRejectionCounts.soft404 += Number(result.rejectionCounts.soft404) || 0;
+      searchRejectionCounts.loginWall += Number(result.rejectionCounts.loginWall) || 0;
+      searchRejectionCounts.emptyText += Number(result.rejectionCounts.emptyText) || 0;
+      searchRejectionCounts.failed += Number(result.rejectionCounts.failed) || 0;
+    }
+    if (Array.isArray(result.httpOutcomes)) {
+      for (const o of result.httpOutcomes.slice(0, 25)) {
+        if (searchHttpOutcomes.length < 40) searchHttpOutcomes.push(o);
+      }
+    }
     if (result.partial === true) bridgePartial = true;
 
     for (const entry of result.sources as Array<{
       url?: unknown;
       title?: unknown;
       text?: unknown;
+      statusCode?: unknown;
       retrievedAt?: unknown;
       provider?: unknown;
       passages?: unknown;
@@ -675,15 +804,29 @@ export async function collectCrawlerEvidenceDetailed(
       doi?: unknown;
     }>) {
       const valid = typeof entry?.url === 'string' ? reviewURL(entry.url) : null;
-      if (!valid || typeof entry?.text !== 'string' || !entry.text.trim()) continue;
+      if (!valid || typeof entry?.text !== 'string') continue;
+      const pageTitle = typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid;
+      const statusCode = typeof entry.statusCode === 'number' ? entry.statusCode : null;
+      const pageCheck = classifyFetchedPage({ statusCode, title: pageTitle, text: entry.text });
+      if (!pageCheck.ok) {
+        if (pageCheck.reason === 'http-error') searchRejectionCounts.httpError += 1;
+        else if (pageCheck.reason === 'soft-404') searchRejectionCounts.soft404 += 1;
+        else if (pageCheck.reason === 'login-wall') searchRejectionCounts.loginWall += 1;
+        else searchRejectionCounts.emptyText += 1;
+        if (searchHttpOutcomes.length < 40) {
+          searchHttpOutcomes.push({ url: valid, statusCode, outcome: 'rejected', reason: pageCheck.reason });
+        }
+        continue;
+      }
       const canon = canonicalizeResearchUrl(valid) || valid;
       const isExplicit = seenExplicitCanonical.has(canon) || entry.provider === 'explicit-url';
       const prov = typeof entry.provider === 'string' ? entry.provider : isExplicit ? 'explicit-url' : 'crawl4ai';
       providersUsed.add(prov);
       collectedCandidates.push({
         url: valid,
-        title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid,
+        title: pageTitle,
         text: entry.text.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
+        statusCode,
         provider: prov,
         isExplicitUrl: isExplicit,
         retrievedAt: typeof entry.retrievedAt === 'string' ? entry.retrievedAt.slice(0, 80) : undefined,
@@ -712,7 +855,16 @@ export async function collectCrawlerEvidenceDetailed(
   }
 
   const ranked = dedupeAndRankEvidence(collectedCandidates, plan, dedupedExplicit.length ? MAX_CRAWLER_URLS : limit);
-  const totalRejected = ranked.rejectedCount + bridgeRejectedCount;
+  const totalRejected =
+    ranked.rejectedCount +
+    bridgeRejectedCount +
+    searchRejectionCounts.httpError +
+    searchRejectionCounts.soft404 +
+    searchRejectionCounts.loginWall +
+    searchRejectionCounts.emptyText +
+    searchRejectionCounts.failed;
+  searchRejectionCounts.irrelevant = ranked.rejectedCount + bridgeRejectedCount;
+  searchRejectionCounts.duplicate = ranked.duplicateCount;
   const evidence: ReviewEvidence[] = ranked.accepted.map(item => {
     const extracted = extractStructuredDocument(
       {
@@ -787,7 +939,7 @@ export async function collectCrawlerEvidenceDetailed(
       message,
       queriesExecuted: queriesExecuted.length ? queriesExecuted : plan.queries,
       providersUsed: Array.from(providersUsed),
-      retrievedCount: collectedCandidates.length + bridgeRejectedCount,
+      retrievedCount: collectedCandidates.length + totalRejected,
       acceptedCount: evidence.length,
       rejectedCount: totalRejected,
       duplicateCount: ranked.duplicateCount,
@@ -796,6 +948,9 @@ export async function collectCrawlerEvidenceDetailed(
       intent: plan.intent,
       entities: plan.entities,
       ...(plan.dateRange ? { dateRange: plan.dateRange } : {}),
+      rejectionCounts: searchRejectionCounts,
+      httpOutcomes: searchHttpOutcomes,
+      ...(discoveryErrors.length ? { discoveryErrors } : {}),
     },
   };
 }

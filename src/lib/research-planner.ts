@@ -31,6 +31,7 @@ export interface RelevanceCandidate {
   url: string;
   title?: string;
   text?: string;
+  statusCode?: number | null;
   provider?: string;
   retrievedAt?: string;
   isExplicitUrl?: boolean;
@@ -39,6 +40,57 @@ export interface RelevanceCandidate {
   year?: string;
   venue?: string;
   doi?: string;
+}
+
+export interface PageRejectionCounts {
+  httpError: number;
+  soft404: number;
+  loginWall: number;
+  irrelevant: number;
+  duplicate: number;
+  emptyText: number;
+  failed: number;
+}
+
+export interface HttpOutcomeEntry {
+  url: string;
+  statusCode: number | null;
+  outcome: 'fetched' | 'rejected';
+  reason: string;
+}
+
+const SOFT_404_TITLE_RE = /\b(?:404\b|page\s+not\s+found|not\s+found\s*[-|:]|error\s*404|file\s+not\s+found|missing\s+page)\b/i;
+const SOFT_404_BODY_RE = /(?:page\s+(?:could|can)\s*not\s+be\s+found|page\s+you\s+(?:are\s+)?looking\s+for\s+(?:does\s+not|doesn't|could\s+not|was\s+not)\s+(?:exist|be\s+found)|we\s+couldn'?t\s+find\s+(?:that|the)\s+page|error\s+404\b|404\s+not\s+found)/i;
+const LOGIN_WALL_TITLE_RE = /^\s*(?:client\s+challenge|just\s+a\s+moment\.{0,3}|attention\s+required|access\s+denied|sign\s+in|log\s+in|login|verify\s+you\s+are\s+human|robot\s+or\s+human)\b/i;
+const LOGIN_WALL_BODY_RE = /(?:sign\s+in\s+to\s+continue|log\s+in\s+to\s+(?:view|continue)|please\s+(?:sign|log)\s+in\s+to|enable\s+javascript\s+and\s+cookies\s+to\s+continue|verify\s+you\s+are\s+(?:a\s+)?human|checking\s+your\s+browser\s+before\s+accessing)/i;
+
+export function classifyFetchedPage(input: {
+  statusCode?: number | null;
+  title?: string;
+  text?: string;
+}): { ok: true; reason: 'ok' } | { ok: false; reason: 'http-error' | 'soft-404' | 'login-wall' | 'empty-text' } {
+  if (typeof input.statusCode === 'number' && input.statusCode >= 400) {
+    return { ok: false, reason: 'http-error' };
+  }
+  const title = (input.title || '').trim();
+  const text = (input.text || '').trim();
+  if (!text) {
+    return { ok: false, reason: 'empty-text' };
+  }
+  const lead = text.slice(0, 2500);
+  if (LOGIN_WALL_TITLE_RE.test(title)) {
+    return { ok: false, reason: 'login-wall' };
+  }
+  if (lead.length < 1800 && LOGIN_WALL_BODY_RE.test(lead)) {
+    return { ok: false, reason: 'login-wall' };
+  }
+  if (SOFT_404_TITLE_RE.test(title)) {
+    return { ok: false, reason: 'soft-404' };
+  }
+  if (lead.length < 2500 && SOFT_404_BODY_RE.test(lead)) {
+    return { ok: false, reason: 'soft-404' };
+  }
+  return { ok: true, reason: 'ok' };
 }
 
 export interface RelevanceEvaluation {
@@ -786,6 +838,16 @@ export function dedupeAndRankEvidence(
 
     const text = (candidate.text || '').trim();
     if (!text) continue;
+
+    const pageCheck = classifyFetchedPage({
+      statusCode: candidate.statusCode,
+      title: candidate.title,
+      text,
+    });
+    if (!pageCheck.ok) {
+      rejectedReasons.push({ url: canonicalUrl, reason: pageCheck.reason });
+      continue;
+    }
 
     const evaluation = scoreEvidenceRelevance(candidate, plan);
     if (!evaluation.accepted) {

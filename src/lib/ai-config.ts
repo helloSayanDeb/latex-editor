@@ -462,3 +462,33 @@ export async function resolveAIConfig(provider: AIConfig['provider'], settings: 
     ...(settings.longDocument ? { longDocument: true } : {}),
   };
 }
+
+// Only the active provider and normalized endpoint can use the credential saved in this tab.
+export function normalizeCredentialEndpoint(endpoint: string): string {
+  const trimmed = (endpoint || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return trimmed.replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+let activeCredential: { provider: string; endpoint: string; key: string } | undefined;
+export function setActiveCredential(provider: string, endpoint: string, key: string) {
+  const normalizedKey = typeof key === 'string' ? key.trim() : '';
+  activeCredential = normalizedKey
+    ? { provider, endpoint: normalizeCredentialEndpoint(endpoint), key: normalizedKey }
+    : undefined;
+}
+export function clearActiveCredential() {
+  activeCredential = undefined;
+}
+export function getActiveCredential(provider: string, endpoint: string) {
+  if (!activeCredential) return '';
+  return activeCredential.provider === provider &&
+    activeCredential.endpoint === normalizeCredentialEndpoint(endpoint)
+    ? activeCredential.key
+    : '';
+}

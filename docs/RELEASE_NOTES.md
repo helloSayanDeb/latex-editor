@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 12 reorganizes **Settings → AI Assistant & History** into seven clear groups with collapsed advanced options, provider-accurate controls, masked credentials, safe legacy preference migration, and the final verification matrix across 48 configurations and 12 viewports.
+Vezquill 2.0.11 Build 13 hardens web research evidence gating (rejecting HTTP errors, soft 404s, login walls, and detecting DuckDuckGo challenge pages), eliminates `WEB_RESEARCH_STATUS` answer leaks, simplifies the Assist composer and Global Settings → AI consolidation, and hardens Edit target retention and in-memory credential isolation.
 
-## What's new in Build 12
+## What's new in Build 13
 
-- **Grouped AI Settings:** Organizes settings into **Provider & Models**, **Generation**, **Source & Context**, **Web Research**, **Performance**, **Writing**, and **Privacy & Storage** with advanced options collapsed and managed installation deferred to a later phase.
-- **Clarity & privacy:** Displays only supported controls for the selected provider, keeps credentials masked, explains local inference vs external search, saved vs temporary threads, scope overrides, model limits, and cloud token costs.
-- **Migration & recovery:** Safely migrates older preferences while keeping model choice, accent palette, chats, and layout; guarantees per-message overrides do not alter saved defaults; adds a recovery/reset path.
+- **Evidence integrity:** Rejects HTTP `>= 400`, soft 404s, and login/challenge walls before assigning evidence IDs in both bridge and server, reports DuckDuckGo anti-bot challenges explicitly as `search-failed`, and records sanitized `rejectionCounts` / `httpOutcomes`.
+- **No internal marker leaks:** Replaces `WEB_RESEARCH_STATUS=` prompt tokens with natural instructions and strips echoed internal markers outside fenced code blocks in streaming, visible text, Copy, Insert, and saved history.
+- **Composer, Settings & Edit/credential hardening:** Removes duplicate starter rows and Shuffle, moves current-chat Write/URL options into Global Settings → AI portal without clobbering overrides on unrelated saves, keeps one provider badge and compact resolver-derived context summary, compacts narrow code-block menus, retains authorized Edit targets on blur, normalizes and isolates memory-only credentials by provider and endpoint, and adds `firstAnswerMs`/`completionMs`/`reasoningChars` stream timing metadata.
+
+## Highlights from Builds 1–12
+
+- **Build 12:** Grouped 7-section AI Settings, collapsed advanced controls, safe legacy preference migration, and 48-config matrix verification.
 
 ## Highlights from Builds 1–11
 

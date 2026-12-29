@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 12)
+## What's new in 2.0.11 (Build 13)
 
-- **Grouped AI Settings with sane defaults.** Organizes **Settings → AI Assistant & History** into **Provider & Models**, **Generation**, **Source & Context**, **Web Research**, **Performance**, **Writing**, and **Privacy & Storage**, keeping advanced options collapsed so users can start writing right away. Managed AI runtime installation stays deferred to a later phase.
-- **Provider-accurate controls & clear disclosures.** Shows only controls supported by the active provider, masks credentials, and explains local inference, external searches, saved vs temporary conversations, scope overrides, model limits, and cloud token costs.
-- **Safe migration & non-mutating overrides.** Migrates older preferences safely while preserving model selection, all 9 accent palettes, existing chats, and layout; ensures per-message overrides never silently alter defaults; and documents recovery/reset paths.
+- **HTTP, soft-404 & challenge-wall gating.** Rejects HTTP `>= 400`, soft-404 pages, and login/anti-bot walls in both `scripts/crawl4ai-bridge.py` and `src/lib/review-service.ts` before assigning evidence IDs; explicitly detects DuckDuckGo anti-bot challenge pages as `search-failed` rather than empty results; and tracks sanitized `rejectionCounts` / `httpOutcomes`.
+- **Clean replies without internal leaks.** Eliminates `WEB_RESEARCH_STATUS=` from prompts and strips echoed internal research markers outside fenced code blocks across streaming, visible answers, Copy, Insert, and saved history.
+- **Simplified composer, consolidated AI Settings & hardened Edit/credentials.** Integrates the streamlined composer (single welcome, no Shuffle, sparkle starters/follow-ups, single provider badge, compact context summary derived from `resolveAssistantContext`, Global Settings → AI portal for current-chat writing/URL overrides, compact narrow code-block actions), preserves active-chat Write overrides across unrelated saves, retains authorized Edit targets on blur, eliminates stale in-memory credential resurrection after clear/endpoint switch, and fixes the offline disconnect simulation test.
+
+## Highlights from 2.0.11 (Builds 1–12)
+
+- **Build 12:** 7-group **Settings → AI Assistant & History** with collapsed advanced controls, masked credentials, safe legacy preference migration, and 48-config acceptance matrix.
 
 ## Highlights from 2.0.11 (Builds 1–11)
 

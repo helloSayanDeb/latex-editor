@@ -27,6 +27,7 @@ import { useAppDialog } from '@/components/AppDialog';
 import { Checkbox } from '@/components/Checkbox';
 import { Dropdown } from '@/components/Dropdown';
 import { NumberStepper } from '@/components/NumberStepper';
+import { normalizeCredentialEndpoint, setActiveCredential } from '@/lib/ai-config';
 import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
@@ -153,6 +154,7 @@ function PackageSettings() {
 export type GlobalSettingsTab = 'tex' | 'ai' | 'productivity' | 'context-menus' | 'storage';
 
 export interface GlobalSettingsModalProps {
+  chatSettingsRef?: React.RefCallback<HTMLDivElement>;
   open: boolean;
   initialTab?: GlobalSettingsTab;
   engineCheckOnly?: boolean;
@@ -284,6 +286,7 @@ function formatBytes(bytes: number): string {
 
 export function GlobalSettingsModal({
   open,
+  chatSettingsRef,
   initialTab = 'tex',
   engineCheckOnly = false,
   onClose,
@@ -401,6 +404,7 @@ export function GlobalSettingsModal({
   }, [open, activeTab, crawlGuideOpen]);
   const [aiSaving, setAiSaving] = useState(false);
   const profilesRef = useRef<Partial<Record<AIConfig['provider'], AIProviderProfile>>>({});
+  const savedEndpointsRef = useRef<Partial<Record<AIConfig['provider'], string>>>({});
 
   // Local model discovery state
   const isLocal = isLocalAIProvider(provider);
@@ -445,6 +449,9 @@ export function GlobalSettingsModal({
     try {
       const parsedProfiles = sanitizeAIProfiles(readPreference('vezquill_ai_profiles'));
       profilesRef.current = parsedProfiles;
+      savedEndpointsRef.current = Object.fromEntries(
+        Object.entries(parsedProfiles).map(([k, v]) => [k, v?.baseUrl || ''])
+      ) as Partial<Record<AIConfig['provider'], string>>;
       // Strip any legacy plaintext apiKey from localStorage immediately.
       localStorage.setItem('vezquill_ai_profiles', JSON.stringify(parsedProfiles));
 
@@ -497,6 +504,7 @@ export function GlobalSettingsModal({
           modelName: prefs.modelName,
           timeoutSeconds: prefs.timeoutSeconds,
         };
+        savedEndpointsRef.current[prefs.provider] = prefs.baseUrl;
       } else {
         const sessionCrawler = getSessionCrawlerConfig();
         setDefaultMode(DEFAULT_AI_STORED_PREFERENCES.defaultMode);
@@ -619,13 +627,29 @@ export function GlobalSettingsModal({
       setTimeoutSeconds(normalizedTimeout);
       setTimeoutInput(String(normalizedTimeout));
 
+      const effectiveBaseUrl = provider === 'gemini' ? '' : baseUrl.trim();
+      const prevSavedEndpoint =
+        (savedEndpointsRef.current[provider] || '').trim() || providerCaps.defaultBaseUrl;
+      const nextSavedEndpoint = effectiveBaseUrl || providerCaps.defaultBaseUrl;
+      const endpointChanged =
+        !isLocal &&
+        providerCaps.supportsBaseUrl &&
+        normalizeCredentialEndpoint(prevSavedEndpoint) !== normalizeCredentialEndpoint(nextSavedEndpoint);
+
+      let unlockedKey = isLocal ? '' : apiKey.trim();
       let cipher = encryptedKey;
+      let endpointClearedKey = false;
       if (isLocal) {
         cipher = '';
-      } else if (apiKey) {
-        cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
-      } else if (cipher && masterPass && !cipher.startsWith('v3:')) {
-        cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
+      } else if (endpointChanged && !unlockedKey) {
+        if (cipher) endpointClearedKey = true;
+        cipher = '';
+        unlockedKey = '';
+      } else if (unlockedKey) {
+        cipher = masterPass ? await encryptApiKey(unlockedKey, masterPass) : '';
+      } else if (cipher && masterPass) {
+        unlockedKey = await decryptApiKey(cipher, masterPass);
+        if (!cipher.startsWith('v3:')) cipher = await encryptApiKey(unlockedKey, masterPass);
       }
 
       const trimmedEndpoint = crawlerEndpoint.trim();
@@ -643,7 +667,6 @@ export function GlobalSettingsModal({
       savedCrawlerRef.current = { endpoint: trimmedEndpoint, token: resolvedCrawlerToken };
 
       const normalizedTemp = normalizeTemperature(temperature);
-      const effectiveBaseUrl = provider === 'gemini' ? '' : baseUrl.trim();
       const storedPrefs = {
         schemaVersion: 2 as const,
         provider,
@@ -671,14 +694,16 @@ export function GlobalSettingsModal({
       // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
       localStorage.setItem('vezquill_ai_config', serializeAIConfigForStorage(storedPrefs));
       profilesRef.current[provider] = {
-        apiKey: isLocal ? '' : apiKey,
+        apiKey: isLocal ? '' : apiKey.trim(),
         encryptedKey: cipher,
         baseUrl: effectiveBaseUrl,
         modelName,
         timeoutSeconds: normalizedTimeout,
       };
+      savedEndpointsRef.current[provider] = effectiveBaseUrl;
       localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizeAIProfiles(profilesRef.current)));
 
+      setActiveCredential(provider, effectiveBaseUrl, unlockedKey);
       setBaseUrl(effectiveBaseUrl);
       setTemperature(normalizedTemp);
       setEncryptedKey(cipher);
@@ -687,7 +712,9 @@ export function GlobalSettingsModal({
       setMasterPass('');
       setAiDirty(false);
       setAiMessage(
-        (apiKey || resolvedCrawlerToken) && !masterPass
+        endpointClearedKey
+          ? 'Endpoint changed — previous saved key was cleared so it cannot be sent to a different endpoint.'
+          : (apiKey.trim() || resolvedCrawlerToken) && !masterPass
           ? 'Settings saved. Credentials without a master password stay session-only in memory.'
           : 'AI provider settings saved.'
       );
@@ -1133,6 +1160,7 @@ export function GlobalSettingsModal({
 
             {activeTab === 'ai' && (
               <>
+                <div ref={chatSettingsRef} className="workspace-chat-options" />
                 <section className="gs-section" aria-labelledby="gs-ai-provider-heading">
                   <div className="gs-section-head">
                     <div>
@@ -1632,7 +1660,7 @@ export function GlobalSettingsModal({
                         <span>Writing</span>
                       </h3>
                       <p>
-                        Default document structure for Write mode. Changing Write options in the composer applies only
+                        Default document structure for Write mode. Changing current chat options applies only
                         to that conversation.
                       </p>
                     </div>

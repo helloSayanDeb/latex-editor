@@ -160,26 +160,7 @@ export async function POST(request: NextRequest) {
       } catch (err) {
         const code = err instanceof ResearchRetrievalError ? err.code : 'search-failed';
         const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim()]);
-        const sourceChars = (effectiveContext?.selectedText?.length || 0) + (effectiveContext?.fullDocument?.length || 0);
-    if (!simulatedContextTokens && config.model && (retrievedSources.length > 0 || longDocument || sourceChars > 12000)) {
-      try {
-        const details = detectedModels ?? await localModelDetails(provider, baseUrl, request.signal);
-        const match = details.find(m => m.id === config.model);
-        if (match?.contextLength || match?.maxOutputTokens) {
-          config.modelMetadata = {
-            id: match.id,
-            provider,
-            contextLength: match.contextLength,
-            maxOutputTokens: match.maxOutputTokens,
-            loaded: match.loaded,
-          };
-        }
-      } catch {
-        // Keep conservative context budget defaults if metadata probe fails.
-      }
-    }
-
-    if (body.stream === true) {
+        if (body.stream === true) {
           const encoder = new TextEncoder();
           return new Response(
             encoder.encode(
@@ -238,6 +219,9 @@ export async function POST(request: NextRequest) {
       };
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
+          const startedAt = Date.now();
+          let firstAnswerMs: number | undefined;
+          let reasoningChars = 0;
           try {
             sendFrame(controller, { type: 'status', stage: 'connecting' });
             if (researchMeta) {
@@ -262,14 +246,24 @@ export async function POST(request: NextRequest) {
               body.history,
               images,
               event => {
-                if (!upstreamController.signal.aborted) {
-                  sendFrame(controller, event);
+                if (upstreamController.signal.aborted) return;
+                if (event.type === 'reasoning') reasoningChars += event.text.length;
+                if (event.type === 'delta' && event.text && firstAnswerMs === undefined) {
+                  firstAnswerMs = Date.now() - startedAt;
                 }
+                sendFrame(controller, event);
               },
               upstreamController.signal
             );
             if (!upstreamController.signal.aborted) {
-              sendFrame(controller, { type: 'done', text });
+              const completionMs = Date.now() - startedAt;
+              sendFrame(controller, {
+                type: 'done',
+                text,
+                ...(firstAnswerMs !== undefined ? { firstAnswerMs } : {}),
+                completionMs,
+                reasoningChars,
+              } as AIStreamEvent);
               controller.close();
             }
           } catch (error) {

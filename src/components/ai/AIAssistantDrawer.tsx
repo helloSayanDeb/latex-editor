@@ -1,4 +1,6 @@
 'use client';
+import { getActiveCredential } from '@/lib/ai-config';
+import { createPortal } from 'react-dom';
 import { readPreference } from '@/lib/preferences';
 
 import NextImage from 'next/image';
@@ -89,8 +91,6 @@ import {
   ExternalLink,
   MoreHorizontal,
   Plus,
-  ChevronDown,
-  ChevronUp,
   FileCode2,
 } from 'lucide-react';
 import {
@@ -404,6 +404,7 @@ interface AIAssistantDrawerProps {
   projectFiles: Record<string, string>;
   onJumpToSource: (file: string, line: number) => void;
   onOpenGlobalSettings?: (tab: GlobalSettingsTab) => void;
+  settingsHost?: HTMLDivElement | null;
   externalPrompt?: ExternalAssistPrompt | null;
   resumeSessionId?: string | null;
   onHistoryChanged?: () => void;
@@ -429,6 +430,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   verifyCandidate,
   applySavedEdit,
   onOpenGlobalSettings,
+  settingsHost,
   externalPrompt,
   resumeSessionId,
   onHistoryChanged,
@@ -458,10 +460,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const editSource = mode === 'edit';
   const [writeOptions, setWriteOptions] = useState<AIWriteOptions>(() => ({ ...DEFAULT_WRITE_OPTIONS }));
   const writeOptionsRef = useRef<AIWriteOptions>(writeOptions);
+  const writeOptionsDirtyRef = useRef(false);
+  const [followUpSuggestionsEnabled, setFollowUpSuggestionsEnabled] = useState(true);
+  const followUpSuggestionsEnabledRef = useRef(true);
+  useEffect(() => {
+    followUpSuggestionsEnabledRef.current = followUpSuggestionsEnabled;
+  }, [followUpSuggestionsEnabled]);
   useEffect(() => {
     writeOptionsRef.current = writeOptions;
   }, [writeOptions]);
-  const [writeOptionsOpen, setWriteOptionsOpen] = useState(false);
+
   const [lastValidFollowUps, setLastValidFollowUps] = useState<string[]>([]);
   const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [verification, setVerification] = useState('');
@@ -492,7 +500,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const scopeRef = useRef('');
   const skipNextScopeResetRef = useRef(false);
   const requestEpoch = useRef(0);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setInlineSettings] = useState(false);
+  const setShowSettings = useCallback((open: boolean) => {
+    if (open && onOpenGlobalSettings) onOpenGlobalSettings('ai');
+    else setInlineSettings(open);
+  }, [onOpenGlobalSettings]);
 
   // Chat history session & preference state
   const [sessionId, setSessionId] = useState<string>(() => createSessionUuid());
@@ -779,7 +791,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setStreaming(null);
     setPrompt('');
     setMode('ask');
-    setWriteOptionsOpen(false);
+
     setPromptsOpen(false);
     setContextSummaryOpen(false);
     setLastValidFollowUps([]);
@@ -999,6 +1011,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         writeOptionsRef.current = normalizedOpts;
         setWriteOptions(normalizedOpts);
       }
+      writeOptionsDirtyRef.current = Boolean(restoredWriteOpts);
       const restoredFollowUps = [...restoredMessages]
         .reverse()
         .find(m => m.sender === 'assistant' && !m.error && !m.stopped && m.followUps?.length)?.followUps;
@@ -1008,7 +1021,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
       setMessages(restoredMessages);
     },
-    []
+    [setShowSettings]
   );
 
   const saveProposal = async () => {
@@ -1115,7 +1128,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         ? parsed.provider
         : 'gemini';
       const local = savedProvider === 'lmstudio' || savedProvider === 'ollama';
-      const legacyKey = typeof parsed.apiKey === 'string' && !local ? parsed.apiKey : '';
+      const sessionKey = local ? '' : getActiveCredential(savedProvider, parsed.baseUrl || '') || parsed.apiKey || '';
 
       if (parsed.apiKey && !local) {
         delete parsed.apiKey;
@@ -1130,14 +1143,22 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         setTimeoutSeconds(normalized);
         setTimeoutInput(String(normalized));
       }
+      if (parsed.defaultWriteKind && (preserveProviderIfRestored || !writeOptionsDirtyRef.current)) {
+        setWriteOptions(prev => normalizeWriteOptions({ ...prev, kind: parsed.defaultWriteKind,
+          length: parsed.defaultWriteLength, scope: parsed.defaultWriteScope }));
+      }
 
-      if (isSourceSharing(parsed.defaultSourceSharing)) {
+      if (preserveProviderIfRestored && isSourceSharing(parsed.defaultSourceSharing)) {
         setSourceSharing(parsed.defaultSourceSharing);
       }
       if (parsed.workerMode !== undefined) {
         const normalizedWorker = normalizeWorkerConcurrencyMode(parsed.workerMode);
         setWorkerMode(normalizedWorker);
         workerModeRef.current = normalizedWorker;
+      }
+      if (typeof parsed.followUpSuggestions === 'boolean') {
+        setFollowUpSuggestionsEnabled(parsed.followUpSuggestions);
+        followUpSuggestionsEnabledRef.current = parsed.followUpSuggestions;
       }
 
       const sessionCrawler = getSessionCrawlerConfig();
@@ -1162,20 +1183,27 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           ? defaultModel('gemini')
           : parsed.modelName || defaultModel(savedProvider);
 
+      const prevSavedBaseUrl = (profiles.current[savedProvider]?.baseUrl || '').trim().replace(/\/+$/, '');
+      const nextSavedBaseUrl = (parsed.baseUrl || '').trim().replace(/\/+$/, '');
+      const endpointChanged = prevSavedBaseUrl !== nextSavedBaseUrl;
       const nextEncryptedKey = local ? '' : parsed.encryptedKey || '';
       const prevSavedEncryptedKey =
         savedProvider === prevProvider
           ? prevEncryptedKey
           : prevProfileEncryptedKeys[savedProvider] || '';
-      const keyChanged = nextEncryptedKey !== prevSavedEncryptedKey;
+      const keyChanged = nextEncryptedKey !== prevSavedEncryptedKey || endpointChanged;
+      const explicitSettingsUpdate = !preserveProviderIfRestored;
+
+      // Never allow stale in-memory profile keys to survive clearing or switching endpoints in Global Settings.
+      const resolvedMemoryKey = sessionKey
+        ? sessionKey
+        : local || keyChanged || explicitSettingsUpdate
+        ? ''
+        : profiles.current[savedProvider]?.apiKey || '';
 
       profiles.current[savedProvider] = {
         ...profiles.current[savedProvider],
-        apiKey: legacyKey
-          ? legacyKey
-          : local || keyChanged
-          ? ''
-          : profiles.current[savedProvider]?.apiKey || '',
+        apiKey: resolvedMemoryKey,
         encryptedKey: nextEncryptedKey,
         baseUrl: parsed.baseUrl || '',
         modelName: savedModel,
@@ -1188,18 +1216,17 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         return;
       }
 
-      if (legacyKey) {
-        apiKeyRef.current = legacyKey;
-        setApiKey(legacyKey);
-        if (savedProvider !== prevProvider) {
+      if (sessionKey) {
+        apiKeyRef.current = sessionKey;
+        setApiKey(sessionKey);
+        if (savedProvider !== prevProvider || endpointChanged) {
           setMasterPass('');
         }
       } else if (savedProvider !== prevProvider) {
-        const nextApiKey = local || keyChanged ? '' : profiles.current[savedProvider]?.apiKey || '';
-        apiKeyRef.current = nextApiKey;
-        setApiKey(nextApiKey);
+        apiKeyRef.current = resolvedMemoryKey;
+        setApiKey(resolvedMemoryKey);
         setMasterPass('');
-      } else if (local || keyChanged) {
+      } else if (local || keyChanged || explicitSettingsUpdate) {
         apiKeyRef.current = '';
         setApiKey('');
         if (keyChanged) {
@@ -1684,7 +1711,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             activeFile: payload.resolvedScope === 'none' ? undefined : payload.requestFile,
             mode: payload.mode,
             ...(payload.mode === 'write' && payload.writeOptions ? { writeOptions: payload.writeOptions } : {}),
-            suggestFollowUps: true,
+            suggestFollowUps: followUpSuggestionsEnabledRef.current,
             compilerErrors:
               payload.editSource && payload.includeDiagnostics ? payload.diagnosticsSnapshot : undefined,
           },
@@ -1956,7 +1983,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           ],
         });
         if (expandChoice !== 'expand') {
-          setSettingsMessage('Cancelled — source sharing scope was not expanded.');
+          setContextHint('');
+          setSettingsMessage('Kept current scope — no source expanded or sent.');
           return;
         }
         resolved = resolveAssistantContext({
@@ -1987,7 +2015,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       }
 
       setContextHint(resolved.hint || '');
-      const target = effectiveEditSource && resolved.editTarget ? getEditTarget(true) ?? resolved.editTarget : resolved.editTarget;
+      // Use the same authorized range as the outgoing payload, even after the editor loses focus.
+      const target = resolved.editTarget;
       const requestSelection =
         resolved.resolvedScope === 'selection'
           ? resolved.selectedText || ''
@@ -2085,7 +2114,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       setSettingsMessage('');
       await runPrompt(payload);
     },
-    [
+    [setShowSettings,
       prompt,
       mode,
       writeOptions,
@@ -2107,7 +2136,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       projectId,
       sourceChipCleared,
       choose,
-      getEditTarget,
       selectedText,
       diagnosticsStale,
       diagnostics,
@@ -2359,6 +2387,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setPromptsOpen(false);
     setContextSummaryOpen(false);
     setLastValidFollowUps([]);
+    writeOptionsDirtyRef.current = false;
     setVerification('');
     setSavedProposal(null);
     setSettingsMessage('');
@@ -2566,6 +2595,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </button>
           ) : (
             <>
+              <button type="button" className="btn-icon" title="AI settings" aria-label="Assistant settings" onClick={() => setShowSettings(true)}><Settings size={16} /></button>
               <button
                 type="button"
                 className="assist-new-chat-btn"
@@ -2632,17 +2662,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       <span>Paper review</span>
                     </button>
                     <hr />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setHeaderMenuOpen(false);
-                        setShowSettings(true);
-                      }}
-                    >
-                      <Settings size={14} aria-hidden="true" />
-                      <span>Assistant settings</span>
-                    </button>
+
                   </div>
                 )}
               </div>
@@ -3495,140 +3515,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   ))}
               </div>
             )}
-            {!messages.some(m => m.id !== 'welcome') && !streaming && (
-              <div className="assist-welcome-prompts">
-                <PromptCarousel
-                  chatKey={sessionId}
-                  hasImage={Boolean(image)}
-                  hasDiagnostics={Boolean(diagnostics && !diagnosticsStale)}
-                  onSelect={(value, meta) => {
-                    setPrompt(value);
-                    if (meta?.mode) setMode(meta.mode);
-                    composerInput.current?.focus();
-                  }}
-                />
-              </div>
-            )}
+
             <div ref={conversationEnd} />
           </div>
 
-          {/* Removable context chips + separate privacy/history/provider/research indicators */}
-          {(() => {
-            const previewDoc = projectFiles[activeFile] || '';
-            const previewResolution = resolveAssistantContext({
-              mode,
-              sourceSharing,
-              projectId,
-              activeFile,
-              documentText: previewDoc,
-              selectedText,
-              sourceChipCleared,
-              includeHistory,
-              hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
-              includeDiagnostics,
-              diagnostics,
-              diagnosticsStale,
-              webResearchEnabled,
-              image,
-              intent: 'preview',
-            });
-            const hasSourceChip = previewResolution.resolvedScope !== 'none' && previewResolution.lineCount > 0;
-            const hintText = contextHint || previewResolution.hint || '';
-            return (
-              <div className="assist-context-area">
-                <div className="assist-context-chips" aria-label="Context included in next message">
-                  <span className={`assist-meta-chip${isLocal ? ' is-local' : ' is-cloud'}`}>
-                    {isLocal ? 'Local model' : `${provider.toUpperCase()} cloud`}
-                  </span>
-                  {hasSourceChip && (
-                    <span className="assist-context-chip">
-                      <FileText size={11} aria-hidden="true" />
-                      <span>
-                        {activeFile} · {previewResolution.lineCount} {previewResolution.lineCount === 1 ? 'line' : 'lines'}
-                        {previewResolution.resolvedScope === 'selection' ? ' (sel)' : ''}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${activeFile} context`}
-                        title="Remove source context from next message"
-                        onClick={() => {
-                          setSourceChipCleared(true);
-                          setContextHint('Source context chip removed — next send excludes file content.');
-                        }}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {previewResolution.includeHistory && (
-                    <span className="assist-context-chip" title="Recent chat history may contain previously shared source text.">
-                      <span>Recent chat</span>
-                      <button
-                        type="button"
-                        aria-label="Remove recent chat history from next message"
-                        onClick={() => setIncludeHistory(false)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {includeDiagnostics && editSource && (
-                    <span className="assist-context-chip">
-                      <span>Diagnostics</span>
-                      <button
-                        type="button"
-                        aria-label="Remove compiler diagnostics from next message"
-                        onClick={() => setIncludeDiagnostics(false)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {webResearchEnabled && (
-                    <span className="assist-meta-chip is-web">
-                      External web research
-                    </span>
-                  )}
-                  {image && (
-                    <span className="assist-context-chip">
-                      <span>Image</span>
-                      <button
-                        type="button"
-                        aria-label="Remove attached image"
-                        onClick={() => setImage(null)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                </div>
-                {previewResolution.includeHistory && (
-                  <p className="assist-history-warn">History may include previously shared source text.</p>
-                )}
-                {hintText && (
-                  <p className="assist-context-hint" role="status">{hintText}</p>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Collapsible Write options */}
-          {mode === 'write' && (
-            <div className="assist-write-options-wrap">
-              <button
-                type="button"
-                className="assist-write-options-toggle"
-                aria-expanded={writeOptionsOpen}
-                aria-controls="assist-write-options-panel"
-                onClick={() => setWriteOptionsOpen(open => !open)}
-              >
-                <span className="assist-write-options-summary">
-                  Write options · {WRITE_KIND_LABELS[writeOptions.kind]} · {writeOptions.scope === 'full' ? 'Full LaTeX' : 'Body only'} · {WRITE_LENGTH_LABELS[writeOptions.length]}
-                  {writeOptions.separateBibtex ? ' · +BibTeX' : ''}
-                </span>
-                {writeOptionsOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-              </button>
-              {writeOptionsOpen && (
+          {settingsHost && createPortal(
+            <details className="gs-advanced">
+              <summary>Current chat · Writing and research</summary>
+              <div className="gs-advanced-body">
+                <small>Changes apply immediately to this chat.</small>
                 <div id="assist-write-options-panel" className="assist-write-options-panel" role="region" aria-label="Write options">
                   <div className="assist-write-row">
                     <span className="assist-write-label">Format</span>
@@ -3638,7 +3533,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                           key={kind}
                           type="button"
                           aria-pressed={writeOptions.kind === kind}
-                          onClick={() => setWriteOptions(prev => ({ ...prev, kind }))}
+                          onClick={() => {
+                            writeOptionsDirtyRef.current = true;
+                            setWriteOptions(prev => ({ ...prev, kind }));
+                          }}
                         >
                           {WRITE_KIND_LABELS[kind]}
                         </button>
@@ -3652,14 +3550,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         <button
                           type="button"
                           aria-pressed={writeOptions.scope === 'full'}
-                          onClick={() => setWriteOptions(prev => ({ ...prev, scope: 'full' }))}
+                          onClick={() => {
+                            writeOptionsDirtyRef.current = true;
+                            setWriteOptions(prev => ({ ...prev, scope: 'full' }));
+                          }}
                         >
                           Full LaTeX
                         </button>
                         <button
                           type="button"
                           aria-pressed={writeOptions.scope === 'body'}
-                          onClick={() => setWriteOptions(prev => ({ ...prev, scope: 'body' }))}
+                          onClick={() => {
+                            writeOptionsDirtyRef.current = true;
+                            setWriteOptions(prev => ({ ...prev, scope: 'body' }));
+                          }}
                         >
                           Body only
                         </button>
@@ -3673,7 +3577,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                             key={length}
                             type="button"
                             aria-pressed={writeOptions.length === length}
-                            onClick={() => setWriteOptions(prev => ({ ...prev, length }))}
+                            onClick={() => {
+                            writeOptionsDirtyRef.current = true;
+                            setWriteOptions(prev => ({ ...prev, length }));
+                          }}
                           >
                             {WRITE_LENGTH_LABELS[length]}
                           </button>
@@ -3689,7 +3596,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                           key={refMode}
                           type="button"
                           aria-pressed={writeOptions.references === refMode}
-                          onClick={() => setWriteOptions(prev => ({ ...prev, references: refMode }))}
+                          onClick={() => {
+                            writeOptionsDirtyRef.current = true;
+                            setWriteOptions(prev => ({ ...prev, references: refMode }));
+                          }}
                         >
                           {WRITE_REFERENCE_LABELS[refMode]}
                         </button>
@@ -3699,7 +3609,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   <div className="assist-write-bib-row">
                     <Checkbox
                       checked={writeOptions.separateBibtex}
-                      onChange={checked => setWriteOptions(prev => ({ ...prev, separateBibtex: checked }))}
+                      onChange={checked => {
+                        writeOptionsDirtyRef.current = true;
+                        setWriteOptions(prev => ({ ...prev, separateBibtex: checked }));
+                      }}
                     >
                       Separate BibTeX block
                     </Checkbox>
@@ -3711,9 +3624,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </Checkbox>
                   </div>
                 </div>
-              )}
-            </div>
-          )}
+                {isLocal && (                <label className="flex flex-col gap-1">
+                  <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
+                  <textarea
+                    id="assist-crawler-urls"
+                    name="crawlerUrls"
+                    rows={4}
+                    className="input-dark assist-urls-textarea"
+                    placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
+                    value={crawlerUrlsText}
+                    onChange={e => setCrawlerUrlsText(e.target.value)}
+                  />
+                </label>)}
+              </div>
+            </details>, settingsHost)}
 
           {/* Input Area: Ask / Write / Edit, icon-only Globe, Saved / Temp */}
           <div className="assist-edit-mode" role="group" aria-label="Assistant mode">
@@ -3740,7 +3664,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 }
               }}
             >
-              <span>Edit<span className="assist-label-ext"> source</span></span>
+              <span>Edit</span>
             </button>
             <button
               type="button"
@@ -3840,57 +3764,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           )}
           {webResearchEnabled && isLocal && !crawlerToken.trim() && (
             <div className="assist-web-banner" role="status">
-              <span>
-                {encryptedCrawlerToken
-                  ? 'Web research is ON — unlock your saved Crawl4AI token in Settings.'
-                  : 'Web research is ON — configure Crawl4AI bridge & token in Settings.'}
-              </span>
-              <span className="flex items-center gap-2">
-                <button type="button" onClick={() => setCrawlGuideOpen(true)}>
-                  Setup guide
-                </button>
+              <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span><span>
+
                 <button type="button" onClick={() => setShowSettings(true)}>
                   Settings
                 </button>
               </span>
             </div>
           )}
-          {/* Follow-up suggestions (never auto-sent or auto-executed) */}
-          {(() => {
-            if (loading) return null;
-            const lastAssistant = [...messages].reverse().find(m => m.sender === 'assistant' && m.id !== 'welcome');
-            if (!lastAssistant) return null;
-            const activeFollowUps = lastAssistant.followUps?.length
-              ? lastAssistant.followUps
-              : lastValidFollowUps.length > 0
-              ? lastValidFollowUps
-              : getFallbackFollowUps(lastAssistant.mode ?? mode, {
-                  hasLatex: extractWriteOutputs(lastAssistant.content).latex.length > 0,
-                  hasBibtex: extractWriteOutputs(lastAssistant.content).bibtex.length > 0,
-                  hasDiagnostics: Boolean(diagnostics),
-                  hasSources: Boolean(lastAssistant.sources?.length),
-                  writeKind: (lastAssistant.writeOptions || writeOptions).kind,
-                });
-            if (!activeFollowUps.length) return null;
-            return (
-              <div className="assist-followups" role="region" aria-label="Follow-up suggestions">
-                {activeFollowUps.map(suggestion => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    className="assist-followup-chip"
-                    onClick={() => {
-                      setPrompt(suggestion);
-                      setPromptsOpen(false);
-                      requestAnimationFrame(() => composerInput.current?.focus());
-                    }}
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            );
-          })()}
 
           {/* Clickable context summary + inline popover */}
           <div className="assist-context-summary-wrap" ref={contextSummaryRef}>
@@ -3910,6 +3791,98 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     <X size={13} />
                   </button>
                 </div>
+          {(() => {
+            const previewDoc = projectFiles[activeFile] || '';
+            const previewResolution = resolveAssistantContext({
+              mode,
+              sourceSharing,
+              projectId,
+              activeFile,
+              documentText: previewDoc,
+              selectedText,
+              sourceChipCleared,
+              includeHistory,
+              hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
+              includeDiagnostics,
+              diagnostics,
+              diagnosticsStale,
+              webResearchEnabled,
+              image,
+              intent: 'preview',
+            });
+            const hasSourceChip = previewResolution.resolvedScope !== 'none' && previewResolution.lineCount > 0;
+            const hintText = contextHint || previewResolution.hint || '';
+            return (
+              <div className="assist-context-area">
+                <div className="assist-context-chips" aria-label="Context included in next message">
+
+                  {hasSourceChip && (
+                    <span className="assist-context-chip">
+                      <FileText size={11} aria-hidden="true" />
+                      <span>
+                        {activeFile} · {previewResolution.lineCount} {previewResolution.lineCount === 1 ? 'line' : 'lines'}
+                        {previewResolution.resolvedScope === 'selection' ? ' (sel)' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${activeFile} context`}
+                        title="Remove source context from next message"
+                        onClick={() => {
+                          setSourceChipCleared(true);
+                          setContextHint('Source context chip removed — next send excludes file content.');
+                        }}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {previewResolution.includeHistory && (
+                    <span className="assist-context-chip" title="Recent chat history may contain previously shared source text.">
+                      <span>Recent chat</span>
+                      <button
+                        type="button"
+                        aria-label="Remove recent chat history from next message"
+                        onClick={() => setIncludeHistory(false)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {includeDiagnostics && editSource && (
+                    <span className="assist-context-chip">
+                      <span>Diagnostics</span>
+                      <button
+                        type="button"
+                        aria-label="Remove compiler diagnostics from next message"
+                        onClick={() => setIncludeDiagnostics(false)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+
+                  {image && (
+                    <span className="assist-context-chip">
+                      <span>Image</span>
+                      <button
+                        type="button"
+                        aria-label="Remove attached image"
+                        onClick={() => setImage(null)}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                {previewResolution.includeHistory && (
+                  <p className="assist-history-warn">History may include previously shared source text.</p>
+                )}
+                {hintText && (
+                  <p className="assist-context-hint" role="status">{hintText}</p>
+                )}
+              </div>
+            );
+          })()}
                 <div className="assist-write-pills" role="group" aria-label="Quick source sharing">
                   {(['auto', 'none', 'selection', 'document'] as const).map(opt => (
                     <button
@@ -3919,7 +3892,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       onClick={() => {
                         setSourceSharing(opt);
                         setSourceChipCleared(false);
-                        if (opt === 'none' && mode === 'edit') setMode('ask');
+
                         setShowSourcePreview(false);
                         setContextHint('');
                         setSettingsMessage('');
@@ -3953,40 +3926,50 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               aria-expanded={contextSummaryOpen}
               aria-label="Context sharing summary — click to inspect or change"
               onClick={() => setContextSummaryOpen(open => !open)}
-              style={{ color: 'var(--accent-text)', overflowWrap: 'anywhere' }}
             >
               {(() => {
-                const scopeSummary =
-                  sourceChipCleared || sourceSharing === 'none'
-                    ? 'no active source'
-                    : sourceSharing === 'document'
-                    ? projectFiles[activeFile] ? 'active document and filename' : 'no active source (empty file)'
-                    : sourceSharing === 'selection'
-                    ? selectedText ? 'selection and filename' : 'no active source (no selection)'
-                    : selectedText
-                    ? 'automatic (selection)'
-                    : editSource && projectFiles[activeFile]
-                    ? 'automatic (active document)'
-                    : 'automatic (message only)';
+                const summaryRes = resolveAssistantContext({
+                  mode,
+                  sourceSharing,
+                  projectId,
+                  activeFile,
+                  documentText: projectFiles[activeFile] || '',
+                  selectedText,
+                  sourceChipCleared,
+                  includeHistory,
+                  hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
+                  includeDiagnostics,
+                  diagnostics,
+                  diagnosticsStale,
+                  webResearchEnabled,
+                  image,
+                  intent: 'preview',
+                });
+                const scopeLabel =
+                  summaryRes.resolvedScope === 'selection'
+                    ? 'Selection'
+                    : summaryRes.resolvedScope === 'document'
+                    ? activeFile
+                    : 'Message only';
                 return (
                   <>
-                    {isLocal ? 'Local model' : 'Online request to ' + provider.toUpperCase()} / Message
-                    {scopeSummary === 'no active source' ? ' (no active source)' : ` + ${scopeSummary}`}
-                    {includeHistory && messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped)
-                      ? ' + recent chat'
-                      : ''}
-                    {webResearchEnabled ? ' + web research (external)' : ''}
-                    {editSource && includeDiagnostics ? ' + compiler errors' : ''}
-                    {image ? ' + image' : ''}
+                    {scopeLabel}
+                    {summaryRes.includeHistory ? ' · History' : ''}
+                    {summaryRes.webResearchEnabled ? ' · External search' : ''}
+                    {summaryRes.includeDiagnostics ? ' · Diagnostics' : ''}
+                    {summaryRes.hasImage ? ' · Image' : ''}
                   </>
                 );
               })()}
             </button>
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2" ref={promptsPopoverRef}>
-            {promptsOpen && !prompt.length && !loading && (
+            <div hidden={!promptsOpen || !!prompt.length || loading}>
               <div className="assist-prompts-popover" role="region" aria-label="Quick prompts">
-                <PromptCarousel
+          {(() => {
+            if (loading) return null;
+            const lastAssistant = [...messages].reverse().find(m => m.sender === 'assistant' && m.id !== 'welcome');
+            if (!followUpSuggestionsEnabled || !lastAssistant || lastAssistant.stopped || lastAssistant.error) return <PromptCarousel
                   chatKey={sessionId}
                   hasImage={Boolean(image)}
                   hasDiagnostics={Boolean(diagnostics && !diagnosticsStale)}
@@ -3997,9 +3980,41 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     setPromptsOpen(false);
                     requestAnimationFrame(() => composerInput.current?.focus());
                   }}
-                />
+                />;
+            const activeFollowUps = lastAssistant.followUps?.length
+              ? lastAssistant.followUps
+              : lastValidFollowUps.length > 0
+              ? lastValidFollowUps
+              : getFallbackFollowUps(lastAssistant.mode ?? mode, {
+                  hasLatex: extractWriteOutputs(lastAssistant.content).latex.length > 0,
+                  hasBibtex: extractWriteOutputs(lastAssistant.content).bibtex.length > 0,
+                  hasDiagnostics: Boolean(diagnostics),
+                  hasSources: Boolean(lastAssistant.sources?.length),
+                  writeKind: (lastAssistant.writeOptions || writeOptions).kind,
+                });
+            if (!activeFollowUps.length) return null;
+            return (
+              <div className="assist-followups" role="region" aria-label="Follow-up suggestions">
+                {activeFollowUps.map((suggestion, index) => (
+                  <button
+                    key={suggestion} ref={index === 0 ? promptsFirstItemRef : undefined}
+                    type="button"
+                    className="assist-followup-chip"
+                    onClick={() => {
+                      setPrompt(suggestion);
+                      setPromptsOpen(false);
+                      requestAnimationFrame(() => composerInput.current?.focus());
+                    }}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
               </div>
-            )}
+            );
+          })()}
+
+              </div>
+            </div>
             <input
               id="assist-reference-image"
               name="referenceImage"
@@ -4046,11 +4061,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 }}
                 placeholder={
                   editSource
-                    ? 'Describe a focused change…'
+                    ? 'Describe a change…'
                     : mode === 'write'
-                    ? 'Describe what to write in LaTeX…'
+                    ? 'Write in LaTeX…'
                     : selectedText
-                    ? 'Ask about this selection…'
+                    ? 'Ask about selection…'
                     : 'Ask Vezquill Assist…'
                 }
                 rows={1}

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import type { AIAssistantMode } from '@/lib/ai-conversation';
 
 export type PromptCategory =
@@ -457,6 +456,19 @@ export interface PromptCarouselProps {
   firstButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
+const chatSeedCache = new Map<string, number>();
+function getSeedForChat(chatKey: string): number {
+  const existing = chatSeedCache.get(chatKey);
+  if (existing !== undefined) return existing;
+  const seed = createRandomSeed();
+  if (chatSeedCache.size >= 64) {
+    const oldest = chatSeedCache.keys().next().value;
+    if (oldest !== undefined) chatSeedCache.delete(oldest);
+  }
+  chatSeedCache.set(chatKey, seed);
+  return seed;
+}
+
 export function PromptCarousel({
   onSelect,
   chatKey = 'default',
@@ -470,14 +482,14 @@ export function PromptCarousel({
     excludeIds: string[];
   }>(() => ({
     chatKey,
-    seed: createRandomSeed(),
+    seed: getSeedForChat(chatKey),
     excludeIds: [],
   }));
 
   if (sampler.chatKey !== chatKey) {
     setSampler({
       chatKey,
-      seed: createRandomSeed(),
+      seed: getSeedForChat(chatKey),
       excludeIds: [],
     });
   }
@@ -541,22 +553,6 @@ export function PromptCarousel({
             {item.label}
           </button>
         ))}
-        <button
-          type="button"
-          className="assist-prompt-shuffle"
-          aria-label="Shuffle starter prompts"
-          title="Shuffle starter prompts"
-          onClick={() => {
-            setSampler(prev => ({
-              chatKey: prev.chatKey,
-              seed: nextSeedStep(prev.seed + 1),
-              excludeIds: starters.map(item => item.id),
-            }));
-          }}
-        >
-          <RefreshCw size={12} aria-hidden="true" />
-          <span>Shuffle</span>
-        </button>
       </div>
     </div>
   );

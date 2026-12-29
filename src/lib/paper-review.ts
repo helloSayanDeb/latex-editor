@@ -83,6 +83,22 @@ export type ResearchRetrievalMeta = {
   intent?: string;
   entities?: string[];
   dateRange?: string;
+  rejectionCounts?: {
+    httpError: number;
+    soft404: number;
+    loginWall: number;
+    irrelevant: number;
+    duplicate: number;
+    emptyText: number;
+    failed: number;
+  };
+  httpOutcomes?: Array<{
+    url: string;
+    statusCode: number | null;
+    outcome: 'fetched' | 'rejected';
+    reason: string;
+  }>;
+  discoveryErrors?: Array<{ provider: string; error: string }>;
 };
 
 export type ReviewReport = {
