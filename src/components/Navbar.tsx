@@ -162,7 +162,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <div className="vq-divider" aria-hidden="true" />
 
-          {/* Project Dropdown */}
+          {/* Project Dropdown fused with Project & build settings */}
+          <div className="vq-project-split">
           <div className="relative" ref={projectMenu}>
             <button
               type="button"
@@ -245,13 +246,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             type="button"
-            className="vq-nav-icon-btn vq-project-build-btn"
+            className="vq-project-build-btn"
             onClick={onOpenBuildSettings}
             aria-label="Project & build settings"
             title="Build recipe, auto-compile and project name"
           >
-            <SlidersHorizontal size={14} />
+            <SlidersHorizontal size={13} />
           </button>
+          </div>
         </div>
 
         {/* Center: Search command pill + Compile & Engine group */}

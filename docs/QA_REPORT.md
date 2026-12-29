@@ -1,5 +1,22 @@
 # Vezquill verification
 
+## 2.0.11 Build 15 - Windows x64 - 30 December 2026
+
+Verified locally on `main` (`vezquillBuild: 15`, `version: 2.0.11`) on top of Build 14 (`8823cbb`), incorporating the complete Build 6–14 `/grill-me` design audit, the 5 user-reported visual fixes, dead legacy inline settings removal (~23 KB), mobile `412×914` header alignment fix, and mobile Lighthouse CLS fix.
+
+### Build 15 evidence table
+
+| Area | Verification | Status | Details |
+| --- | --- | --- | --- |
+| Static & automated QA | `npm run qa` | **PASS** | **37/37** groups (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings). |
+| Production build | `npm run build` | **PASS** | **30/30** routes compiled cleanly in Turbopack (`Next.js 16.5.1`). |
+| Build 15 visual & alignment checks | `verify-build15-visuals.cjs` (`127.0.0.1:2304`) | **PASS** | Mobile `Preview anyway` card with landscape+portrait guidance; restored mobile Finder green/yellow dots with right-aligned opaque custom `<Dropdown>` (0px overhang) and no mobile `⋯` bulk-actions menu; mirrored `Default Workspace ▾ (sliders)` pill with extra left logo spacing and pixel-aligned `Default Workspace` / `Commands` at `412×914`; mobile PDF hides label & `%` readout while keeping chip icon, `Δ`, `Dark paper`, zoom `+/-`, Fit width/page, and Download (`372/372`, 0 overflow); single-row Assist footer (`cy: 763`, clean icon-only sliders pill below `390px`, legible `Assist GEMINI` at `320×568`); `StatusBar` slide-up toast (desktop empty middle, mobile right overlay); all 8 `FORMAT` pills on 1 desktop row (`cy: 288`); `Preview source to share` + `Compiler repair pipeline` moved into Global Settings → AI. |
+| 4-provider browser matrix | `tests/build14-192-matrix-browser-tests.cjs` (`127.0.0.1:2304`) | **PASS** | **192/192** distinct cases across 4 providers, **0 skips, 0 duplicates**, including `Preview source to share` inside Global Settings → AI. |
+| Edge code actions | `verify-build14-edge-code-actions.cjs` (`127.0.0.1:2304`) | **PASS** | `replace-document-accept+undo`, `insert-and-compile` (`compileCalls: 1`), and `read-only-refusal` during pending inline diff. |
+| Lighthouse (Desktop & Mobile) | Chrome DevTools MCP `lighthouse_audit` (`127.0.0.1:2304/`) | **PASS** | Desktop **100 / 100 / 100 / 100**; Mobile **100 / 100 / 100 / 100** (CLS fixed via composited `opacity` skeleton pulse, `1/1.24` aspect ratio, and fixed-width `–/3` engine chip; `.engine-chip` `aria-label` aligned to include `0/3`). |
+| Live LM Studio Qwen3.5 9B | Port `127.0.0.1:1234` | **UNAVAILABLE** | LM Studio offline in this session; user will test live LM Studio & DuckDuckGo after updating installed port `2303`. |
+| Live DuckDuckGo discovery | Read-only probe | **UNAVAILABLE** | Anti-bot challenge page surfaced honestly as `search-failed` (no bypass). |
+
 ## 2.0.11 Build 14 - Windows x64 - 29 December 2026
 
 Verified locally on `main` (`vezquillBuild: 14`, `version: 2.0.11`) on top of Build 13 (`1b6752e`). Per `tmp/plans/plan.md`, Shuffle and duplicate starter rows remain intentionally omitted; contextual follow-ups and 4 stable per-chat starters live inside the inline sparkle popup.

@@ -17,9 +17,9 @@ export function useOutsideDismiss<T extends HTMLElement>(open: boolean, close: (
   return ref;
 }
 
-export function Dropdown({ label, value, options, onChange, placeholder = 'Select…', disabled = false }: {
+export function Dropdown({ label, value, options, onChange, placeholder = 'Select…', disabled = false, align = 'left', menuClassName = '' }: {
   label: string; value: string; options: { value: string; label: string; detail?: string; capability?: 'vision' | 'text' | 'unknown' }[];
-  onChange: (value: string) => void; placeholder?: string; disabled?: boolean;
+  onChange: (value: string) => void; placeholder?: string; disabled?: boolean; align?: 'left' | 'right'; menuClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(0);
@@ -36,10 +36,15 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       const below = innerHeight - rect.bottom - 14;
       const above = rect.top - 14;
       const flip = below < 200 && above > below;
-      const width = Math.min(innerWidth - 24, Math.max(rect.width, 170));
+      const dialogRect = anchor.closest('dialog')?.getBoundingClientRect();
+      const boundLeft = dialogRect ? Math.max(12, dialogRect.left + 8) : 12;
+      const boundRight = dialogRect ? Math.min(innerWidth - 12, dialogRect.right - 8) : innerWidth - 12;
+      const width = Math.min(boundRight - boundLeft, Math.max(rect.width, 170));
+      const preferredLeft = align === 'right' ? rect.right - width : rect.left;
+      const left = Math.max(boundLeft, Math.min(preferredLeft, boundRight - width));
       Object.assign(panel.style, {
         position:'fixed', margin:'0', inset:'auto', width:width+'px',
-        left:Math.max(12,Math.min(rect.left, innerWidth-width-12))+'px',
+        left:left+'px',
         maxHeight:Math.max(44, Math.min(280,flip?above:below))+'px',
         ...(flip ? {bottom:innerHeight-rect.top+6+'px'} : {top:rect.bottom+6+'px'})
       });
@@ -52,7 +57,7 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       window.removeEventListener('scroll',place,true);
       if(panel.matches(':popover-open')) panel.hidePopover();
     };
-  }, [open]);
+  }, [open, align]);
   const selected = options.find(option => option.value === value);
   useEffect(() => { if (open) root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[focused]?.focus(); }, [open, focused, root]);
   const choose = (next: string) => { onChange(next); setOpen(false); trigger.current?.focus(); };
@@ -63,7 +68,7 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setFocused(Math.max(0, options.findIndex(option => option.value === value))); setOpen(true); } }}>
       <span>{selected?.label || placeholder}</span>{selected?.capability && <Capability value={selected.capability} />}<ChevronDown size={15} className={open ? 'select-chevron-open' : ''} />
     </button>
-    {open && <div ref={menu} popover="manual" id={`${id}-menu`} className="custom-select-menu" role="listbox" aria-labelledby={`${id}-label`} onKeyDown={event => {
+    {open && <div ref={menu} popover="manual" id={`${id}-menu`} className={`custom-select-menu${menuClassName ? ` ${menuClassName}` : ''}`} role="listbox" aria-labelledby={`${id}-label`} onKeyDown={event => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setFocused(index => (index + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length); }
       if (event.key === 'Home') { event.preventDefault(); setFocused(0); }
       if (event.key === 'End') { event.preventDefault(); setFocused(options.length - 1); }

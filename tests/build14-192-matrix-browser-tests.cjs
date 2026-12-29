@@ -443,13 +443,17 @@ function buildMatrix() {
     ]);
     assert(download.suggestedFilename().length > 0);
 
-    // Context popover parity check: Preview source to share.
+    // Context preview check: moved to Global Settings -> AI (Build 15 /grill-me).
     await setDrawerSourceSharing('document');
-    await drawer.getByRole('button', { name: /Context sharing summary/ }).click();
-    await drawer.getByRole('button', { name: 'Preview source to share' }).click();
-    await drawer.locator('.assist-source-preview').waitFor();
-    assert.match(await drawer.locator('.assist-source-preview').textContent(), /\\begin\{document\}/);
-    await drawer.getByRole('button', { name: 'Close context options' }).click();
+    await drawer.getByRole('button', { name: 'Assistant settings' }).click();
+    const previewDlg = page.getByRole('dialog', { name: 'Vezquill Settings' });
+    await previewDlg.waitFor();
+    await previewDlg.getByText('Current chat · Writing and research').click();
+    await previewDlg.getByRole('button', { name: 'Preview source to share' }).click();
+    await previewDlg.locator('.assist-source-preview').waitFor();
+    assert.match(await previewDlg.locator('.assist-source-preview').textContent(), /\\begin\{document\}/);
+    await previewDlg.getByRole('button', { name: 'Close settings' }).click();
+    await previewDlg.waitFor({ state: 'hidden' });
 
     // Sparkle keyboard navigation (ArrowRight) + Escape + restored history follow-ups.
     const sparkle = drawer.getByRole('button', { name: 'Quick prompts' });

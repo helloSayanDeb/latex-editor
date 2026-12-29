@@ -252,9 +252,7 @@ dialog.documents {
   .doc-head input {order:2;width:100%;flex-basis:100%}
   .doc-view-switch {display:none !important}
   .doc-view-select-mob {display:inline-flex;order:9;margin-left:auto;flex-shrink:0}
-  .doc-actions {flex-wrap:nowrap;align-items:center;gap:6px}
-  .doc-actions .doc-action-secondary {display:none !important}
-  .doc-actions .doc-actions-more {display:inline-flex;flex-shrink:0}
+  .doc-actions {flex-wrap:wrap;align-items:center;gap:6px}
   .doc-actions .doc-btn,.doc-actions .doc-btn-primary,.doc-actions .custom-select-trigger {min-height:40px;white-space:nowrap}
   .doc-actions .custom-select {min-width:0;flex:1 1 auto}
   .doc-actions .custom-select-label {display:none}

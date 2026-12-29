@@ -35,7 +35,6 @@ import {
   type RebuildNotice,
 } from './DashboardModals';
 import { FluidPillTrack } from './FluidPill';
-import { MobileWelcome } from './MobileWelcome';
 import { PaperStudy } from './PaperStudy';
 import { ProjectLibrary, type FinderTab, type Library, type Paper } from './ProjectLibrary';
 import { GlobalSettingsModal } from './modals/GlobalSettingsModal';
@@ -593,13 +592,41 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!stopped && !serverStopped && !allowMobile && (
-        <MobileWelcome
-          title="Made for a bigger workspace."
-          description="Vezquill works best on a tablet or desktop, with room for your dashboard, code, PDF and Vezquill Assist side by side."
-          note="Rotate your phone to landscape for side-by-side panels, or continue here with compact controls."
-          onContinue={() => setAllowMobile(true)}
-        />
+      {!stopped && !serverStopped && (
+        <div
+          className="mobile-guard"
+          aria-modal="true"
+          role="dialog"
+          aria-label="Large screen recommended"
+          onKeyDown={e => {
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              e.currentTarget.querySelector('button')?.focus();
+            }
+          }}
+        >
+          <QuillMark size={34} />
+          <span className="mobile-guard-chip">Desktop workspace</span>
+          <h2>Made for larger screens</h2>
+          <p>
+            Vezquill runs locally on your computer for split-pane LaTeX editing, PDF previews, and SyncTeX. Open this
+            address on a desktop or tablet for the full workspace.
+          </p>
+          <p>
+            On a phone, rotate to landscape for better visibility — portrait also works with compact controls.
+          </p>
+          <p className="mono-meta" style={{ color: 'var(--ink-3)' }}>
+            127.0.0.1 · Local only
+          </p>
+          <button
+            type="button"
+            className="btn-ghost"
+            style={{ marginTop: 8 }}
+            onClick={() => setAllowMobile(true)}
+          >
+            Preview anyway
+          </button>
+        </div>
       )}
 
       <div className="ambient-ruled-layer" aria-hidden="true">
@@ -646,11 +673,14 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="engine-chip"
-                title="TeX Engines"
+                title={system ? 'TeX Engines' : error ? 'Server unavailable' : 'Checking TeX engines…'}
+                aria-label={system ? `${detectedEngines}/3 TeX engines ready` : error ? 'Engines unavailable' : 'Checking TeX engines'}
                 onClick={() => setEngineCheckOpen(true)}
               >
                 <span hidden={!system} className={`status-dot${detectedEngines === 0 && system ? ' is-off' : ''}`} />
-                <span>{system ? detectedEngines+'/3' : error?'Unavailable':'Checking engines...'}</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: '2.2ch', display: 'inline-block', textAlign: 'center' }}>
+                  {system ? detectedEngines+'/3' : error ? '!' : '–/3'}
+                </span>
               </button>
               <button
                 type="button"
@@ -804,10 +834,25 @@ export default function Dashboard() {
               </div>
             </div>
 
+            <div className="dash-content-slot">
             {!cappedItems.length ? (
-              <div style={{ padding: '72px 0', textAlign: 'center', color: 'var(--ink-3)', fontSize: 14 }}>
-                No papers in {activeScopeMeta.heading.toLowerCase()}.
-              </div>
+              library === null && system === null ? (
+                <div className="paper-grid" aria-busy="true" aria-label="Loading papers">
+                  {[0, 1, 2].map(idx => (
+                    <div key={idx} className="paper-skeleton-sheet" aria-hidden="true">
+                      <span className="paper-skeleton-bar is-kicker" />
+                      <span className="paper-skeleton-bar is-title" />
+                      <span className="paper-skeleton-bar is-art" />
+                      <span className="paper-skeleton-bar is-line" />
+                      <span className="paper-skeleton-bar is-line is-short" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ padding: '72px 0', textAlign: 'center', color: 'var(--ink-3)', fontSize: 14 }}>
+                  No papers in {activeScopeMeta.heading.toLowerCase()}.
+                </div>
+              )
             ) : layout === 'list' ? (
               <div className="paper-list">
                 {cappedItems.map(item => {
@@ -920,6 +965,7 @@ export default function Dashboard() {
                 })}
               </div>
             )}
+            </div>
 
             <div className="dash-scope-foot">
               <span className="mono-meta" style={{ color: 'var(--ink-3)' }}>

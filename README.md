@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 14)
+## What's new in 2.0.11 (Build 15)
 
-- **Context popover parity.** Exposes **Preview source to share** and **Compiler repair pipeline** (`Include these compiler errors` + `Prepare focused repair`) directly inside the Assist context summary popover, matching the legacy inline settings controls.
-- **Short-landscape chat space.** Compacts Assist chrome below `500px` height (`667×375`) to recover vertical message space while keeping **Send** reachable and Editor/PDF side-by-side.
-- **Full acceptance coverage.** Adds the 192-case 4-provider browser matrix (`48 × lmstudio / ollama / gemini / openai`), multi-block code-action checks, 4K/8K/128K 100K-character research benchmarks, Build 7/12 viewport & library reruns, Lighthouse audits, and disposable upgrade/rollback/uninstall tests.
+- **Header, PDF & Finder polish.** Adds extra left breathing room before the wordmark, mirrors **Project | Sliders** as a left pill + floating right circle (visible on desktop and mobile), hides `PDF preview` text and the zoom `%` readout on narrow panes while keeping chip logo, `Δ`, `Dark paper`, `-`/`+`, Fit width/page, and Download visible, restores mobile Finder's green/yellow dot toggle with a right-aligned opaque custom `<Dropdown>`, and removes Finder's mobile `⋯` bulk-actions overflow.
+- **Dashboard & mobile guard.** Restores the centered **Preview anyway** card with landscape+portrait guidance and replaces initial loading text with skeleton paper cards inside `.dash-content-slot`.
+- **Single-row Assist footer & StatusBar toast.** Moves the compact **Message only** pill (with sliders icon) inline between Web research and **Saved / Temp**; moves **Preview source to share** and **Compiler repair pipeline** into **Global Settings → AI**; tightens `Current chat · Writing and research` pills to 1 desktop row with clearer label gaps; removes ~23 KB of dead legacy inline settings code; and slides save toasts into the empty middle of the bottom status bar (overlaying right controls briefly on narrow/mobile screens).
+
+## Highlights from 2.0.11 (Builds 1–14)
+
+- **Build 14:** Context popover parity, short-landscape chat space recovery (`667×375`), 192-case 4-provider browser matrix, multi-block code-action checks, 4K/8K/128K 100K-character research benchmarks, Build 7/12 viewport & library reruns, Lighthouse audits, and disposable upgrade/rollback/uninstall tests.
 
 ## Highlights from 2.0.11 (Builds 1–13)
 

@@ -1,7 +1,7 @@
 'use client';
 import {QuickLook} from './QuickLook';
 import Image from 'next/image';
-import {Columns3,GalleryHorizontal,ChevronLeft,ChevronRight,PanelLeft,ScanEye} from 'lucide-react';
+import {Columns3,GalleryHorizontal,ChevronLeft,ChevronRight,ScanEye} from 'lucide-react';
 import { buildSampleCoverDataUrl } from '@/lib/sample-cover';
 import { read, archive, Backups } from './BackupSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -936,9 +936,7 @@ export function ProjectLibrary({
               aria-expanded={navDrawerOpen}
               title={navDrawerOpen ? 'Close library sidebar' : 'Open library sidebar'}
               onClick={() => setNavDrawerOpen(v => !v)}
-            >
-              <PanelLeft size={16} aria-hidden="true" />
-            </button>
+            />
             <button type="button" className="traffic-max" aria-label="Maximize documents" title="Maximize documents" onClick={() => setMax(!max)} />
           </div>
           <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
@@ -1012,18 +1010,21 @@ export function ProjectLibrary({
           <button className="doc-icon-btn" aria-label="Columns" aria-pressed={viewMode==='columns'} onClick={()=>persistViewMode('columns')}><Columns3/></button>
               <button className="doc-icon-btn" aria-label="Gallery" aria-pressed={viewMode==='gallery'} onClick={()=>persistViewMode('gallery')}><GalleryHorizontal/></button></FluidPillTrack>
           <div className="doc-view-select-mob">
-            <select
-              aria-label="View layout"
+            <Dropdown
+              label="View layout"
               value={viewMode}
-              onChange={e => persistViewMode(e.target.value as FinderView)}
-            >
-              <option value="list">List</option>
-              <option value="small">Small grid</option>
-              <option value="medium">Medium grid</option>
-              <option value="large">Large grid</option>
-              <option value="columns">Columns</option>
-              <option value="gallery">Gallery</option>
-            </select>
+              align="right"
+              menuClassName="finder-view-menu"
+              options={[
+                { value: 'list', label: 'List' },
+                { value: 'small', label: 'Small grid' },
+                { value: 'medium', label: 'Medium grid' },
+                { value: 'large', label: 'Large grid' },
+                { value: 'columns', label: 'Columns' },
+                { value: 'gallery', label: 'Gallery' },
+              ]}
+              onChange={value => persistViewMode(value as FinderView)}
+            />
           </div>
           <button type="button" className="doc-icon-btn dismiss8" aria-label="Dismiss library" onClick={() => dialog.current?.close()}>
             <X />
@@ -1384,65 +1385,13 @@ export function ProjectLibrary({
                 {(!chosenPapers.includes('default') || chosenFolders.length > 0 || bin) && (
                   <button
                     type="button"
-                    className="doc-btn doc-btn-danger doc-action-secondary"
+                    className="doc-btn doc-btn-danger"
                     disabled={busy}
                     onClick={() => void recycleSelectedItems(chosenPapers, chosenFolders)}
                   >
                     {bin ? 'Delete selected permanently' : 'Move to recycle bin'}
                   </button>
                 )}
-                <details className="doc-actions-more">
-                  <summary className="doc-btn" aria-label="More selection actions">More</summary>
-                  <div className="doc-actions-more-menu">
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.currentTarget.closest('details')?.removeAttribute('open');
-                        setSelection([]);
-                        setAnchorKey(null);
-                      }}
-                    >
-                      Clear selection ({chosenKeys.length})
-                    </button>
-                    {chosenPapers.length > 0 && chosenFolders.length === 0 && !bin && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={e => {
-                            e.currentTarget.closest('details')?.removeAttribute('open');
-                            void act('duplicate', chosenPapers);
-                          }}
-                        >
-                          Duplicate
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={e => {
-                            e.currentTarget.closest('details')?.removeAttribute('open');
-                            void act('organize', chosenPapers, { archived: view !== 'Archived' });
-                          }}
-                        >
-                          {view === 'Archived' ? 'Unarchive' : 'Archive'}
-                        </button>
-                      </>
-                    )}
-                    {(!chosenPapers.includes('default') || chosenFolders.length > 0 || bin) && (
-                      <button
-                        type="button"
-                        className="danger"
-                        disabled={busy}
-                        onClick={e => {
-                          e.currentTarget.closest('details')?.removeAttribute('open');
-                          void recycleSelectedItems(chosenPapers, chosenFolders);
-                        }}
-                      >
-                        {bin ? 'Delete selected permanently' : 'Move to recycle bin'}
-                      </button>
-                    )}
-                  </div>
-                </details>
               </div>
             )}
 

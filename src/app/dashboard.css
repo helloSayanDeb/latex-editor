@@ -484,7 +484,41 @@ body:has(.local-home)::-webkit-scrollbar,
   box-shadow: none !important;
 }
 
-/* Archival PDF Grid — balanced for 1–2 papers and clears the floating dock at 1280×720 */
+/* Archival PDF Grid — balanced for 1–2 papers, prevents CLS during async load, and clears the floating dock */
+.dash-content-slot {
+  min-height: min(460px, 60dvh);
+}
+.paper-skeleton-sheet {
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  aspect-ratio: 1 / 1.24;
+  width: 100%;
+  border-radius: 3px;
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.paper-skeleton-bar {
+  display: block;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.075);
+  will-change: opacity;
+  animation: vq-skeleton-pulse 1.35s ease-in-out infinite;
+}
+.paper-skeleton-bar.is-kicker { width: 42%; height: 8px; }
+.paper-skeleton-bar.is-title { width: 78%; height: 14px; }
+.paper-skeleton-bar.is-art { width: 100%; flex: 1 1 auto; border-radius: 8px; }
+.paper-skeleton-bar.is-line { width: 92%; height: 7px; }
+.paper-skeleton-bar.is-line.is-short { width: 62%; }
+@keyframes vq-skeleton-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-skeleton-bar { animation: none; opacity: 0.7; }
+}
 .paper-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

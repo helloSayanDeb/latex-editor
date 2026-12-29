@@ -719,6 +719,17 @@ export function GlobalSettingsModal({
           : 'AI provider settings saved.'
       );
       window.dispatchEvent(
+        new CustomEvent('vezquill:status-toast', {
+          detail: {
+            text: endpointClearedKey
+              ? 'Endpoint changed — saved key cleared'
+              : (apiKey.trim() || resolvedCrawlerToken) && !masterPass
+              ? 'Settings saved (session-only credentials)'
+              : 'Settings saved',
+          },
+        })
+      );
+      window.dispatchEvent(
         new CustomEvent('vezquill:ai-config-updated', {
           detail: {
             provider,

@@ -5,18 +5,12 @@ import { readPreference } from '@/lib/preferences';
 
 import NextImage from 'next/image';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Dropdown } from '@/components/Dropdown';
 import { Checkbox } from '@/components/Checkbox';
-import { NumberStepper } from '@/components/NumberStepper';
-import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { useAppDialog } from '@/components/AppDialog';
 import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMenuProvider';
 import { resolveAIConfig } from '@/lib/ai-config';
 import {
-  generateCrawlerToken,
   getSessionCrawlerConfig,
-  isManagedPrivateEndpoint,
-  probeCrawl4AIState,
   setSessionCrawlerConfig,
   subscribeSessionCrawlerConfig,
 } from '@/lib/crawler-session';
@@ -50,7 +44,6 @@ import type {
 import {
   readAiChatHistoryEnabled,
   subscribeAiChatHistoryEnabled,
-  writeAiChatHistoryEnabled,
 } from '@/lib/workspace-preferences';
 import { PromptCarousel } from './PromptCarousel';
 import { ChatMarkdown } from './ChatMarkdown';
@@ -81,10 +74,7 @@ import {
     FileText,
   ImagePlus,
   Trash2,
-  Eye,
-  EyeOff,
   BookOpen,
-  ArrowLeft,
   Bookmark,
   History,
   Globe,
@@ -92,6 +82,7 @@ import {
   MoreHorizontal,
   Plus,
   FileCode2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   normalizeWorkerConcurrencyMode,
@@ -104,12 +95,10 @@ import {
   AIConfig,
   DEFAULT_AI_TIMEOUT_SECONDS,
   classifyAIError,
-  formatAITimeout,
   isAcademicPrompt,
   normalizeAITimeout,
   normalizeWebSources,
   streamAIPrompt,
-  encryptApiKey,
   decryptApiKey,
   type AIStreamStage,
   type AIWebResearchConfig,
@@ -169,14 +158,6 @@ const providerOptions = [
   { value: 'ollama', label: 'Ollama', detail: 'Models on this computer · no key needed' },
 ];
 
-const timeoutPresets = [
-  { label: '2 min', value: 120 },
-  { label: '5 min', value: 300 },
-  { label: '10 min', value: 600 },
-  { label: '20 min', value: 1200 },
-  { label: 'No limit', value: 0 },
-];
-
 const WRITE_KIND_LABELS: Record<AIWriteKind, string> = {
   article: 'Article',
   paper: 'Paper',
@@ -199,13 +180,6 @@ const WRITE_REFERENCE_LABELS: Record<AIWriteReferences, string> = {
   inline: 'Verified only',
   bibtex: 'Bibliography',
 };
-
-const workerConcurrencyOptions = [
-  { value: 'auto', label: 'Auto', detail: 'Adapts 1–3 workers to runtime, memory & active chats' },
-  { value: 'sequential', label: 'Sequential (1)', detail: 'One passage at a time · lowest memory footprint' },
-  { value: 'balanced', label: 'Balanced (up to 3)', detail: 'Up to 3 concurrent workers with pressure backoff' },
-  { value: 'maximum', label: 'Maximum (up to 4)', detail: 'Up to 4 concurrent workers where supported' },
-];
 
 interface ResearchSummaryMetadata {
   totalChunks: number;
@@ -286,13 +260,6 @@ function formatElapsed(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function createSessionUuid(): string {
@@ -500,10 +467,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const scopeRef = useRef('');
   const skipNextScopeResetRef = useRef(false);
   const requestEpoch = useRef(0);
-  const [showSettings, setInlineSettings] = useState(false);
   const setShowSettings = useCallback((open: boolean) => {
-    if (open && onOpenGlobalSettings) onOpenGlobalSettings('ai');
-    else setInlineSettings(open);
+    if (open) onOpenGlobalSettings?.('ai');
   }, [onOpenGlobalSettings]);
 
   // Chat history session & preference state
@@ -546,14 +511,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [temporaryMode]);
 
   const [historyModalOpen, setHistoryModalOpen] = useState<boolean>(false);
-  const [historyStorage, setHistoryStorage] = useState<{ storageDir: string; totalBytes: number }>({
-    storageDir: '',
-    totalBytes: 0,
-  });
-  const [historyBusy, setHistoryBusy] = useState<boolean>(false);
   const userStartedNewChatRef = useRef<boolean>(false);
   const restoredFromHistoryRef = useRef<boolean>(false);
-  const savingLocalConfigRef = useRef<boolean>(false);
   const lastResumeSessionIdRef = useRef<string | null>(null);
 
   const { ask, choose, dialog } = useAppDialog();
@@ -582,7 +541,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [prompt, isOpen, showSettings]);
+  }, [prompt, isOpen]);
 
   const [reviewStarted, setReviewStarted] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -625,7 +584,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [settingsToast, setSettingsToast] = useState<{ id: number; text: string } | null>(null);
   useEffect(() => {
     if (!settingsToast) return;
-    const timer = setTimeout(() => setSettingsToast(null), 3000);
+    window.dispatchEvent(new CustomEvent('vezquill:status-toast', { detail: { text: settingsToast.text } }));
+    const timer = setTimeout(() => setSettingsToast(null), 100);
     return () => clearTimeout(timer);
   }, [settingsToast]);
   const [masterPass, setMasterPass] = useState('');
@@ -637,7 +597,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [modelName]);
 
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
-  const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
   const [workerMode, setWorkerMode] = useState<WorkerConcurrencyMode>('auto');
   const workerModeRef = useRef(workerMode);
   useEffect(() => {
@@ -649,13 +608,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [crawlerToken, setCrawlerToken] = useState<string>(() => getSessionCrawlerConfig().token);
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState<string>('');
   const [crawlerUrlsText, setCrawlerUrlsText] = useState<string>('');
-  const [crawlerStatus, setCrawlerStatus] = useState<string>('');
-  const [crawlerTesting, setCrawlerTesting] = useState<boolean>(false);
-  const [crawlerRotating, setCrawlerRotating] = useState<boolean>(false);
-  const [privateCrawlInstalled, setPrivateCrawlInstalled] = useState<boolean>(false);
-  const [showCrawlerToken, setShowCrawlerToken] = useState<boolean>(false);
-  const [copiedCrawlerToken, setCopiedCrawlerToken] = useState<boolean>(false);
-  const [crawlGuideOpen, setCrawlGuideOpen] = useState<boolean>(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
   const [promptsOpen, setPromptsOpen] = useState<boolean>(false);
   const [contextSummaryOpen, setContextSummaryOpen] = useState<boolean>(false);
@@ -755,19 +707,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, []);
   const profiles = useRef<Partial<Record<AIConfig['provider'], ProviderProfile>>>({});
   const isLocal = provider === 'lmstudio' || provider === 'ollama';
-  useEffect(() => {
-    if (!showSettings || !isLocal) return;
-    const controller = new AbortController();
-    void probeCrawl4AIState(controller.signal).then(state => {
-      if (!controller.signal.aborted) setPrivateCrawlInstalled(state.privateInstalled);
-    });
-    return () => controller.abort();
-  }, [showSettings, isLocal, crawlGuideOpen]);
   const [models, setModels] = useState<string[]>([]);
   const [modelDetails, setModelDetails] = useState<AIModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState('');
-  const [refreshModels, setRefreshModels] = useState(0);
   const vision = isLocal
     ? modelDetails.find(model => model.id === modelName)?.vision || 'unknown'
     : cloudVisionSupport(provider, modelName, baseUrl);
@@ -826,40 +769,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   useEffect(() => () => {
     abortControllerRef.current?.abort();
   }, []);
-
-  const refreshStorageStats = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch('/api/ai/history', { signal });
-      const data = await response.json();
-      if (response.ok && data.ok && !signal?.aborted) {
-        setHistoryStorage({
-          storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
-          totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
-        });
-      }
-    } catch {
-      // Ignore transient errors while fetching storage metadata.
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!showSettings) return;
-    const controller = new AbortController();
-    fetch('/api/ai/history', { signal: controller.signal })
-      .then(async response => {
-        const data = await response.json();
-        if (response.ok && data.ok && !controller.signal.aborted) {
-          setHistoryStorage({
-            storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
-            totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
-          });
-        }
-      })
-      .catch(() => {
-        // Ignore transient errors while fetching storage metadata.
-      });
-    return () => controller.abort();
-  }, [showSettings]);
 
   const persistSession = useCallback(
     async (
@@ -920,10 +829,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           setSessionPinned(data.session.pinned);
           sessionPinnedRef.current = data.session.pinned;
         }
-        setHistoryStorage({
-          storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
-          totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
-        });
         onHistoryChanged?.();
       } catch {
         // Keep chat usable even if local history write fails transiently.
@@ -989,9 +894,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       providerRef.current = nextProvider;
       setProvider(nextProvider);
       setBaseUrl(nextBaseUrl);
-      const restoredTimeout=normalizeAITimeout(profile.timeoutSeconds);
+      const restoredTimeout = normalizeAITimeout(profile.timeoutSeconds);
       setTimeoutSeconds(restoredTimeout);
-      setTimeoutInput(String(restoredTimeout));
       apiKeyRef.current = nextApiKey;
       setApiKey(nextApiKey);
       encryptedKeyRef.current = nextEncKey;
@@ -1145,7 +1049,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (parsed.timeoutSeconds !== undefined) {
         const normalized = normalizeAITimeout(parsed.timeoutSeconds);
         setTimeoutSeconds(normalized);
-        setTimeoutInput(String(normalized));
       }
       if (parsed.defaultWriteKind && (preserveProviderIfRestored || !writeOptionsDirtyRef.current)) {
         setWriteOptions(prev => normalizeWriteOptions({ ...prev, kind: parsed.defaultWriteKind,
@@ -1266,12 +1169,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     });
 
     const onConfigUpdated = () => {
-      if (savingLocalConfigRef.current) return;
       syncConfigFromStorage(false);
     };
 
     const onHistoryCleared = () => {
-      setHistoryStorage(prev => ({ ...prev, totalBytes: 0 }));
       const nextId = createSessionUuid();
       sessionIdRef.current = nextId;
       setSessionId(nextId);
@@ -1281,7 +1182,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       setAutoTitled(true);
       sessionPinnedRef.current = false;
       setSessionPinned(false);
-      void refreshStorageStats();
     };
 
     window.addEventListener('vezquill:ai-config-updated', onConfigUpdated);
@@ -1291,7 +1191,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       window.removeEventListener('vezquill:ai-config-updated', onConfigUpdated);
       window.removeEventListener('vezquill:ai-history-cleared', onHistoryCleared);
     };
-  }, [syncConfigFromStorage, refreshStorageStats]);
+  }, [syncConfigFromStorage]);
 
   // Auto-restore latest saved thread for this paper on open/reload
   useEffect(() => {
@@ -1307,12 +1207,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       .then(async res => {
         const data = await res.json();
         if (!res.ok || !data.ok) return null;
-        if (typeof data.storageDir === 'string' || typeof data.totalBytes === 'number') {
-          setHistoryStorage({
-            storageDir: typeof data.storageDir === 'string' ? data.storageDir : '',
-            totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
-          });
-        }
         const list = Array.isArray(data.sessions) ? data.sessions : [];
         if (!list.length) return null;
         const sortedByRecent = [...list].sort(
@@ -1383,7 +1277,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   };
 
   const pasteImage = (event: React.ClipboardEvent<HTMLElement>) => {
-    if (showSettings) return;
     const files = Array.from(event.clipboardData.items)
       .filter(item => item.kind === 'file')
       .map(item => item.getAsFile())
@@ -1403,39 +1296,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       return;
     }
     void attachImage(files[0]);
-  };
-
-  const changeProvider = (value: string) => {
-    const next = value as AIConfig['provider'];
-    if (next === provider) {
-      if (next === 'lmstudio' || next === 'ollama') setRefreshModels(v => v + 1);
-      return;
-    }
-    profiles.current[provider] = { apiKey, encryptedKey, baseUrl, modelName, timeoutSeconds };
-    const profile = profiles.current[next] || {};
-    const local = next === 'lmstudio' || next === 'ollama';
-    const nextApiKey = local ? '' : profile.apiKey || '';
-    const nextEncKey = local ? '' : profile.encryptedKey || '';
-    const nextModel =
-      next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
-        ? defaultModel(next)
-        : profile.modelName || defaultModel(next);
-    providerRef.current = next;
-    setProvider(next);
-    setMasterPass('');
-    setSettingsMessage('');
-    apiKeyRef.current = nextApiKey;
-    setApiKey(nextApiKey);
-    encryptedKeyRef.current = nextEncKey;
-    setEncryptedKey(nextEncKey);
-    const nextTimeout = normalizeAITimeout(profile.timeoutSeconds);
-    setTimeoutSeconds(nextTimeout);
-    setTimeoutInput(String(nextTimeout));
-    setBaseUrl(profile.baseUrl || '');
-    modelNameRef.current = nextModel;
-    setModelName(nextModel);
-    setModels([]);
-    setModelsError('');
   };
 
   useEffect(() => {
@@ -1467,145 +1327,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [isOpen, isLocal, provider, baseUrl, refreshModels]);
-
-  const saveSettings = async () => {
-    try {
-      const parsedInput = timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput);
-      const normalizedTimeout = normalizeAITimeout(parsedInput);
-      setTimeoutSeconds(normalizedTimeout);
-      setTimeoutInput(String(normalizedTimeout));
-      let cipher = encryptedKey;
-      if (isLocal) cipher = '';
-      else if (apiKey) cipher = masterPass ? await encryptApiKey(apiKey, masterPass) : '';
-      else if (cipher && masterPass && !cipher.startsWith('v3:')) {
-        cipher = await encryptApiKey(await decryptApiKey(cipher, masterPass), masterPass);
-      }
-      let existingParsed: Record<string, unknown> = {};
-      try {
-        const existingRaw = readPreference('vezquill_ai_config');
-        if (existingRaw) existingParsed = JSON.parse(existingRaw) as Record<string, unknown>;
-      } catch {
-        // Ignore malformed existing config
-      }
-      const trimmedCrawlerEndpoint = crawlerEndpoint.trim();
-      let resolvedCrawlerToken = crawlerToken.trim();
-      let nextCrawlerCipher = encryptedCrawlerToken;
-      if (resolvedCrawlerToken) {
-        nextCrawlerCipher = masterPass ? await encryptApiKey(resolvedCrawlerToken, masterPass) : '';
-      } else if (nextCrawlerCipher && masterPass) {
-        resolvedCrawlerToken = await decryptApiKey(nextCrawlerCipher, masterPass);
-        if (!nextCrawlerCipher.startsWith('v3:')) {
-          nextCrawlerCipher = await encryptApiKey(resolvedCrawlerToken, masterPass);
-        }
-      }
-      setSessionCrawlerConfig({ endpoint: trimmedCrawlerEndpoint, token: resolvedCrawlerToken });
-      setEncryptedCrawlerToken(nextCrawlerCipher);
-      encryptedCrawlerTokenRef.current = nextCrawlerCipher;
-      if (resolvedCrawlerToken) {
-        setCrawlerToken(resolvedCrawlerToken);
-        crawlerTokenRef.current = resolvedCrawlerToken;
-      }
-
-      // CRITICAL PRIVACY INVARIANT: never store plaintext apiKey, crawlerToken, or masterPass in localStorage.
-      localStorage.setItem(
-        'vezquill_ai_config',
-        JSON.stringify({
-          provider,
-          encryptedKey: cipher,
-          baseUrl,
-          modelName,
-          timeoutSeconds: normalizedTimeout,
-          workerMode,
-          ...(existingParsed.defaultSourceSharing ? { defaultSourceSharing: existingParsed.defaultSourceSharing } : {}),
-          ...(trimmedCrawlerEndpoint ? { crawlerEndpoint: trimmedCrawlerEndpoint } : {}),
-          ...(nextCrawlerCipher ? { encryptedCrawlerToken: nextCrawlerCipher } : {}),
-        })
-      );
-      profiles.current[provider] = {
-        apiKey: isLocal ? '' : apiKey,
-        encryptedKey: cipher,
-        baseUrl,
-        modelName,
-        timeoutSeconds: normalizedTimeout,
-      };
-      localStorage.setItem(
-        'vezquill_ai_profiles',
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(profiles.current).map(([name, profile]) => [
-              name,
-              {
-                encryptedKey: profile.encryptedKey || '',
-                baseUrl: profile.baseUrl || '',
-                modelName: profile.modelName || '',
-                timeoutSeconds: profile.timeoutSeconds ?? normalizedTimeout,
-              },
-            ])
-          )
-        )
-      );
-      setMasterPass('');
-      encryptedKeyRef.current = cipher;
-      setEncryptedKey(cipher);
-      setSettingsMessage(
-        (apiKey || resolvedCrawlerToken) && !masterPass
-          ? 'Credentials without a master password stay only in memory for this session.'
-          : ''
-      );
-      setSettingsToast({ id: Date.now(), text: 'Settings saved' });
-      savingLocalConfigRef.current = true;
-      try {
-        window.dispatchEvent(
-          new CustomEvent('vezquill:ai-config-updated', {
-            detail: { provider, baseUrl, modelName, timeoutSeconds: normalizedTimeout, crawlerEndpoint: trimmedCrawlerEndpoint },
-          })
-        );
-      } finally {
-        savingLocalConfigRef.current = false;
-      }
-      if (isLocal || !apiKey || masterPass) setShowSettings(false);
-    } catch (err) {
-      setSettingsMessage((err as Error).message);
-    }
-  };
-
-  const handleTestCrawler = async () => {
-    setCrawlerTesting(true);
-    setCrawlerStatus('');
-    try {
-      let token = crawlerTokenRef.current.trim() || getSessionCrawlerConfig().token.trim();
-      if (!token && encryptedCrawlerTokenRef.current && masterPassRef.current) {
-        token = await decryptApiKey(encryptedCrawlerTokenRef.current, masterPassRef.current);
-        setCrawlerToken(token);
-        crawlerTokenRef.current = token;
-      }
-      const endpoint = crawlerEndpointRef.current.trim() || getSessionCrawlerConfig().endpoint.trim();
-      setSessionCrawlerConfig({ endpoint, token });
-      const res = await fetch('/api/review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'crawler-check',
-          crawler: { endpoint: endpoint || undefined, token: token || undefined },
-        }),
-      });
-      const data = (await res.json()) as { ok?: boolean; ready?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not reach Crawl4AI bridge.');
-      }
-      if (data.ready) setPrivateCrawlInstalled(prev => prev || isManagedPrivateEndpoint(crawlerEndpointRef.current));
-      setCrawlerStatus(
-        data.ready
-          ? 'Crawl4AI bridge connected and ready.'
-          : 'Bridge reachable, but crawl4ai is not installed yet. See setup guide.'
-      );
-    } catch (err) {
-      setCrawlerStatus((err as Error).message || 'Could not test Crawl4AI bridge.');
-    } finally {
-      setCrawlerTesting(false);
-    }
-  };
+  }, [isOpen, isLocal, provider, baseUrl]);
 
   const requestTarget = useCallback(
     (finalizePending = false, overrideSharing?: SourceSharing) => {
@@ -2231,10 +1953,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         sourceSharing: nextSourceSharing,
         includeDiagnostics: nextIncludeDiagnostics,
       });
-    } else if (!showSettings) {
+    } else {
       composerInput.current?.focus();
     }
-  }, [isOpen, externalPrompt, showSettings]);
+  }, [isOpen, externalPrompt]);
 
   const handleStop = () => {
     if (!loading) return;
@@ -2395,9 +2117,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     setVerification('');
     setSavedProposal(null);
     setSettingsMessage('');
-    if (!showSettings) {
-      requestAnimationFrame(() => composerInput.current?.focus());
-    }
+    requestAnimationFrame(() => composerInput.current?.focus());
 
     if (snapshotMessages && snapshotMeta) {
       void persistSession(snapshotMessages, snapshotMeta);
@@ -2418,51 +2138,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     temporaryModeRef.current = nextTemp;
     if (!nextTemp && messagesRef.current.some(m => m.id !== 'welcome')) {
       void persistSession(messagesRef.current, { forceSave: true });
-    }
-  };
-
-  const handleClearAllHistory = async () => {
-    if (historyBusy) return;
-    const confirmed = await ask({
-      title: 'Delete all chat history?',
-      message:
-        'Permanently delete every locally saved Vezquill Assist conversation across all papers? This cannot be undone.',
-      confirmLabel: 'Delete all history',
-    });
-    if (!confirmed) return;
-
-    setHistoryBusy(true);
-    setSettingsMessage('');
-    try {
-      const response = await fetch('/api/ai/history', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'clear-all', confirm: true }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || 'Could not clear chat history.');
-      }
-      setHistoryStorage({
-        storageDir: typeof data.storageDir === 'string' ? data.storageDir : historyStorage.storageDir,
-        totalBytes: typeof data.totalBytes === 'number' ? data.totalBytes : 0,
-      });
-      const freshId = createSessionUuid();
-      sessionIdRef.current = freshId;
-      setSessionId(freshId);
-      sessionTitleRef.current = 'New conversation';
-      setSessionTitle('New conversation');
-      autoTitledRef.current = true;
-      setAutoTitled(true);
-      sessionPinnedRef.current = false;
-      setSessionPinned(false);
-      setSettingsToast({ id: Date.now(), text: 'All chat history deleted' });
-      window.dispatchEvent(new Event('vezquill:ai-history-cleared'));
-      onHistoryChanged?.();
-    } catch (err) {
-      setSettingsMessage((err as Error).message);
-    } finally {
-      setHistoryBusy(false);
     }
   };
 
@@ -2558,22 +2233,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if ((event.target as HTMLElement).closest('.custom-select')?.querySelector('[aria-expanded="true"]')) {
           return;
         }
-        if (showSettings) {
-          event.preventDefault();
-          setShowSettings(false);
-          return;
-        }
         event.preventDefault();
         onClose();
       }}
     >
       {dialog}
-      {settingsToast && (
-        <div className="assist-settings-toast" role="status">
-          <Check size={14} />
-          {settingsToast.text}
-        </div>
-      )}
 
       {/* Header */}
       <div className="assistant-header flex items-center justify-between px-3 border-b border-white/10">
@@ -2588,18 +2252,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         </div>
 
         <div className="assist-header-controls">
-          {showSettings ? (
-            <button
-              type="button"
-              className="btn-secondary assistant-back-button"
-              onClick={() => setShowSettings(false)}
-            >
-              <ArrowLeft size={14} />
-              Back to chat
-            </button>
-          ) : (
-            <>
-              <button type="button" className="btn-icon" title="AI settings" aria-label="Assistant settings" onClick={() => setShowSettings(true)}><Settings size={16} /></button>
+          <button type="button" className="btn-icon" title="AI settings" aria-label="Assistant settings" onClick={() => setShowSettings(true)}><Settings size={16} /></button>
               <button
                 type="button"
                 className="assist-new-chat-btn"
@@ -2681,509 +2334,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               >
                 <X size={17} />
               </button>
-            </>
-          )}
         </div>
       </div>
 
-      {/* Settings Modal / Overlay inside drawer */}
-      {showSettings ? (
-        <div className="assist-settings flex-1 overflow-y-auto p-3.5 flex flex-col gap-3 text-xs">
-          <div className="vq-assist-settings-head">
-            <span className="studio-eyebrow">CONFIGURATION / PROVIDER</span>
-            <span className="vq-assist-settings-title">Assistant settings</span>
-          </div>
-
-          <div id="assist-sharing-options" className="assist-context-controls">
-            <Dropdown
-              label="Source context"
-              value={sourceSharing}
-              options={[
-                {
-                  value: 'auto',
-                  label: 'Automatic',
-                  detail: 'Live selection in Ask; selection or active document in Edit',
-                },
-                { value: 'none', label: 'No source', detail: 'Only your message and enabled recent chat' },
-                {
-                  value: 'selection',
-                  label: 'Selection',
-                  detail: 'Currently selected text only (never reuses stale ranges)',
-                },
-                {
-                  value: 'document',
-                  label: 'Active document',
-                  detail: 'Share the active file; never other project files',
-                },
-              ]}
-              onChange={value => {
-                setSourceSharing(normalizeSourceSharing(value, 'auto'));
-                setSourceChipCleared(false);
-                setContextHint('');
-                setShowSourcePreview(false);
-                setSettingsMessage('');
-              }}
-            />
-            <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
-              Include recent chat
-            </Checkbox>
-            <small>Recent replies may contain previously shared source. Images are not resent.</small>
-            {sourceSharing !== 'none' && (
-              <button
-                type="button"
-                className="assist-source-preview-toggle"
-                onClick={() => {
-                  setShowSourcePreview(value => {
-                    const next = !value;
-                    if (next) {
-                      setSourcePreviewText(
-                        sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'
-                      );
-                    }
-                    return next;
-                  });
-                }}
-                aria-expanded={showSourcePreview}
-              >
-                {showSourcePreview ? 'Hide' : 'Preview'} source to share
-              </button>
-            )}
-            {showSourcePreview && (
-              <pre className="assist-source-preview">
-                {sourcePreviewText || 'No source selected.'}
-              </pre>
-            )}
-          </div>
-
-          {(diagnostics || includeDiagnostics) && (
-            <details className="repair-controls">
-              <summary>Compiler repair pipeline</summary>
-              <p>
-                Approve the displayed errors and source, then send an Edit request. The proposed candidate is
-                test-compiled without replacing your PDF.
-              </p>
-              <pre>{diagnostics || 'No current compiler errors.'}</pre>
-              <Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>
-                Include these compiler errors
-              </Checkbox>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={!diagnostics || diagnosticsStale || loading}
-                onClick={() => {
-                  setMode('edit');
-                  setSourceSharing('document');
-                  setIncludeDiagnostics(true);
-                  setShowSettings(false);
-                  setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.');
-                }}
-              >
-                Prepare focused repair
-              </button>
-              {diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}
-            </details>
-          )}
-
-          <div className="vq-assist-card">
-            <Dropdown label="Provider" value={provider} options={providerOptions} onChange={changeProvider} />
-
-          {(provider === 'gemini' || provider === 'openai') && (
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-300 font-semibold">API Key</span>
-              <input
-                id="assist-api-key"
-                name="apiKey"
-                type="password"
-                placeholder="Enter API Key..."
-                value={apiKey}
-                onChange={e => {
-                  apiKeyRef.current = e.target.value;
-                  setApiKey(e.target.value);
-                }}
-                className="input-dark"
-              />
-            </label>
-          )}
-
-          {(provider === 'ollama' || provider === 'lmstudio' || provider === 'openai') && (
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-300 font-semibold">Base URL / Endpoint</span>
-              <input
-                id="assist-base-url"
-                name="baseUrl"
-                type="text"
-                placeholder={
-                  provider === 'ollama'
-                    ? 'http://localhost:11434'
-                    : provider === 'lmstudio'
-                    ? 'http://localhost:1234/v1'
-                    : 'https://api.openai.com/v1'
-                }
-                value={baseUrl}
-                onChange={e => setBaseUrl(e.target.value)}
-                className="input-dark font-mono text-[11px]"
-              />
-            </label>
-          )}
-
-          {isLocal ? (
-            <div className="local-model-settings">
-              <Dropdown
-                label="Local model"
-                value={modelName}
-                options={models.map(model => {
-                  const detail = modelDetails.find(item => item.id === model);
-                  return {
-                    value: model,
-                    label: detail?.label || model,
-                    capability: detail?.vision || 'unknown',
-                    detail: `${model} · ${detail?.loaded ? 'Loaded' : 'Available on this computer'}`,
-                  };
-                })}
-                onChange={setModelName}
-                disabled={modelsLoading || !models.length}
-                placeholder={modelsLoading ? 'Detecting models…' : models.length ? 'Choose a model' : 'No models detected'}
-              />
-              <div className="local-model-status">
-                <span role="status">
-                  {modelsLoading
-                    ? 'Connecting to your local server…'
-                    : modelsError || `${models.length} chat ${models.length === 1 ? 'model' : 'models'} detected`}
-                </span>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setRefreshModels(value => value + 1)}
-                  disabled={modelsLoading}
-                >
-                  Refresh
-                </button>
-              </div>
-            </div>
-          ) : (
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-300 font-semibold">Model Name</span>
-              <input
-                id="assist-model-name"
-                name="modelName"
-                type="text"
-                placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'model-id'}
-                value={modelName}
-                onChange={e => setModelName(e.target.value)}
-                className="input-dark font-mono text-[11px]"
-              />
-            </label>
-          )}
-          </div>
-
-          <div className="assist-timeout-settings">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300 font-semibold">Request timeout</span>
-              <span className="text-slate-400">{formatAITimeout(timeoutSeconds)}</span>
-            </div>
-            <div className="assist-timeout-presets" role="group" aria-label="Timeout presets">
-              {timeoutPresets.map(preset => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  className="assist-timeout-preset"
-                  aria-pressed={timeoutSeconds === preset.value}
-                  onClick={() => {
-                    setTimeoutSeconds(preset.value);
-                    setTimeoutInput(String(preset.value));
-                  }}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-slate-400">Custom seconds (30–3600, or 0 for no limit)</span>
-              <NumberStepper
-                ariaLabel="Request timeout in seconds"
-                min={0}
-                max={3600}
-                step={30}
-                inputStep={1}
-                defaultValue={DEFAULT_AI_TIMEOUT_SECONDS}
-                value={timeoutInput}
-                inputClassName="input-dark"
-                onChange={raw => {
-                  setTimeoutInput(raw);
-                  if (raw.trim() === '') return;
-                  const val = Number(raw);
-                  if (Number.isFinite(val) && val >= 0) setTimeoutSeconds(Math.min(3600, Math.round(val)));
-                }}
-                onBlur={() => {
-                  const normalized = normalizeAITimeout(
-                    timeoutInput.trim() === '' ? timeoutSeconds : Number(timeoutInput)
-                  );
-                  setTimeoutSeconds(normalized);
-                  setTimeoutInput(String(normalized));
-                }}
-              />
-            </div>
-            <small className="text-slate-400">Default 10 min (600 s). Shared across Vezquill Assist and Paper Review.</small>
-          </div>
-
-          <div className="vq-assist-card">
-            <Dropdown
-              label="Research workers"
-              value={workerMode}
-              options={workerConcurrencyOptions}
-              onChange={value => {
-                const next = normalizeWorkerConcurrencyMode(value);
-                setWorkerMode(next);
-                workerModeRef.current = next;
-              }}
-            />
-            <small className="text-slate-400">
-              Controls parallel passage reading when sources exceed model context. Backs off under memory, active chat, or rate pressure without changing your model.
-            </small>
-          </div>
-
-          <div className="assist-history-settings-box">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-slate-200 font-semibold">Web research (Crawl4AI)</span>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setCrawlGuideOpen(true)}
-              >
-                <BookOpen size={13} aria-hidden="true" />
-                Crawl4AI setup guide
-              </button>
-            </div>
-            <span className="text-slate-400">
-              {isLocal
-                ? 'Local models search public web/academic sources through your loopback Crawl4AI bridge. Shares endpoint & token with Settings.'
-                : 'Cloud providers (Gemini / OpenAI) use native web search when Web research is toggled on in chat.'}
-            </span>
-            {isLocal && (
-              <>
-                <label className="flex flex-col gap-1">
-                  <span className="text-slate-300 font-semibold">Crawler bridge endpoint</span>
-                  <input
-                    id="assist-crawler-endpoint"
-                    name="crawlerEndpoint"
-                    type="text"
-                    className="input-dark font-mono text-[11px]"
-                    placeholder="http://127.0.0.1:8769"
-                    value={crawlerEndpoint}
-                    onChange={e => {
-                      setCrawlerEndpoint(e.target.value);
-                      crawlerEndpointRef.current = e.target.value;
-                      setSessionCrawlerConfig({ endpoint: e.target.value.trim() });
-                    }}
-                  />
-                </label>
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="assist-crawler-token" className="text-slate-300 font-semibold">Crawler access token</label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      id="assist-crawler-token"
-                      name="crawlerToken"
-                      type={showCrawlerToken ? 'text' : 'password'}
-                      autoComplete="off"
-                      className="input-dark flex-1 min-w-0 font-mono text-[11px]"
-                      placeholder={
-                        encryptedCrawlerToken
-                          ? 'Encrypted token saved — enter token or unlock below'
-                          : 'VEZQUILL_CRAWL_TOKEN or CRAWL4AI_API_TOKEN'
-                      }
-                      value={crawlerToken}
-                      onChange={e => {
-                        setCrawlerToken(e.target.value);
-                        crawlerTokenRef.current = e.target.value;
-                        setSessionCrawlerConfig({ token: e.target.value.trim() });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn-icon shrink-0"
-                      aria-label={showCrawlerToken ? 'Hide crawler token' : 'Show crawler token'}
-                      title={showCrawlerToken ? 'Hide token' : 'Show token'}
-                      onClick={() => setShowCrawlerToken(v => !v)}
-                    >
-                      {showCrawlerToken ? <EyeOff size={14} /> : <Eye size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-icon shrink-0"
-                      aria-label="Copy crawler token"
-                      title="Copy crawler token"
-                      disabled={!crawlerToken.trim()}
-                      onClick={() => {
-                        if (!crawlerToken.trim()) return;
-                        void navigator.clipboard?.writeText(crawlerToken.trim());
-                        setCopiedCrawlerToken(true);
-                        setTimeout(() => setCopiedCrawlerToken(false), 1800);
-                      }}
-                    >
-                      {copiedCrawlerToken ? <Check size={14} /> : <Copy size={14} />}
-                    </button>
-                    {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) ? (
-                      <button
-                        type="button"
-                        className="btn-secondary shrink-0"
-                        disabled={crawlerRotating}
-                        title="Generate a new token and restart the private Crawl4AI bridge with it"
-                        onClick={() => {
-                          void (async () => {
-                            setCrawlerRotating(true);
-                            setCrawlerStatus('Rotating token & restarting private bridge…');
-                            try {
-                              const nextToken = generateCrawlerToken();
-                              const res = await fetch('/api/crawl4ai', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ action: 'start-bridge', token: nextToken }),
-                              });
-                              const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
-                              if (!res.ok || !data.ok || !data.endpoint || !data.token) {
-                                throw new Error(data.error || 'Could not restart bridge with the rotated token.');
-                              }
-                              setCrawlerEndpoint(data.endpoint);
-                              crawlerEndpointRef.current = data.endpoint;
-                              setCrawlerToken(data.token);
-                              crawlerTokenRef.current = data.token;
-                              setShowCrawlerToken(true);
-                              setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
-                              setCrawlerStatus('Rotated token and restarted private Crawl4AI bridge.');
-                            } catch (err) {
-                              setCrawlerStatus((err as Error).message || 'Could not rotate token.');
-                            } finally {
-                              setCrawlerRotating(false);
-                            }
-                          })();
-                        }}
-                      >
-                        {crawlerRotating ? 'Rotating…' : 'Rotate'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-secondary shrink-0"
-                        title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
-                        onClick={() => {
-                          const generated = generateCrawlerToken();
-                          setCrawlerToken(generated);
-                          crawlerTokenRef.current = generated;
-                          setShowCrawlerToken(true);
-                          setSessionCrawlerConfig({ endpoint: crawlerEndpointRef.current.trim(), token: generated });
-                          setCrawlerStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token.');
-                        }}
-                      >
-                        Generate
-                      </button>
-                    )}
-                  </div>
-                  {privateCrawlInstalled && isManagedPrivateEndpoint(crawlerEndpoint) && (
-                    <span className="text-[11px] text-slate-400">
-                      Managed private bridge (:8769) — rotating automatically restarts the bridge.
-                    </span>
-                  )}
-                </div>
-                <label className="flex flex-col gap-1">
-                  <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
-                  <textarea
-                    id="assist-crawler-urls"
-                    name="crawlerUrls"
-                    rows={4}
-                    className="input-dark assist-urls-textarea"
-                    placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
-                    value={crawlerUrlsText}
-                    onChange={e => setCrawlerUrlsText(e.target.value)}
-                  />
-                </label>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    disabled={crawlerTesting}
-                    onClick={() => void handleTestCrawler()}
-                  >
-                    {crawlerTesting ? 'Testing bridge…' : 'Test bridge'}
-                  </button>
-                  {crawlerStatus && (
-                    <span className="text-slate-300" role="status">{crawlerStatus}</span>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
-          {(!isLocal || Boolean(encryptedCrawlerToken || crawlerToken.trim())) && (
-            <div className="vq-assist-card">
-              <label htmlFor="assist-master-password" className="flex flex-col gap-1.5">
-                <span className="text-slate-300 font-semibold">Master password</span>
-                <input
-                  id="assist-master-password"
-                  name="masterPassword"
-                  type="password"
-                  autoComplete="off"
-                  className="input-dark"
-                  value={masterPass}
-                  onChange={e => setMasterPass(e.target.value)}
-                  placeholder={
-                    encryptedKey || encryptedCrawlerToken
-                      ? 'Unlock your saved credentials'
-                      : 'Optional: encrypt saved key or crawler token'
-                  }
-                />
-                <span className="text-[11px] text-slate-400 leading-relaxed">
-                  Never stored. Without a password, new secrets stay only in this tab.
-                </span>
-              </label>
-            </div>
-          )}
-
-          <div className="assist-history-settings-box">
-            <Checkbox
-              checked={globalHistoryEnabled}
-              onChange={checked => {
-                const next = writeAiChatHistoryEnabled(checked);
-                setGlobalHistoryEnabled(next);
-                globalHistoryEnabledRef.current = next;
-              }}
-            >
-              Save chat history locally
-            </Checkbox>
-            <div className="assist-history-storage-meta">
-              {historyStorage.storageDir
-                ? `Path: ${historyStorage.storageDir} (${formatBytes(historyStorage.totalBytes)})`
-                : `Size: ${formatBytes(historyStorage.totalBytes)} · Stored outside project workspaces`}
-            </div>
-            <div className="assist-history-settings-actions">
-              <button
-                type="button"
-                className="btn-secondary is-danger"
-                disabled={historyBusy}
-                onClick={() => void handleClearAllHistory()}
-              >
-                Delete all chat history
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onOpenGlobalSettings?.('ai')}
-              >
-                All Settings…
-              </button>
-            </div>
-          </div>
-
-          {settingsMessage && <p role="status">{settingsMessage}</p>}
-          <button
-            type="button"
-            onClick={saveSettings}
-            className="btn-primary mt-3 justify-center"
-          >
-            Save Provider Configuration
-          </button>
-        </div>
-      ) : (
-        <>
           {/* Messages list */}
           <div
             role="log"
@@ -3639,6 +2792,61 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     onChange={e => setCrawlerUrlsText(e.target.value)}
                   />
                 </label>)}
+                {sourceSharing !== 'none' && (
+                  <div className="gs-source-preview-block">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        setShowSourcePreview(value => {
+                          const next = !value;
+                          if (next) {
+                            setSourcePreviewText(
+                              sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'
+                            );
+                          }
+                          return next;
+                        });
+                      }}
+                      aria-expanded={showSourcePreview}
+                    >
+                      {showSourcePreview ? 'Hide preview' : 'Preview source to share'}
+                    </button>
+                    {showSourcePreview && (
+                      <pre className="assist-source-preview">
+                        {sourcePreviewText || 'No source selected.'}
+                      </pre>
+                    )}
+                  </div>
+                )}
+                {(diagnostics || includeDiagnostics) && (
+                  <details className="repair-controls">
+                    <summary>Compiler repair pipeline</summary>
+                    <p>
+                      Approve the displayed errors and source, then send an Edit request. The proposed candidate is
+                      test-compiled without replacing your PDF.
+                    </p>
+                    <pre>{diagnostics || 'No current compiler errors.'}</pre>
+                    <Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>
+                      Include these compiler errors
+                    </Checkbox>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={!diagnostics || diagnosticsStale || loading}
+                      onClick={() => {
+                        setMode('edit');
+                        setSourceSharing('document');
+                        setIncludeDiagnostics(true);
+                        onOpenGlobalSettings?.('ai');
+                        setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.');
+                      }}
+                    >
+                      Prepare focused repair
+                    </button>
+                    {diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}
+                  </details>
+                )}
               </div>
             </details>, settingsHost)}
 
@@ -3826,62 +3034,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
                   Include recent chat
                 </Checkbox>
-                {showSourcePreview && (
-                  <pre className="assist-source-preview">
-                    {sourcePreviewText || 'No source selected.'}
-                  </pre>
-                )}
-                {(diagnostics || includeDiagnostics) && (
-                  <details className="repair-controls">
-                    <summary>Compiler repair pipeline</summary>
-                    <p>
-                      Approve the displayed errors and source, then send an Edit request. The proposed candidate is
-                      test-compiled without replacing your PDF.
-                    </p>
-                    <pre>{diagnostics || 'No current compiler errors.'}</pre>
-                    <Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>
-                      Include these compiler errors
-                    </Checkbox>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={!diagnostics || diagnosticsStale || loading}
-                      onClick={() => {
-                        setMode('edit');
-                        setSourceSharing('document');
-                        setIncludeDiagnostics(true);
-                        setContextSummaryOpen(false);
-                        setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.');
-                      }}
-                    >
-                      Prepare focused repair
-                    </button>
-                    {diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}
-                  </details>
-                )}
                 <div className="assist-context-popover-actions">
-                  {sourceSharing !== 'none' ? (
-                    <button
-                      type="button"
-                      className="assist-source-preview-toggle"
-                      onClick={() => {
-                        setShowSourcePreview(value => {
-                          const next = !value;
-                          if (next) {
-                            setSourcePreviewText(
-                              sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'
-                            );
-                          }
-                          return next;
-                        });
-                      }}
-                      aria-expanded={showSourcePreview}
-                    >
-                      {showSourcePreview ? 'Hide preview' : 'Preview source to share'}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
                   <button
                     type="button"
                     className="btn-secondary"
@@ -3934,6 +3087,56 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               onClick={() => setWebResearchEnabled(v => !v)}
             >
               <Globe size={13} aria-hidden="true" />
+            </button>
+            <button
+              ref={contextSummaryTriggerRef}
+              type="button"
+              className="assist-context-summary assist-context-summary-inline assist-scope-summary"
+              aria-expanded={contextSummaryOpen}
+              aria-label="Context sharing summary — click to inspect or change"
+              title="Inspect or change what is shared with the next message"
+              onClick={() => {
+                setPromptsOpen(false);
+                setContextSummaryOpen(open => !open);
+              }}
+            >
+              {(() => {
+                const summaryRes = resolveAssistantContext({
+                  mode,
+                  sourceSharing,
+                  projectId,
+                  activeFile,
+                  documentText: projectFiles[activeFile] || '',
+                  selectedText,
+                  sourceChipCleared,
+                  includeHistory,
+                  hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
+                  includeDiagnostics,
+                  diagnostics,
+                  diagnosticsStale,
+                  webResearchEnabled,
+                  image,
+                  intent: 'preview',
+                });
+                const scopeLabel =
+                  summaryRes.resolvedScope === 'selection'
+                    ? 'Selection'
+                    : summaryRes.resolvedScope === 'document'
+                    ? activeFile
+                    : 'Message only';
+                return (
+                  <>
+                    <SlidersHorizontal size={11} aria-hidden="true" />
+                    <span className="assist-context-summary-text">
+                      {scopeLabel}
+                      {summaryRes.includeHistory ? ' · History' : ''}
+                      {summaryRes.webResearchEnabled ? ' · External search' : ''}
+                      {summaryRes.includeDiagnostics ? ' · Diagnostics' : ''}
+                      {summaryRes.hasImage ? ' · Image' : ''}
+                    </span>
+                  </>
+                );
+              })()}
             </button>
             <button
               type="button"
@@ -4019,64 +3222,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           )}
           {webResearchEnabled && isLocal && !crawlerToken.trim() && (
             <div className="assist-web-banner" role="status">
-              <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span><span>
-
+              <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span>
+              <span>
                 <button type="button" onClick={() => setShowSettings(true)}>
                   Settings
                 </button>
               </span>
             </div>
           )}
-
-          {/* Clickable context summary */}
-          <div className="assist-context-summary-wrap">
-            <button
-              ref={contextSummaryTriggerRef}
-              type="button"
-              className="assist-context-summary assist-scope-summary px-3 py-1 text-xs"
-              aria-expanded={contextSummaryOpen}
-              aria-label="Context sharing summary — click to inspect or change"
-              onClick={() => {
-                setPromptsOpen(false);
-                setContextSummaryOpen(open => !open);
-              }}
-            >
-              {(() => {
-                const summaryRes = resolveAssistantContext({
-                  mode,
-                  sourceSharing,
-                  projectId,
-                  activeFile,
-                  documentText: projectFiles[activeFile] || '',
-                  selectedText,
-                  sourceChipCleared,
-                  includeHistory,
-                  hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
-                  includeDiagnostics,
-                  diagnostics,
-                  diagnosticsStale,
-                  webResearchEnabled,
-                  image,
-                  intent: 'preview',
-                });
-                const scopeLabel =
-                  summaryRes.resolvedScope === 'selection'
-                    ? 'Selection'
-                    : summaryRes.resolvedScope === 'document'
-                    ? activeFile
-                    : 'Message only';
-                return (
-                  <>
-                    {scopeLabel}
-                    {summaryRes.includeHistory ? ' · History' : ''}
-                    {summaryRes.webResearchEnabled ? ' · External search' : ''}
-                    {summaryRes.includeDiagnostics ? ' · Diagnostics' : ''}
-                    {summaryRes.hasImage ? ' · Image' : ''}
-                  </>
-                );
-              })()}
-            </button>
-          </div>
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
             <input
@@ -4174,8 +3327,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </button>
             )}
           </div>
-        </>
-      )}
 
       {reviewStarted && (
         <PaperReviewPanel
@@ -4229,50 +3380,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             sessionPinnedRef.current = false;
             setSessionPinned(false);
           }
-          void refreshStorageStats();
           onHistoryChanged?.();
-        }}
-      />
-
-      <Crawl4AIGuideModal
-        open={crawlGuideOpen}
-        onClose={() => setCrawlGuideOpen(false)}
-        onConfigured={({ endpoint, token, mode }) => {
-          if (mode === 'local') setPrivateCrawlInstalled(true);
-          setCrawlerEndpoint(endpoint);
-          crawlerEndpointRef.current = endpoint;
-          setCrawlerToken(token);
-          crawlerTokenRef.current = token;
-          setSessionCrawlerConfig({ endpoint, token });
-          setCrawlerStatus(
-            mode === 'docker'
-              ? 'Official Crawl4AI Docker container connected on 127.0.0.1:11235.'
-              : 'Private Crawl4AI bridge connected on 127.0.0.1:8769.'
-          );
-        }}
-        onDisconnected={({ action }) => {
-          if (action === 'uninstall-local') {
-            setPrivateCrawlInstalled(false);
-            setCrawlerEndpoint('');
-            crawlerEndpointRef.current = '';
-            setCrawlerToken('');
-            crawlerTokenRef.current = '';
-            setEncryptedCrawlerToken('');
-            setSessionCrawlerConfig({ endpoint: '', token: '' });
-            setWebResearchEnabled(false);
-            try {
-              const raw = localStorage.getItem('vezquill_ai_config');
-              if (raw) {
-                const parsed = JSON.parse(raw) as Record<string, unknown>;
-                delete parsed.crawlerEndpoint;
-                delete parsed.encryptedCrawlerToken;
-                localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
-              }
-            } catch { /* Ignore storage issues. */ }
-            setCrawlerStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
-          } else {
-            setCrawlerStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');
-          }
         }}
       />
     </section>

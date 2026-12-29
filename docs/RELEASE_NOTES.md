@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 14 finishes full parity between Global Settings → AI and the Assist context popover (source preview + compiler repair pipeline), recovers vertical chat space on short-landscape phones (`667×375`), and completes the 192-case 4-provider browser matrix, code-action verification, multi-context 100K benchmarks, and disposable upgrade/rollback/uninstall verification.
+Vezquill 2.0.11 Build 15 applies the Build 6–14 `/grill-me` design audit: mirrored **Project | Sliders** pill (visible on mobile too), narrower-pane PDF toolbar keeping key icons visible, restored mobile Finder green/yellow dots with right-aligned opaque custom `<Dropdown>` and no mobile bulk-actions `⋯`, centered Dashboard **Preview anyway** card with skeleton loading placeholders, a single-row Assist footer with inline **Message only** pill, **StatusBar** slide-up save toasts, consolidated **Global Settings → AI** (`Preview source to share` + `Compiler repair pipeline` + single-row desktop `FORMAT` pills + dead legacy inline panel removed).
 
-## What's new in Build 14
+## What's new in Build 15
 
-- **Context popover parity:** Adds **Preview source to share** and **Compiler repair pipeline** (`Include these compiler errors` + `Prepare focused repair`) directly inside the compact Assist context popover when applicable, matching the legacy inline settings controls.
-- **Short-landscape chat space:** Compacts Assist header, mode row, web banner, and composer spacing below `500px` viewport height (`667×375`) while keeping **Send** reachable and Editor/PDF side-by-side.
-- **Composer & release verification:** Preserves single-line placeholders, stable 4-starter sparkle sampling per chat (no Shuffle, per the latest handoff plan), `followUpSuggestions` gating, 192-case 4-provider browser matrix (`48 × 4`), multi-block code-action checks, 4K/8K/128K 100K-character research benchmarks, Build 7 library/viewport sweeps, Lighthouse audits, and disposable upgrade/rollback/uninstall checks.
+- **Workbench header & PDF toolbar:** Extra left padding before the wordmark; **Project** pill on the left with a floating circular **Project & build settings** button on the right (desktop + mobile); narrow PDF panes hide `PDF preview` text and the zoom `%` readout while keeping the chip icon, `Δ`, `Dark paper`, `-`/`+`, Fit width/page, and Download visible (`⋯` left-aligned only at ultra-narrow widths `<= 330px`).
+- **Finder & Dashboard:** Restores mobile Finder's signature green/yellow dot toggle; replaces native `<select>` with a right-aligned opaque custom `<Dropdown>`; removes the mobile `⋯` bulk-actions overflow menu; restores the centered **Preview anyway** mobile guard with landscape+portrait guidance; replaces bare loading text with skeleton paper cards inside `.dash-content-slot`.
+- **Assist, Settings & toasts:** Moves the compact **Message only** pill (with sliders icon) into the empty gap between the Web globe and **Saved / Temp** for a single-row footer; moves **Preview source to share** and **Compiler repair pipeline** into **Global Settings → AI**; improves label-to-pill spacing and keeps all 8 `FORMAT` pills on 1 desktop row; removes ~23 KB of dead legacy inline settings fallback code; and moves save toasts out of Assist's header into the empty middle of **StatusBar** (brief bottom overlay on narrow/mobile screens).
+
+## Highlights from Builds 1–14
+
+- **Build 14:** Context popover parity, short-landscape chat space recovery (`667×375`), 192-case 4-provider browser matrix, code-action verification, multi-context 100K benchmarks, and disposable upgrade/rollback/uninstall verification.
 
 ## Highlights from Builds 1–13
 

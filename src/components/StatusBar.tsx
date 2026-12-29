@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   AlertCircle,
   RefreshCw,
@@ -60,7 +61,24 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onToggleZenMode,
 }) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [statusToast, setStatusToast] = useState<{ id: number; text: string } | null>(null);
   const detailsRef = useOutsideDismiss<HTMLDivElement>(detailsOpen, () => setDetailsOpen(false));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onToast = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ text?: string }>).detail;
+      const text = typeof detail?.text === 'string' ? detail.text.trim() : '';
+      if (!text) return;
+      setStatusToast({ id: Date.now(), text });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setStatusToast(null), 3200);
+    };
+    window.addEventListener('vezquill:status-toast', onToast);
+    return () => {
+      window.removeEventListener('vezquill:status-toast', onToast);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
   const words = useMemo(
     () => (typeof activeSource === 'string' ? countLatex(activeSource).words : null),
     [activeSource]
@@ -77,7 +95,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     words !== null && hasGoal ? Math.min(100, Math.round((words / wordGoal!) * 100)) : 0;
 
   return (
-    <footer className="w-full flex items-center justify-between px-3 text-[11px] select-none z-20 vq-status-bar">
+    <footer className={`w-full flex items-center justify-between px-3 text-[11px] select-none z-20 vq-status-bar${statusToast ? ' has-status-toast' : ''}`}>
       {/* Left side: File and Cursor */}
       <div className="vq-status-left flex items-center gap-2.5 min-w-0">
         <button
@@ -146,6 +164,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           Engine: <span className="text-slate-200">{engine}</span>
         </div>
       </div>
+
+      {/* Center: Slide-up status toast (desktop empty middle / mobile brief bottom overlay) */}
+      {statusToast && (
+        <div key={statusToast.id} className="vq-status-toast" role="status" aria-live="polite">
+          <Check size={12} aria-hidden="true" />
+          <span>{statusToast.text}</span>
+        </div>
+      )}
 
       {/* Right side: Compilation Status, Zen, Details Toggle & Security */}
       <div className="vq-status-right flex items-center gap-2 flex-shrink-0">

@@ -672,8 +672,18 @@ export const ENGINE_OPTIONS = [
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: currentRelease,
-    date: 'Dec 29, 2026',
+    date: 'Dec 30, 2026',
     badge: 'Latest',
+    items: [
+      'Mirrored the header Project pill with a floating circular Project & build settings button (desktop + mobile) and added extra left breathing room before the wordmark; narrow PDF panes keep chip logo, Δ, Dark paper, zoom +/-, Fit width/page, and Download visible while hiding the label text and zoom percentage.',
+      'Restored mobile Finder green/yellow sidebar dots with a right-aligned opaque custom Dropdown, removed the mobile bulk-actions overflow menu, restored the centered Dashboard Preview anyway card with landscape/portrait guidance, and added skeleton loading cards inside .dash-content-slot.',
+      'Compacted the Assist footer into a single row with the Message only pill inline between Web research and Saved/Temp, moved Preview source to share and Compiler repair pipeline into Global Settings → AI with single-row desktop FORMAT pills, removed ~23 KB of dead legacy inline settings code, and routed save toasts into the bottom StatusBar.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 14',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Migrated Preview source to share and Compiler repair pipeline (Include compiler errors + Prepare focused repair) into the Assist context summary popover for full parity with Global Settings → AI.',
       'Compacted short-landscape (max-height: 500px, e.g. 667×375) Assist header, mode pills, web banner, and composer padding to recover vertical chat space while keeping Send reachable and Editor/PDF side-by-side.',
