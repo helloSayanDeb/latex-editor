@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 13',
   'v2.0.11 · Build 12',
   'v2.0.11 · Build 11',
   'v2.0.11 · Build 10',
@@ -673,6 +674,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Migrated Preview source to share and Compiler repair pipeline (Include compiler errors + Prepare focused repair) into the Assist context summary popover for full parity with Global Settings → AI.',
+      'Compacted short-landscape (max-height: 500px, e.g. 667×375) Assist header, mode pills, web banner, and composer padding to recover vertical chat space while keeping Send reachable and Editor/PDF side-by-side.',
+      'Enforced Build 14 release acceptance across the 192-case 4-provider browser matrix (48 distinct cases × lmstudio/ollama/gemini/openai), full code-block insertion actions, 100K multi-context research benchmarks (4K/8K/128K × 1/3/4 workers), long LaTeX compile/citation check, 12-viewport and Build 7 library sweeps, Lighthouse audits, and disposable upgrade/rollback/uninstall tests.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 13',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Rejected HTTP >= 400 responses, soft 404s ("Page Not Found"), and login/challenge walls in both Crawl4AI bridge and review-service before assigning evidence IDs, while recording sanitized rejectionCounts, httpOutcomes, and DuckDuckGo anti-bot challenge diagnostics.',
       'Removed internal WEB_RESEARCH_STATUS prompt tokens and added out-of-fence marker sanitization across streaming, visible replies, Copy, Insert, and saved chat history so internal labels never leak into answers.',

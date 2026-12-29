@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 13 hardens web research evidence gating (rejecting HTTP errors, soft 404s, login walls, and detecting DuckDuckGo challenge pages), eliminates `WEB_RESEARCH_STATUS` answer leaks, simplifies the Assist composer and Global Settings → AI consolidation, and hardens Edit target retention and in-memory credential isolation.
+Vezquill 2.0.11 Build 14 finishes full parity between Global Settings → AI and the Assist context popover (source preview + compiler repair pipeline), recovers vertical chat space on short-landscape phones (`667×375`), and completes the 192-case 4-provider browser matrix, code-action verification, multi-context 100K benchmarks, and disposable upgrade/rollback/uninstall verification.
 
-## What's new in Build 13
+## What's new in Build 14
 
-- **Evidence integrity:** Rejects HTTP `>= 400`, soft 404s, and login/challenge walls before assigning evidence IDs in both bridge and server, reports DuckDuckGo anti-bot challenges explicitly as `search-failed`, and records sanitized `rejectionCounts` / `httpOutcomes`.
-- **No internal marker leaks:** Replaces `WEB_RESEARCH_STATUS=` prompt tokens with natural instructions and strips echoed internal markers outside fenced code blocks in streaming, visible text, Copy, Insert, and saved history.
-- **Composer, Settings & Edit/credential hardening:** Removes duplicate starter rows and Shuffle, moves current-chat Write/URL options into Global Settings → AI portal without clobbering overrides on unrelated saves, keeps one provider badge and compact resolver-derived context summary, compacts narrow code-block menus, retains authorized Edit targets on blur, normalizes and isolates memory-only credentials by provider and endpoint, and adds `firstAnswerMs`/`completionMs`/`reasoningChars` stream timing metadata.
+- **Context popover parity:** Adds **Preview source to share** and **Compiler repair pipeline** (`Include these compiler errors` + `Prepare focused repair`) directly inside the compact Assist context popover when applicable, matching the legacy inline settings controls.
+- **Short-landscape chat space:** Compacts Assist header, mode row, web banner, and composer spacing below `500px` viewport height (`667×375`) while keeping **Send** reachable and Editor/PDF side-by-side.
+- **Composer & release verification:** Preserves single-line placeholders, stable 4-starter sparkle sampling per chat (no Shuffle, per the latest handoff plan), `followUpSuggestions` gating, 192-case 4-provider browser matrix (`48 × 4`), multi-block code-action checks, 4K/8K/128K 100K-character research benchmarks, Build 7 library/viewport sweeps, Lighthouse audits, and disposable upgrade/rollback/uninstall checks.
+
+## Highlights from Builds 1–13
+
+- **Build 13:** HTTP `>= 400`, soft-404, login-wall, and DuckDuckGo challenge gating; `WEB_RESEARCH_STATUS` removal and out-of-fence marker stripping; consolidated Global Settings → AI portal; retained Edit targets; endpoint-normalized credential isolation; stable per-chat starters and `followUpSuggestions` enforcement.
 
 ## Highlights from Builds 1–12
 

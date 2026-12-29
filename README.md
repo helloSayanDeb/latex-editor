@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 13)
+## What's new in 2.0.11 (Build 14)
 
-- **HTTP, soft-404 & challenge-wall gating.** Rejects HTTP `>= 400`, soft-404 pages, and login/anti-bot walls in both `scripts/crawl4ai-bridge.py` and `src/lib/review-service.ts` before assigning evidence IDs; explicitly detects DuckDuckGo anti-bot challenge pages as `search-failed` rather than empty results; and tracks sanitized `rejectionCounts` / `httpOutcomes`.
-- **Clean replies without internal leaks.** Eliminates `WEB_RESEARCH_STATUS=` from prompts and strips echoed internal research markers outside fenced code blocks across streaming, visible answers, Copy, Insert, and saved history.
-- **Simplified composer, consolidated AI Settings & hardened Edit/credentials.** Integrates the streamlined composer (single welcome, no Shuffle, sparkle starters/follow-ups, single provider badge, compact context summary derived from `resolveAssistantContext`, Global Settings → AI portal for current-chat writing/URL overrides, compact narrow code-block actions), preserves active-chat Write overrides across unrelated saves, retains authorized Edit targets on blur, eliminates stale in-memory credential resurrection after clear/endpoint switch, and fixes the offline disconnect simulation test.
+- **Context popover parity.** Exposes **Preview source to share** and **Compiler repair pipeline** (`Include these compiler errors` + `Prepare focused repair`) directly inside the Assist context summary popover, matching the legacy inline settings controls.
+- **Short-landscape chat space.** Compacts Assist chrome below `500px` height (`667×375`) to recover vertical message space while keeping **Send** reachable and Editor/PDF side-by-side.
+- **Full acceptance coverage.** Adds the 192-case 4-provider browser matrix (`48 × lmstudio / ollama / gemini / openai`), multi-block code-action checks, 4K/8K/128K 100K-character research benchmarks, Build 7/12 viewport & library reruns, Lighthouse audits, and disposable upgrade/rollback/uninstall tests.
+
+## Highlights from 2.0.11 (Builds 1–13)
+
+- **Build 13:** HTTP `>= 400` / soft-404 / login-wall / DuckDuckGo challenge gating, `WEB_RESEARCH_STATUS` removal and out-of-fence marker stripping, consolidated Global Settings → AI portal, retained Edit targets, endpoint-normalized credential isolation, stable per-chat starters (no Shuffle), and `followUpSuggestions` enforcement.
 
 ## Highlights from 2.0.11 (Builds 1–12)
 

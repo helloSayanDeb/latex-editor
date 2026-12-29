@@ -1,5 +1,30 @@
 # Vezquill verification
 
+## 2.0.11 Build 14 - Windows x64 - 29 December 2026
+
+Verified locally on `main` (`vezquillBuild: 14`, `version: 2.0.11`) on top of Build 13 (`1b6752e`). Per `tmp/plans/plan.md`, Shuffle and duplicate starter rows remain intentionally omitted; contextual follow-ups and 4 stable per-chat starters live inside the inline sparkle popup.
+
+### Build 14 evidence table
+
+| Area | Verification | Status | Details |
+| --- | --- | --- | --- |
+| Static & automated QA | `npm run qa` | **PASS** | **37/37** groups (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings; includes `removal-menu-tests`, `build08`..`build13` suites). `git diff --check` **PASS**. |
+| Production build | `npm run build` | **PASS** | **30/30** routes compiled cleanly in Turbopack (`Next.js 16.5.1`). |
+| 4-provider browser matrix | `tests/build14-192-matrix-browser-tests.cjs` (`127.0.0.1:2304`) | **PASS** | **192/192** distinct cases (`Ask/Write/Edit × Auto/None/Selection/Document × web off/on × Saved/Temp × lmstudio/ollama/gemini/openai`), **0 skips, 0 duplicates**, exact payload checks, `Temp` non-persistence, restored follow-ups, partial stream / offline abort / retry / Stop. |
+| Code actions & Edit undo | `verify-build14-code-and-popups.cjs` (`127.0.0.1:2304`) | **PASS** | `wrap`, `copy` (clipboard), `preview` (close), `download`, `insert+undo`, `append+undo`, `replace-cancel`, `new-file-collision` (`existing.tex` warning), and `edit-accept+undo` (inline diff card). |
+| Popups & visual alignment | Playwright (`1440×900`, `768×1024`, `390×844`, `320×568`, `667×375`) + Chrome MCP | **PASS** | `Current chat · Writing and research` checkboxes stacked (`vGap: 10px`), `Shared with next request` popover anchored cleanly above footer stack (sticky header on `max-height: 640px`, in-panel sheet on `max-height: 500px`), `sparkle` popup lifted cleanly above entire footer stack with **0 overlap** on all 5 devices, orphaned `<hr />` below `Paper review` removed (`0` `<hr>` verified in `assist-menu-clean.png`), Dashboard/Finder/Settings/Tools/Explorer/Templates/Snapshots captured cleanly. |
+| 12-viewport & palette sweep | `verify-build14-ui-sweep.cjs` | **PASS** | **12/12** Build 12 viewports (`0` horizontal overflow), **9/9** accent palettes, `LATEX` label unbroken (`16px` height) at `390×844`, all 4 code actions visible at `320×568`, `667×375` side-by-side Editor/PDF split & recovered chat height (`137/275px`, **49.6%** vs `105px`/`38%` in Build 13), `1440×900` **78.0%**, `390×844` **75.0%**, `Send` reachable on all sizes. |
+| Build 7 library & updates | `tests/library-browser-tests.cjs` & `tests/dashboard-update-browser-tests.cjs` | **PASS** | Finder folders, recycle/restore, layout separation, labels, favorites, archive, duplicate, snapshots, ZIP backup, DOI fixture, and dashboard update/reconnect guards. |
+| Lighthouse (Desktop) | Chrome DevTools MCP `lighthouse_audit` (`127.0.0.1:2304/`) | **PASS** | Accessibility **100** (up from 96 after darkening `.paper-run`/`.paper-foot` to `#595e68`), Best Practices **100**, SEO **100**, Agentic Browsing **100** (**48/48** passed, 0 failed). |
+| Lighthouse (Mobile) | Chrome DevTools MCP `lighthouse_audit` (`127.0.0.1:2304/`) | **PASS** | Accessibility **100** (up from 86 after adding `aria-label` on mobile dock controls `Documents`/`Import ZIP`/`Engines`/`Tools`), Best Practices **100**, SEO **100**, Agentic Browsing **91** (up from 41). Residual notice: CLS `0.13` (`49/50` passed). |
+| 100K multi-context benchmark | `tests/build14-research-benchmark.cjs` (`tmp/build14-benchmark.json`) | **PASS** | `98,787`-char fixture, **9/9** runs (`4K`/`8K`/`128K` × `1`/`3`/`4` workers): `4K` (19 chunks) `554/212/152 ms` (peak concurrency `1/3/4`, **100%** coverage, `3/3` facts); `8K` (11 chunks) `330/120/90 ms` (peak `1/3/4`, **100%** coverage, `3/3` facts); `128K` chunking skipped (`0 ms`, **100%** coverage). Conflict preservation, worker-loss partial recovery, abort cancellation, cloud budget cap, memory-pressure sequential fallback, concurrent chats, and long-document BibTeX/label reconciliation all **PASS**. |
+| Long LaTeX compilation | Local private MiKTeX 26.5 `pdflatex.exe` (disposable temp dir) | **PASS** | Compiled `tmp/build14-long-output.tex` (2 passes, exit `0`, `-no-shell-escape`, 1 page, `45,891` bytes, 0 errors, 0 undefined citations; benign `No \author given`). |
+| Upgrades, rollback & uninstall | `verify-build14-upgrades.cjs` + `tests/removal-menu-tests.cjs` | **PASS** | Real preserved Windows archives: **Build 7 → 14**, **Build 11 → 14**, **Build 12 → 14** (papers & settings intact), pre-swap build failure rollback (Build 12 intact), post-swap startup failure rollback (Build 12 restored via `recoverUpdate`), plus all 10 Windows selective/total-wipe/wrong-confirmation/symlink uninstall assertions. |
+| Build 13 → Build 14 archive upgrade | N/A | **UNAVAILABLE** | Build 13 (`1b6752e`) has not been packaged/published as a release archive yet. |
+| Live LM Studio Qwen3.5 9B | Port `127.0.0.1:1234` | **UNAVAILABLE** | LM Studio offline in this session; live `17+25` reasoning timing and live Edit were not executed. |
+| Live DuckDuckGo discovery | Read-only probe | **UNAVAILABLE** | Returned anti-bot challenge page (`search-failed` reported honestly without bypass). |
+| Paid cloud APIs & other OS/devices | Gemini/OpenAI live, macOS, Linux, Windows ARM64, Safari, physical touch | **UNAVAILABLE** | Fixture-tested only for cloud providers; native macOS/Linux/ARM64/Safari/physical devices not available on this Windows x64 host. |
+
 ## 2.0.11 Build 13 - Windows x64 - 29 December 2026
 
 Verified locally on `main` (`vezquillBuild: 13`, `version: 2.0.11`) on top of Build 12 (`fb8fdbe`), preserving Codex's eight WIP files and incorporating Build 13 research/edit/UI/credential fixes.

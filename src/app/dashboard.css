@@ -570,7 +570,7 @@ body:has(.local-home)::-webkit-scrollbar,
   font-size: 7px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #717680;
+  color: #595e68;
   padding-bottom: 7px;
   border-bottom: 0.5px solid #e1dcd1;
 }
@@ -642,7 +642,7 @@ body:has(.local-home)::-webkit-scrollbar,
   justify-content: space-between;
   font-family: var(--font-dash-mono);
   font-size: 6.5px;
-  color: #777c85;
+  color: #595e68;
 }
 
 .paper-meta {

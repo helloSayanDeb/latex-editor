@@ -1169,6 +1169,8 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="dock-btn"
+                aria-label="Documents"
+                title="Documents"
                 onPointerEnter={e => {
                   const pill = dockPillRef.current;
                   if (!pill) return;
@@ -1184,6 +1186,8 @@ export default function Dashboard() {
               <Link
                 className="dock-btn"
                 href="/vezquill?tool=import"
+                aria-label="Import ZIP"
+                title="Import ZIP"
                 onPointerEnter={e => {
                   const pill = dockPillRef.current;
                   if (!pill) return;
@@ -1209,6 +1213,8 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="dock-btn"
+                aria-label="Engines"
+                title="Engines"
                 aria-expanded={popover === 'engines'}
                 onPointerEnter={e => {
                   const pill = dockPillRef.current;
@@ -1225,6 +1231,8 @@ export default function Dashboard() {
               <button
                 type="button"
                 className="dock-btn"
+                aria-label="Tools"
+                title="Tools"
                 aria-expanded={popover === 'tools'}
                 onPointerEnter={e => {
                   const pill = dockPillRef.current;

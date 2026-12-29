@@ -2012,8 +2012,14 @@ html[data-palette='metallic'] {
   color: var(--accent-text, #f4cfa0);
 }
 :is(.workspace, .workspace-chat-options) .assist-write-bib-row {
-  font-size: 11px;
-  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12px;
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
 }
 .workspace .assist-followups {
   display: flex;
@@ -2040,6 +2046,12 @@ html[data-palette='metallic'] {
   border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.42);
   color: var(--accent-text, #f4cfa0);
 }
+.workspace .assist-footer-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
 .workspace .assist-context-summary-wrap {
   position: relative;
   flex-shrink: 0;
@@ -2061,30 +2073,71 @@ html[data-palette='metallic'] {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   z-index: 42;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(16, 17, 22, 0.97);
-  -webkit-backdrop-filter: saturate(1.7) blur(26px);
-  backdrop-filter: saturate(1.7) blur(26px);
-  border: 0.5px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6);
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(16, 17, 23, 0.99);
+  -webkit-backdrop-filter: saturate(1.6) blur(24px);
+  backdrop-filter: saturate(1.6) blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 11px;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .workspace .assist-context-popover-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 9px;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.09);
+  font-size: 13px;
   font-weight: 600;
   color: var(--vq-ink);
 }
+.workspace .assist-context-popover .assist-context-area {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 8px;
+}
+.workspace .assist-context-popover .assist-write-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.workspace .assist-context-popover .assist-write-pills button {
+  min-height: 29px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--vq-ink-2);
+  cursor: pointer;
+}
+.workspace .assist-context-popover .assist-write-pills button[aria-pressed='true'] {
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.18);
+  border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.48);
+  color: var(--accent-text, #f4cfa0);
+}
+.workspace .assist-context-popover .assist-source-preview-toggle {
+  text-align: left;
+  font-size: 11.5px;
+  padding: 4px 0;
+  white-space: nowrap;
+}
 .workspace .assist-context-popover-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.09);
 }
 .workspace .assist-input-wrap {
   position: relative;
@@ -4083,11 +4136,27 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
     padding-inline: 8px !important;
     font-size: 10px !important;
   }
+  .workspace .assist-panel > .assistant-header {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 8px !important;
+  }
+  .workspace .assist-panel .assist-web-banner {
+    padding: 2px 8px !important;
+    font-size: 11px !important;
+    min-height: 24px !important;
+  }
   .workspace .assist-panel .assist-edit-mode {
-    padding: 4px 8px 2px !important;
+    padding: 3px 8px 2px !important;
+  }
+  .workspace .assist-panel .assist-edit-mode > button {
+    min-height: 24px !important;
+    height: 24px !important;
+    padding-block: 0 !important;
+    font-size: 11px !important;
   }
   .workspace .assist-panel .assist-composer {
-    padding: 5px 8px 6px !important;
+    padding: 4px 8px 5px !important;
   }
   .workspace .assist-panel .assist-composer textarea {
     padding: 7px 11px !important;
@@ -4123,9 +4192,54 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
 }
 
 .workspace-chat-options:empty { display: none; }
-.workspace-chat-options .assist-write-options-panel { max-height: none; gap: 14px; }
+.workspace-chat-options .assist-write-options-panel { max-height: none; gap: 14px; padding: 14px 16px; border-radius: 14px; }
+.workspace-chat-options .assist-write-pills { gap: 6px; }
 .workspace-chat-options .assist-write-pills button { min-height: 32px; padding-inline: 12px; font-size: 13px; }
-.workspace .assist-context-popover { max-height: min(360px, 54dvh); overflow: auto; }
+.workspace .assist-context-popover { max-height: min(360px, 56dvh); overflow: auto; }
+@media (max-height: 640px) {
+  .workspace .assist-context-popover {
+    max-height: max(180px, calc(100dvh - 348px));
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .workspace .assist-context-popover-head {
+    position: sticky;
+    top: -10px;
+    z-index: 2;
+    margin: -10px -12px 0;
+    padding: 9px 12px;
+    background: rgba(16, 17, 23, 0.99);
+  }
+}
+.workspace .assist-prompts-popover .assist-followups {
+  padding: 0;
+  gap: 6px;
+}
+.workspace .assist-prompts-popover .assist-prompt-carousel {
+  padding: 0;
+}
+@media (max-height: 500px) {
+  .workspace .assist-footer-stack {
+    position: static;
+  }
+  .workspace .assist-prompts-popover {
+    top: 40px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    max-height: 118px;
+    padding: 8px 10px;
+  }
+  .workspace .assist-context-popover {
+    top: 40px;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    max-height: none;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+}
 .workspace .assist-panel .assist-context-summary {
   font-size: 11px; color: var(--vq-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }

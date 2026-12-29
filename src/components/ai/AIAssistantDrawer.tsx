@@ -671,7 +671,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       promptsFirstItemRef.current?.focus();
     });
     const onPointerDown = (ev: PointerEvent) => {
-      if (promptsPopoverRef.current && ev.target instanceof Node && !promptsPopoverRef.current.contains(ev.target)) {
+      if (
+        ev.target instanceof Node &&
+        !promptsPopoverRef.current?.contains(ev.target) &&
+        !promptsToggleRef.current?.contains(ev.target)
+      ) {
         setPromptsOpen(false);
       }
     };
@@ -2661,7 +2665,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       <BookOpen size={14} aria-hidden="true" />
                       <span>Paper review</span>
                     </button>
-                    <hr />
 
                   </div>
                 )}
@@ -3640,6 +3643,258 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </details>, settingsHost)}
 
           {/* Input Area: Ask / Write / Edit, icon-only Globe, Saved / Temp */}
+          <div className="assist-footer-stack" ref={contextSummaryRef}>
+            <div ref={promptsPopoverRef} hidden={!promptsOpen || !!prompt.length || loading}>
+              <div className="assist-prompts-popover" role="region" aria-label="Quick prompts">
+                {(() => {
+                  if (loading) return null;
+                  const lastAssistant = [...messages].reverse().find(m => m.sender === 'assistant' && m.id !== 'welcome');
+                  if (!followUpSuggestionsEnabled || !lastAssistant || lastAssistant.stopped || lastAssistant.error) {
+                    return (
+                      <PromptCarousel
+                        chatKey={sessionId}
+                        hasImage={Boolean(image)}
+                        hasDiagnostics={Boolean(diagnostics && !diagnosticsStale)}
+                        firstButtonRef={promptsFirstItemRef}
+                        onSelect={(value, meta) => {
+                          setPrompt(value);
+                          if (meta?.mode) setMode(meta.mode);
+                          setPromptsOpen(false);
+                          requestAnimationFrame(() => composerInput.current?.focus());
+                        }}
+                      />
+                    );
+                  }
+                  const activeFollowUps = lastAssistant.followUps?.length
+                    ? lastAssistant.followUps
+                    : lastValidFollowUps.length > 0
+                    ? lastValidFollowUps
+                    : getFallbackFollowUps(lastAssistant.mode ?? mode, {
+                        hasLatex: extractWriteOutputs(lastAssistant.content).latex.length > 0,
+                        hasBibtex: extractWriteOutputs(lastAssistant.content).bibtex.length > 0,
+                        hasDiagnostics: Boolean(diagnostics),
+                        hasSources: Boolean(lastAssistant.sources?.length),
+                        writeKind: (lastAssistant.writeOptions || writeOptions).kind,
+                      });
+                  if (!activeFollowUps.length) return null;
+                  return (
+                    <div className="assist-followups" role="region" aria-label="Follow-up suggestions">
+                      {activeFollowUps.map((suggestion, index) => (
+                        <button
+                          key={suggestion}
+                          ref={index === 0 ? promptsFirstItemRef : undefined}
+                          type="button"
+                          className="assist-followup-chip"
+                          onClick={() => {
+                            setPrompt(suggestion);
+                            setPromptsOpen(false);
+                            requestAnimationFrame(() => composerInput.current?.focus());
+                          }}
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+            {contextSummaryOpen && (
+              <div className="assist-context-popover" role="dialog" aria-label="Outgoing context options">
+                <div className="assist-context-popover-head">
+                  <span>Shared with next request</span>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label="Close context options"
+                    onClick={() => {
+                      setContextSummaryOpen(false);
+                      requestAnimationFrame(() => contextSummaryTriggerRef.current?.focus());
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                {(() => {
+                  const previewDoc = projectFiles[activeFile] || '';
+                  const previewResolution = resolveAssistantContext({
+                    mode,
+                    sourceSharing,
+                    projectId,
+                    activeFile,
+                    documentText: previewDoc,
+                    selectedText,
+                    sourceChipCleared,
+                    includeHistory,
+                    hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
+                    includeDiagnostics,
+                    diagnostics,
+                    diagnosticsStale,
+                    webResearchEnabled,
+                    image,
+                    intent: 'preview',
+                  });
+                  const hasSourceChip = previewResolution.resolvedScope !== 'none' && previewResolution.lineCount > 0;
+                  const hintText = contextHint || previewResolution.hint || '';
+                  return (
+                    <div className="assist-context-area">
+                      <div className="assist-context-chips" aria-label="Context included in next message">
+                        {hasSourceChip && (
+                          <span className="assist-context-chip">
+                            <FileText size={11} aria-hidden="true" />
+                            <span>
+                              {activeFile} · {previewResolution.lineCount} {previewResolution.lineCount === 1 ? 'line' : 'lines'}
+                              {previewResolution.resolvedScope === 'selection' ? ' (sel)' : ''}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${activeFile} context`}
+                              title="Remove source context from next message"
+                              onClick={() => {
+                                setSourceChipCleared(true);
+                                setContextHint('Source context chip removed — next send excludes file content.');
+                              }}
+                            >
+                              <X size={11} aria-hidden="true" />
+                            </button>
+                          </span>
+                        )}
+                        {previewResolution.includeHistory && (
+                          <span className="assist-context-chip" title="Recent chat history may contain previously shared source text.">
+                            <span>Recent chat</span>
+                            <button
+                              type="button"
+                              aria-label="Remove recent chat history from next message"
+                              onClick={() => setIncludeHistory(false)}
+                            >
+                              <X size={11} aria-hidden="true" />
+                            </button>
+                          </span>
+                        )}
+                        {includeDiagnostics && editSource && (
+                          <span className="assist-context-chip">
+                            <span>Diagnostics</span>
+                            <button
+                              type="button"
+                              aria-label="Remove compiler diagnostics from next message"
+                              onClick={() => setIncludeDiagnostics(false)}
+                            >
+                              <X size={11} aria-hidden="true" />
+                            </button>
+                          </span>
+                        )}
+                        {image && (
+                          <span className="assist-context-chip">
+                            <span>Image</span>
+                            <button
+                              type="button"
+                              aria-label="Remove attached image"
+                              onClick={() => setImage(null)}
+                            >
+                              <X size={11} aria-hidden="true" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                      {previewResolution.includeHistory && (
+                        <p className="assist-history-warn">History may include previously shared source text.</p>
+                      )}
+                      {hintText && (
+                        <p className="assist-context-hint" role="status">{hintText}</p>
+                      )}
+                    </div>
+                  );
+                })()}
+                <div className="assist-write-pills" role="group" aria-label="Quick source sharing">
+                  {(['auto', 'none', 'selection', 'document'] as const).map(opt => (
+                    <button
+                      key={opt}
+                      type="button"
+                      aria-pressed={sourceSharing === opt}
+                      onClick={() => {
+                        setSourceSharing(opt);
+                        setSourceChipCleared(false);
+                        setShowSourcePreview(false);
+                        setContextHint('');
+                        setSettingsMessage('');
+                      }}
+                    >
+                      {opt === 'auto' ? 'Auto' : opt === 'none' ? 'No source' : opt === 'selection' ? 'Selection' : 'Document'}
+                    </button>
+                  ))}
+                </div>
+                <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
+                  Include recent chat
+                </Checkbox>
+                {showSourcePreview && (
+                  <pre className="assist-source-preview">
+                    {sourcePreviewText || 'No source selected.'}
+                  </pre>
+                )}
+                {(diagnostics || includeDiagnostics) && (
+                  <details className="repair-controls">
+                    <summary>Compiler repair pipeline</summary>
+                    <p>
+                      Approve the displayed errors and source, then send an Edit request. The proposed candidate is
+                      test-compiled without replacing your PDF.
+                    </p>
+                    <pre>{diagnostics || 'No current compiler errors.'}</pre>
+                    <Checkbox checked={includeDiagnostics} onChange={setIncludeDiagnostics}>
+                      Include these compiler errors
+                    </Checkbox>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={!diagnostics || diagnosticsStale || loading}
+                      onClick={() => {
+                        setMode('edit');
+                        setSourceSharing('document');
+                        setIncludeDiagnostics(true);
+                        setContextSummaryOpen(false);
+                        setPrompt('Fix the approved compiler errors with focused changes only. Preserve unrelated source.');
+                      }}
+                    >
+                      Prepare focused repair
+                    </button>
+                    {diagnosticsStale && <p>Source changed. Recompile before using these errors.</p>}
+                  </details>
+                )}
+                <div className="assist-context-popover-actions">
+                  {sourceSharing !== 'none' ? (
+                    <button
+                      type="button"
+                      className="assist-source-preview-toggle"
+                      onClick={() => {
+                        setShowSourcePreview(value => {
+                          const next = !value;
+                          if (next) {
+                            setSourcePreviewText(
+                              sharedSource(sourceSharing, selectedText, requestTarget()) || 'No source selected.'
+                            );
+                          }
+                          return next;
+                        });
+                      }}
+                      aria-expanded={showSourcePreview}
+                    >
+                      {showSourcePreview ? 'Hide preview' : 'Preview source to share'}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      setContextSummaryOpen(false);
+                      setShowSettings(true);
+                    }}
+                  >
+                    Assistant settings…
+                  </button>
+                </div>
+              </div>
+            )}
           <div className="assist-edit-mode" role="group" aria-label="Assistant mode">
             <button type="button" aria-pressed={mode === 'ask'} onClick={() => setMode('ask')}>
               Ask
@@ -3773,159 +4028,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </div>
           )}
 
-          {/* Clickable context summary + inline popover */}
-          <div className="assist-context-summary-wrap" ref={contextSummaryRef}>
-            {contextSummaryOpen && (
-              <div className="assist-context-popover" role="dialog" aria-label="Outgoing context options">
-                <div className="assist-context-popover-head">
-                  <span>Shared with next request</span>
-                  <button
-                    type="button"
-                    className="btn-icon"
-                    aria-label="Close context options"
-                    onClick={() => {
-                      setContextSummaryOpen(false);
-                      requestAnimationFrame(() => contextSummaryTriggerRef.current?.focus());
-                    }}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-          {(() => {
-            const previewDoc = projectFiles[activeFile] || '';
-            const previewResolution = resolveAssistantContext({
-              mode,
-              sourceSharing,
-              projectId,
-              activeFile,
-              documentText: previewDoc,
-              selectedText,
-              sourceChipCleared,
-              includeHistory,
-              hasHistory: messages.some(m => m.id !== 'welcome' && !m.error && !m.stopped),
-              includeDiagnostics,
-              diagnostics,
-              diagnosticsStale,
-              webResearchEnabled,
-              image,
-              intent: 'preview',
-            });
-            const hasSourceChip = previewResolution.resolvedScope !== 'none' && previewResolution.lineCount > 0;
-            const hintText = contextHint || previewResolution.hint || '';
-            return (
-              <div className="assist-context-area">
-                <div className="assist-context-chips" aria-label="Context included in next message">
-
-                  {hasSourceChip && (
-                    <span className="assist-context-chip">
-                      <FileText size={11} aria-hidden="true" />
-                      <span>
-                        {activeFile} · {previewResolution.lineCount} {previewResolution.lineCount === 1 ? 'line' : 'lines'}
-                        {previewResolution.resolvedScope === 'selection' ? ' (sel)' : ''}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${activeFile} context`}
-                        title="Remove source context from next message"
-                        onClick={() => {
-                          setSourceChipCleared(true);
-                          setContextHint('Source context chip removed — next send excludes file content.');
-                        }}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {previewResolution.includeHistory && (
-                    <span className="assist-context-chip" title="Recent chat history may contain previously shared source text.">
-                      <span>Recent chat</span>
-                      <button
-                        type="button"
-                        aria-label="Remove recent chat history from next message"
-                        onClick={() => setIncludeHistory(false)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                  {includeDiagnostics && editSource && (
-                    <span className="assist-context-chip">
-                      <span>Diagnostics</span>
-                      <button
-                        type="button"
-                        aria-label="Remove compiler diagnostics from next message"
-                        onClick={() => setIncludeDiagnostics(false)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-
-                  {image && (
-                    <span className="assist-context-chip">
-                      <span>Image</span>
-                      <button
-                        type="button"
-                        aria-label="Remove attached image"
-                        onClick={() => setImage(null)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
-                </div>
-                {previewResolution.includeHistory && (
-                  <p className="assist-history-warn">History may include previously shared source text.</p>
-                )}
-                {hintText && (
-                  <p className="assist-context-hint" role="status">{hintText}</p>
-                )}
-              </div>
-            );
-          })()}
-                <div className="assist-write-pills" role="group" aria-label="Quick source sharing">
-                  {(['auto', 'none', 'selection', 'document'] as const).map(opt => (
-                    <button
-                      key={opt}
-                      type="button"
-                      aria-pressed={sourceSharing === opt}
-                      onClick={() => {
-                        setSourceSharing(opt);
-                        setSourceChipCleared(false);
-
-                        setShowSourcePreview(false);
-                        setContextHint('');
-                        setSettingsMessage('');
-                      }}
-                    >
-                      {opt === 'auto' ? 'Auto' : opt === 'none' ? 'No source' : opt === 'selection' ? 'Selection' : 'Document'}
-                    </button>
-                  ))}
-                </div>
-                <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
-                  Include recent chat
-                </Checkbox>
-                <div className="assist-context-popover-actions">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      setContextSummaryOpen(false);
-                      setShowSettings(true);
-                    }}
-                  >
-                    Assistant settings…
-                  </button>
-                </div>
-              </div>
-            )}
+          {/* Clickable context summary */}
+          <div className="assist-context-summary-wrap">
             <button
               ref={contextSummaryTriggerRef}
               type="button"
               className="assist-context-summary assist-scope-summary px-3 py-1 text-xs"
               aria-expanded={contextSummaryOpen}
               aria-label="Context sharing summary — click to inspect or change"
-              onClick={() => setContextSummaryOpen(open => !open)}
+              onClick={() => {
+                setPromptsOpen(false);
+                setContextSummaryOpen(open => !open);
+              }}
             >
               {(() => {
                 const summaryRes = resolveAssistantContext({
@@ -3963,58 +4077,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               })()}
             </button>
           </div>
-          <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2" ref={promptsPopoverRef}>
-            <div hidden={!promptsOpen || !!prompt.length || loading}>
-              <div className="assist-prompts-popover" role="region" aria-label="Quick prompts">
-          {(() => {
-            if (loading) return null;
-            const lastAssistant = [...messages].reverse().find(m => m.sender === 'assistant' && m.id !== 'welcome');
-            if (!followUpSuggestionsEnabled || !lastAssistant || lastAssistant.stopped || lastAssistant.error) return <PromptCarousel
-                  chatKey={sessionId}
-                  hasImage={Boolean(image)}
-                  hasDiagnostics={Boolean(diagnostics && !diagnosticsStale)}
-                  firstButtonRef={promptsFirstItemRef}
-                  onSelect={(value, meta) => {
-                    setPrompt(value);
-                    if (meta?.mode) setMode(meta.mode);
-                    setPromptsOpen(false);
-                    requestAnimationFrame(() => composerInput.current?.focus());
-                  }}
-                />;
-            const activeFollowUps = lastAssistant.followUps?.length
-              ? lastAssistant.followUps
-              : lastValidFollowUps.length > 0
-              ? lastValidFollowUps
-              : getFallbackFollowUps(lastAssistant.mode ?? mode, {
-                  hasLatex: extractWriteOutputs(lastAssistant.content).latex.length > 0,
-                  hasBibtex: extractWriteOutputs(lastAssistant.content).bibtex.length > 0,
-                  hasDiagnostics: Boolean(diagnostics),
-                  hasSources: Boolean(lastAssistant.sources?.length),
-                  writeKind: (lastAssistant.writeOptions || writeOptions).kind,
-                });
-            if (!activeFollowUps.length) return null;
-            return (
-              <div className="assist-followups" role="region" aria-label="Follow-up suggestions">
-                {activeFollowUps.map((suggestion, index) => (
-                  <button
-                    key={suggestion} ref={index === 0 ? promptsFirstItemRef : undefined}
-                    type="button"
-                    className="assist-followup-chip"
-                    onClick={() => {
-                      setPrompt(suggestion);
-                      setPromptsOpen(false);
-                      requestAnimationFrame(() => composerInput.current?.focus());
-                    }}
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            );
-          })()}
-
-              </div>
-            </div>
+          </div>
+          <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">
             <input
               id="assist-reference-image"
               name="referenceImage"
@@ -4079,7 +4143,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   aria-label="Quick prompts"
                   aria-expanded={promptsOpen}
                   title="Quick prompts"
-                  onClick={() => setPromptsOpen(open => !open)}
+                  onClick={() => {
+                    setContextSummaryOpen(false);
+                    setPromptsOpen(open => !open);
+                  }}
                 >
                   <Sparkles size={15} />
                 </button>
