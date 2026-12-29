@@ -1,5 +1,16 @@
 # Vezquill verification
 
+## 2.0.11 Build 11 - Windows x64 - 29 December 2026
+
+Verified on `main` (`vezquillBuild: 11`, `version: 2.0.11`) on top of Build 10 (`4ecef69`).
+
+- **Static & automated QA:** `python -m py_compile scripts/crawl4ai-bridge.py` **PASS**. Full `npm run qa` passed 33/35 groups before fixing the misplaced `sendAIPrompt` pipeline block in `src/lib/ai-providers.ts`, the pipe-nav protection regex in `src/lib/research-chunker.ts` and `scripts/crawl4ai-bridge.py`, `en-US` number formatting in `research-chunker.ts`, graceful cloud-budget compose fallback in `src/lib/research-workers.ts`, and the remaining 10K cap in `src/lib/review-service.ts`. Re-verified `tests/build11-research-tests.cjs` (all 6 sections), `tsc --noEmit` (`0` errors), `eslint` (`0` errors, `0` warnings), and `npm run build` (**30/30** routes) **PASS**.
+- **100K-character fixture worker benchmark (`tmp/build11-benchmark.json`, simulated 8K context, 25 ms/call):**
+  - 1-worker (`sequential`): `434 ms`, `~1.08 MB` heap delta, `52.01 MB` heap used, `100%` coverage, `3` verified facts (beginning/middle/end).
+  - 3-workers (`balanced`): `188 ms`, `~0.94 MB` heap delta, `52.91 MB` heap used, `100%` coverage, `3` verified facts.
+  - 4-workers (`maximum`): `145 ms`, `~0.92 MB` heap delta, `53.78 MB` heap used, `100%` coverage, `3` verified facts.
+- **Untested platforms:** Live multi-worker external LLM throughput, native macOS, Linux, Windows ARM64 installs, and physical mobile/Safari devices.
+
 ## 2.0.11 Build 10 - Windows x64 - 29 December 2026
 
 Verified on `main` (`vezquillBuild: 10`, `version: 2.0.11`) on top of Build 9 (`1a1bf99`).

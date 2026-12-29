@@ -2,6 +2,24 @@ import { isBlockedPrivateHost } from './security';
 
 export type ReviewProvider = 'gemini' | 'openai' | 'claude' | 'lmstudio' | 'ollama';
 export type ReviewSource = { file: string; text: string };
+export type ReviewEvidenceSection = {
+  id: string;
+  title: string;
+  level?: number;
+  startOffset: number;
+  endOffset: number;
+  lineStart: number;
+  lineEnd: number;
+};
+export type ReviewCoverageSummary = {
+  coveragePercent: number;
+  partialCoverage: boolean;
+  partialReasons: string[];
+  processedChunks: number;
+  totalChunks: number;
+  failedChunks: number;
+  skippedChunks: number;
+};
 export type ReviewEvidence = {
   id: string;
   url: string;
@@ -16,6 +34,13 @@ export type ReviewEvidence = {
   year?: string;
   venue?: string;
   doi?: string;
+  originalChars?: number;
+  extractedChars?: number;
+  truncated?: boolean;
+  coverageRatio?: number;
+  partialCoverage?: boolean;
+  partialReason?: string;
+  sections?: ReviewEvidenceSection[];
 };
 export type ReviewFinding = {
   file: string;
@@ -66,6 +91,7 @@ export type ReviewReport = {
   researchUsed: boolean;
   provider: string;
   researchMeta?: ResearchRetrievalMeta;
+  coverage?: ReviewCoverageSummary;
   citedSourceIds?: string[];
   retrievedNotCitedIds?: string[];
   invalidCitedIds?: string[];
@@ -107,7 +133,14 @@ RETRIEVED_EVIDENCE_JSON=${JSON.stringify(evidence.map(({ id, url, title, retriev
 })))}`;
 }
 
-export function parseReview(text: string, sources: ReviewSource[], evidence: ReviewEvidence[], provider: string, researchUsed: boolean): ReviewReport {
+export function parseReview(
+  text: string,
+  sources: ReviewSource[],
+  evidence: ReviewEvidence[],
+  provider: string,
+  researchUsed: boolean,
+  coverage?: ReviewCoverageSummary
+): ReviewReport {
   if (text.length > 100000) throw new Error('Review output is too large. Review a shorter section.');
   let parsed;
   try { parsed = JSON.parse(text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] || text.trim()); }
@@ -191,7 +224,7 @@ export function parseReview(text: string, sources: ReviewSource[], evidence: Rev
     };
   });
 
-  const normalizedEvidence = evidence.map(({ id, url, title, retrievedAt, provider: srcProvider, passages, authors, year, venue, doi }) => ({
+  const normalizedEvidence = evidence.map(({ id, url, title, retrievedAt, provider: srcProvider, passages, authors, year, venue, doi, originalChars, extractedChars, truncated, coverageRatio, partialCoverage, partialReason }) => ({
     id,
     url,
     title,
@@ -202,6 +235,12 @@ export function parseReview(text: string, sources: ReviewSource[], evidence: Rev
     ...(year ? { year } : {}),
     ...(venue ? { venue } : {}),
     ...(doi ? { doi } : {}),
+    ...(typeof originalChars === 'number' ? { originalChars } : {}),
+    ...(typeof extractedChars === 'number' ? { extractedChars } : {}),
+    ...(truncated ? { truncated } : {}),
+    ...(typeof coverageRatio === 'number' ? { coverageRatio } : {}),
+    ...(partialCoverage ? { partialCoverage } : {}),
+    ...(partialReason ? { partialReason } : {}),
     cited: allCitedIds.has(id),
   }));
 
@@ -222,5 +261,6 @@ export function parseReview(text: string, sources: ReviewSource[], evidence: Rev
     ...(invalidCitedIds.length ? { invalidCitedIds } : {}),
     ...(unsupportedClaims.length ? { unsupportedClaims } : {}),
     ...(insufficientEvidence ? { insufficientEvidence: true } : {}),
+    ...(coverage ? { coverage } : {}),
   };
 }

@@ -1,6 +1,14 @@
 export type AIImage = { name: string; mimeType: 'image/png'; data: string; width: number; height: number };
 export type VisionSupport = 'vision' | 'text' | 'unknown';
-export type AIModel = { id: string; label: string; vision: VisionSupport; loaded?: boolean; key?: string };
+export type AIModel = {
+  id: string;
+  label: string;
+  vision: VisionSupport;
+  loaded?: boolean;
+  key?: string;
+  contextLength?: number;
+  maxOutputTokens?: number;
+};
 
 export function preferredLocalModel(current:string, ids:string[], details:AIModel[]=[]):string {
   if (current && ids.includes(current)) return current;

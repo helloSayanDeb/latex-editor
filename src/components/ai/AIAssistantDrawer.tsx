@@ -94,6 +94,13 @@ import {
   FileCode2,
 } from 'lucide-react';
 import {
+  normalizeWorkerConcurrencyMode,
+  type CoverageReport,
+  type WorkerConcurrencyMode,
+} from '@/lib/research-chunker';
+import type { ResearchProgressSnapshot } from '@/lib/research-workers';
+import type { LongWritingProgress } from '@/lib/long-writing';
+import {
   AIConfig,
   DEFAULT_AI_TIMEOUT_SECONDS,
   classifyAIError,
@@ -193,6 +200,24 @@ const WRITE_REFERENCE_LABELS: Record<AIWriteReferences, string> = {
   bibtex: 'Bibliography',
 };
 
+const workerConcurrencyOptions = [
+  { value: 'auto', label: 'Auto', detail: 'Adapts 1–3 workers to runtime, memory & active chats' },
+  { value: 'sequential', label: 'Sequential (1)', detail: 'One passage at a time · lowest memory footprint' },
+  { value: 'balanced', label: 'Balanced (up to 3)', detail: 'Up to 3 concurrent workers with pressure backoff' },
+  { value: 'maximum', label: 'Maximum (up to 4)', detail: 'Up to 4 concurrent workers where supported' },
+];
+
+interface ResearchSummaryMetadata {
+  totalChunks: number;
+  completedChunks: number;
+  pendingChunks: number;
+  failedChunks: number;
+  skippedChunks: number;
+  effectiveConcurrency: number;
+  concurrencyReason: string;
+  chunks: ResearchProgressSnapshot['chunks'];
+}
+
 interface RetryPayload {
   prompt: string;
   mode: AIAssistantMode;
@@ -203,6 +228,8 @@ interface RetryPayload {
   includeHistory: boolean;
   includeDiagnostics: boolean;
   webResearchEnabled: boolean;
+  longDocument?: boolean;
+  workerMode?: WorkerConcurrencyMode;
   crawlerUrls: string[];
   requestSelection: string;
   requestFile: string;
@@ -231,6 +258,8 @@ interface Message {
   stopped?: boolean;
   sources?: AIWebSource[];
   researchNotice?: string;
+  coverage?: CoverageReport;
+  researchSummary?: ResearchSummaryMetadata;
   elapsedSeconds?: number;
   provider?: AIConfig['provider'];
   model?: string;
@@ -246,6 +275,9 @@ interface StreamState {
   content: string;
   sources?: AIWebSource[];
   researchNotice?: string;
+  researchProgress?: ResearchProgressSnapshot;
+  coverage?: CoverageReport;
+  longProgress?: LongWritingProgress;
   editSource: boolean;
   mode: AIAssistantMode;
 }
@@ -594,6 +626,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
+  const [workerMode, setWorkerMode] = useState<WorkerConcurrencyMode>('auto');
+  const workerModeRef = useRef(workerMode);
+  useEffect(() => {
+    workerModeRef.current = workerMode;
+  }, [workerMode]);
+  const [longDocument, setLongDocument] = useState<boolean>(false);
   const [webResearchEnabled, setWebResearchEnabled] = useState<boolean>(false);
   const [crawlerEndpoint, setCrawlerEndpoint] = useState<string>(() => getSessionCrawlerConfig().endpoint);
   const [crawlerToken, setCrawlerToken] = useState<string>(() => getSessionCrawlerConfig().token);
@@ -1096,6 +1134,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (isSourceSharing(parsed.defaultSourceSharing)) {
         setSourceSharing(parsed.defaultSourceSharing);
       }
+      if (parsed.workerMode !== undefined) {
+        const normalizedWorker = normalizeWorkerConcurrencyMode(parsed.workerMode);
+        setWorkerMode(normalizedWorker);
+        workerModeRef.current = normalizedWorker;
+      }
 
       const sessionCrawler = getSessionCrawlerConfig();
       const resolvedCrawlerEndpoint =
@@ -1442,6 +1485,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           baseUrl,
           modelName,
           timeoutSeconds: normalizedTimeout,
+          workerMode,
           ...(existingParsed.defaultSourceSharing ? { defaultSourceSharing: existingParsed.defaultSourceSharing } : {}),
           ...(trimmedCrawlerEndpoint ? { crawlerEndpoint: trimmedCrawlerEndpoint } : {}),
           ...(nextCrawlerCipher ? { encryptedCrawlerToken: nextCrawlerCipher } : {}),
@@ -1576,6 +1620,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       let partialContent = '';
       let collectedSources: AIWebSource[] = [];
       let collectedResearchNotice = '';
+      let latestResearchProgress: ResearchProgressSnapshot | undefined;
+      let latestCoverage: CoverageReport | undefined;
       setStreaming({
         stage: 'connecting',
         startedAt,
@@ -1592,7 +1638,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       try {
         const config = await resolveAIConfig(
           activeProvider,
-          { apiKey, encryptedKey, masterPass, baseUrl, modelName: activeModel, timeoutSeconds },
+          {
+            apiKey,
+            encryptedKey,
+            masterPass,
+            baseUrl,
+            modelName: activeModel,
+            timeoutSeconds,
+            workerMode: payload.workerMode ?? workerModeRef.current,
+            longDocument: payload.longDocument,
+          },
           decryptApiKey
         );
 
@@ -1650,6 +1705,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             } else if (event.type === 'research_status') {
               collectedResearchNotice = event.message;
               setStreaming(current => (current ? { ...current, researchNotice: event.message } : null));
+            } else if (event.type === 'research_progress') {
+              latestResearchProgress = event.progress;
+              if (event.progress.coverage) latestCoverage = event.progress.coverage;
+              setStreaming(current => (current ? { ...current, researchProgress: event.progress } : null));
+            } else if (event.type === 'coverage') {
+              latestCoverage = event.coverage;
+              setStreaming(current => (current ? { ...current, coverage: event.coverage } : null));
+            } else if (event.type === 'long_progress') {
+              setStreaming(current => (current ? { ...current, longProgress: event.progress } : null));
             } else if (event.type === 'delta') {
               partialContent += event.text;
               setStreaming(current =>
@@ -1691,6 +1755,21 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           editOutcome: hasDiffChange ? 'proposed' : undefined,
           ...(collectedSources.length ? { sources: collectedSources } : {}),
           ...(collectedResearchNotice ? { researchNotice: collectedResearchNotice } : {}),
+          ...(latestCoverage ? { coverage: latestCoverage } : {}),
+          ...(latestResearchProgress
+            ? {
+                researchSummary: {
+                  totalChunks: latestResearchProgress.totalChunks,
+                  completedChunks: latestResearchProgress.completedChunks,
+                  pendingChunks: latestResearchProgress.pendingChunks,
+                  failedChunks: latestResearchProgress.failedChunks,
+                  skippedChunks: latestResearchProgress.skippedChunks,
+                  effectiveConcurrency: latestResearchProgress.effectiveConcurrency,
+                  concurrencyReason: latestResearchProgress.concurrencyReason,
+                  chunks: latestResearchProgress.chunks,
+                },
+              }
+            : {}),
           elapsedSeconds,
           provider: activeProvider,
           model: activeModel || undefined,
@@ -1983,6 +2062,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         includeHistory: resolved.includeHistory,
         includeDiagnostics: resolved.includeDiagnostics,
         webResearchEnabled,
+        longDocument: effectiveMode === 'write' && longDocument,
+        workerMode: workerModeRef.current,
         crawlerUrls,
         requestSelection,
         requestFile,
@@ -2033,6 +2114,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       activeFile,
       includeHistory,
       provider,
+      longDocument,
       runPrompt,
     ]
   );
@@ -2821,6 +2903,22 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <small className="text-slate-400">Default 10 min (600 s). Shared across Vezquill Assist and Paper Review.</small>
           </div>
 
+          <div className="vq-assist-card">
+            <Dropdown
+              label="Research workers"
+              value={workerMode}
+              options={workerConcurrencyOptions}
+              onChange={value => {
+                const next = normalizeWorkerConcurrencyMode(value);
+                setWorkerMode(next);
+                workerModeRef.current = next;
+              }}
+            />
+            <small className="text-slate-400">
+              Controls parallel passage reading when sources exceed model context. Backs off under memory, active chat, or rate pressure without changing your model.
+            </small>
+          </div>
+
           <div className="assist-history-settings-box">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-slate-200 font-semibold">Web research (Crawl4AI)</span>
@@ -3167,6 +3265,50 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </div>
                   )}
 
+                  {(msg.researchSummary || msg.coverage) && (
+                    <details className="assist-research-progress">
+                      <summary>
+                        <span>
+                          Research coverage:{' '}
+                          {msg.coverage
+                            ? `${msg.coverage.coveragePercent}% (${msg.coverage.processedChunks}/${msg.coverage.totalChunks} sections)`
+                            : `${msg.researchSummary?.completedChunks}/${msg.researchSummary?.totalChunks} sections`}
+                          {msg.researchSummary && msg.researchSummary.failedChunks > 0
+                            ? ` · ${msg.researchSummary.failedChunks} failed`
+                            : ''}
+                          {msg.coverage?.partialCoverage ? ' · Partial' : ''}
+                        </span>
+                      </summary>
+                      <div className="assist-research-progress-body">
+                        {msg.researchSummary && (
+                          <p className="assist-research-meta">
+                            Workers: {msg.researchSummary.effectiveConcurrency} ({msg.researchSummary.concurrencyReason})
+                          </p>
+                        )}
+                        {msg.coverage?.partialReasons?.length ? (
+                          <ul className="assist-research-warnings">
+                            {msg.coverage.partialReasons.map((reason, idx) => (
+                              <li key={idx}>{reason}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        {msg.researchSummary?.chunks?.length ? (
+                          <ul className="assist-research-chunks">
+                            {msg.researchSummary.chunks.map(chunk => (
+                              <li key={chunk.chunkId} data-status={chunk.status}>
+                                <span className="assist-chunk-status">{chunk.status}</span>
+                                <span className="assist-chunk-title">
+                                  {chunk.sourceId}: {chunk.sectionTitle}
+                                </span>
+                                {chunk.error && <small>{chunk.error}</small>}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    </details>
+                  )}
+
                   {/* Actions for assistant messages */}
                   {msg.sender === 'assistant' && msg.id !== 'welcome' && (() => {
                     const writeOutputs = msg.mode === 'write' && !msg.error && !msg.stopped
@@ -3272,6 +3414,71 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   <div className="assist-sources-box" aria-label="Retrieved web sources">
                     <span className="assist-sources-label">Retrieved sources ({streaming.sources.length})</span>
                   </div>
+                )}
+                {streaming.researchProgress && (
+                  <details className="assist-research-progress" open>
+                    <summary>
+                      <span>
+                        {streaming.researchProgress.stage}: {streaming.researchProgress.completedChunks}/
+                        {streaming.researchProgress.totalChunks} done · {streaming.researchProgress.pendingChunks} pending
+                        {streaming.researchProgress.failedChunks > 0
+                          ? ` · ${streaming.researchProgress.failedChunks} failed`
+                          : ''}
+                        {` · ${streaming.researchProgress.effectiveConcurrency} worker${streaming.researchProgress.effectiveConcurrency === 1 ? '' : 's'}`}
+                      </span>
+                      <button
+                        type="button"
+                        className="assist-progress-cancel"
+                        onClick={e => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleStop();
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </summary>
+                    <div className="assist-research-progress-body">
+                      <p className="assist-research-meta">
+                        {streaming.researchProgress.concurrencyReason}
+                      </p>
+                      <ul className="assist-research-chunks">
+                        {streaming.researchProgress.chunks.map(chunk => (
+                          <li key={chunk.chunkId} data-status={chunk.status}>
+                            <span className="assist-chunk-status">{chunk.status}</span>
+                            <span className="assist-chunk-title">
+                              {chunk.sourceId}: {chunk.sectionTitle}
+                            </span>
+                            {chunk.error && <small>{chunk.error}</small>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </details>
+                )}
+                {streaming.longProgress && (
+                  <details className="assist-research-progress" open>
+                    <summary>
+                      <span>
+                        Long document ({streaming.longProgress.stage}):{' '}
+                        {streaming.longProgress.completedSections}/{streaming.longProgress.totalSections} sections
+                        {streaming.longProgress.currentSectionTitle
+                          ? ` · ${streaming.longProgress.currentSectionTitle}`
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        className="assist-progress-cancel"
+                        onClick={e => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleStop();
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </summary>
+                  </details>
                 )}
                 {streaming.content &&
                   (streaming.editSource ? (
@@ -3495,6 +3702,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       onChange={checked => setWriteOptions(prev => ({ ...prev, separateBibtex: checked }))}
                     >
                       Separate BibTeX block
+                    </Checkbox>
+                    <Checkbox
+                      checked={longDocument}
+                      onChange={setLongDocument}
+                    >
+                      Long document pipeline (outline + shared citations)
                     </Checkbox>
                   </div>
                 </div>

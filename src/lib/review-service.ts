@@ -4,9 +4,19 @@ import { localAIBase } from './local-ai';
 import { redactAIError, serverFetch } from './ai-providers';
 import { readRequestText } from './request-limits';
 import {
+  calculateContextBudget,
+  DEFAULT_MAX_EXTRACTED_CHARS,
+  extractStructuredDocument,
+  type ExtractedDocument,
+  type ModelContextMetadata,
+  type WorkerConcurrencyMode,
+} from './research-chunker';
+import { runBoundedResearchPipeline } from './research-workers';
+import {
   reviewURL,
   reviewPrompt,
   parseReview,
+  type ReviewCoverageSummary,
   type ReviewSource,
   type ReviewEvidence,
   type ReviewProvider,
@@ -23,7 +33,15 @@ import {
   type ResearchPlan,
 } from './research-planner';
 
-export type ReviewConfig = { provider: ReviewProvider; model: string; apiKey?: string; baseUrl?: string };
+export type ReviewConfig = {
+  provider: ReviewProvider;
+  model: string;
+  apiKey?: string;
+  baseUrl?: string;
+  workerMode?: WorkerConcurrencyMode;
+  simulatedContextTokens?: number;
+  modelMetadata?: ModelContextMetadata;
+};
 export type CrawlerConfig = { endpoint?: string; token?: string };
 export const MAX_CRAWLER_URLS = 20;
 const MAX_SEARCH_REQUEST_BUDGET = 2;
@@ -78,7 +96,7 @@ async function jsonRequest(url: string, body: object | undefined, headers: Recor
     headers: { 'Content-Type': 'application/json', ...headers },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const text = await readRequestText(response, 2 * 1024 * 1024);
+  const text = await readRequestText(response, 6 * 1024 * 1024);
   let data;
   try {
     data = JSON.parse(text);
@@ -307,19 +325,19 @@ async function collectOfficialRestEvidence(
       const rawText =
         typeof mdRes?.markdown === 'string'
           ? mdRes.markdown
+          : typeof mdRes?.markdown?.raw_markdown === 'string' && (!mdRes?.markdown?.fit_markdown || mdRes.markdown.raw_markdown.length > mdRes.markdown.fit_markdown.length)
+          ? mdRes.markdown.raw_markdown
           : typeof mdRes?.fit_markdown === 'string'
           ? mdRes.fit_markdown
           : typeof mdRes?.markdown?.fit_markdown === 'string'
           ? mdRes.markdown.fit_markdown
-          : typeof mdRes?.markdown?.raw_markdown === 'string'
-          ? mdRes.markdown.raw_markdown
           : '';
       const trimmed = rawText.trim();
       if (!trimmed) continue;
       rawCandidates.push({
         url: canon,
         title: typeof mdRes?.metadata?.title === 'string' ? mdRes.metadata.title.slice(0, 200) : canon,
-        text: trimmed.slice(0, 10000),
+        text: trimmed.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
         provider: item.provider,
         isExplicitUrl: item.isExplicitUrl,
         retrievedAt: new Date().toISOString(),
@@ -346,20 +364,47 @@ async function collectOfficialRestEvidence(
   }
 
   const ranked = dedupeAndRankEvidence(rawCandidates, plan, limit);
-  const evidence: ReviewEvidence[] = ranked.accepted.map(item => ({
-    id: item.id,
-    url: item.url,
-    title: item.title,
-    text: item.text,
-    retrievedAt: item.retrievedAt,
-    provider: item.provider,
-    passages: item.passages,
-    relevanceScore: item.relevanceScore,
-    ...(item.authors ? { authors: item.authors } : {}),
-    ...(item.year ? { year: item.year } : {}),
-    ...(item.venue ? { venue: item.venue } : {}),
-    ...(item.doi ? { doi: item.doi } : {}),
-  }));
+  const evidence: ReviewEvidence[] = ranked.accepted.map(item => {
+    const extracted = extractStructuredDocument(
+      {
+        sourceId: item.id,
+        url: item.url,
+        title: item.title,
+        text: item.text,
+        retrievedAt: item.retrievedAt,
+      },
+      { maxExtractedChars: DEFAULT_MAX_EXTRACTED_CHARS }
+    );
+    return {
+      id: item.id,
+      url: item.url,
+      title: item.title,
+      text: extracted.text,
+      retrievedAt: item.retrievedAt,
+      provider: item.provider,
+      passages: item.passages,
+      relevanceScore: item.relevanceScore,
+      originalChars: extracted.originalChars,
+      extractedChars: extracted.extractedChars,
+      truncated: extracted.truncated,
+      coverageRatio: extracted.coverageRatio,
+      partialCoverage: extracted.partialCoverage,
+      ...(extracted.partialReason ? { partialReason: extracted.partialReason } : {}),
+      sections: extracted.sections.map(s => ({
+        id: s.id,
+        title: s.title,
+        level: s.level,
+        startOffset: s.startOffset,
+        endOffset: s.endOffset,
+        lineStart: s.lineStart,
+        lineEnd: s.lineEnd,
+      })),
+      ...(item.authors ? { authors: item.authors } : {}),
+      ...(item.year ? { year: item.year } : {}),
+      ...(item.venue ? { venue: item.venue } : {}),
+      ...(item.doi ? { doi: item.doi } : {}),
+    };
+  });
 
   const partial =
     evidence.length > 0 &&
@@ -481,7 +526,7 @@ export async function collectCrawlerEvidenceDetailed(
       return [{
         url: valid,
         title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid,
-        text: entry.text.slice(0, 10000),
+        text: entry.text.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
         provider: typeof entry.provider === 'string' ? entry.provider : 'explicit-url',
         retrievedAt: typeof entry.retrievedAt === 'string' ? entry.retrievedAt.slice(0, 80) : undefined,
         passages: Array.isArray(entry.passages) ? entry.passages.filter((p): p is string => typeof p === 'string').slice(0, 3) : undefined,
@@ -638,7 +683,7 @@ export async function collectCrawlerEvidenceDetailed(
       collectedCandidates.push({
         url: valid,
         title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : valid,
-        text: entry.text.slice(0, 10000),
+        text: entry.text.slice(0, DEFAULT_MAX_EXTRACTED_CHARS),
         provider: prov,
         isExplicitUrl: isExplicit,
         retrievedAt: typeof entry.retrievedAt === 'string' ? entry.retrievedAt.slice(0, 80) : undefined,
@@ -668,20 +713,47 @@ export async function collectCrawlerEvidenceDetailed(
 
   const ranked = dedupeAndRankEvidence(collectedCandidates, plan, dedupedExplicit.length ? MAX_CRAWLER_URLS : limit);
   const totalRejected = ranked.rejectedCount + bridgeRejectedCount;
-  const evidence: ReviewEvidence[] = ranked.accepted.map(item => ({
-    id: item.id,
-    url: item.url,
-    title: item.title,
-    text: item.text,
-    retrievedAt: item.retrievedAt,
-    provider: item.provider,
-    passages: item.passages,
-    relevanceScore: item.relevanceScore,
-    ...(item.authors ? { authors: item.authors } : {}),
-    ...(item.year ? { year: item.year } : {}),
-    ...(item.venue ? { venue: item.venue } : {}),
-    ...(item.doi ? { doi: item.doi } : {}),
-  }));
+  const evidence: ReviewEvidence[] = ranked.accepted.map(item => {
+    const extracted = extractStructuredDocument(
+      {
+        sourceId: item.id,
+        url: item.url,
+        title: item.title,
+        text: item.text,
+        retrievedAt: item.retrievedAt,
+      },
+      { maxExtractedChars: DEFAULT_MAX_EXTRACTED_CHARS }
+    );
+    return {
+      id: item.id,
+      url: item.url,
+      title: item.title,
+      text: extracted.text,
+      retrievedAt: item.retrievedAt,
+      provider: item.provider,
+      passages: item.passages,
+      relevanceScore: item.relevanceScore,
+      originalChars: extracted.originalChars,
+      extractedChars: extracted.extractedChars,
+      truncated: extracted.truncated,
+      coverageRatio: extracted.coverageRatio,
+      partialCoverage: extracted.partialCoverage,
+      ...(extracted.partialReason ? { partialReason: extracted.partialReason } : {}),
+      sections: extracted.sections.map(s => ({
+        id: s.id,
+        title: s.title,
+        level: s.level,
+        startOffset: s.startOffset,
+        endOffset: s.endOffset,
+        lineStart: s.lineStart,
+        lineEnd: s.lineEnd,
+      })),
+      ...(item.authors ? { authors: item.authors } : {}),
+      ...(item.year ? { year: item.year } : {}),
+      ...(item.venue ? { venue: item.venue } : {}),
+      ...(item.doi ? { doi: item.doi } : {}),
+    };
+  });
 
   const partial =
     evidence.length > 0 &&
@@ -736,6 +808,62 @@ export async function collectCrawlerEvidence(
   return evidence;
 }
 
+async function callReviewModel(
+  config: ReviewConfig,
+  systemPrompt: string,
+  userPrompt: string,
+  signal: AbortSignal
+): Promise<string> {
+  const key = config.apiKey?.trim() || '';
+  const combinedPrompt = systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt;
+  if (config.provider === 'gemini') {
+    const result = await jsonRequest(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
+      { contents: [{ role: 'user', parts: [{ text: combinedPrompt }] }], generationConfig: { maxOutputTokens: 6000 } },
+      { 'x-goog-api-key': key },
+      signal
+    );
+    return result.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '';
+  }
+  if (config.provider === 'openai') {
+    const result = await jsonRequest(
+      'https://api.openai.com/v1/responses',
+      { model: config.model, input: combinedPrompt, store: false, max_output_tokens: 6000 },
+      { Authorization: `Bearer ${key}` },
+      signal
+    );
+    let out = '';
+    for (const item of result.output || []) {
+      for (const part of item.content || []) {
+        if (part.type === 'output_text') out += part.text || '';
+      }
+    }
+    return out;
+  }
+  if (config.provider === 'claude') {
+    const result = await jsonRequest(
+      'https://api.anthropic.com/v1/messages',
+      { model: config.model, max_tokens: 6000, messages: [{ role: 'user', content: combinedPrompt }] },
+      { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      signal
+    );
+    return (result.content || []).filter((p: { type?: string }) => p.type === 'text').map((p: { text?: string }) => p.text || '').join('');
+  }
+  const provider = config.provider as 'lmstudio' | 'ollama';
+  const base = localAIBase(provider, config.baseUrl);
+  const result = await jsonRequest(
+    base + (provider === 'ollama' ? '/api/chat' : '/chat/completions'),
+    {
+      model: config.model,
+      messages: systemPrompt ? [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }] : [{ role: 'user', content: userPrompt }],
+      ...(provider === 'ollama' ? { stream: false, options: { temperature: 0.2 } } : { temperature: 0.2, max_tokens: 6000 }),
+    },
+    {},
+    signal
+  );
+  return provider === 'ollama' ? result.message?.content || '' : result.choices?.[0]?.message?.content || '';
+}
+
 export async function runReview(
   config: ReviewConfig,
   sources: ReviewSource[],
@@ -786,7 +914,80 @@ export async function runReview(
     };
   }
 
-  const prompt = reviewPrompt(sources, evidence, web);
+  let coverageSummary: ReviewCoverageSummary | undefined;
+  let promptEvidence = evidence;
+
+  if (evidence.length > 0) {
+    const sourcesChars = sources.reduce((sum, s) => sum + s.text.length, 0);
+    const evidenceChars = evidence.reduce((sum, e) => sum + (e.text?.length || 0), 0);
+    const budget = calculateContextBudget({
+      provider: config.provider,
+      model: config.model,
+      modelMetadata: config.modelMetadata,
+      questionText: searchQuery || extractSourceTopicHint(sources.map(s => s.text).join('\n')),
+      historyChars: sourcesChars,
+      simulatedContextTokens: config.simulatedContextTokens,
+    });
+    const hasTruncatedSource = evidence.some(e => e.partialCoverage);
+    if (!budget.fitsWithoutChunking(evidenceChars)) {
+      const docs: ExtractedDocument[] = evidence.map(e =>
+        extractStructuredDocument({
+          sourceId: e.id,
+          url: e.url,
+          title: e.title,
+          text: e.text || '',
+          retrievedAt: e.retrievedAt,
+          originalLength: e.originalChars,
+          truncated: e.truncated,
+        })
+      );
+      const reviewQuestion = searchQuery?.trim() || `Verify claims and citations for: ${extractSourceTopicHint(sources.map(s => s.text).join('\n'))}`;
+      const res = await runBoundedResearchPipeline({
+        question: reviewQuestion,
+        documents: docs,
+        provider: config.provider,
+        model: config.model,
+        modelMetadata: config.modelMetadata,
+        mode: config.workerMode ?? 'auto',
+        simulatedContextTokens: config.simulatedContextTokens,
+        historyChars: sourcesChars,
+        signal,
+        callModel: req => callReviewModel(config, req.systemPrompt, req.userPrompt, req.signal),
+      });
+      coverageSummary = {
+        coveragePercent: res.coverage.coveragePercent,
+        partialCoverage: res.coverage.partialCoverage,
+        partialReasons: res.coverage.partialReasons,
+        processedChunks: res.coverage.processedChunks,
+        totalChunks: res.coverage.totalChunks,
+        failedChunks: res.coverage.failedChunks,
+        skippedChunks: res.coverage.skippedChunks,
+      };
+      const bySource = new Map<string, string[]>();
+      for (const f of res.findings) {
+        const list = bySource.get(f.sourceId) || [];
+        list.push(`${f.claim}${f.evidenceQuote ? ` ("${f.evidenceQuote}")` : ''}`);
+        bySource.set(f.sourceId, list);
+      }
+      promptEvidence = evidence.map(item => ({
+        ...item,
+        text: bySource.get(item.id)?.join('\n') || res.answer.slice(0, 2000),
+      }));
+    } else if (hasTruncatedSource) {
+      const partialReasons = evidence.filter(e => e.partialReason).map(e => `${e.id}: ${e.partialReason}`);
+      coverageSummary = {
+        coveragePercent: Math.round((evidence.reduce((s, e) => s + (e.coverageRatio ?? 1), 0) / evidence.length) * 100),
+        partialCoverage: true,
+        partialReasons,
+        processedChunks: evidence.length,
+        totalChunks: evidence.length,
+        failedChunks: 0,
+        skippedChunks: 0,
+      };
+    }
+  }
+
+  const prompt = reviewPrompt(sources, promptEvidence, web);
   const key = config.apiKey?.trim() || '';
   let text = '';
   const nativeQueries: string[] = [];
@@ -927,7 +1128,7 @@ export async function runReview(
     };
   }
 
-  const report = parseReview(text, sources, evidence, config.provider, used);
+  const report = parseReview(text, sources, evidence, config.provider, used, coverageSummary);
   const bibtex = report.evidence.length ? buildReviewedBibtex(report.evidence) : undefined;
   return {
     ...report,

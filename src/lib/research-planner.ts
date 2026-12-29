@@ -798,7 +798,7 @@ export function dedupeAndRankEvidence(
       url: canonicalUrl,
       canonicalUrl,
       title: (candidate.title || canonicalUrl).slice(0, 200),
-      text: text.slice(0, 10000),
+      text: text.slice(0, 250000),
       provider: candidate.provider || (candidate.isExplicitUrl ? 'explicit-url' : 'crawl4ai'),
       retrievedAt: candidate.retrievedAt || new Date().toISOString(),
       passages: candidate.passages?.length ? candidate.passages.slice(0, 3) : evaluation.passages,

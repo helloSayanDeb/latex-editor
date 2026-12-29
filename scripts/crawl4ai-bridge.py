@@ -25,6 +25,103 @@ from urllib.parse import parse_qsl, parse_qs, quote_plus, unquote, urlencode, ur
 MAX_URLS = 20
 DEFAULT_SEARCH_LIMIT = 6
 MAX_SEARCH_CANDIDATES = 12
+MAX_SOURCE_CHARS = 250_000
+
+_BOILERPLATE_EXACT_RE = re.compile(
+    r'^(?:skip to (?:main )?content|toggle navigation|menu|home|about|contact|privacy policy|terms of (?:use|service)|cookie policy|accept cookies|all rights reserved|back to top|table of contents|share this|print|sign in|log in|register|subscribe|advertisement)$',
+    re.I,
+)
+_PROTECTED_LINE_RE = re.compile(
+    r'^(?:#{1,6}\s+|\\(?:part|chapter|(?:sub){0,2}section)\*?(?:\[[^\]]*\])?\{)|(?:\$\$|\\\[|\\\]|\\begin\{(?:equation|align|gather|multline|table|tabular|longtable)\*?\}|^\|[^\n]+\|$)'
+)
+_NAV_LINK_RE = re.compile(r'^(?:[-*•]\s*)?\[[^\]]{1,28}\]\([^)]+\)\s*$')
+_HEADING_RE = re.compile(r'^(#{1,6})\s+(.+?)\s*#*$')
+
+
+def clean_and_index_markdown(raw_text, max_chars=MAX_SOURCE_CHARS):
+    normalized = str(raw_text or '').replace('\r\n', '\n').replace('\r', '\n')
+    original_length = len(normalized)
+    lines = normalized.split('\n')
+
+    freq = {}
+    for line in lines:
+        trimmed = line.strip()
+        key = trimmed.lower()
+        if key and len(key) <= 120 and not _PROTECTED_LINE_RE.search(trimmed):
+            freq[key] = freq.get(key, 0) + 1
+
+    kept = []
+    in_fence = False
+    in_math_or_table = False
+    removed_boilerplate = 0
+    total_lines = len(lines)
+    for idx, line in enumerate(lines):
+        trimmed = line.strip()
+        if trimmed.startswith('```'):
+            in_fence = not in_fence
+            kept.append(line)
+            continue
+        if in_fence:
+            kept.append(line)
+            continue
+        if re.match(r'^\\begin\{(?:equation|align|gather|multline|table|tabular|longtable)\*?\}', trimmed) or trimmed in ('$$', '\\['):
+            in_math_or_table = True
+        if in_math_or_table:
+            kept.append(line)
+            if re.search(r'\\end\{(?:equation|align|gather|multline|table|tabular|longtable)\*?\}', trimmed) or (trimmed == '$$' and len(kept) > 1) or trimmed == '\\]':
+                in_math_or_table = False
+            continue
+
+        key = trimmed.lower()
+        count = freq.get(key, 0) if key else 0
+        is_nav = (
+            bool(trimmed)
+            and len(trimmed) <= 140
+            and not _PROTECTED_LINE_RE.search(trimmed)
+            and (
+                bool(_BOILERPLATE_EXACT_RE.match(trimmed))
+                or (bool(_NAV_LINK_RE.match(trimmed)) and (count >= 2 or idx < 12 or idx > total_lines - 12))
+                or (count >= 3 and len(trimmed) <= 80 and not trimmed.endswith(('.', '!', '?')))
+            )
+        )
+        if is_nav:
+            removed_boilerplate += 1
+            continue
+        kept.append(line)
+
+    cleaned = re.sub(r'\n{4,}', '\n\n\n', '\n'.join(kept)).strip()
+    truncated = len(cleaned) > max_chars
+    bounded = cleaned[:max_chars] if truncated else cleaned
+
+    sections = []
+    offset = 0
+    in_sec_fence = False
+    for line_no, line in enumerate(bounded.split('\n'), start=1):
+        stripped = line.strip()
+        if stripped.startswith('```'):
+            in_sec_fence = not in_sec_fence
+        elif not in_sec_fence:
+            m = _HEADING_RE.match(stripped)
+            if m:
+                sections.append({
+                    'title': m.group(2).strip()[:160],
+                    'level': len(m.group(1)),
+                    'startOffset': offset,
+                    'lineStart': line_no,
+                })
+        offset += len(line) + 1
+
+    extracted_length = len(bounded)
+    coverage_ratio = round(min(1.0, extracted_length / max(1, original_length)), 4)
+    return {
+        'text': bounded,
+        'originalLength': original_length,
+        'extractedLength': extracted_length,
+        'truncated': truncated,
+        'coverageRatio': coverage_ratio,
+        'removedBoilerplateLines': removed_boilerplate,
+        'sections': sections,
+    }
 MAX_QUERIES = 4
 
 TRACKING_PARAMS = {
@@ -474,10 +571,18 @@ async def collect(urls, best_effort=False, provider_map=None):
                 if best_effort and re.match(r'^\s*(client challenge|just a moment\.{0,3}|attention required|access denied)\s*$', title, re.I):
                     continue
                 provider = (provider_map or {}).get(url) or (provider_map or {}).get(final_canon) or 'crawl4ai'
+                indexed = clean_and_index_markdown(text, max_chars=MAX_SOURCE_CHARS)
+                if not indexed['text'].strip():
+                    raise ValueError('Source contained no extractable text')
                 sources.append({
                     'url': final_canon,
                     'title': title,
-                    'text': text[:10000],
+                    'text': indexed['text'],
+                    'originalLength': indexed['originalLength'],
+                    'extractedLength': indexed['extractedLength'],
+                    'truncated': indexed['truncated'],
+                    'coverageRatio': indexed['coverageRatio'],
+                    'sections': indexed['sections'],
                     'provider': provider,
                     'retrievedAt': datetime.now(timezone.utc).isoformat(),
                 })

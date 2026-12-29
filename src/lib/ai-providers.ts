@@ -5,6 +5,20 @@ import { boundedHistory, contextualPrompt, type AIChatTurn, type AIContext } fro
 import { localAIBase } from './local-ai';
 import { validateAIImages, type AIImage } from './ai-images';
 import { isBlockedPrivateHost, safeExternalUrl } from './security';
+import {
+  calculateContextBudget,
+  extractStructuredDocument,
+  type CoverageReport,
+  type ExtractedDocument,
+  type ModelContextMetadata,
+  type WorkerConcurrencyMode,
+} from './research-chunker';
+import {
+  runBoundedResearchPipeline,
+  type CloudBudget,
+  type ResearchProgressSnapshot,
+} from './research-workers';
+import { generateLongDocument, type LongWritingProgress } from './long-writing';
 
 export function validateCloudBaseUrl(input: string | undefined, fallback: string): string {
   const candidate = input?.trim();
@@ -59,6 +73,11 @@ export interface AIConfig {
   temperature?: number;
   timeoutSeconds?: number;
   webResearch?: AIWebResearchConfig;
+  workerMode?: WorkerConcurrencyMode;
+  longDocument?: boolean;
+  modelMetadata?: ModelContextMetadata;
+  simulatedContextTokens?: number;
+  cloudBudget?: CloudBudget;
 }
 
 export type AIStreamStage = 'connecting' | 'reasoning' | 'generating';
@@ -68,6 +87,9 @@ export type AIStreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'sources'; sources: AIWebSource[] }
   | AIResearchStatusEvent
+  | { type: 'research_progress'; progress: ResearchProgressSnapshot }
+  | { type: 'coverage'; coverage: CoverageReport }
+  | { type: 'long_progress'; progress: LongWritingProgress }
   | { type: 'done'; text: string; reasoning?: string }
   | { type: 'error'; message: string };
 
@@ -290,7 +312,14 @@ export async function sendAIPrompt(
     const response = await fetch('/api/ai/local', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        config: { provider: config.provider, baseUrl: config.baseUrl, model: config.model, timeoutSeconds },
+        config: {
+          provider: config.provider,
+          baseUrl: config.baseUrl,
+          model: config.model,
+          timeoutSeconds,
+          ...(config.workerMode ? { workerMode: config.workerMode } : {}),
+          ...(config.longDocument ? { longDocument: true } : {}),
+        },
         prompt,
         context,
         history: boundedHistory(history),
@@ -317,6 +346,92 @@ export async function sendAIPrompt(
   throw new Error(`Unsupported AI provider: ${config.provider}`);
 }
 
+export async function directProviderCall(
+  config: AIConfig,
+  systemPrompt: string,
+  userPrompt: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const combined: AIChatTurn[] = [{ role: 'user', content: systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt }];
+  if (config.provider === 'gemini') return sendGemini(config, combined, signal);
+  if (config.provider === 'openai') {
+    const apiKey = config.apiKey?.trim();
+    if (!apiKey) throw new Error('OpenAI API key is required');
+    const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
+    const model = config.model || 'gpt-4o-mini';
+    const res = await serverFetch(`${baseUrl}/chat/completions`, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+          { role: 'user', content: userPrompt },
+        ],
+        ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`OpenAI API error (${res.status}): ${redactAIError(errText, [apiKey])}`);
+    }
+    const data = await res.json();
+    const message = data?.choices?.[0]?.message;
+    if (!message?.content) throw new Error(message?.refusal || 'OpenAI returned no text.');
+    return message.content;
+  }
+  if (config.provider === 'ollama') {
+    const baseUrl = localAIBase('ollama', config.baseUrl);
+    const model = config.model?.trim();
+    if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
+    const res = await serverFetch(`${baseUrl}/api/chat`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [
+          ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+          { role: 'user', content: userPrompt },
+        ],
+        stream: false,
+      }),
+    });
+    if (!res.ok) throw new Error(`Ollama connection error (${res.status}): ${await res.text()}`);
+    const data = await res.json();
+    if (!data?.message?.content) throw new Error(data?.error || 'Ollama returned no response text.');
+    return data.message.content;
+  }
+  if (config.provider === 'lmstudio') {
+    const baseUrl = localAIBase('lmstudio', config.baseUrl);
+    const model = config.model?.trim();
+    if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
+    const res = await serverFetch(`${baseUrl}/chat/completions`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [
+          ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: config.temperature ?? 0.3,
+      }),
+    });
+    if (!res.ok) throw new Error(`LM Studio error (${res.status}): ${await res.text()}`);
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (!text) throw new Error('LM Studio returned no response text.');
+    return text;
+  }
+  throw new Error(`Unsupported AI provider: ${config.provider}`);
+}
+
 export async function streamAIPrompt(
   config: AIConfig,
   prompt: string,
@@ -336,7 +451,14 @@ export async function streamAIPrompt(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
       body: JSON.stringify({
-        config: { provider: config.provider, baseUrl: config.baseUrl, model: config.model, timeoutSeconds },
+        config: {
+          provider: config.provider,
+          baseUrl: config.baseUrl,
+          model: config.model,
+          timeoutSeconds,
+          ...(config.workerMode ? { workerMode: config.workerMode } : {}),
+          ...(config.longDocument ? { longDocument: true } : {}),
+        },
         prompt,
         context,
         history: boundedHistory(history),
@@ -392,7 +514,127 @@ export async function streamAIPrompt(
     return result.text;
   }
 
-  const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualPrompt(prompt, context), ...(images.length ? { images } : {}) }];
+  // Long writing multi-section pipeline (outline -> sections with shared citation registry -> reconcile -> validate).
+  if (config.longDocument && context?.mode !== 'edit') {
+    const extractedSources: ExtractedDocument[] = (context?.webEvidence || [])
+      .filter(item => typeof item.text === 'string' && item.text.trim())
+      .map(item =>
+        extractStructuredDocument({
+          sourceId: item.id,
+          url: item.url,
+          title: item.title,
+          text: item.text || '',
+          retrievedAt: item.retrievedAt,
+          originalLength: item.originalChars,
+          truncated: item.truncated,
+        })
+      );
+    const docResult = await generateLongDocument({
+      topic: prompt,
+      sources: extractedSources,
+      signal: signal ?? new AbortController().signal,
+      callModel: req => directProviderCall(config, req.systemPrompt, req.userPrompt, req.signal),
+      onProgress: progress => onEvent?.({ type: 'long_progress', progress }),
+    });
+    const validationNote = docResult.validation.valid
+      ? `Validated assembled LaTeX (${docResult.sections.length} sections, ${docResult.validation.citedKeys.length} cited keys).`
+      : `LaTeX validation warnings/errors (${docResult.validation.errors.length} errors, ${docResult.validation.warnings.length} warnings): ${docResult.validation.errors.map(e => e.message).join('; ')}`;
+    const rendered = [
+      `Outline (${docResult.sections.length} sections): ${docResult.sections.map(s => s.title).join(' -> ')}`,
+      '',
+      '```latex',
+      docResult.latex,
+      '```',
+      ...(docResult.bibtex ? ['', '```bibtex', docResult.bibtex, '```'] : []),
+      '',
+      validationNote,
+    ].join('\n');
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text: rendered });
+    onEvent?.({ type: 'done', text: rendered });
+    return rendered;
+  }
+
+  // Bounded parallel research when web evidence or large attached source exceeds usable context budget.
+  const boundedHist = boundedHistory(history);
+  const historyChars = boundedHist.reduce((sum, t) => sum + t.content.length, 0);
+  const attachedSource = context?.selectedText || context?.fullDocument || '';
+  const evidenceDocs: ExtractedDocument[] = (context?.webEvidence || [])
+    .filter(item => typeof item.text === 'string' && item.text.trim())
+    .map(item =>
+      extractStructuredDocument({
+        sourceId: item.id,
+        url: item.url,
+        title: item.title,
+        text: item.text || '',
+        retrievedAt: item.retrievedAt,
+        originalLength: item.originalChars,
+        truncated: item.truncated,
+      })
+    );
+  const sourceDocs: ExtractedDocument[] = evidenceDocs.length
+    ? evidenceDocs
+    : attachedSource
+    ? [
+        extractStructuredDocument(
+          {
+            sourceId: 'DOC1',
+            title: context?.activeFile || 'Active document',
+            text: attachedSource,
+          },
+          { stripBoilerplate: false }
+        ),
+      ]
+    : [];
+
+  if (context?.mode !== 'edit' && images.length === 0 && sourceDocs.length > 0) {
+    const budget = calculateContextBudget({
+      provider: config.provider,
+      model: config.model,
+      modelMetadata: config.modelMetadata,
+      instructionsText: ACADEMIC_SYSTEM_PROMPT,
+      questionText: prompt,
+      historyChars,
+      simulatedContextTokens: config.simulatedContextTokens,
+    });
+    const totalInputChars = sourceDocs.reduce((sum, d) => sum + d.text.length, 0);
+    if (!budget.fitsWithoutChunking(totalInputChars)) {
+      const pipelineResult = await runBoundedResearchPipeline({
+        question: prompt,
+        documents: sourceDocs,
+        provider: config.provider,
+        model: config.model,
+        modelMetadata: config.modelMetadata,
+        mode: config.workerMode ?? 'auto',
+        simulatedContextTokens: config.simulatedContextTokens,
+        historyChars,
+        cloudBudget: config.cloudBudget,
+        signal,
+        onProgress: progress => onEvent?.({ type: 'research_progress', progress }),
+        callModel: req => directProviderCall(config, req.systemPrompt, req.userPrompt, req.signal),
+      });
+      onEvent?.({ type: 'coverage', coverage: pipelineResult.coverage });
+      onEvent?.({ type: 'status', stage: 'generating' });
+      onEvent?.({ type: 'delta', text: pipelineResult.answer });
+      onEvent?.({ type: 'done', text: pipelineResult.answer });
+      return pipelineResult.answer;
+    }
+  }
+
+  const budgetForPacking = calculateContextBudget({
+    provider: config.provider,
+    model: config.model,
+    modelMetadata: config.modelMetadata,
+    instructionsText: ACADEMIC_SYSTEM_PROMPT,
+    questionText: prompt,
+    historyChars,
+    simulatedContextTokens: config.simulatedContextTokens,
+  });
+  const packedContext: AIContext | undefined = context
+    ? { ...context, maxContextChars: budgetForPacking.usableInputChars }
+    : undefined;
+
+  const turns: AIChatTurn[] = [...boundedHist, { role: 'user', content: contextualPrompt(prompt, packedContext), ...(images.length ? { images } : {}) }];
   if (config.provider === 'gemini') return streamGemini(config, turns, onEvent, signal, externalSignal);
   if (config.provider === 'openai') return streamOpenAI(config, turns, onEvent, signal, externalSignal);
   if (config.provider === 'ollama') return streamOllama(config, turns, onEvent, signal, externalSignal);
@@ -447,7 +689,7 @@ async function readLocalSSEStream(
     } else if (event.type === 'sources') {
       const sources = normalizeWebSources(event.sources);
       if (sources.length) onEvent?.({ type: 'sources', sources });
-    } else if (event.type === 'research_status') {
+    } else if (event.type === 'research_status' || event.type === 'research_progress' || event.type === 'coverage' || event.type === 'long_progress') {
       onEvent?.(event);
     } else if (event.type === 'delta') {
       fullText += event.text;

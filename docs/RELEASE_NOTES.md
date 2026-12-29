@@ -1,10 +1,14 @@
-Vezquill 2.0.11 Build 10 replaces raw prompt search truncation with a relevance-filtered query planner, canonical URL deduplication, citation auditing, reviewed BibTeX validation, and distinct external-search status feedback.
+Vezquill 2.0.11 Build 11 adds bounded full-content reading (up to 250,000 characters), model-aware context budgeting, an adaptive parallel research worker queue, expandable progress/cancellation controls, and a multi-section long-document writing pipeline.
 
-## What's new in Build 10
+## What's new in Build 11
 
-- **Query planner & relevance filtering:** Extracts topic, entities, date range, and intent while removing writing directions and preserving explicit user searches. Prefers primary/official sites for biography/company/software queries, reserves academic discovery for academic topics, deduplicates canonical URLs, rejects unrelated results (including surname-only traps), and stops substituting unrelated arXiv/Crossref records on failure.
-- **Citation integrity & BibTeX:** Tracks source IDs, provider, retrieval time, and supporting passages. Separates retrieved from cited sources, flags invalid IDs/unverified URLs/unsupported claims, indicates insufficient evidence, and builds/validates reviewed BibTeX entries.
-- **Explicit external-search feedback:** Distinguishes unreachable bridge, search failure, empty results, rejected irrelevant results, and partial coverage without storing secrets in diagnostics, and labels external web search clearly even during local model inference.
+- **Bounded extraction & context budgets:** Removes 10K/4.5K cuts, strips boilerplate while preserving formulas/tables/source offsets, indexes sections, reports partial coverage honestly, and adapts chunking to loaded model context (skipping chunking when complete input fits).
+- **Adaptive worker queue & progress UI:** Supports **Auto**, **Sequential (1)**, **Balanced (up to 3)**, and **Maximum (up to 4)** with pressure backoff, cloud budgets, recursive merging, cancellation of active and queued work, expandable progress/failure summaries, and zero intermediate clutter in chat history.
+- **Long-document writing pipeline:** Builds an outline, drafts sections against a shared citation registry, reconciles duplicate citations, and validates assembled LaTeX before preview.
+
+## Highlights from Builds 1–10
+
+- **Build 10:** Query planner, canonical URL deduplication, entity/domain relevance filtering, citation audit, reviewed BibTeX, distinct external-search status feedback, and explicit external-search labeling on local models.
 
 ## Highlights from Builds 1–9
 

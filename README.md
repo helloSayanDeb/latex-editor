@@ -36,11 +36,15 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 10)
+## What's new in 2.0.11 (Build 11)
 
-- **Query planner & search relevance.** Replaces raw prompt truncation with `src/lib/research-planner.ts`, stripping writing directions, extracting topic/entities/date range/intent, preserving explicit user queries, preferring official/primary sources for biography/company/software queries, and never leaking full manuscripts or private history into search terms. Deduplicates canonical URLs, rejects unrelated medical/ceramics/writing-guide records (including surname-only traps), and avoids silently substituting unrelated arXiv/Crossref results when discovery fails.
-- **Citation integrity & reviewed BibTeX.** Tracks stable source IDs, providers, retrieval times, and supporting passages; distinguishes retrieved vs cited IDs; flags fabricated IDs, unverified URLs, and unsupported claims; validates BibTeX fields; and marks insufficient evidence instead of inventing references.
-- **Clear external-search feedback.** Reports distinct states (`bridge-unreachable`, `search-failed`, `empty-results`, `rejected-irrelevant`, `partial-coverage`) with secret redaction, and explicitly marks web search as external even when inference runs locally.
+- **Full-content reading & context budgets.** Replaces the 10,000-char extraction and 4,500-char prompt cuts with bounded extraction (up to 250,000 chars), repeated navigation stripping, formula/table preservation, section offset indexing, and explicit partial-coverage reporting. Estimates usable context from loaded model metadata (reserving instructions, question, history, output, and safety margin) and skips chunking whenever full input fits.
+- **Adaptive parallel research queue.** Adds **Auto**, **Sequential (1)**, **Balanced (up to 3)**, and **Maximum (up to 4)** worker modes via a shared bounded queue separate from user-job guards, honoring runtime capacity, memory, active chats, cloud budgets, and pressure backoff. Sends structured passage findings with source IDs, recursively merges safely, keeps intermediate notes out of chat history, and shows expandable progress with **Cancel**.
+- **Long-document writing pipeline.** Adds **Long document pipeline (outline + shared citations)** inside collapsible Write options to generate outlines, draft sections with a shared citation registry, reconcile duplicates, and validate assembled LaTeX before preview.
+
+## Highlights from 2.0.11 (Builds 1–10)
+
+- **Build 10:** Query planner (`src/lib/research-planner.ts`), canonical URL deduplication, entity/domain relevance filtering (stopping unrelated arXiv/Crossref substitutions), citation auditing, reviewed BibTeX generation/validation, distinct external-search status feedback, and explicit external-search labeling during local inference.
 
 ## Highlights from 2.0.11 (Builds 1–9)
 

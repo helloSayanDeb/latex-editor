@@ -25,13 +25,40 @@ async function modelJSON(url: string, signal: AbortSignal, body?: object) {
   return response.json();
 }
 
+function positiveContextInt(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 512 && value <= 2_000_000) {
+    return Math.round(value);
+  }
+  return undefined;
+}
+
+function parseOllamaContextLength(data: Record<string, unknown>): number | undefined {
+  if (typeof data.parameters === 'string') {
+    const match = data.parameters.match(/\bnum_ctx\s+(\d+)/i);
+    if (match) {
+      const parsed = positiveContextInt(Number(match[1]));
+      if (parsed) return parsed;
+    }
+  }
+  const info = data.model_info;
+  if (info && typeof info === 'object' && !Array.isArray(info)) {
+    for (const [key, val] of Object.entries(info as Record<string, unknown>)) {
+      if (key.endsWith('.context_length') || key === 'context_length') {
+        const parsed = positiveContextInt(val);
+        if (parsed) return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
 export async function localModelDetails(provider: LocalProvider, input?: string, client?: AbortSignal): Promise<AIModel[]> {
   const base = localAIBase(provider, input);
   const deadline = AbortSignal.timeout(8000);
   const signal = client ? AbortSignal.any([client, deadline]) : deadline;
   try {
     if (provider === 'lmstudio') {
-      // Native API reports downloaded models, loaded instance IDs and authoritative vision flags.
+      // Native API reports downloaded models, loaded instance IDs and authoritative vision/context flags.
       const root = new URL(base);
       if (root.pathname === '/v1') {
         for (const endpoint of ['/api/v1/models', '/api/v0/models']) {
@@ -41,9 +68,36 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
             if (!Array.isArray(items) || (items.length && !items.some(item => typeof item.type === 'string'))) continue;
             return items.filter(item => ['llm', 'vlm'].includes(item.type)).flatMap(item => {
               const vision: VisionSupport = typeof item.capabilities?.vision === 'boolean' ? item.capabilities.vision ? 'vision' : 'text' : item.type === 'vlm' ? 'vision' : 'unknown';
-              const instances = Array.isArray(item.loaded_instances) ? item.loaded_instances.filter((instance: { id?: unknown }) => typeof instance.id === 'string').map((instance: { id: string }) => instance.id) : [];
-              const ids = instances.length ? instances : [item.key || item.id];
-              return ids.filter((id: unknown) => typeof id === 'string').map((id: string) => ({ id, key:item.key, label: item.display_name || id, vision, loaded: Boolean(instances.length || item.state === 'loaded') }));
+              const loadedInstances = Array.isArray(item.loaded_instances)
+                ? item.loaded_instances.filter((instance: { id?: unknown }) => typeof instance.id === 'string')
+                : [];
+              const modelContextLength =
+                positiveContextInt(item.max_context_length) ||
+                positiveContextInt(item.context_length) ||
+                positiveContextInt(item.loaded_context_length);
+              if (loadedInstances.length) {
+                return loadedInstances.map((instance: { id: string; config?: { context_length?: unknown } }) => ({
+                  id: instance.id,
+                  key: item.key,
+                  label: item.display_name || instance.id,
+                  vision,
+                  loaded: true,
+                  ...(positiveContextInt(instance.config?.context_length) || modelContextLength
+                    ? { contextLength: positiveContextInt(instance.config?.context_length) || modelContextLength }
+                    : {}),
+                }));
+              }
+              const fallbackId = item.key || item.id;
+              return typeof fallbackId === 'string'
+                ? [{
+                    id: fallbackId,
+                    key: item.key,
+                    label: item.display_name || fallbackId,
+                    vision,
+                    loaded: item.state === 'loaded',
+                    ...(modelContextLength ? { contextLength: modelContextLength } : {}),
+                  }]
+                : [];
             }).slice(0, 64);
           } catch (error) {
             signal.throwIfAborted();
@@ -59,9 +113,16 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
     if (provider === 'lmstudio') return ids.map(id => ({ id, label: id, vision: 'unknown' }));
     const result: AIModel[] = [];
     const metadata = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
-    const running = modelJSON(base + '/api/ps', metadata).then(data =>
-      Array.isArray(data.models) ? new Set<string>(data.models.map((m:{name?:string;model?:string})=>m.name || m.model)) : undefined
-    ).catch(()=>undefined);
+    const running = modelJSON(base + '/api/ps', metadata).then(data => {
+      const map = new Map<string, number | undefined>();
+      if (Array.isArray(data.models)) {
+        for (const m of data.models as Array<{ name?: string; model?: string; context_length?: unknown }>) {
+          const name = m.name || m.model;
+          if (typeof name === 'string') map.set(name, positiveContextInt(m.context_length));
+        }
+      }
+      return map;
+    }).catch(() => undefined);
     // Bound concurrency while asking Ollama for each downloaded model's actual capabilities.
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, ids.length) }, async () => {
@@ -69,16 +130,26 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
         const index = cursor++;
         const id = ids[index];
         let vision: VisionSupport = 'unknown';
+        let contextLength: number | undefined;
         try {
           const data = await modelJSON(`${base}/api/show`, metadata, { model: id });
           if (Array.isArray(data.capabilities)) vision = data.capabilities.includes('vision') ? 'vision' : 'text';
+          contextLength = parseOllamaContextLength(data as Record<string, unknown>);
         } catch { /* Keep text chat available when older servers omit metadata. */ }
-        result[index] = { id, label: id, vision };
+        result[index] = { id, label: id, vision, ...(contextLength ? { contextLength } : {}) };
       }
     }));
     const active = await running;
     client?.throwIfAborted();
-    return result.map(item=>({...item,loaded:active?.has(item.id)}));
+    return result.map(item => {
+      const runningCtx = active?.get(item.id);
+      const contextLength = runningCtx || item.contextLength;
+      return {
+        ...item,
+        loaded: active ? active.has(item.id) : undefined,
+        ...(contextLength ? { contextLength } : {}),
+      };
+    });
   } catch (error) {
     client?.throwIfAborted();
     const name = provider === 'lmstudio' ? 'LM Studio' : 'Ollama';

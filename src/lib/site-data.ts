@@ -616,6 +616,7 @@ export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTempla
 
 export const VERSION_OPTIONS = [
   currentRelease,
+  'v2.0.11 · Build 10',
   'v2.0.11 · Build 9',
   'v2.0.11 · Build 8',
   'v2.0.11 · Build 7',
@@ -670,6 +671,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Replaced 10,000-character extraction and 4,500-character prompt cuts with bounded extraction (up to 250,000 chars), boilerplate stripping, formula/table preservation, section indexing with source offsets, and explicit partial-coverage reporting.',
+      'Added model-aware context budgeting (reserving instructions, question, history, output, and safety margin; conservative defaults when unknown; skipping chunking when input fits) and semantic chunking with overlap.',
+      'Added a shared bounded worker queue (Auto, Sequential 1, Balanced up to 3, Maximum up to 4) separate from user-job guards with pressure backoff, cloud budgets, recursive finding merge, expandable progress/failures/cancel UI, and keeping intermediate notes out of chat history.',
+      'Added the long-document writing pipeline in Write options (outline, shared citation registry, duplicate reconciliation, and assembled LaTeX validation before preview).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 10',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Replaced raw prompt truncation in local web research with a deterministic query planner (src/lib/research-planner.ts) that strips writing directions, extracts entities/date ranges/intent, preserves explicit user searches, and never leaks full manuscripts or private chat history into queries.',
       'Added canonical URL deduplication, entity/domain relevance filtering, supporting passage extraction, primary-source preference for biography/company/software queries, and strict separation from unrelated arXiv/Crossref records on discovery failure.',

@@ -17,6 +17,7 @@ import {
 import { localAIBase, localModelDetails } from '@/lib/local-ai';
 import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
+import { normalizeWorkerConcurrencyMode } from '@/lib/research-chunker';
 import { collectCrawlerEvidenceDetailed, MAX_CRAWLER_URLS, ResearchRetrievalError } from '@/lib/review-service';
 import { extractSourceTopicHint } from '@/lib/research-planner';
 import { reviewURL, type ResearchRetrievalMeta } from '@/lib/paper-review';
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     let baseUrl: string;
     try { baseUrl = localAIBase(provider, body.config.baseUrl); }
     catch (error) { return NextResponse.json({ error: publicErrorMessage(error,'Invalid request.') }, { status: 400 }); }
-    if (typeof body.prompt !== 'string' || body.prompt.length > 20000 || ['selectedText', 'fullDocument', 'compilerErrors'].some(field => body.context?.[field] !== undefined && (typeof body.context[field] !== 'string' || body.context[field].length > 100000))) {
+    if (typeof body.prompt !== 'string' || body.prompt.length > 20000 || ['selectedText', 'fullDocument', 'compilerErrors'].some(field => body.context?.[field] !== undefined && (typeof body.context[field] !== 'string' || body.context[field].length > 250000))) {
       return NextResponse.json({ error: 'Invalid or oversized AI request.' }, { status: 400 });
     }
     if (body.history !== undefined && (!Array.isArray(body.history) || body.history.length > 40 || body.history.some((turn: {role?: unknown; content?: unknown}) => !turn || !['user', 'assistant'].includes(String(turn.role)) || typeof turn.content !== 'string') || JSON.stringify(body.history).length > 200000)) return NextResponse.json({ error: 'Invalid conversation history.' }, { status: 400 });
@@ -60,17 +61,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid AI timeout setting.' }, { status: 400 });
     }
     const timeoutSeconds = normalizeAITimeout(rawTimeout);
+    const workerMode = normalizeWorkerConcurrencyMode(body.config?.workerMode);
+    const longDocument = body.config?.longDocument === true;
+    const rawSimCtx = body.config?.simulatedContextTokens;
+    const simulatedContextTokens =
+      typeof rawSimCtx === 'number' && Number.isFinite(rawSimCtx) && rawSimCtx >= 1024 && rawSimCtx <= 1_000_000
+        ? Math.round(rawSimCtx)
+        : undefined;
     const config: AIConfig = {
       provider,
       baseUrl,
       model: typeof body.config.model === 'string' ? body.config.model.slice(0, 200) : undefined,
       timeoutSeconds,
+      workerMode,
+      ...(longDocument ? { longDocument: true } : {}),
+      ...(simulatedContextTokens ? { simulatedContextTokens } : {}),
     };
     let images;
     try { images = validateAIImages(body.images); }
     catch (error) { return NextResponse.json({ error: publicErrorMessage(error,'Invalid request.') }, { status: 400 }); }
+    let detectedModels: Awaited<ReturnType<typeof localModelDetails>> | undefined;
     if (images.length) {
-      const model = (await localModelDetails(provider, baseUrl, request.signal)).find(item => item.id === config.model);
+      detectedModels = await localModelDetails(provider, baseUrl, request.signal);
+      const model = detectedModels.find(item => item.id === config.model);
       if (model?.vision !== 'vision') return NextResponse.json({ error: 'Select a model with verified vision support before attaching an image.' }, { status: 400 });
     }
 
@@ -147,7 +160,26 @@ export async function POST(request: NextRequest) {
       } catch (err) {
         const code = err instanceof ResearchRetrievalError ? err.code : 'search-failed';
         const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim()]);
-        if (body.stream === true) {
+        const sourceChars = (effectiveContext?.selectedText?.length || 0) + (effectiveContext?.fullDocument?.length || 0);
+    if (!simulatedContextTokens && config.model && (retrievedSources.length > 0 || longDocument || sourceChars > 12000)) {
+      try {
+        const details = detectedModels ?? await localModelDetails(provider, baseUrl, request.signal);
+        const match = details.find(m => m.id === config.model);
+        if (match?.contextLength || match?.maxOutputTokens) {
+          config.modelMetadata = {
+            id: match.id,
+            provider,
+            contextLength: match.contextLength,
+            maxOutputTokens: match.maxOutputTokens,
+            loaded: match.loaded,
+          };
+        }
+      } catch {
+        // Keep conservative context budget defaults if metadata probe fails.
+      }
+    }
+
+    if (body.stream === true) {
           const encoder = new TextEncoder();
           return new Response(
             encoder.encode(
@@ -165,6 +197,25 @@ export async function POST(request: NextRequest) {
           );
         }
         return NextResponse.json({ error: safeMsg, code }, { status: code === 'bridge-unreachable' ? 503 : 400 });
+      }
+    }
+
+    const sourceChars = (effectiveContext?.selectedText?.length || 0) + (effectiveContext?.fullDocument?.length || 0);
+    if (!simulatedContextTokens && config.model && (retrievedSources.length > 0 || longDocument || sourceChars > 12000)) {
+      try {
+        const details = detectedModels ?? await localModelDetails(provider, baseUrl, request.signal);
+        const match = details.find(m => m.id === config.model);
+        if (match?.contextLength || match?.maxOutputTokens) {
+          config.modelMetadata = {
+            id: match.id,
+            provider,
+            contextLength: match.contextLength,
+            maxOutputTokens: match.maxOutputTokens,
+            loaded: match.loaded,
+          };
+        }
+      } catch {
+        // Keep conservative context budget defaults if metadata probe fails.
       }
     }
 
