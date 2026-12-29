@@ -243,6 +243,18 @@ export function GlobalSettingsModal({
 }: GlobalSettingsModalProps): React.JSX.Element | null {
   const [filterTabs,filterSections]=useState('');
   const [activeTab, setActiveTab] = useState<GlobalSettingsTab>(initialTab);
+  const tabsNavRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open || engineCheckOnly) return;
+    const nav = tabsNavRef.current;
+    if (!nav) return;
+    const activeEl = nav.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!activeEl) return;
+    const frame = requestAnimationFrame(() => {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, activeTab, engineCheckOnly, filterTabs]);
   const [wasOpen, setWasOpen] = useState(open);
   const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
   if (open !== wasOpen) {
@@ -885,7 +897,8 @@ export function GlobalSettingsModal({
 
         <div className={`global-settings-body${engineCheckOnly ? ' global-settings-body--single' : ''}`}>
           {!engineCheckOnly && (
-            <nav className="global-settings-tabs" role="tablist" aria-label="Settings sections">
+            <div className="global-settings-tabs-wrap">
+            <nav ref={tabsNavRef} className="global-settings-tabs" role="tablist" aria-label="Settings sections">
               <input className="vq-filter" type="search" placeholder="Find settings" aria-label="Find settings" value={filterTabs} onChange={e=>filterSections(e.target.value)}/>
               {TABS.filter(tab=>tab.label.toLowerCase().includes(filterTabs.trim().toLowerCase())).map(tab => {
                 const Icon = tab.icon;
@@ -906,6 +919,7 @@ export function GlobalSettingsModal({
                 );
               })}
             </nav>
+            </div>
           )}
 
           {engineCheckOnly ? (

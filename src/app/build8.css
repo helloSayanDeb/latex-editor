@@ -29,18 +29,31 @@ body .finder8 .tiles .doc-title{display:flex;align-items:center;flex-direction:c
 body .finder8 .tiles-gallery{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 body .finder8 .tiles-columns{grid-template-columns: minmax(160px,1fr) 50%;grid-auto-flow:row}
 body .finder8 .tiles-columns>[role=option]{grid-column:1}
-body .vq-look[open]{margin:auto;width:min(94vw,1050px);height:90dvh;color:white;overflow:hidden;padding:0}
+body .vq-look[open]{margin:auto;width:min(94vw,1050px);height:90dvh;color:white;overflow:hidden;padding:0;display:flex;flex-direction:column}
 .vq-look::backdrop{background:#0009;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.vq-look header{display:flex;align-items:center;gap:16px;padding:12px 22px;height:62px}
-.vq-look strong{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vq-look>p{padding:28px}.vq-look>[data-context-zone]{height:calc(100% - 62px)}
+.vq-look header,.vq-look-head{display:flex;align-items:center;gap:10px;padding:12px 16px;min-height:60px;flex-shrink:0;border-bottom:0.5px solid #ffffff16}
+.vq-look strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.vq-look-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.vq-look-open{white-space:nowrap!important;flex-shrink:0;min-height:38px;padding:0 14px!important}
+.vq-look-close{width:40px;height:40px;min-width:40px;min-height:40px;padding:0!important;border-radius:999px!important;flex-shrink:0;justify-content:center}
+.vq-look-empty{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.vq-look-sample{width:min(220px,55vw);height:auto;border-radius:8px;box-shadow:0 18px 44px #0007}
+.vq-look-empty p{margin:0;max-width:38ch;color:#c9c9d1;font-size:13.5px;line-height:1.5}
+.vq-look-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.vq-look-empty-actions button{min-height:40px;white-space:nowrap}
+.vq-look>p{padding:28px}.vq-look>[data-context-zone]{flex:1 1 auto;min-height:0;height:calc(100% - 60px)}
 body .tools-menu-panel{max-height:calc(100dvh - 138px);overflow-y:auto;overscroll-behavior:contain}
-.vq-more{display:none;position:relative}.vq-more summary{list-style:none;padding:4px 7px;cursor:pointer}
-.vq-more div{position:absolute;top:100%;left:0;background:#252629;box-shadow:0 8px 30px #0006;border-radius:12px;width:160px;padding:8px}
-.vq-more button{display:block;padding:10px;font-size:13px}
+.vq-more{display:none;position:relative;flex-shrink:0}.vq-more summary{list-style:none;padding:6px;min-width:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px}
+.vq-more summary::-webkit-details-marker{display:none}
+.vq-more div{position:absolute;top:100%;right:0;left:auto;z-index:80;background:#202128;border:0.5px solid #ffffff20;box-shadow:0 12px 34px #0009;border-radius:12px;width:190px;max-width:calc(100vw - 24px);padding:6px}
+.vq-more button{display:flex;width:100%;text-align:left;padding:10px 12px;font-size:13px;border-radius:8px;min-height:38px;align-items:center;color:#f4f4f6}
+.vq-more button:hover:not(:disabled){background:#ffffff12}
+.vq-more button:disabled{opacity:.45}
 .vq-stale{position:absolute;top:8px;left:8px;background:#181818;color:white;padding:5px;border-radius:6px}
 body [data-context-zone=pdf]{container-type:inline-size}
-@container(max-width:515px){body .pdf-toolbar{flex-wrap:nowrap!important;padding-inline:8px;gap:4px}body .pdf-toolbar>div:first-child>:is(.pdf-page-count,[aria-label="Highlight PDF changes"]),body .pdf-toolbar .vq-pdf-badge span,body .pdf-toolbar button[title^="Toggle Dark"]{display:none}body .vq-more{display:block}body .pdf-toolbar .btn-icon{padding:5px;min-width:25px}body .pdf-empty-state{max-height:100%;overflow:auto;padding:6px}}
+@container(max-width:515px){body .pdf-toolbar{flex-wrap:nowrap!important;padding-inline:8px;gap:4px}body .pdf-toolbar>div:first-child>:is(.pdf-page-count,[aria-label="Highlight PDF changes"]),body .pdf-toolbar .vq-pdf-badge span,body .pdf-toolbar button[title^="Toggle Dark"]{display:none}body .vq-more{display:block}body .pdf-toolbar .btn-icon{padding:5px;min-width:28px;min-height:30px}body .pdf-empty-state{max-height:100%;overflow:auto;padding:10px;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}}
+@container(max-width:390px){body .pdf-toolbar .pdf-fit-control,body .pdf-toolbar .pdf-fit-sep,body .pdf-toolbar .pdf-download-btn,body .pdf-toolbar .vq-pdf-badge{display:none!important}body .pdf-toolbar{justify-content:space-between;padding-inline:6px;gap:4px}body .pdf-toolbar .pdf-zoom-group{margin-left:0!important}body .pdf-toolbar .btn-icon{min-width:34px;min-height:34px}body .pdf-empty-state{padding:8px 10px!important;gap:4px}body .pdf-empty-state h3{font-size:15px!important;margin-top:4px!important;line-height:1.25}body .pdf-empty-state p{font-size:11.5px!important;line-height:1.4;margin-top:4px!important;max-width:28ch;margin-inline:auto}}
+@container(min-width:391px){body .vq-more .pdf-more-narrow{display:none!important}}
 @media(max-height:680px){body .pdf-empty-state>:first-child{display:none}body .pdf-empty-state{padding:6px;overflow:auto;max-height:100%}}
 @media(max-width:850px){body .local-home main{padding-bottom:128px}body .local-home .dock-wrap{position:sticky;bottom:8px;margin-inline:auto;left:auto;transform:none;translate:none;width:fit-content;max-width:100%}body .finder8 .doc-head{padding:8px}body .finder8 .doc-head input{max-width:100%;flex:1 1 180px}}
 @media(max-width:599px){body .finder8 .doc-body nav{margin:0;inset:8px auto 8px 8px;border-radius:18px;border:0.5px solid rgba(255,255,255,.14)}}
@@ -50,7 +63,7 @@ body [data-context-zone=pdf]{container-type:inline-size}
 body :is(.finder8,.global-settings-modal,.crawl-guide-modal,.live-demo,.dash-body,.app-dialog,.modal-sheet,[role=dialog],dialog),body :is(.finder8,.global-settings-modal,.crawl-guide-modal,.live-demo,.dash-body,.app-dialog,.modal-sheet,[role=dialog],dialog) *{scrollbar-width:none!important}
 body :is(dialog,[role=dialog],.live-demo,.dash-body,.global-settings-modal,.crawl-guide-modal) *::-webkit-scrollbar{display:none!important}
 body dialog.documents.finder8{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;animation:none;transform:none;background:linear-gradient(145deg,#25262bf7,#121317fa)}
-body dialog.documents.finder8::backdrop{backdrop-filter:blur(24px)}
+body dialog.documents.finder8::backdrop{-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 body .finder8 :is(.doc-menu,.vq-color-popover){max-height:calc(88dvh - 24px);overflow:auto;z-index:999;animation:none}
 body .finder8 .traffic button:last-child{background:#35c858}
 body .finder8 .tiles-gallery{grid-auto-rows:max-content;align-content:start}
@@ -107,6 +120,7 @@ body dialog.finder8 .inspect-page{display:block;min-height:0;min-width:0;width:1
 .inspect-page img{display:block;width:100%;height:auto;max-height:none}
 body .finder8 .inspection.gallery .tiles-gallery{display:flex;flex-direction:row;overflow:auto;align-items:flex-start}
 body .finder8 .inspection.gallery .tiles-gallery>[role=option]{flex:0 0 145px;padding:6px;gap:4px}
+body .finder8 .inspection.gallery .tiles-gallery .doc-title strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 body .finder8 .inspection.gallery .vq-thumb{height:54px}
 
 /* Dashboard and workbench controls include dialogs portalled outside the main panel. */
@@ -123,38 +137,40 @@ html[data-custom-cursor=on] body:has(.local-home,.workspace) :is(button:disabled
 
 @media(max-width:599px){
   body .finder8 .doc-mob-menu-btn,body .finder8 .dismiss8,body .finder8 .doc-nav-mob-head button{display:none!important}
-  body .finder8 .traffic{display:flex;order:1;align-items:center;gap:2px;margin-right:6px;flex-shrink:0}
+  body .finder8 .traffic{display:flex;order:1;align-items:center;gap:4px;margin-right:4px;flex-shrink:0}
   body .finder8 .traffic button.traffic-max{display:none}
-  body .finder8 .traffic button.traffic-close,
-  body .finder8 .traffic button.traffic-sidebar{
+  body .finder8 .traffic button.traffic-close{
     display:inline-flex;align-items:center;justify-content:center;
-    width:26px;height:26px;min-width:26px;min-height:26px;padding:0;
+    width:40px;height:40px;min-width:40px;min-height:40px;padding:0;
     border-radius:999px;background:transparent!important;border:0;box-shadow:none!important;
     position:relative;
   }
-  body .finder8 .traffic button.traffic-close::before,
-  body .finder8 .traffic button.traffic-sidebar::before{
-    content:'';width:14px;height:14px;border-radius:50%;
-    transition:background 180ms ease,transform 140ms ease,box-shadow 180ms ease;
-  }
   body .finder8 .traffic button.traffic-close::before{
+    content:'';width:14px;height:14px;border-radius:50%;
     background:#fc635c;box-shadow:inset 0 1px 1px #fff5;
+    transition:transform 140ms ease;
   }
-  body .finder8 .traffic button.traffic-sidebar[data-open='false']::before{
-    background:#35c858;box-shadow:inset 0 1px 1px #fff5;
+  body .finder8 .traffic button.traffic-sidebar{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:40px;height:40px;min-width:40px;min-height:40px;padding:0;
+    border-radius:10px;background:#ffffff0d!important;border:0.5px solid #ffffff1c!important;
+    color:rgba(244,244,246,0.9)!important;box-shadow:none!important;
   }
-  body .finder8 .traffic button.traffic-sidebar[data-open='true']::before{
-    background:#f8bc3f;box-shadow:inset 0 1px 1px #fff6,0 0 8px rgba(248,188,63,0.45);
+  body .finder8 .traffic button.traffic-sidebar[data-open='true']{
+    background:rgba(var(--accent-rgb,239,185,111),0.18)!important;
+    border-color:rgba(var(--accent-rgb,239,185,111),0.48)!important;
+    color:var(--accent-text,#f4cfa0)!important;
   }
-  body .finder8 .traffic button:active::before{transform:scale(0.88)}
-  body .finder8 .doc-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px}
+  body .finder8 .traffic button.traffic-close:active::before{transform:scale(0.88)}
+  body .finder8 .doc-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px}
   body .finder8 .doc-head::after{content:'';order:6;flex-basis:100%;height:0}
   body .finder8 .doc-head strong{order:2;margin-right:auto;font-size:15.5px;letter-spacing:-.02em}
-  body .finder8 .doc-head .doc-hist-btn{order:3;min-width:30px;min-height:30px;padding:5px;border-radius:999px;background:#ffffff08}
-  body .finder8 .doc-head .doc-quicklook-btn{order:7;min-width:34px;min-height:34px;padding:6px;border-radius:10px;background:#ffffff0a;border:0.5px solid #ffffff1a;flex-shrink:0}
-  body .finder8 .doc-head input{order:8;flex:1 1 200px;width:auto;min-width:0;max-width:none;height:34px;padding:6px 11px;font-size:13px}
-  body .finder8 .doc-head .doc-btn{order:8;flex-shrink:0;min-height:34px;padding:0 10px}
-  body .finder8 .doc-head .doc-view-switch{order:9;margin-left:auto;max-width:100%}
+  body .finder8 .doc-head .doc-hist-btn{order:3;min-width:40px;min-height:40px;padding:0;justify-content:center;border-radius:999px;background:#ffffff08}
+  body .finder8 .doc-head .doc-quicklook-btn{order:7;min-width:40px;min-height:40px;padding:0;justify-content:center;border-radius:10px;background:#ffffff0a;border:0.5px solid #ffffff1a;flex-shrink:0}
+  body .finder8 .doc-head input{order:8;flex:1 1 110px;width:auto;min-width:0;max-width:none;height:40px;padding:6px 10px;font-size:12.5px}
+  body .finder8 .doc-head .doc-btn{order:8;flex-shrink:0;min-height:40px;padding:0 10px}
+  body .finder8 .doc-head .doc-view-select-mob{order:9;margin-left:0;max-width:116px}
+  body .finder8 .doc-head .doc-view-select-mob select{height:40px;min-height:40px;max-width:116px;padding:0 6px;font-size:12px}
   body .finder8 .inspection.columns{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;flex:none}
   body .finder8 .inspection.columns .tiles-columns{grid-column:1;grid-row:1;display:flex;flex-direction:row;overflow-x:auto;gap:8px;padding-bottom:4px;min-height:0}
   body .finder8 .inspection.columns .tiles-columns>[role=option]{flex:0 0 132px;padding:8px;min-height:0}

@@ -532,7 +532,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     callout: {
       type: 'note',
-      text: 'Choose Uninstall and keep my work to preserve papers and saved chats. Remove everything deletes them permanently. Cancel leaves the installation unchanged.',
+      text: 'Choose Uninstall selectively to pick which papers, saved chats, settings, app files, shortcuts, caches, and private tools to remove or keep. On a standard managed installation, Remove everything permanently deletes the entire managed folder (including modified or added files inside it), private tools, settings, papers, recycle bin, snapshots, reviews, and saved chats. Cancel leaves the installation unchanged.',
     },
   },
 ];
@@ -577,14 +577,14 @@ export const FAQS: FaqItem[] = [
   { q: 'Crawl4AI Docker setup asks for WSL on Windows or stays offline', cat: 'AI & Web', a: 'Check that Docker Desktop and the crawler container are running. If Docker requests WSL, complete its setup first. Then use Re-check in the Crawl4AI guide. Uninstalling Vezquill leaves independent Docker installations alone.' },
 
   // Data & Backups
-  { q: 'Does updating or uninstalling delete my papers or saved AI chats?', cat: 'Data & Backups', a: 'Managed updates and Uninstall and keep my work preserve papers and saved chats. Remove everything permanently deletes them, including archived and recycled work. Back up important data separately first.' },
+  { q: 'Does updating or uninstalling delete my papers or saved AI chats?', cat: 'Data & Backups', a: 'Managed updates preserve papers, settings, and saved chats. Uninstall selectively lets you choose whether to keep or remove papers, saved chats, settings, app files, shortcuts, caches, and private tools. Remove everything permanently deletes the entire managed installation folder (including modified or added files inside it) plus papers, archived and recycled work, snapshots, reviews, and saved chats. Back up important data separately first.' },
   { q: 'How do automatic ZIP backups and Recycle bin recovery work?', cat: 'Data & Backups', a: 'Local snapshots and ZIP exports are separate. Enable ZIP Backups in Tools and choose a destination. Keep the tab open. Use Download ZIP for a single paper. Restore discarded papers from Documents > Recycle bin before emptying it.' },
   { q: 'Can I use Vezquill completely offline?', cat: 'Data & Backups', a: 'Yes for editing, compilation (once your packages and fonts are installed), SyncTeX, offline English spellcheck, ZIP backups, and local AI (LM Studio or Ollama). Internet is used only for update checks, CTAN/MiKTeX/TeX Live downloads, DOI lookups, Git remotes, cloud AI, and Crawl4AI web research.' },
 
   // Updates & Removal
   { q: 'Why does the updater show a new build inside the same version number?', cat: 'Updates & Removal', a: 'Minor fixes ship as numbered builds inside the same release version (for example, v2.0.10 Build 6). The updater compares both version and build number, offers only SHA-256 verified platform archives, and checks that the downloaded archive matches its published build number.' },
   { q: 'Self-update finished — why is Refresh guarded for 90 seconds?', cat: 'Updates & Removal', a: 'Rebuilding the production Next.js bundle typically takes 45–120 seconds. Your Dashboard polls every 1.5 seconds and reloads automatically once the restarted server responds; the manual Refresh button unlocks after 90 seconds as a fallback.' },
-  { q: 'How do I uninstall Vezquill cleanly (or manually if needed)?', cat: 'Updates & Removal', a: 'Choose Uninstall Vezquill in the dashboard. If no setup window appears, copy the fallback command before the tab closes. Run it after the server stops. Choose whether to keep work or remove everything. Only permanent removal requires uppercase DELETE.' },
+  { q: 'How do I uninstall Vezquill cleanly (or manually if needed)?', cat: 'Updates & Removal', a: 'Choose Uninstall Vezquill in the dashboard. If no setup window appears, copy the fallback command before the tab closes. Run it after the server stops. Choose Uninstall selectively to pick what to keep or remove, or Remove everything to permanently wipe a standard managed installation. Deleting personal data or running Remove everything requires uppercase DELETE.' },
 ];
 
 export const ISSUE_TEMPLATES: Record<'bug' | 'feature' | 'security', IssueTemplateMeta> = {
@@ -666,6 +666,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Dec 29, 2026',
     badge: 'Latest',
+    items: [
+      'Added release validation tooling (tools/release/validate.cjs and guarded-tag.cjs) checking package version/build, resolved tag commits, START-HERE revision/build, source manifests, checksums, GitHub digests, and (Build N) asset labels, with regression coverage against stale tags, missing labels, wrong builds, and downgrade attempts.',
+      'Aligned Uninstall selectively and Remove everything explanations across the dashboard, maintenance modals, README, guide, and FAQs.',
+      'Stabilized responsive layouts across phones, tablets, and laptops: dashboard dock clearance at 1280×720, balanced 1–2 paper grids, side-by-side Editor/PDF on 667×375 landscape phones, overflow-safe 320px PDF toolbar, single-line 360px Quick Look actions, larger mobile hit areas, simplified Finder mobile controls with a PanelLeft sidebar toggle and no duplicate Library heading, auto-scrolling Settings tabs, compact AI assistant footer, unified small-screen welcome screen, and improved secondary contrast with hidden scrollbars.',
+      'Replaced identical static placeholder covers with deterministic project-named Sample preview artwork (superseded only by real compiled full-document previews), added -webkit-backdrop-filter to the three remaining backdrop rules, and eliminated the first-run welcome race in library browser tests.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 6',
+    date: 'Dec 29, 2026',
+    badge: 'Released',
     items: [
       'Refined dashboard tablet vs phone breakpoints: tablets (541px–860px, e.g. iPad Mini) now keep the full Documents pill and cap Search papers at 260px, while phones (<=540px) use the compact circle Documents icon and full-width Search.',
       'Redesigned the <=620px /vezquill header with Apple-aligned mirrored capsule geometry (18px outer radius, 14px left logo breathing room, full-width aligned project & search pills, and matching 128px right-column rows: Tools/History/Fullscreen + Assist mirroring Compile + Editor/Split/PDF), moved the Explorer toggle permanently beside main.tex across all devices (restoring the compact pill file chips), and inset the Problems popover inside the PDF pane with balanced left/right margins.',

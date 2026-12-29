@@ -6,6 +6,7 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {included, desktopText, installers} = require('../../scripts/maintenance/distribution.cjs');
 const {parseBundleInfo} = require('../../scripts/update-source.cjs');
+const {validateRelease} = require('./validate.cjs');
 
 process.chdir(path.resolve(__dirname, '../..'));
 const git = (...args) => execFileSync('git', args, {encoding:'utf8'});
@@ -87,4 +88,14 @@ for (const [platform,label,format,launcher,instruction] of targets) {
   console.log('Verified',file,names.length,'files plus manifest');
 }
 fs.writeFileSync(output+'/SHA256SUMS.txt',sums.join('\n')+'\n');
+const check=validateRelease({
+  assetsDir:output,
+  revision,
+  version,
+  build:vezquillBuild,
+  tag:'v'+version,
+  requireTagMatch:false,
+  requireGithub:false,
+});
+assert(check.ok,'Release asset validation failed:\n'+check.errors.map(e=>' - '+e).join('\n'));
 console.log('Release assets:',output);

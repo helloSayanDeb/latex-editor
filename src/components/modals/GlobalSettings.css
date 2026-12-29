@@ -65,6 +65,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.global-settings-tabs-wrap {
+  display: contents;
+}
+
 .global-settings-tabs {
   display: flex;
   flex-direction: column;
@@ -526,12 +530,30 @@
     min-height: 0;
   }
 
+  .global-settings-tabs-wrap {
+    display: block;
+    position: relative;
+    min-width: 0;
+  }
+
+  .global-settings-tabs-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 1px;
+    width: 34px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(16, 17, 23, 0.96));
+  }
+
   .global-settings-tabs {
     flex-direction: row;
     overflow-x: auto;
+    scroll-snap-type: x proximity;
     border-right: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-    padding: 8px 10px !important;
+    padding: 8px 34px 8px 10px !important;
     margin: 0 !important;
     border-radius: 0 !important;
     gap: 6px;
@@ -545,7 +567,9 @@
     width: auto;
     white-space: nowrap;
     flex-shrink: 0;
-    padding: 7px 11px;
+    scroll-snap-align: center;
+    min-height: 40px;
+    padding: 8px 12px;
     font-size: 12px;
   }
 

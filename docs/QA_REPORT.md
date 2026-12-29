@@ -1,5 +1,26 @@
 # Vezquill verification
 
+## 2.0.11 Build 7 - Windows x64 - 29 December 2026
+
+Verified from baseline commit `7e8370d` (uncommitted Build 7 working tree; clean-commit packaging via `npm run release:build` pending user review/commit).
+
+- **Static & automated QA:**
+  - `npm run qa`: **31/31** groups passed (`tsc --noEmit`: 0 errors; `eslint`: 0 errors, 0 warnings; `tests/removal-menu-tests.cjs`: PASS; `tests/release-validation-tests.cjs`: PASS; `tests/maintenance-tests.cjs`: PASS; `tests/update-source-tests.cjs`: PASS; plus all remaining core regression groups). Evidence: `tmp/qa-results.json`.
+  - `tests/thumbnail-retention-regressions.cjs`: PASS.
+  - `npm run build`: **30/30** routes compiled cleanly in Turbopack (`Next.js 16.5.1`).
+  - `backdrop-filter` CSS audit: `BAD_BF=0` (added `-webkit-backdrop-filter` prefixes in `src/app/build8.css`, `src/app/premium.css`, and `src/app/workspace.css`).
+  - Live read-only tag audit via `node tools/release/validate.cjs --check-remote`: correctly flagged remote `v2.0.11` as stale (`765a843aab6ab8a1ca1441110d37559779ad498d` Build 1 vs Build 6 `7e8370d`).
+- **Isolated `127.0.0.1:2304` browser suites (disposable data/chat directories; installed app on `2303` untouched):**
+  - `tests/library-browser-tests.cjs` (clean profile, deterministic `/api/system` welcome check): PASS.
+  - `tests/ai-chat-history-browser-tests.cjs`: PASS.
+  - `tests/dashboard-update-browser-tests.cjs` (after syncing stale Build 2 assertions `Up to date` / `Unreleased commits` and awaiting `/api/system` before dismissing `Welcome to Vezquill`): PASS.
+  - Custom 12-viewport visual & geometry audit (`320×568`, `360×640`, `360×800`, `375×667`, `390×844`, `667×375`, `844×390`, `768×1024`, `820×600`, `1024×768`, `1280×720`, `1440×900`): **12/12** assertions passed with 0 horizontal overflows and 0 console/page errors — `1280×720` dock clearance at rest (`dockTop=646`, `metaBottom=639`) and scrolled (`footBottom=596`), 6/6 distinct sample covers, all 9 palettes, single Finder `Library` heading, non-overlapping `40×40` mobile close/sidebar controls, compact mobile selection actions (`Open paper`, `Move to`, `More`), single-line `360×640` Quick Look header with `Open editor to compile` empty state, `375×667` active Settings tab auto-scrolled fully into view, `320×568` overflow-safe PDF toolbar & single-row AI Assist footer, and side-by-side `667×375` landscape Editor/PDF split.
+  - Screenshot review caught and verified fixes for `.doc-foot span` hiding `New project` / overriding dark text on amber (changed to `.doc-foot > span`), Small Grid card vertical compression (`flex: 0 0 auto; grid-auto-rows: max-content`), Gallery 2-line title clamp, and short-height PDF empty-state padding.
+- **Not yet run / pending authorization:**
+  - Clean-commit `npm run release:build`, guarded remote `v2.0.11` tag update, and GitHub release publishing (awaiting commit/publish authorization).
+  - Isolated Build 6 → Build 7 dashboard upgrade & rollback test against a packaged Build 7 archive.
+  - Native macOS, Linux, and Windows ARM64 installs; physical Android/iOS touchscreens and native Safari rendering; compiled multi-page PDF Quick Look check; and Lighthouse desktop/mobile reruns.
+
 ## 2.0.11 Build 6 - Windows x64 - 29 December 2026
 
 Production build (`30/30` routes), TypeScript (`npx tsc --noEmit`), ESLint (`0` errors, `0` warnings), PowerShell `bootstrap.ps1` syntax check, and `backdrop-filter` declaration ordering check (`0` inverted pairs) passed cleanly. Three pre-existing `::backdrop`/overlay rules (`src/app/build8.css:53`, `src/app/premium.css:65`, `src/app/workspace.css:92`) remain unprefixed with `-webkit-backdrop-filter`.

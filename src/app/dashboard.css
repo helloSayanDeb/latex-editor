@@ -25,9 +25,9 @@
   --bg-elevated: #14151a;
   --bg-sheet: #17181f;
   --ink: #f4f4f6;
-  --ink-2: rgba(244, 244, 246, 0.72);
-  --ink-3: rgba(244, 244, 246, 0.48);
-  --ink-4: rgba(244, 244, 246, 0.28);
+  --ink-2: rgba(244, 244, 246, 0.78);
+  --ink-3: rgba(244, 244, 246, 0.62);
+  --ink-4: rgba(244, 244, 246, 0.44);
   --line: rgba(255, 255, 255, 0.09);
   --line-soft: rgba(255, 255, 255, 0.055);
   --paper: #fbfaf7;
@@ -53,7 +53,18 @@
   background-size: 100% 100%, 72px 72px;
   background-position: 0 0, 18px 18px;
   overflow-x: clip;
+  scrollbar-width: none;
   transition: background-image 300ms ease;
+}
+html:has(.local-home),
+body:has(.local-home),
+.local-home {
+  scrollbar-width: none;
+}
+html:has(.local-home)::-webkit-scrollbar,
+body:has(.local-home)::-webkit-scrollbar,
+.local-home::-webkit-scrollbar {
+  display: none;
 }
 
 :where(.local-home) button,
@@ -351,7 +362,7 @@
 .dash-body {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 36px 24px 128px;
+  padding: 28px 24px 132px;
 }
 
 .dash-alert {
@@ -379,6 +390,17 @@
   gap: 8px;
   color: var(--accent-text, #f4cfa0);
   margin-bottom: 6px;
+}
+.dash-kicker-items {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.dash-kicker-items > span:not(:first-child)::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--ink-4);
 }
 
 .dash-h1 {
@@ -462,11 +484,17 @@
   box-shadow: none !important;
 }
 
-/* Archival PDF Grid */
+/* Archival PDF Grid — balanced for 1–2 papers and clears the floating dock at 1280×720 */
 .paper-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
+  gap: 24px;
+}
+.paper-grid:has(> :only-child) {
+  grid-template-columns: minmax(0, 320px);
+}
+.paper-grid:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 320px));
 }
 
 .paper-tile {
@@ -490,16 +518,30 @@
 
 .paper-sheet {
   position: relative;
-  aspect-ratio: 1 / 1.31;
+  aspect-ratio: 1 / 1.24;
   background: var(--paper);
   color: #16181c;
-  padding: 18px 18px 14px;
+  padding: 16px 16px 12px;
   border-radius: 3px;
   display: flex;
   flex-direction: column;
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.09);
   transition: transform 280ms var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1)), box-shadow 260ms ease;
   overflow: hidden;
+}
+@media (min-width: 961px) and (max-height: 780px) {
+  .dash-body {
+    padding-top: 20px;
+    padding-bottom: 124px;
+  }
+  .dash-head {
+    margin-bottom: 18px;
+  }
+  .paper-sheet {
+    max-height: calc(100dvh - 300px);
+    min-height: 280px;
+    aspect-ratio: 1 / 1.18;
+  }
 }
 
 .paper-sheet.has-thumb {
@@ -1719,17 +1761,17 @@
     gap: 7px;
   }
   .top-right {
-    gap: 6px;
+    gap: 4px;
     margin-left: auto;
   }
   .engine-chip {
-    height: 30px;
-    padding: 0 9px;
+    height: 38px;
+    padding: 0 10px;
     gap: 5px;
   }
   .top-right .icon-btn {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
   }
   .scope-bar {
     order: 3;
@@ -1788,8 +1830,8 @@
     gap: 5px;
   }
   .top-right .dash-docs-btn {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border-radius: 999px;
     flex-shrink: 0;
@@ -1815,20 +1857,20 @@
     max-width: calc(100vw - 16px);
   }
   .dock {
-    height: 48px;
-    padding: 4px;
+    height: 52px;
+    padding: 5px;
     gap: 2px;
   }
   .dock-btn {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     justify-content: center;
     gap: 0;
   }
   .dock-btn.primary {
     width: auto;
-    height: 36px;
+    height: 40px;
     padding: 0 12px;
     gap: 5px;
     font-size: 12px;
@@ -1842,14 +1884,19 @@
     height: 20px;
   }
   .dock-dot-btn {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
   }
 }
 
 @media (max-width: 600px) {
-  .paper-grid {
+  .paper-grid,
+  .paper-grid:has(> :only-child),
+  .paper-grid:has(> :nth-child(2):last-child) {
     grid-template-columns: 1fr;
+  }
+  .dash-kicker-items > span:not(:first-child)::before {
+    display: none;
   }
 }
 

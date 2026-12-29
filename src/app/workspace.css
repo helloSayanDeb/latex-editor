@@ -67,6 +67,14 @@ html:has(.workspace), body:has(.workspace) { height: 100%; overflow: hidden; }
   .workspace-panes[data-layout=split] { flex-direction: column; }
   .workspace-panes[data-layout=split] .source-pane { flex-basis: 50%; }
   .workspace-panes[data-layout=split] .pane-divider { display: none; }
+}
+@media(max-height:500px) and (min-width:560px) {
+  .workspace-panes[data-layout=split] { flex-direction: row !important; }
+  .workspace-panes[data-layout=split] .source-pane { flex-basis: 50%; min-height: 0; height: 100%; }
+  .workspace-panes[data-layout=split] .preview-pane { min-height: 0; height: 100%; }
+  .workspace-panes[data-layout=split] .pane-divider { display: flex !important; }
+}
+@media(max-width:760px) {
   .workspace > footer { flex-wrap: wrap; gap: 6px; }
   .pdf-hint { font-size: 10px; }
 }
@@ -89,7 +97,7 @@ input[type=checkbox]:focus-visible { outline:2px solid var(--accent-text); outli
 label:has(> input[type=checkbox]) { display:inline-flex; align-items:center; gap:8px; line-height:1.4; cursor:pointer; }
 @media(prefers-reduced-motion:reduce) { .assist-body,.assist-spark { animation:none !important; } }
 .app-dialog { margin:auto; width:min(460px,calc(100vw - 32px)); padding:26px 28px; color:#f4f4f6; background:rgba(16,17,23,0.96); -webkit-backdrop-filter:saturate(1.8) blur(30px); backdrop-filter:saturate(1.8) blur(30px); border:0.5px solid rgba(255,255,255,0.14); border-radius:20px; box-shadow:0 32px 84px rgba(0,0,0,0.68),inset 0 1px 0 rgba(255,255,255,0.1); animation:vqPopSpring 220ms var(--ease-ios,cubic-bezier(0.32,0.72,0,1)); }
-.app-dialog::backdrop { background:rgba(0,0,0,0.64); backdrop-filter:blur(10px); }
+.app-dialog::backdrop { background:rgba(0,0,0,0.64); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
 .app-dialog h2 { font-size:19px; font-weight:650; letter-spacing:-0.025em; color:#f4f4f6; margin:0; }
 .app-dialog p { margin:12px 0 22px; color:rgba(244,244,246,0.68); font-size:13.5px; line-height:1.58; white-space:pre-line; overflow-wrap:anywhere; }
 .app-dialog label { display:grid; gap:8px; font-size:13px; color:rgba(244,244,246,0.82); }

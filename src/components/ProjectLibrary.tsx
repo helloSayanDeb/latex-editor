@@ -1,7 +1,8 @@
 'use client';
 import {QuickLook} from './QuickLook';
 import Image from 'next/image';
-import {Columns3,GalleryHorizontal,ChevronLeft,ChevronRight,ScanEye} from 'lucide-react';
+import {Columns3,GalleryHorizontal,ChevronLeft,ChevronRight,PanelLeft,ScanEye} from 'lucide-react';
+import { buildSampleCoverDataUrl } from '@/lib/sample-cover';
 import { read, archive, Backups } from './BackupSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -24,6 +25,7 @@ import {
   Plus,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { ProjectMetadata } from '@/lib/project-store';
@@ -934,7 +936,9 @@ export function ProjectLibrary({
               aria-expanded={navDrawerOpen}
               title={navDrawerOpen ? 'Close library sidebar' : 'Open library sidebar'}
               onClick={() => setNavDrawerOpen(v => !v)}
-            />
+            >
+              <PanelLeft size={16} aria-hidden="true" />
+            </button>
             <button type="button" className="traffic-max" aria-label="Maximize documents" title="Maximize documents" onClick={() => setMax(!max)} />
           </div>
           <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
@@ -1007,6 +1011,20 @@ export function ProjectLibrary({
             </button>
           <button className="doc-icon-btn" aria-label="Columns" aria-pressed={viewMode==='columns'} onClick={()=>persistViewMode('columns')}><Columns3/></button>
               <button className="doc-icon-btn" aria-label="Gallery" aria-pressed={viewMode==='gallery'} onClick={()=>persistViewMode('gallery')}><GalleryHorizontal/></button></FluidPillTrack>
+          <div className="doc-view-select-mob">
+            <select
+              aria-label="View layout"
+              value={viewMode}
+              onChange={e => persistViewMode(e.target.value as FinderView)}
+            >
+              <option value="list">List</option>
+              <option value="small">Small grid</option>
+              <option value="medium">Medium grid</option>
+              <option value="large">Large grid</option>
+              <option value="columns">Columns</option>
+              <option value="gallery">Gallery</option>
+            </select>
+          </div>
           <button type="button" className="doc-icon-btn dismiss8" aria-label="Dismiss library" onClick={() => dialog.current?.close()}>
             <X />
           </button>
@@ -1311,7 +1329,7 @@ export function ProjectLibrary({
               <div className="doc-actions">
                 <button
                   type="button"
-                  className="doc-btn"
+                  className="doc-btn doc-action-secondary"
                   onClick={() => {
                     setSelection([]);
                     setAnchorKey(null);
@@ -1335,7 +1353,7 @@ export function ProjectLibrary({
                       <button type="button" className="doc-btn" disabled={busy} onClick={() => void act('restore', chosenPapers)}>
                         Restore selected
                       </button>
-                      <button type="button" className="doc-btn doc-btn-danger" disabled={busy} onClick={() => void act('purge', chosenPapers)}>
+                      <button type="button" className="doc-btn doc-btn-danger doc-action-secondary" disabled={busy} onClick={() => void act('purge', chosenPapers)}>
                         Delete selected permanently
                       </button>
                     </>
@@ -1349,12 +1367,12 @@ export function ProjectLibrary({
                         options={['', ...dirs.keys()].map(value => ({ value, label: value || 'Documents' }))}
                         onChange={v => void act('organize', chosenPapers, { folder: v })}
                       />
-                      <button type="button" className="doc-btn" disabled={busy} onClick={() => void act('duplicate', chosenPapers)}>
+                      <button type="button" className="doc-btn doc-action-secondary" disabled={busy} onClick={() => void act('duplicate', chosenPapers)}>
                         Duplicate
                       </button>
                       <button
                         type="button"
-                        className="doc-btn"
+                        className="doc-btn doc-action-secondary"
                         disabled={busy}
                         onClick={() => void act('organize', chosenPapers, { archived: view !== 'Archived' })}
                       >
@@ -1366,13 +1384,65 @@ export function ProjectLibrary({
                 {(!chosenPapers.includes('default') || chosenFolders.length > 0 || bin) && (
                   <button
                     type="button"
-                    className="doc-btn doc-btn-danger"
+                    className="doc-btn doc-btn-danger doc-action-secondary"
                     disabled={busy}
                     onClick={() => void recycleSelectedItems(chosenPapers, chosenFolders)}
                   >
                     {bin ? 'Delete selected permanently' : 'Move to recycle bin'}
                   </button>
                 )}
+                <details className="doc-actions-more">
+                  <summary className="doc-btn" aria-label="More selection actions">More</summary>
+                  <div className="doc-actions-more-menu">
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.currentTarget.closest('details')?.removeAttribute('open');
+                        setSelection([]);
+                        setAnchorKey(null);
+                      }}
+                    >
+                      Clear selection ({chosenKeys.length})
+                    </button>
+                    {chosenPapers.length > 0 && chosenFolders.length === 0 && !bin && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={e => {
+                            e.currentTarget.closest('details')?.removeAttribute('open');
+                            void act('duplicate', chosenPapers);
+                          }}
+                        >
+                          Duplicate
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={e => {
+                            e.currentTarget.closest('details')?.removeAttribute('open');
+                            void act('organize', chosenPapers, { archived: view !== 'Archived' });
+                          }}
+                        >
+                          {view === 'Archived' ? 'Unarchive' : 'Archive'}
+                        </button>
+                      </>
+                    )}
+                    {(!chosenPapers.includes('default') || chosenFolders.length > 0 || bin) && (
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={busy}
+                        onClick={e => {
+                          e.currentTarget.closest('details')?.removeAttribute('open');
+                          void recycleSelectedItems(chosenPapers, chosenFolders);
+                        }}
+                      >
+                        {bin ? 'Delete selected permanently' : 'Move to recycle bin'}
+                      </button>
+                    )}
+                  </div>
+                </details>
               </div>
             )}
 
@@ -1418,7 +1488,14 @@ export function ProjectLibrary({
                     </dl>
                   </div>
                   <div className="inspect-scroll" key={viewMode+inspected.id} tabIndex={0} role="region" aria-label="Page preview"><button className="inspect-page" aria-label="Quick Look" onClick={()=>showQuick(true)}>
-                    <PaperCover alt={library?.hasThumbnail?.[inspected.id]?'First page':'Sample cover'} src={library?.hasThumbnail?.[inspected.id]?'/api/projects/'+encodeURIComponent(inspected.id)+'/thumbnail':'/paper-cover.svg'}/>
+                    <PaperCover
+                      projectId={inspected.id}
+                      projectName={inspected.name}
+                      subtitle={inspected.engine || 'pdflatex'}
+                      hasThumb={Boolean(library?.hasThumbnail?.[inspected.id])}
+                      alt={library?.hasThumbnail?.[inspected.id]?'First page':`${inspected.name} sample preview`}
+                      src={library?.hasThumbnail?.[inspected.id]?'/api/projects/'+encodeURIComponent(inspected.id)+'/thumbnail':''}
+                    />
                   </button></div>
                 </> : <span>Select a paper to preview</span>}
               </div>}
@@ -1602,7 +1679,16 @@ export function ProjectLibrary({
                       </form>
                     ) : (
                       <div className="doc-title">
-                        {<PaperCover className="vq-thumb" alt="" loading="lazy" src={library?.hasThumbnail?.[p.id]?"/api/projects/"+encodeURIComponent(p.id)+"/thumbnail":"/paper-cover.svg"}/>}
+                        {<PaperCover
+                          className="vq-thumb"
+                          alt=""
+                          loading="lazy"
+                          projectId={p.id}
+                          projectName={p.name}
+                          subtitle={p.engine || 'pdflatex'}
+                          hasThumb={Boolean(library?.hasThumbnail?.[p.id])}
+                          src={library?.hasThumbnail?.[p.id]?"/api/projects/"+encodeURIComponent(p.id)+"/thumbnail":""}
+                        />}
                         <span>
                           <strong>{p.name}</strong>
                           <small>
@@ -1665,27 +1751,31 @@ export function ProjectLibrary({
           <span>{footerParts.join(' · ')}</span>
           <button
             type="button"
-            className="doc-btn"
+            className="doc-btn doc-foot-icon"
+            aria-label="New folder"
+            title="New folder"
             onClick={() => {
               const currentParent = view === 'All papers' ? folder : '';
               if (view !== 'All papers') navigate('All papers');
               startNewFolder(currentParent);
             }}
           >
-            <FolderPlus /> New folder
+            <FolderPlus /> <span className="doc-foot-label">New folder</span>
           </button>
-          <Link className="doc-btn" href="/vezquill?tool=import">
-            Import ZIP
+          <Link className="doc-btn doc-foot-icon" href="/vezquill?tool=import" aria-label="Import ZIP" title="Import ZIP">
+            <Upload className="doc-foot-import-mob" style={{ display: 'none' }} aria-hidden="true" />
+            <span className="doc-foot-label">Import ZIP</span>
           </Link>
           <button
             type="button"
-            className="doc-btn-primary"
+            className="doc-btn-primary doc-foot-new"
             onClick={() => {
               dialog.current?.close();
               onCreate(folder);
             }}
           >
-            New project
+            <Plus aria-hidden="true" />
+            <span>New project</span>
           </button>
         </div>
 
@@ -1888,9 +1978,38 @@ export function ProjectLibrary({
   );
 }
 
-function PaperCover({src,alt,className}:{src:string;alt:string;className?:string;loading?:string}){
-  const [failed,setFailed]=useState('');
-  return <Image unoptimized width={360} height={480} className={className}
-    src={failed===src?'/paper-cover.svg':src} alt={failed===src?'Sample cover':alt}
-    onError={()=>setFailed(src)} />;
+function PaperCover({
+  src,
+  alt,
+  className,
+  projectId,
+  projectName,
+  subtitle = '',
+  hasThumb = false,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  loading?: string;
+  projectId: string;
+  projectName: string;
+  subtitle?: string;
+  hasThumb?: boolean;
+}) {
+  const [failed, setFailed] = useState('');
+  const useSample = !hasThumb || !src || failed === src;
+  const resolvedSrc = useSample ? buildSampleCoverDataUrl(projectId, projectName, subtitle) : src;
+  return (
+    <Image
+      unoptimized
+      width={360}
+      height={480}
+      className={className}
+      src={resolvedSrc}
+      alt={useSample ? `${projectName} sample preview` : alt}
+      onError={() => {
+        if (src) setFailed(src);
+      }}
+    />
+  );
 }

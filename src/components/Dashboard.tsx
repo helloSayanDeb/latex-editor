@@ -35,9 +35,11 @@ import {
   type RebuildNotice,
 } from './DashboardModals';
 import { FluidPillTrack } from './FluidPill';
+import { MobileWelcome } from './MobileWelcome';
 import { PaperStudy } from './PaperStudy';
 import { ProjectLibrary, type FinderTab, type Library, type Paper } from './ProjectLibrary';
 import { GlobalSettingsModal } from './modals/GlobalSettingsModal';
+import { buildSampleArtSvg } from '@/lib/sample-cover';
 import type { ProjectMetadata } from '@/lib/project-store';
 import { version, vezquillBuild } from '../../package.json';
 import '@/app/dashboard.css';
@@ -550,13 +552,16 @@ export default function Dashboard() {
       <div className="paper-sheet">
         <div className="paper-run">
           <span>{item.folder || 'Documents'}</span>
-          <span>{p.engine || 'pdflatex'}</span>
+          <span>Sample preview</span>
         </div>
         <div className="paper-h">{p.name}</div>
-        <div className="paper-auth">{p.mainFile || 'main.tex'}</div>
-        <div className="cover-illustration" aria-label="Sample cover" />
+        <div className="paper-auth">{p.mainFile || 'main.tex'} · {p.engine || 'pdflatex'}</div>
+        <div
+          className="cover-illustration"
+          aria-label={`Sample preview artwork for ${p.name}`}
+          style={{ backgroundImage: `url("${buildSampleArtSvg(p.id, p.name)}")` }}
+        />
         <div className="paper-lines" aria-hidden="true">
-          <span />
           <span />
           <span />
           <span />
@@ -573,7 +578,7 @@ export default function Dashboard() {
         )}
         <div className="paper-foot">
           <span>{formatShortDate(p.updatedAt)}</span>
-          <span>{item.trashed ? 'Bin' : p.engine || 'pdflatex'}</span>
+          <span>{item.trashed ? 'Bin' : 'Not compiled'}</span>
         </div>
       </div>
     );
@@ -588,27 +593,13 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!stopped && !serverStopped && (
-        <div className="mobile-guard" aria-modal="true" onKeyDown={e=>{if(e.key==="Tab"){e.preventDefault();e.currentTarget.querySelector("button")?.focus()}}} role="dialog" aria-label="Large screen recommended">
-          <QuillMark size={34} />
-          <span className="mobile-guard-chip">Desktop workspace</span>
-          <h2>Made for larger screens</h2>
-          <p>
-            Vezquill runs locally on your computer for split-pane LaTeX editing, PDF previews, and SyncTeX. Open this
-            address on a desktop or tablet for the full workspace.
-          </p>
-          <p className="mono-meta" style={{ color: 'var(--ink-3)' }}>
-            127.0.0.1 · Local only
-          </p>
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{ marginTop: 8 }}
-            onClick={() => setAllowMobile(true)}
-          >
-            Preview anyway
-          </button>
-        </div>
+      {!stopped && !serverStopped && !allowMobile && (
+        <MobileWelcome
+          title="Made for a bigger workspace."
+          description="Vezquill works best on a tablet or desktop, with room for your dashboard, code, PDF and Vezquill Assist side by side."
+          note="Rotate your phone to landscape for side-by-side panels, or continue here with compact controls."
+          onContinue={() => setAllowMobile(true)}
+        />
       )}
 
       <div className="ambient-ruled-layer" aria-hidden="true">
@@ -715,8 +706,12 @@ export default function Dashboard() {
             </div>
             <h1>Uninstall requested</h1>
             <p>
-              In the setup window, choose <strong>Uninstall and keep my work</strong>, <strong>Remove everything</strong>{' '}
-              or <strong>Cancel</strong>. Permanent removal requires typing <code>DELETE</code>.
+              In the setup window, choose <strong>Uninstall selectively</strong> (to pick which papers, saved chats,
+              settings, app files, shortcuts, caches, and private tools to remove or keep),{' '}
+              <strong>Remove everything</strong> (on a standard installation, permanently deletes the entire managed
+              folder including modified or added files inside it, plus private tools, settings, papers, recycle bin,
+              snapshots, reviews, and saved chats) or <strong>Cancel</strong>. Permanent removal requires typing{' '}
+              <code>DELETE</code>.
             </p>
             <p>
               If no window opens, run this command in {system?.platform === 'win32' ? 'PowerShell' : 'Terminal'} after
@@ -760,8 +755,10 @@ export default function Dashboard() {
               <div>
                 <div className="dash-kicker">
                   <span className="accent-sq" />
-                  <span className="mono-meta">
-                    Local archive · v{version} Build {vezquillBuild} · Backups {dir ? 'on' : 'paused'}
+                  <span className="mono-meta dash-kicker-items">
+                    <span>Local archive</span>
+                    <span>v{version} · Build {vezquillBuild}</span>
+                    <span>Backups {dir ? 'on' : 'paused'}</span>
                   </span>
                 </div>
                 <h1 className="dash-h1">{activeScopeMeta.heading}</h1>

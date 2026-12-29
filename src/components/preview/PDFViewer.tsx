@@ -383,9 +383,9 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           )}
         </div>
 
-        <details className="vq-more"><summary aria-label="More PDF controls" title="More PDF controls"><MoreHorizontal size={15} aria-hidden="true" /></summary><div><button onClick={()=>showChanges(v=>!v)} aria-pressed={highlight}>Highlight changes</button><button onClick={()=>setDarkPaper(d=>!d)} aria-pressed={darkPaper}>Dark paper</button></div></details>
+        <details className="vq-more"><summary aria-label="More PDF controls" title="More PDF controls"><MoreHorizontal size={15} aria-hidden="true" /></summary><div><button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');showChanges(v=>!v);}} aria-pressed={highlight}>Highlight changes</button><button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDarkPaper(d=>!d);}} aria-pressed={darkPaper}>Dark paper</button><button type="button" className="pdf-more-narrow" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');handleFitWidth();}}>Fit width</button><button type="button" className="pdf-more-narrow" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');handleFitPage();}}>Fit page</button><button type="button" className="pdf-more-narrow" disabled={!pdfBlob} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');handleDownload();}}>Download PDF</button></div></details>
         {/* Center: Zoom & View controls */}
-        <div className="flex items-center gap-1 ml-auto">
+        <div className="pdf-zoom-group flex items-center gap-1 ml-auto">
           <button onClick={handleZoomOut} className="btn-icon" title="Zoom Out">
             <ZoomOut size={15} />
           </button>
@@ -460,11 +460,11 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           <button onClick={handleZoomIn} className="btn-icon" title="Zoom In">
             <ZoomIn size={15} />
           </button>
-          <div className="w-px h-4 bg-white/10 mx-1" />
-          <button onClick={handleFitWidth} className="btn-icon" title="Fit to Width">
+          <div className="pdf-fit-sep w-px h-4 bg-white/10 mx-1" />
+          <button onClick={handleFitWidth} className="btn-icon pdf-fit-control" title="Fit to Width">
             <Maximize2 size={14} />
           </button>
-          <button onClick={handleFitPage} className="btn-icon" title="Fit to Page">
+          <button onClick={handleFitPage} className="btn-icon pdf-fit-control" title="Fit to Page">
             <Minimize2 size={14} />
           </button>
         </div>
@@ -481,7 +481,7 @@ export const PDFViewer: React.FC<PDFViewerProps> = ({
           >
             {darkPaper ? <Moon size={15} /> : <Sun size={15} />}
           </button>
-          <button type="button" onClick={handleDownload} disabled={!pdfBlob} aria-label="Download PDF" className="btn-icon" title="Download PDF">
+          <button type="button" onClick={handleDownload} disabled={!pdfBlob} aria-label="Download PDF" className="btn-icon pdf-download-btn" title="Download PDF">
             <Download size={15} />
           </button>
         </div>

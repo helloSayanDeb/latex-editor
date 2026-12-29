@@ -309,9 +309,18 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    },id);
    await p.goBack();await openBackupsModal();await p.getByText('Scheduled ZIP backups').click();await button('Stop schedule').click();await button('Done').click();
    console.log('PASS Finder folders, folder recycle/restore, layout separation, styled bin buttons, labels, favorites, archive, duplicate, recovery with snapshots and source ZIP');
+   const startupSystem=p.waitForResponse(r=>r.url()===base+'/api/system'&&r.request().method()==='GET');
    await p.goto(base+'/vezquill?project='+id);
    await p.locator('.cm-content').waitFor();
-   if(await p.getByRole('button',{name:'Continue editing only'}).isVisible().catch(()=>false)){await p.getByRole('button',{name:'Continue editing only'}).click();await p.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'});}
+   const systemInfo=await(await startupSystem).json();
+   const welcomeDialog=p.getByRole('dialog',{name:'Welcome to Vezquill'});
+   if(!systemInfo.setupAcknowledged){
+     await welcomeDialog.waitFor({state:'visible'});
+     await p.getByRole('button',{name:'Continue editing only'}).click();
+     await welcomeDialog.waitFor({state:'hidden'});
+   }else{
+     assert.equal(await welcomeDialog.count(),0,'Returning profile must not show Welcome dialog');
+   }
    await p.locator('.tools-menu summary').click();await button('Paper tools').click();
    const panel=p.getByRole('dialog',{name:'Paper tools'});
    for(const text of [/Duplicate citation key/,/Possibly unused citation/,/absent.*not found/])await panel.getByText(text).first().waitFor();

@@ -50,7 +50,7 @@ dialog.documents {
 .doc-head,.doc-foot,.doc-actions,.doc-breadcrumbs,.doc-list article,.doc-folder-item,.documents .custom-select {
   display:flex;align-items:center;gap:8px;flex-wrap:wrap;
 }
-.documents .doc-mob-menu-btn,.documents button.doc-nav-scrim,.doc-nav-mob-head {display:none}
+.documents .doc-mob-menu-btn,.documents button.doc-nav-scrim,.doc-nav-mob-head,.doc-view-select-mob,.doc-actions-more {display:none}
 .doc-head,.doc-foot {padding:12px 18px;background:rgba(26,27,34,0.94)}
 .doc-head {border-bottom:0.5px solid rgba(255,255,255,0.06)}
 .doc-head strong {font-family:var(--font-display,inherit);font-size:16.5px;font-weight:600;margin-right:auto}
@@ -62,7 +62,7 @@ dialog.documents {
 .doc-view-switch .doc-icon-btn {min-width:28px;min-height:28px;padding:5px;border-radius:6px;position:relative;z-index:1}
 .doc-view-switch .doc-icon-btn[aria-pressed=true] {background:transparent !important;box-shadow:none !important;color:var(--accent-text,#f4cfa0)}
 .doc-foot {border-top:0.5px solid rgba(255,255,255,0.06)}
-.doc-foot span {margin-right:auto;color:rgba(244,244,246,0.56);font-size:12px}
+.doc-foot > span {margin-right:auto;color:rgba(244,244,246,0.68);font-size:12px}
 .documents input:not([type=checkbox]) {
   max-width:100%;min-width:0;background:#0c0d12;color:#f4f4f6;border:0.5px solid rgba(255,255,255,0.16);padding:8px 12px;border-radius:8px;
 }
@@ -123,7 +123,7 @@ dialog.documents {
 }
 .doc-list-columns button:hover {color:var(--accent-text,#f4cfa0);background:transparent !important}
 
-.doc-list {display:flex;flex-direction:column;gap:5px;padding-top:6px;flex:1;min-height:140px;align-content:start}
+.doc-list {display:flex;flex-direction:column;gap:5px;padding-top:6px;flex:0 0 auto;min-height:140px;align-content:start}
 .doc-list:not(.tiles) article,.doc-list:not(.tiles) .doc-folder-item {
   display:grid;grid-template-columns:minmax(180px,2.2fr) 74px 74px 72px 136px auto;
   gap:8px;align-items:center;border:1px solid transparent;border-bottom-color:rgba(255,255,255,0.06);
@@ -138,12 +138,12 @@ dialog.documents {
 .documents .doc-title > svg {color:var(--accent-text,#f4cfa0);width:22px;height:22px}
 .documents .doc-star-inline {width:14px !important;height:14px !important;color:var(--accent,#efb96f);margin-left:auto}
 .documents .doc-title strong {display:block;font-size:13.5px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
-.documents .doc-title small {display:block;color:rgba(244,244,246,0.48);font-size:11.5px}
-.documents time {color:rgba(244,244,246,0.52);font-size:12px;white-space:nowrap}
+.documents .doc-title small {display:block;color:rgba(244,244,246,0.64);font-size:11.5px}
+.documents time {color:rgba(244,244,246,0.66);font-size:12px;white-space:nowrap}
 .doc-row-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 
 /* Grid Sizes: Small / Medium / Large */
-.doc-list.tiles {display:grid;gap:12px}
+.doc-list.tiles {display:grid;gap:12px;grid-auto-rows:max-content;align-content:start}
 .doc-list.tiles.tiles-small {grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr));gap:10px}
 .doc-list.tiles.tiles-medium {grid-template-columns:repeat(auto-fill,minmax(min(196px,100%),1fr));gap:12px}
 .doc-list.tiles.tiles-large {grid-template-columns:repeat(auto-fill,minmax(min(254px,100%),1fr));gap:14px}
@@ -212,8 +212,23 @@ dialog.documents {
   }
   .documents .doc-col-kind {display:none}
 }
+.doc-actions-more {position:relative}
+.doc-actions-more > summary {list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.doc-actions-more > summary::-webkit-details-marker {display:none}
+.doc-actions-more-menu {
+  position:absolute;right:0;top:calc(100% + 6px);z-index:80;display:grid;gap:2px;min-width:190px;padding:6px;
+  border-radius:12px;border:0.5px solid rgba(255,255,255,0.16);background:rgba(24,25,32,0.98);
+  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:0 18px 42px rgba(0,0,0,0.62);
+}
+.doc-actions-more-menu button {justify-content:flex-start;width:100%;min-height:40px;padding:8px 10px}
+.doc-view-select-mob select {
+  height:40px;min-height:40px;padding:0 10px;border-radius:10px;
+  border:0.5px solid rgba(255,255,255,0.16);background:#121319;color:#f4f4f6;font-size:12.5px;
+}
+.doc-foot .doc-foot-new > svg {display:none}
 @media(max-width:599px){
   .documents .doc-mob-menu-btn,.documents .doc-nav-mob-head button {display:none}
+  .doc-body nav > small.vq-section:first-of-type {display:none}
   .doc-body {display:flex;flex-direction:column;gap:0;position:relative;overflow:hidden}
   .documents button.doc-nav-scrim {
     display:block;position:absolute;inset:0;z-index:29;border:0;border-radius:0;padding:0;
@@ -235,10 +250,23 @@ dialog.documents {
   .doc-body nav > button,.doc-nav-folder {width:100%;flex:none}
   .doc-nav-head {padding:14px 10px 6px}
   .doc-head input {order:2;width:100%;flex-basis:100%}
-  .doc-view-switch {order:3;max-width:100%;overflow-x:auto}
-  .doc-foot,.doc-head,.doc-body .paper-library {padding:10px 12px}
-  .doc-foot span {display:none}
-  .doc-foot :is(button,a) {padding:6px 10px}
+  .doc-view-switch {display:none !important}
+  .doc-view-select-mob {display:inline-flex;order:9;margin-left:auto;flex-shrink:0}
+  .doc-actions {flex-wrap:nowrap;align-items:center;gap:6px}
+  .doc-actions .doc-action-secondary {display:none !important}
+  .doc-actions .doc-actions-more {display:inline-flex;flex-shrink:0}
+  .doc-actions .doc-btn,.doc-actions .doc-btn-primary,.doc-actions .custom-select-trigger {min-height:40px;white-space:nowrap}
+  .doc-actions .custom-select {min-width:0;flex:1 1 auto}
+  .doc-actions .custom-select-label {display:none}
+  .doc-actions .custom-select-trigger {min-width:0;width:100%;padding:6px 10px}
+  .doc-foot {flex-wrap:nowrap;gap:8px}
+  .doc-foot > span {display:none}
+  .doc-foot .doc-foot-label {display:none}
+  .doc-foot .doc-foot-import-mob {display:inline-flex !important}
+  .doc-foot .doc-foot-icon {width:42px;min-width:42px;height:42px;min-height:42px;padding:0;justify-content:center;flex-shrink:0}
+  .doc-foot .doc-foot-new {flex:1 1 auto;min-height:42px;justify-content:center;white-space:nowrap}
+  .doc-foot .doc-foot-new > svg {display:inline-flex}
+  .doc-head,.doc-foot,.doc-body .paper-library {padding:10px 12px}
   .doc-list-columns {display:none}
   .doc-list:not(.tiles) article,.doc-list:not(.tiles) .doc-folder-item {
     display:flex;flex-wrap:wrap;
@@ -246,7 +274,7 @@ dialog.documents {
   .doc-list:not(.tiles) .doc-col-meta {display:none}
   .doc-list:not(.tiles) time {order:4;flex-basis:100%;padding-left:34px}
   .doc-list.tiles.tiles-small {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .doc-list.tiles article,.doc-list.tiles .doc-folder-item {min-width:0;overflow:hidden}
+  .doc-list.tiles article,.doc-list.tiles .doc-folder-item {min-width:0;overflow:hidden;height:auto}
   .doc-list.tiles time {padding-left:0;white-space:normal;font-size:10.5px;line-height:1.3;text-align:center}
   .doc-body .paper-library {padding:12px}
 }

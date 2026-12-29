@@ -502,7 +502,7 @@ export function DashboardModals({
     const answer = await ask({
       title: 'Stop Vezquill and open the uninstaller?',
       message:
-        'Save your work in all editor tabs first. The server will stop and setup will ask whether to keep your work or remove everything.',
+        'Save your work in all editor tabs first. The server will stop and setup will open so you can choose Uninstall selectively, Remove everything, or Cancel.',
       confirmLabel: 'Stop and open uninstaller',
     });
     if (!answer) return;
@@ -898,9 +898,12 @@ export function DashboardModals({
               {activeModal === 'uninstall' && (
                 <div className="maint-stack">
                   <p className="maint-copy">
-                    Save your work first. Uninstall keeps your papers by default. On a standard installation, choose{' '}
-                    <strong>Remove everything</strong> and type <code>DELETE</code> to permanently erase papers, the
-                    recycle bin and saved chats. After you confirm stopping the server, a 15-second countdown will give
+                    Save your work first. Choose <strong>Uninstall selectively</strong> in the setup window to decide
+                    which papers, saved AI chats, settings, app files, shortcuts, caches, and private tools to remove or
+                    keep. On a standard managed installation, <strong>Remove everything</strong> requires typing{' '}
+                    <code>DELETE</code> and permanently erases the entire managed installation folder (including
+                    modified or added files inside it), private tools, settings, papers, recycle bin, snapshots,
+                    reviews, and saved chats. After you confirm stopping the server, a 15-second countdown will give
                     you time to copy the manual command before this tab closes.
                   </p>
                   {system?.canOpenUninstaller && (

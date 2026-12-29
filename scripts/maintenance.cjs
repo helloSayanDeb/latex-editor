@@ -214,6 +214,7 @@ async function stageReleaseFromAsset(release, expectedVersion, receipt, root, te
   const installed = installedPackage.version;
   const publishedBuild = Number(/\(Build ([1-9]\d{0,7})\)$/.exec(asset.label || '')?.[1] || 1);
   const diff = compareVersions(expectedVersion, installed);
+  if (diff < 0) throw Error('Choose the current release or a newer version.');
   const alreadyInstalled = !diff && (
     receipt.releaseDigest
       ? receipt.releaseDigest === asset.digest

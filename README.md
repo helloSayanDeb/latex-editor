@@ -36,7 +36,14 @@ Choose **Install and run**, then select a TeX distribution or continue in editin
 
 [SHA-256 checksums](https://github.com/helloSayanDeb/latex-editor/releases/download/v2.0.11/SHA256SUMS.txt) · [Release notes](docs/RELEASE_NOTES.md)
 
-## What's new in 2.0.11 (Build 6)
+## What's new in 2.0.11 (Build 7)
+
+- **Release integrity & validation.** Added `tools/release/validate.cjs` and `tools/release/guarded-tag.cjs` to check `package.json` version/build, resolved Git tags, `START-HERE.txt` revision/build, `.vezquill-source.sha256` manifests, `SHA256SUMS.txt`, GitHub digests, and `(Build N)` platform asset labels before tagging or publishing. Added regression tests (`tests/release-validation-tests.cjs`) verifying failures on stale tags, missing labels, wrong builds, digest mismatches, and downgrade attempts.
+- **Aligned uninstall guidance.** Synchronized **Uninstall selectively** and **Remove everything** copy across the dashboard, maintenance modals, README, guide, and FAQs, explaining exactly what each choice keeps or permanently deletes.
+- **Responsive UI stabilization.** Reserved dashboard floating-dock clearance at `1280 × 720`, balanced 1–2 paper grids, improved secondary contrast and hidden scrollbars (preserving keyboard scrolling), kept Editor + PDF side-by-side on short landscape phones (`667 × 375`), moved narrow PDF controls into the overflow menu (`320px`), kept Quick Look actions on one line (`360px`), enlarged mobile hit areas toward `40–44px`, simplified Finder mobile header/footer/selection/view controls (with `PanelLeft` sidebar toggle and no duplicate `Library` heading), auto-scrolled active Settings tabs into view, compacted the AI assistant footer at narrow widths, and unified small-screen welcome guidance.
+- **Deterministic sample previews & Safari glass.** Papers without a compiled full-document PDF now display clearly marked **Sample preview** covers with their actual project name and unique deterministic linework, replaced only by real compiled previews. Added `-webkit-backdrop-filter` prefixes to the three remaining backdrop rules.
+
+## Highlights from 2.0.11 (Builds 1–6)
 
 - **Tablet & phone breakpoint precision.** Dashboard tablets (`541px–860px`, iPad Mini) retain the full **Documents** pill and `260px` Search bar; phones (`<=540px`) use the circle icon and full-width Search. Finder keeps its sidebar visible across `600px–960px` while hiding secondary **Items/Size/Kind** columns so Date and `⋯` actions never clip.
 - **Apple-aligned `<=620px` `/vezquill` header & universal Explorer toggle.** Mirrored `128px` right-column capsule groups (**Tools/History/Fullscreen + Assist** above **Compile + Editor/Split/PDF**), generous `14px` left logo breathing room with unclipped amber stroke, aligned full-width project/search pills, **Explorer** toggle moved permanently left of `main.tex` across all devices with compact pill file tabs intact, and comfortable side margins on the floating **Problems** popover.
@@ -115,7 +122,7 @@ Papers, snapshots and reviews are ordinary files for compatibility with TeX and 
 
 Open **Vezquill** in Spotlight or open `~/Applications/Vezquill/Vezquill.app` in Finder. The launcher starts the local server and opens the dashboard. The standard macOS installer keeps the launcher, papers, saved chats and private tools under `~/Applications/Vezquill/`. After upgrading, quit Vezquill and reopen setup to move recorded tools from `~/.local/share/Vezquill/toolchains/`. Keep the installation folder in place. If the launcher is missing, run `bash ~/Applications/Vezquill/setup.sh` in Terminal and choose **Run Vezquill**.
 
-To uninstall on macOS, select **Open Mac uninstaller** in dashboard settings or double-click **Vezquill Uninstall.command** in Finder. Choose **Uninstall and keep my work** to preserve papers and chats, or **Remove everything** and type `DELETE` to erase them on a standard installation.
+To uninstall on macOS, select **Open Mac uninstaller** in dashboard settings or double-click **Vezquill Uninstall.command** in Finder. Choose **Uninstall selectively** to pick which papers, saved chats, settings, app files, shortcuts, caches, and private tools to remove or keep, or **Remove everything** and type `DELETE` to permanently erase the entire managed installation folder and personal data on a standard installation.
 
 ### Remove Vezquill
 
@@ -139,8 +146,8 @@ curl --proto '=https' --proto-redir '=https' -fsSL https://raw.githubusercontent
 
 **Windows, macOS and Linux**
 
-- **Uninstall and keep my work** removes Vezquill and its private tools. Papers, snapshots, reviews and saved chats stay on disk.
-- **Remove everything** also erases papers, the recycle bin, snapshots, reviews and saved chats. Review the folders and type `DELETE` to confirm. This option is available on standard managed installations. Saved chats may be shared across installations.
+- **Uninstall selectively** lets you choose exactly which items to remove or keep: papers/projects, AI chat history, app settings, app source & launcher files, generated build outputs, shortcuts, caches, and private toolchains (keeping the app receipt if you retain a managed tool).
+- **Remove everything** permanently deletes the entire managed installation folder (including modified or added files inside it), private tools, settings, papers, the recycle bin, snapshots, reviews, and saved chats. Review the folders and type `DELETE` to confirm. This option is available on standard managed installations. Saved chats may be shared across installations.
 - **Cancel** leaves everything in place.
 
 Cleanup removes empty installation folders. Browser data, external backups, unrelated files and independently installed programs stay in place. Custom installations and developer checkouts have no bulk deletion of personal data.

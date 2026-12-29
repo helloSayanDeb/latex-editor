@@ -62,7 +62,7 @@
 .assist-settings-toast { background: #30291ff2; border-color: color-mix(in srgb, var(--accent) 27.06%, transparent); color: var(--accent-text); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .vezquill-setup-panel, .paper-review-panel, .workspace-navigator, .visual-editor { background: #1d1c1afc; color: #f5f4f0; border: 1px solid #f5f4f01c; box-shadow: inset 0 1px #ffffff06, 0 30px 100px #0009; border-radius: 14px; }
 .app-dialog { background: rgba(16, 17, 23, 0.96); color: #f4f4f6; border: 0.5px solid rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: saturate(1.8) blur(30px); backdrop-filter: saturate(1.8) blur(30px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 32px 84px rgba(0, 0, 0, 0.68); border-radius: 20px; }
-.vezquill-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; backdrop-filter: blur(5px); }
+.vezquill-setup-backdrop, .review-backdrop, .navigator-backdrop, .visual-backdrop { background: #08080799; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .review-status { background: color-mix(in srgb, var(--accent) 3.92%, transparent); border-color: color-mix(in srgb, var(--accent) 10.2%, transparent); color: #c8cac4; }
 .review-finding { background: #24231f; border-color: #f5f4f012; }
 .review-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 24px; border-bottom: 1px solid #f5f4f012; min-width: 0; }

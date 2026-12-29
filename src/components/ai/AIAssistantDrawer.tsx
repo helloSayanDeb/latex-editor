@@ -2856,12 +2856,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 }
               }}
             >
-              Edit source
+              <span>Edit<span className="assist-label-ext"> source</span></span>
             </button>
             <button
               type="button"
               className="assist-web-toggle"
               aria-pressed={webResearchEnabled}
+              aria-label={webResearchEnabled ? 'Web research enabled' : 'Web research disabled'}
               title={
                 isLocal
                   ? 'Web research (Crawl4AI bridge): search public web/academic sources'
@@ -2870,7 +2871,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               onClick={() => setWebResearchEnabled(v => !v)}
             >
               <Globe size={12} aria-hidden="true" />
-              <span>Web research</span>
+              <span className="assist-web-label">Web<span className="assist-label-ext"> research</span></span>
             </button>
             <button
               type="button"
@@ -2893,7 +2894,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               onClick={handleToggleMode}
             >
               <Bookmark size={11} aria-hidden="true" />
-              <span>{!globalHistoryEnabled ? 'History off' : effectiveSaved ? 'Saved' : 'Temporary'}</span>
+              <span>
+                {!globalHistoryEnabled ? (
+                  <>
+                    <span className="assist-label-ext">History </span>
+                    {globalHistoryEnabled ? '' : 'off'}
+                  </>
+                ) : effectiveSaved ? (
+                  'Saved'
+                ) : (
+                  <>
+                    Temp<span className="assist-label-ext">orary</span>
+                  </>
+                )}
+              </span>
             </button>
           </div>
           {verification && (

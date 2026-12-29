@@ -38,9 +38,9 @@
   --vq-editor-bg: #0f1014;
   --vq-pdf-bg: #0a0b0e;
   --vq-ink: #f4f4f6;
-  --vq-ink-2: rgba(244, 244, 246, 0.78);
-  --vq-ink-3: rgba(244, 244, 246, 0.56);
-  --vq-ink-4: rgba(244, 244, 246, 0.36);
+  --vq-ink-2: rgba(244, 244, 246, 0.82);
+  --vq-ink-3: rgba(244, 244, 246, 0.64);
+  --vq-ink-4: rgba(244, 244, 246, 0.46);
   --vq-hairline: rgba(255, 255, 255, 0.085);
   --vq-hairline-strong: rgba(255, 255, 255, 0.14);
   --vq-glass-bg: rgba(19, 20, 26, 0.80);
@@ -3749,5 +3749,132 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
     background: #141519 !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+}
+
+/* ==========================================================================
+   BUILD 7: Landscape 667x375 split, compact Assist footer, touch targets
+   ========================================================================== */
+.workspace .assist-panel .assist-edit-mode {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.workspace .assist-panel .assist-edit-mode::-webkit-scrollbar {
+  display: none;
+}
+.workspace .assist-panel .assist-edit-mode > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 420px) {
+  .workspace .assist-panel .assist-edit-mode {
+    padding: 6px 8px 3px !important;
+    gap: 4px !important;
+  }
+  .workspace .assist-panel .assist-edit-mode > button {
+    padding: 5px 8px !important;
+    font-size: 10.5px !important;
+    min-height: 30px;
+  }
+  .workspace .assist-panel .assist-edit-mode .assist-label-ext {
+    display: none;
+  }
+}
+
+/* Larger vertical touch targets for compact <=620px workbench capsules without horizontal overlap */
+@media (max-width: 620px) and (min-height: 501px) {
+  .workspace > header.workspace-topbar,
+  .workspace .vq-topbar-wrap > header.workspace-topbar {
+    grid-template-rows: 36px 36px;
+    gap: 6px 8px !important;
+  }
+  .workspace-topbar .vq-project-trigger,
+  .workspace-topbar .topbar-command,
+  .workspace-topbar .vq-mob-r1-capsule,
+  .workspace-topbar .assistant-launch-button,
+  .workspace-topbar .compile-engine-group,
+  .workspace-topbar .navbar-actions > .layout-switch.vq-pill-track {
+    height: 36px !important;
+    min-height: 36px !important;
+  }
+  .workspace-topbar .vq-mob-r1-capsule .tools-menu > summary,
+  .workspace-topbar .vq-mob-r1-capsule .vq-nav-icon-btn,
+  .workspace-topbar .compile-engine-group > .btn-primary,
+  .workspace-topbar .layout-switch.vq-pill-track > button {
+    height: 32px !important;
+    min-height: 32px !important;
+  }
+}
+
+/* Short landscape phones (e.g. 667x375, 844x390): keep Editor & PDF side-by-side with compact chrome */
+@media (max-height: 500px) and (min-width: 560px) {
+  .workspace {
+    --vq-pane-head-h: 36px;
+    --vq-island-gap: 6px;
+    --vq-island-pad: 6px;
+    --vq-island-radius: 12px;
+  }
+  .workspace .vq-topbar-wrap {
+    padding: 4px 6px 2px !important;
+  }
+  .workspace > header.workspace-topbar,
+  .workspace .vq-topbar-wrap > header.workspace-topbar {
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 8px !important;
+    border-radius: 999px !important;
+  }
+  .workspace-topbar .vq-project-trigger,
+  .workspace-topbar .topbar-command,
+  .workspace-topbar .compile-engine-group,
+  .workspace-topbar .layout-switch.vq-pill-track,
+  .workspace-topbar .assistant-launch-button {
+    height: 30px !important;
+    min-height: 30px !important;
+  }
+  .workspace-topbar .dashboard-brand-link .logo-brand-text,
+  .workspace-topbar .dashboard-brand-link .brand-local {
+    display: none !important;
+  }
+  .workspace .source-tabbar,
+  .workspace .pdf-toolbar {
+    min-height: 34px !important;
+    height: 34px !important;
+    padding-inline: 8px !important;
+  }
+  .workspace > footer.vq-status-bar {
+    height: 24px !important;
+    min-height: 24px !important;
+    margin: 0 6px 4px !important;
+    padding-inline: 8px !important;
+    font-size: 10px !important;
+  }
+  .workspace .assist-panel .assist-edit-mode {
+    padding: 4px 8px 2px !important;
+  }
+  .workspace .assist-panel .assist-composer {
+    padding: 5px 8px 6px !important;
+  }
+  .workspace .assist-panel .assist-composer textarea {
+    padding: 7px 11px !important;
+    min-height: 34px !important;
+  }
+  .workspace .assist-panel .assist-composer .assist-attach-image {
+    height: 34px !important;
+    min-height: 34px !important;
+  }
+  .workspace .assist-panel .assist-composer > .btn-primary {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    min-height: 34px !important;
+    flex: 0 0 34px !important;
+  }
+  .workspace .assist-panel .px-3.py-1.text-xs {
+    padding-block: 2px !important;
+    font-size: 10px !important;
+    line-height: 1.25 !important;
   }
 }
