@@ -37,10 +37,45 @@ export function TooltipProvider() {
 
   useEffect(() => {
     let activeTarget: HTMLElement | null = null;
+    let hoveredTarget: HTMLElement | null = null;
     let mutationObserver: MutationObserver | null = null;
     let lastPointerDownAt = 0;
     let suppressedTarget: HTMLElement | null = null;
     let suppressedUntil = 0;
+
+    const disconnectObserver = () => {
+      if (mutationObserver) {
+        mutationObserver.disconnect();
+        mutationObserver = null;
+      }
+    };
+
+    const ensureObserver = (target: HTMLElement) => {
+      disconnectObserver();
+      mutationObserver = new MutationObserver(() => {
+        if (!target.isConnected) {
+          if (hoveredTarget === target) hoveredTarget = null;
+          hideTooltip(false);
+          return;
+        }
+        // Keep fresh dynamic `title` updates (e.g. OFF -> ON) stashed while hovered so native tooltips never leak.
+        if (target.hasAttribute('title')) {
+          const freshTitle = target.getAttribute('title') || '';
+          target.setAttribute('data-vq-title', freshTitle);
+          target.removeAttribute('title');
+        }
+        if (activeTarget === target && tipRef.current) {
+          const updatedText = readElementText(target);
+          if (!updatedText) {
+            hideTooltip(true);
+            return;
+          }
+          tipRef.current.textContent = updatedText;
+          positionTooltip(target, tipRef.current);
+        }
+      });
+      mutationObserver.observe(target, { attributes: true, attributeFilter: ['title', 'data-tooltip'] });
+    };
 
     const positionTooltip = (anchor: HTMLElement, tip: HTMLDivElement) => {
       const rect = anchor.getBoundingClientRect();
@@ -67,14 +102,17 @@ export function TooltipProvider() {
       tip.style.top = `${Math.round(top)}px`;
     };
 
-    const hideTooltip = () => {
-      if (mutationObserver) {
-        mutationObserver.disconnect();
-        mutationObserver = null;
-      }
-      if (activeTarget) {
-        restoreNativeTitle(activeTarget);
-        activeTarget = null;
+    const hideTooltip = (keepStashedIfHovered = false) => {
+      const prev = activeTarget;
+      activeTarget = null;
+      const shouldKeepStashed = keepStashedIfHovered && Boolean(hoveredTarget && hoveredTarget.isConnected);
+      if (!shouldKeepStashed) {
+        disconnectObserver();
+        if (prev) restoreNativeTitle(prev);
+        if (hoveredTarget && hoveredTarget !== prev) restoreNativeTitle(hoveredTarget);
+        if (!keepStashedIfHovered) hoveredTarget = null;
+      } else if (prev && prev !== hoveredTarget) {
+        restoreNativeTitle(prev);
       }
       const tip = tipRef.current;
       if (tip) {
@@ -89,17 +127,19 @@ export function TooltipProvider() {
       }
     };
 
+    const dismissKeepHover = () => hideTooltip(true);
+
     const showTooltipFor = (target: HTMLElement) => {
       const tip = tipRef.current;
       if (!tip) return;
       const text = readElementText(target);
       if (!text) {
-        hideTooltip();
+        hideTooltip(false);
         return;
       }
 
       if (activeTarget && activeTarget !== target) {
-        hideTooltip();
+        hideTooltip(false);
       }
 
       activeTarget = target;
@@ -115,38 +155,7 @@ export function TooltipProvider() {
       }
       positionTooltip(target, tip);
       tip.setAttribute('data-visible', 'true');
-
-      if (!mutationObserver) {
-        mutationObserver = new MutationObserver(() => {
-          if (!activeTarget || !activeTarget.isConnected) {
-            hideTooltip();
-            return;
-          }
-          // If React updated `title` dynamically (e.g. OFF -> ON), discard stale stash and refresh tooltip.
-          if (activeTarget.hasAttribute('title')) {
-            const freshTitle = activeTarget.getAttribute('title') || '';
-            activeTarget.setAttribute('data-vq-title', freshTitle);
-            activeTarget.removeAttribute('title');
-            const updatedText = readElementText(activeTarget);
-            if (!updatedText) {
-              hideTooltip();
-              return;
-            }
-            if (tipRef.current) {
-              tipRef.current.textContent = updatedText;
-              positionTooltip(activeTarget, tipRef.current);
-            }
-          } else {
-            const updatedText = readElementText(activeTarget);
-            if (!updatedText) hideTooltip();
-            else if (tipRef.current) {
-              tipRef.current.textContent = updatedText;
-              positionTooltip(activeTarget, tipRef.current);
-            }
-          }
-        });
-        mutationObserver.observe(target, { attributes: true, attributeFilter: ['title', 'data-tooltip'] });
-      }
+      ensureObserver(target);
     };
 
     const onPointerOver = (event: MouseEvent) => {
@@ -154,11 +163,24 @@ export function TooltipProvider() {
       const candidate = event.target.closest<HTMLElement>(TOOLTIP_SELECTOR);
       if (!candidate) {
         suppressedTarget = null;
-        if (activeTarget) hideTooltip();
+        if (hoveredTarget) {
+          restoreNativeTitle(hoveredTarget);
+          hoveredTarget = null;
+        }
+        if (activeTarget) hideTooltip(false);
+        else disconnectObserver();
         return;
       }
+      if (hoveredTarget && hoveredTarget !== candidate) {
+        restoreNativeTitle(hoveredTarget);
+      }
+      hoveredTarget = candidate;
       if (candidate === suppressedTarget) {
-        if (Date.now() < suppressedUntil) return;
+        if (Date.now() < suppressedUntil) {
+          stashNativeTitle(candidate);
+          ensureObserver(candidate);
+          return;
+        }
         suppressedTarget = null;
       } else {
         suppressedTarget = null;
@@ -168,10 +190,13 @@ export function TooltipProvider() {
     };
 
     const onPointerOut = (event: MouseEvent) => {
-      if (!activeTarget) return;
       const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
-      if (next && (activeTarget === next || activeTarget.contains(next))) return;
-      hideTooltip();
+      const leavingEl = hoveredTarget || activeTarget;
+      if (!leavingEl) return;
+      if (next && (leavingEl === next || leavingEl.contains(next))) return;
+      restoreNativeTitle(leavingEl);
+      if (leavingEl === hoveredTarget) hoveredTarget = null;
+      hideTooltip(false);
     };
 
     const onFocusIn = (event: FocusEvent) => {
@@ -187,20 +212,27 @@ export function TooltipProvider() {
       if (!activeTarget) return;
       const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
       if (next && (activeTarget === next || activeTarget.contains(next))) return;
-      hideTooltip();
+      hideTooltip(activeTarget === hoveredTarget);
     };
 
     const onPointerDown = (event: PointerEvent) => {
       lastPointerDownAt = Date.now();
-      suppressedTarget = event.target instanceof Element ? event.target.closest<HTMLElement>(TOOLTIP_SELECTOR) : null;
-      suppressedUntil = suppressedTarget ? lastPointerDownAt + 350 : 0;
-      hideTooltip();
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(TOOLTIP_SELECTOR) : null;
+      suppressedTarget = target;
+      suppressedUntil = target ? lastPointerDownAt + 350 : 0;
+      if (target) {
+        hoveredTarget = target;
+        stashNativeTitle(target);
+        ensureObserver(target);
+      }
+      hideTooltip(Boolean(target));
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') hideTooltip();
+      if (event.key === 'Escape') dismissKeepHover();
     };
+    const onBlur = () => hideTooltip(false);
     const onVisibility = () => {
-      if (document.hidden) hideTooltip();
+      if (document.hidden) hideTooltip(false);
     };
 
     document.addEventListener('mouseover', onPointerOver, true);
@@ -208,25 +240,25 @@ export function TooltipProvider() {
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('contextmenu', hideTooltip, true);
+    document.addEventListener('contextmenu', dismissKeepHover, true);
     document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('scroll', hideTooltip, true);
-    window.addEventListener('wheel', hideTooltip, { passive: true });
-    window.addEventListener('blur', hideTooltip);
+    window.addEventListener('scroll', dismissKeepHover, true);
+    window.addEventListener('wheel', dismissKeepHover, { passive: true });
+    window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      hideTooltip();
+      hideTooltip(false);
       document.removeEventListener('mouseover', onPointerOver, true);
       document.removeEventListener('mouseout', onPointerOut, true);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('contextmenu', hideTooltip, true);
+      document.removeEventListener('contextmenu', dismissKeepHover, true);
       document.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('scroll', hideTooltip, true);
-      window.removeEventListener('wheel', hideTooltip);
-      window.removeEventListener('blur', hideTooltip);
+      window.removeEventListener('scroll', dismissKeepHover, true);
+      window.removeEventListener('wheel', dismissKeepHover);
+      window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);

@@ -44,7 +44,7 @@ import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { WorkspaceNavigator, type NavigatorMode, type WorkspaceCommand } from '@/components/modals/WorkspaceNavigator';
 import { GlobalSettingsModal, type GlobalSettingsTab } from '@/components/modals/GlobalSettingsModal';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
-import { notifyCompile, StoppedTab } from '@/components/CompileAlerts';
+import { notifyCompile, notifyUser, StoppedTab } from '@/components/CompileAlerts';
 import { MissingPackages } from '@/components/modals/MissingPackages';
 import { ProblemsPanel } from '@/components/ProblemsPanel';
 import { parseCompileLog, type CompileDiagnostic } from '@/lib/compile-diagnostics';
@@ -190,7 +190,7 @@ export default function WorkspacePage() {
   const workbenchRef = useRef<HTMLDivElement>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(0);
   const assistantDocked = workbenchWidth >= 1040;
-  const effectiveAssistantWidth = Math.min(360, Math.max(320, Math.round((workbenchWidth || 1280) * 0.205)));
+  const effectiveAssistantWidth = Math.min(400, Math.max(360, Math.round((workbenchWidth || 1280) * 0.25)));
   const [workspaceError, setWorkspaceError] = useState('');
   const [conflictedProject, setConflictedProject] = useState<string | null>(null);
   const [copyingConflict, setCopyingConflict] = useState(false);
@@ -1185,6 +1185,7 @@ export default function WorkspacePage() {
     setTabs(prev => [...new Set([...prev, fileName])]);
     setActiveFile(fileName);
     scheduleSave(updated);
+    notifyUser(`Created ${fileName}`, { desktop: false });
   }, [files, scheduleSave]);
 
   const handleApplyCodeBlock = useCallback(
@@ -1333,6 +1334,7 @@ export default function WorkspacePage() {
       setActiveFile(fallback);
     }
     scheduleSave(copy);
+    notifyUser(`Deleted ${fileName}`, { desktop: false });
   };
 
   // Restore snapshot
@@ -1363,6 +1365,7 @@ export default function WorkspacePage() {
       setIsModified(false); setWorkspaceError('');
       ++compileRevision.current; compiledSource.current=null; setPdfBlob(null); setCompileStatus('idle');
       setCompilerProblems([]);setDiagnosticSource(null);
+      notifyUser('Snapshot restored', { desktop: false });
     } finally { historyRestoreBusy.current = false; setIsLoadingProject(false); }
   };
 
@@ -1403,8 +1406,10 @@ export default function WorkspacePage() {
       a.download = `${currentProject?.name || 'latex-project'}.zip`;
       a.click();
       URL.revokeObjectURL(url);
+      notifyCompile('Project ZIP exported.');
     } catch (err) {
       setWorkspaceError(`ZIP export error: ${(err as Error).message}`);
+      notifyCompile('ZIP export failed.');
     }
   };
 
@@ -2156,7 +2161,9 @@ export default function WorkspacePage() {
             <div className="px-5 py-3 border-t border-white/10 flex justify-end gap-2">
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(compileLog);
+                  void navigator.clipboard.writeText(compileLog)
+                    .then(() => notifyUser('Compile log copied', { desktop: false }))
+                    .catch(() => notifyUser('Could not copy log', { desktop: false }));
                 }}
                 className="btn-secondary text-xs"
               >

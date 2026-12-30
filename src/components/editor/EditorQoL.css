@@ -514,21 +514,32 @@ button.status-word-count:hover {
   max-width: 240px;
 }
 .assist-web-banner {
-  margin: 4px 10px 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-accent, rgba(255, 180, 94, 0.3));
-  background: rgba(255, 255, 255, 0.03);
+  margin: 6px 10px 8px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border-accent, rgba(255, 180, 94, 0.3));
+  background: rgba(255, 255, 255, 0.04);
   font-size: 11px;
   color: var(--text-muted, #a0a3ac);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .assist-web-banner button {
-  color: var(--accent-text, #e9c397);
-  text-decoration: underline;
+  color: var(--accent-text, #f4cfa0);
+  text-decoration: none;
   font-size: 11px;
+  font-weight: 500;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.16);
+  border: 0.5px solid rgba(var(--accent-rgb, 239, 185, 111), 0.34);
+  transition: background 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
+}
+.assist-web-banner button:hover {
+  background: rgba(var(--accent-rgb, 239, 185, 111), 0.28);
+  border-color: rgba(var(--accent-rgb, 239, 185, 111), 0.5);
 }

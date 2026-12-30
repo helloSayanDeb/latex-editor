@@ -41,6 +41,8 @@ export interface ChatHistoryMessage {
   reasoning?: string;
   isAcademic: boolean;
   contextSnippet?: string;
+  contextScope?: 'selection' | 'document';
+  contextFile?: string;
   timestamp: string;
   mode?: AIAssistantMode;
   writeOptions?: AIWriteOptions;
@@ -480,6 +482,8 @@ function normalizeMessages(rawMessages: unknown[]): ChatHistoryMessage[] {
 
     if (typeof m.reasoning === 'string' && m.reasoning.length > 0) msg.reasoning = m.reasoning;
     if (typeof m.contextSnippet === 'string' && m.contextSnippet.length > 0) msg.contextSnippet = m.contextSnippet;
+    if (m.contextScope === 'selection' || m.contextScope === 'document') msg.contextScope = m.contextScope;
+    if (typeof m.contextFile === 'string' && m.contextFile.trim()) msg.contextFile = m.contextFile.trim().slice(0, 240);
     const editTarget = normalizeEditTarget(m.editTarget);
     if (editTarget) msg.editTarget = editTarget;
     if (typeof m.editOutcome === 'string' && VALID_EDIT_OUTCOMES.has(m.editOutcome)) {

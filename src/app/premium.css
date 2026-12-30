@@ -93,9 +93,9 @@
 .visual-editor > header, .visual-editor > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 24px; }
 .visual-editor > header { border-bottom: 1px solid #f5f4f012; }
 .visual-editor h2 { font-size: 23px; font-weight: 550; letter-spacing: -.04em; margin-top: 7px; }
-.visual-columns { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; overflow: auto; }
-.visual-controls, .visual-preview { min-width: 0; padding: 22px; display: flex; flex-direction: column; gap: 15px; }
-.visual-controls { border-right: 1px solid #f5f4f012; }
+.visual-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 18px; min-height: 0; overflow: auto; }
+.visual-controls, .visual-preview { min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+.visual-controls { border-right: 0; border-radius: 18px; background: rgba(255, 255, 255, 0.022); border: 0.5px solid rgba(255, 255, 255, 0.08); }
 .visual-controls label { display: grid; gap: 8px; font-size: 12px; }
 .visual-controls input, .visual-controls textarea { width: 100%; }
 .visual-controls p, .visual-preview p { font-size: 11px; color: #a6a9a3; line-height: 1.6; }

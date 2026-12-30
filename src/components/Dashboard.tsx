@@ -161,12 +161,18 @@ export default function Dashboard() {
   const report = useCallback((problem: Error) => setError(problem.message), []);
 
   useEffect(() => {
+    let active = true;
+    try {
+      if (localStorage.getItem('vezquill_mobile_continue') === 'true') {
+        queueMicrotask(() => { if (active) setAllowMobile(true); });
+      }
+    } catch { /* Ignore storage restrictions. */ }
     const onAccentChanged = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (id) setSelectedAccent(id);
     };
     window.addEventListener('vezquill:accent-changed', onAccentChanged);
-    return () => window.removeEventListener('vezquill:accent-changed', onAccentChanged);
+    return () => { active = false; window.removeEventListener('vezquill:accent-changed', onAccentChanged); };
   }, []);
 
   useEffect(() => {
@@ -622,7 +628,10 @@ export default function Dashboard() {
             type="button"
             className="btn-ghost"
             style={{ marginTop: 8 }}
-            onClick={() => setAllowMobile(true)}
+            onClick={() => {
+              try { localStorage.setItem('vezquill_mobile_continue', 'true'); } catch { /* Session fallback. */ }
+              setAllowMobile(true);
+            }}
           >
             Preview anyway
           </button>

@@ -1774,6 +1774,7 @@ body:has(.local-home)::-webkit-scrollbar,
   }
 }
 
+.mobile-guard.is-visible { display: flex; }
 @media (max-width: 720px) {
   .local-home:not(.allow-mobile) .mobile-guard {
     display: flex;

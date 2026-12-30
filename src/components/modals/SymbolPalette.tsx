@@ -155,7 +155,7 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
 
         {/* Category Tabs */}
         {!search && (
-          <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-white/5 text-xs">
+          <div className="vq-symbol-tabs flex flex-wrap items-center gap-1.5 px-4 border-b border-white/5 text-xs">
             {SYMBOL_CATEGORIES.map(cat => (
               <button
                 type="button"

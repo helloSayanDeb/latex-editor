@@ -119,7 +119,7 @@ export const DEFAULT_AI_STORED_PREFERENCES: AIStoredPreferences = {
   defaultMode: 'ask',
   temperature: 0.3,
   timeoutSeconds: DEFAULT_AI_TIMEOUT_SECONDS,
-  followUpSuggestions: true,
+  followUpSuggestions: false,
   defaultSourceSharing: 'auto',
   includeHistoryByDefault: true,
   confirmScopeExpansion: true,

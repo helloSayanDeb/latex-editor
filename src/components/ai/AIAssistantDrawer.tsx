@@ -6,6 +6,7 @@ import { readPreference } from '@/lib/preferences';
 import NextImage from 'next/image';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Checkbox } from '@/components/Checkbox';
+import { notifyUser } from '@/components/CompileAlerts';
 import { useAppDialog } from '@/components/AppDialog';
 import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMenuProvider';
 import { resolveAIConfig } from '@/lib/ai-config';
@@ -222,6 +223,8 @@ interface Message {
   reasoning?: string;
   isAcademic: boolean;
   contextSnippet?: string;
+  contextScope?: 'selection' | 'document';
+  contextFile?: string;
   timestamp: string;
   mode?: AIAssistantMode;
   writeOptions?: AIWriteOptions;
@@ -305,6 +308,8 @@ function serializeMessagesForHistory(msgs: Message[]): ChatHistoryMessage[] {
     };
     if (m.reasoning) out.reasoning = m.reasoning;
     if (m.contextSnippet) out.contextSnippet = m.contextSnippet;
+    if (m.contextScope) out.contextScope = m.contextScope;
+    if (m.contextFile) out.contextFile = m.contextFile;
     if (m.mode) out.mode = m.mode;
     if (m.mode === 'write' && m.writeOptions) out.writeOptions = m.writeOptions;
     if (m.sender === 'assistant' && !m.error && !m.stopped && m.followUps?.length) {
@@ -333,6 +338,8 @@ function deserializeMessagesFromHistory(raw: ChatHistoryMessage[]): Message[] {
       reasoning: m.reasoning,
       isAcademic: m.isAcademic,
       contextSnippet: m.contextSnippet,
+      contextScope: m.contextScope,
+      contextFile: m.contextFile,
       timestamp: m.timestamp,
       mode,
       writeOptions: mode === 'write' && m.writeOptions ? normalizeWriteOptions(m.writeOptions) : undefined,
@@ -611,6 +618,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [headerMenuOpen, setHeaderMenuOpen] = useState<boolean>(false);
   const [promptsOpen, setPromptsOpen] = useState<boolean>(false);
   const [contextSummaryOpen, setContextSummaryOpen] = useState<boolean>(false);
+  const [webDotAlert, setWebDotAlert] = useState<boolean>(false);
+  const webDotAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (webDotAlertTimerRef.current) clearTimeout(webDotAlertTimerRef.current);
+    };
+  }, []);
+  const triggerWebDotAlert = useCallback(() => {
+    setWebDotAlert(true);
+    if (webDotAlertTimerRef.current) clearTimeout(webDotAlertTimerRef.current);
+    webDotAlertTimerRef.current = setTimeout(() => setWebDotAlert(false), 6000);
+  }, []);
   const promptsPopoverRef = useRef<HTMLDivElement | null>(null);
   const promptsToggleRef = useRef<HTMLButtonElement | null>(null);
   const promptsFirstItemRef = useRef<HTMLButtonElement | null>(null);
@@ -1504,6 +1523,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           ...(payload.mode === 'write' && payload.writeOptions ? { writeOptions: payload.writeOptions } : {}),
           ...(validFollowUps ? { followUps: validFollowUps } : {}),
           contextSnippet: payload.requestSelection || undefined,
+          contextScope: payload.resolvedScope === 'selection' || payload.resolvedScope === 'document' ? payload.resolvedScope : undefined,
+          contextFile: payload.resolvedScope === 'selection' || payload.resolvedScope === 'document' ? payload.requestFile || undefined : undefined,
           editTarget: payload.editSource ? payload.target || undefined : undefined,
           editOutcome: hasDiffChange ? 'proposed' : undefined,
           ...(collectedSources.length ? { sources: collectedSources } : {}),
@@ -1770,6 +1791,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         mode: effectiveMode,
         ...(effectiveWriteOptions ? { writeOptions: effectiveWriteOptions } : {}),
         contextSnippet: requestSelection || undefined,
+        contextScope: resolved.resolvedScope === 'selection' || resolved.resolvedScope === 'document' ? resolved.resolvedScope : undefined,
+        contextFile: resolved.resolvedScope === 'selection' || resolved.resolvedScope === 'document' ? activeFile || undefined : undefined,
         editTarget: target || undefined,
         provider,
         model: modelName || undefined,
@@ -2351,12 +2374,23 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 className={`flex flex-col gap-1.5 ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
               >
                 {/* Context badge if present */}
-                {msg.contextSnippet && msg.sender === 'user' && (
-                  <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-[10px] text-indigo-300">
-                    <FileText size={11} />
-                    <span>Included {msg.contextSnippet.split('\n').length} selected lines</span>
-                  </div>
-                )}
+                {msg.contextSnippet && msg.sender === 'user' && (() => {
+                  const lineCount = msg.contextSnippet.split('\n').length;
+                  const lineWord = lineCount === 1 ? 'line' : 'lines';
+                  const fileLabel = msg.contextFile || msg.editTarget?.file || 'file';
+                  const label =
+                    msg.contextScope === 'selection'
+                      ? `Included ${lineCount} selected ${lineWord}`
+                      : msg.contextScope === 'document'
+                      ? `Included ${lineCount} ${lineWord} from ${fileLabel}`
+                      : `Included ${lineCount} ${lineWord}`;
+                  return (
+                    <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-[10px] text-indigo-300">
+                      <FileText size={11} />
+                      <span>{label}</span>
+                    </div>
+                  );
+                })()}
 
                 <div
                   data-context-zone="chat"
@@ -2496,20 +2530,29 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       : hasActiveEmpty
                       ? 'Review & insert'
                       : 'Review & replace document';
+                    const trimmedMsg = msg.content.trim();
+                    const fenceCount = (trimmedMsg.match(/```/g) || []).length;
+                    const singleLatexOnly =
+                      Boolean(writeOutputs.latex) &&
+                      !writeOutputs.bibtex &&
+                      fenceCount === 2 &&
+                      /^```(?:latex|tex)\b[\s\S]*```$/i.test(trimmedMsg);
                     return (
                       <div className="flex flex-wrap items-center gap-2 mt-3 pt-2 border-t border-white/10">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy(msg.id, msg.content)}
-                          className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
-                        >
-                          {copiedId === msg.id ? (
-                            <Check size={12} className="text-emerald-400" />
-                          ) : (
-                            <Copy size={12} />
-                          )}
-                          <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
-                        </button>
+                        {!singleLatexOnly && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(msg.id, msg.content)}
+                            className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
+                          >
+                            {copiedId === msg.id ? (
+                              <Check size={12} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={12} />
+                            )}
+                            <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        )}
                         {writeOutputs.latex && (
                           <>
                             <button
@@ -2520,18 +2563,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                               <FileCode2 size={12} aria-hidden="true" />
                               <span>{writeReviewLabel}</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopy(`${msg.id}-latex`, writeOutputs.latex)}
-                              className="flex items-center gap-1 text-[11px] text-slate-300 hover:text-white"
-                            >
-                              {copiedId === `${msg.id}-latex` ? (
-                                <Check size={12} className="text-emerald-400" />
-                              ) : (
-                                <Copy size={12} />
-                              )}
-                              <span>{copiedId === `${msg.id}-latex` ? 'LaTeX copied' : 'Copy LaTeX'}</span>
-                            </button>
+                            {!singleLatexOnly && (
+                              <button
+                                type="button"
+                                onClick={() => void handleCopy(`${msg.id}-latex`, writeOutputs.latex)}
+                                className="flex items-center gap-1 text-[11px] text-slate-300 hover:text-white"
+                              >
+                                {copiedId === `${msg.id}-latex` ? (
+                                  <Check size={12} className="text-emerald-400" />
+                                ) : (
+                                  <Copy size={12} />
+                                )}
+                                <span>{copiedId === `${msg.id}-latex` ? 'LaTeX copied' : 'Copy LaTeX'}</span>
+                              </button>
+                            )}
                           </>
                         )}
                         {writeOutputs.bibtex && (
@@ -2574,10 +2619,17 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   <time className="assist-stream-elapsed">{formatElapsed(streaming.elapsed)}</time>
                 </div>
                 {streaming.reasoning && (
-                  <details className="assist-reasoning">
-                    <summary>Reasoning ({streaming.reasoning.length.toLocaleString()} chars)</summary>
-                    <pre>{streaming.reasoning}</pre>
-                  </details>
+                  <>
+                    <details className="assist-reasoning">
+                      <summary>Reasoning ({streaming.reasoning.length.toLocaleString()} chars)</summary>
+                      <pre>{streaming.reasoning}</pre>
+                    </details>
+                    {streaming.reasoning.length >= 12000 && !streaming.content.trim() && (
+                      <p className="assist-reasoning-warning" role="status">
+                        Reasoning is long ({streaming.reasoning.length.toLocaleString()} chars) with no answer yet. Stop and retry with a shorter prompt or lower reasoning effort if the model appears stuck.
+                      </p>
+                    )}
+                  </>
                 )}
                 {streaming.researchNotice && (
                   <div className="assist-sources-box" role="status" aria-label="External web research status">
@@ -2780,14 +2832,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </Checkbox>
                   </div>
                 </div>
-                {isLocal && (                <label className="flex flex-col gap-1">
+                {isLocal && (                <label className="flex flex-col gap-2.5 pb-1">
                   <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
                   <textarea
                     id="assist-crawler-urls"
                     name="crawlerUrls"
                     rows={4}
                     className="input-dark assist-urls-textarea"
-                    placeholder="Leave blank for automatic query discovery, or paste public HTTPS URLs…"
+                    placeholder="Blank = auto discovery, or paste HTTPS URLs (one per line)"
                     value={crawlerUrlsText}
                     onChange={e => setCrawlerUrlsText(e.target.value)}
                   />
@@ -3034,6 +3086,37 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 <Checkbox checked={includeHistory} onChange={setIncludeHistory}>
                   Include recent chat
                 </Checkbox>
+                {(() => {
+                  const webReady = !isLocal || Boolean(crawlerToken.trim());
+                  if (webReady && webResearchEnabled) return null;
+                  if (webReady && !webResearchEnabled) {
+                    return (
+                      <div className="assist-web-status-pill is-ready-off" role="status">
+                        <span>Web search ready (disabled)</span>
+                        <button
+                          type="button"
+                          onClick={() => setWebResearchEnabled(true)}
+                        >
+                          Enable
+                        </button>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="assist-web-status-pill is-setup-required" role="status">
+                      <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContextSummaryOpen(false);
+                          setShowSettings(true);
+                        }}
+                      >
+                        Settings
+                      </button>
+                    </div>
+                  );
+                })()}
                 <div className="assist-context-popover-actions">
                   <button
                     type="button"
@@ -3084,7 +3167,22 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   ? 'Web research (Crawl4AI bridge): search public web/academic sources'
                   : 'Web research: enable provider web search grounding'
               }
-              onClick={() => setWebResearchEnabled(v => !v)}
+              onClick={() => {
+                const webReady = !isLocal || Boolean(crawlerToken.trim());
+                if (!webResearchEnabled && !webReady) {
+                  setWebResearchEnabled(true);
+                  triggerWebDotAlert();
+                  notifyUser(
+                    encryptedCrawlerToken
+                      ? 'Unlock web research in Context options → Settings.'
+                      : 'Web setup required — open Context options → Settings.',
+                    { desktop: false }
+                  );
+                  return;
+                }
+                if (webResearchEnabled) setWebDotAlert(false);
+                setWebResearchEnabled(v => !v);
+              }}
             >
               <Globe size={13} aria-hidden="true" />
             </button>
@@ -3097,10 +3195,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               title="Inspect or change what is shared with the next message"
               onClick={() => {
                 setPromptsOpen(false);
+                setWebDotAlert(false);
                 setContextSummaryOpen(open => !open);
               }}
             >
               {(() => {
+                const webReady = !isLocal || Boolean(crawlerToken.trim());
+                const showSlidersDot = (!webReady && webResearchEnabled) || webDotAlert;
                 const summaryRes = resolveAssistantContext({
                   mode,
                   sourceSharing,
@@ -3134,6 +3235,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       {summaryRes.includeDiagnostics ? ' · Diagnostics' : ''}
                       {summaryRes.hasImage ? ' · Image' : ''}
                     </span>
+                    {showSlidersDot && (
+                      <span
+                        className="assist-sliders-dot"
+                        aria-label="Web research needs attention"
+                        role="status"
+                      />
+                    )}
                   </>
                 );
               })()}
@@ -3219,16 +3327,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             <p className="assist-image-error" role="alert">
               {imageError}
             </p>
-          )}
-          {webResearchEnabled && isLocal && !crawlerToken.trim() && (
-            <div className="assist-web-banner" role="status">
-              <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span>
-              <span>
-                <button type="button" onClick={() => setShowSettings(true)}>
-                  Settings
-                </button>
-              </span>
-            </div>
           )}
           </div>
           <div className="assist-composer p-3 border-t border-white/10 flex items-center gap-2">

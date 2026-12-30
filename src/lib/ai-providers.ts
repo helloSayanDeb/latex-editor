@@ -1,4 +1,4 @@
-import { boundedHistory, contextualPrompt, type AIChatTurn, type AIContext } from './ai-conversation';
+import { boundedHistory, buildAssistantSystemPrompt, contextualUserPrompt, type AIChatTurn, type AIContext } from './ai-conversation';
 /**
  * AI Provider abstraction, academic filtering, streaming, timeout control, and client-side key encryption
  */
@@ -332,16 +332,17 @@ export async function sendAIPrompt(
     if (!response.ok) throw new Error(result.error || 'Local AI request failed.');
     return result.text;
   }
-  const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualPrompt(prompt, context), ...(images.length ? { images } : {}) }];
+  const systemPrompt = buildAssistantSystemPrompt(context);
+  const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualUserPrompt(prompt, context), ...(images.length ? { images } : {}) }];
 
   if (config.provider === 'gemini') {
-    return sendGemini(config, turns, signal);
+    return sendGemini(config, turns, signal, systemPrompt);
   } else if (config.provider === 'openai') {
-    return sendOpenAI(config, turns, signal);
+    return sendOpenAI(config, turns, signal, systemPrompt);
   } else if (config.provider === 'ollama') {
-    return sendOllama(config, turns, signal);
+    return sendOllama(config, turns, signal, systemPrompt);
   } else if (config.provider === 'lmstudio') {
-    return sendLMStudio(config, turns, signal);
+    return sendLMStudio(config, turns, signal, systemPrompt);
   }
   throw new Error(`Unsupported AI provider: ${config.provider}`);
 }
@@ -621,11 +622,12 @@ export async function streamAIPrompt(
     }
   }
 
+  const systemPrompt = buildAssistantSystemPrompt(context);
   const budgetForPacking = calculateContextBudget({
     provider: config.provider,
     model: config.model,
     modelMetadata: config.modelMetadata,
-    instructionsText: ACADEMIC_SYSTEM_PROMPT,
+    instructionsText: systemPrompt,
     questionText: prompt,
     historyChars,
     simulatedContextTokens: config.simulatedContextTokens,
@@ -634,11 +636,11 @@ export async function streamAIPrompt(
     ? { ...context, maxContextChars: budgetForPacking.usableInputChars }
     : undefined;
 
-  const turns: AIChatTurn[] = [...boundedHist, { role: 'user', content: contextualPrompt(prompt, packedContext), ...(images.length ? { images } : {}) }];
-  if (config.provider === 'gemini') return streamGemini(config, turns, onEvent, signal, externalSignal);
-  if (config.provider === 'openai') return streamOpenAI(config, turns, onEvent, signal, externalSignal);
-  if (config.provider === 'ollama') return streamOllama(config, turns, onEvent, signal, externalSignal);
-  if (config.provider === 'lmstudio') return streamLMStudio(config, turns, onEvent, signal, externalSignal);
+  const turns: AIChatTurn[] = [...boundedHist, { role: 'user', content: contextualUserPrompt(prompt, packedContext), ...(images.length ? { images } : {}) }];
+  if (config.provider === 'gemini') return streamGemini(config, turns, onEvent, signal, externalSignal, systemPrompt);
+  if (config.provider === 'openai') return streamOpenAI(config, turns, onEvent, signal, externalSignal, systemPrompt);
+  if (config.provider === 'ollama') return streamOllama(config, turns, onEvent, signal, externalSignal, systemPrompt);
+  if (config.provider === 'lmstudio') return streamLMStudio(config, turns, onEvent, signal, externalSignal, systemPrompt);
   throw new Error(`Unsupported AI provider: ${config.provider}`);
 }
 
@@ -797,7 +799,7 @@ function geminiSourcesFromCandidate(candidate: unknown): AIWebSource[] {
   return normalizeWebSources(chunks.map((c, idx) => ({ id: `S${idx + 1}`, url: c?.web?.uri, title: c?.web?.title })));
 }
 
-async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
+async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('Gemini API key is required');
 
@@ -810,7 +812,7 @@ async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: ACADEMIC_SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
       ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { temperature: config.temperature ?? 0.3 }
@@ -833,7 +835,8 @@ async function streamGemini(
   turns: AIChatTurn[],
   onEvent?: (event: AIStreamEvent) => void,
   signal?: AbortSignal,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
 ): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('Gemini API key is required');
@@ -846,7 +849,7 @@ async function streamGemini(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: ACADEMIC_SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
       ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { temperature: config.temperature ?? 0.3 }
@@ -942,7 +945,7 @@ function extractOpenAIResponseOutput(data: unknown): { text: string; sources: AI
   return { text, sources: normalizeWebSources(rawSources) };
 }
 
-async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
+async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is required');
   const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
@@ -956,7 +959,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model,
-        instructions: ACADEMIC_SYSTEM_PROMPT,
+        instructions: systemPrompt,
         input: openAIResponseInput(turns),
         tools: [{ type: 'web_search' }],
       }),
@@ -981,7 +984,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...turns.map(openAIContent)
       ],
       ...(config.temperature === undefined ? {} : { temperature: config.temperature })
@@ -1004,7 +1007,8 @@ async function streamOpenAI(
   turns: AIChatTurn[],
   onEvent?: (event: AIStreamEvent) => void,
   signal?: AbortSignal,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
 ): Promise<string> {
   const apiKey = config.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is required');
@@ -1020,7 +1024,7 @@ async function streamOpenAI(
       body: JSON.stringify({
         model,
         stream: true,
-        instructions: ACADEMIC_SYSTEM_PROMPT,
+        instructions: systemPrompt,
         input: openAIResponseInput(turns),
         tools: [{ type: 'web_search' }],
       }),
@@ -1110,7 +1114,7 @@ async function streamOpenAI(
       model,
       stream: true,
       messages: [
-        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...turns.map(openAIContent)
       ],
       ...(config.temperature === undefined ? {} : { temperature: config.temperature })
@@ -1124,7 +1128,7 @@ async function streamOpenAI(
   return readOpenAISSEStream(res, 'OpenAI', [apiKey], onEvent, externalSignal);
 }
 
-async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
+async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
   const baseUrl = localAIBase('ollama', config.baseUrl);
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
@@ -1136,7 +1140,7 @@ async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'system', content: ACADEMIC_SYSTEM_PROMPT }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
+      messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
       stream: false
     })
   });
@@ -1156,7 +1160,8 @@ async function streamOllama(
   turns: AIChatTurn[],
   onEvent?: (event: AIStreamEvent) => void,
   signal?: AbortSignal,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
 ): Promise<string> {
   const baseUrl = localAIBase('ollama', config.baseUrl);
   const model = config.model?.trim();
@@ -1169,7 +1174,7 @@ async function streamOllama(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'system', content: ACADEMIC_SYSTEM_PROMPT }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
+      messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
       stream: true
     })
   });
@@ -1223,7 +1228,7 @@ async function streamOllama(
   return fullText;
 }
 
-async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal): Promise<string> {
+async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
   const baseUrl = localAIBase('lmstudio', config.baseUrl);
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
@@ -1236,7 +1241,7 @@ async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: Abor
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...turns.map(openAIContent)
       ],
       temperature: config.temperature ?? 0.3
@@ -1259,7 +1264,8 @@ async function streamLMStudio(
   turns: AIChatTurn[],
   onEvent?: (event: AIStreamEvent) => void,
   signal?: AbortSignal,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
 ): Promise<string> {
   const baseUrl = localAIBase('lmstudio', config.baseUrl);
   const model = config.model?.trim();
@@ -1274,7 +1280,7 @@ async function streamLMStudio(
       model,
       stream: true,
       messages: [
-        { role: 'system', content: ACADEMIC_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...turns.map(openAIContent)
       ],
       temperature: config.temperature ?? 0.3

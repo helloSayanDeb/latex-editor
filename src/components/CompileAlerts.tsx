@@ -38,14 +38,24 @@ export function StoppedTab({
   );
 }
 
-export function notifyCompile(message:string) {
+export function notifyUser(message: string, options?: { desktop?: boolean }) {
+  const clean = message.trim();
+  if (!clean) return;
+  try {
+    window.dispatchEvent(new CustomEvent('vezquill:status-toast', { detail: { text: clean } }));
+  } catch { /* Ignore in non-browser contexts. */ }
+  if (options?.desktop === false) return;
   if (!document.hidden && document.hasFocus()) return;
   try {
-    if (localStorage.getItem(key)==='off' || Notification.permission!=='granted') return;
-    const alert = new Notification('Vezquill', {body:message, icon:'/favicon.svg'});
+    if (localStorage.getItem(key) === 'off' || Notification.permission !== 'granted') return;
+    const alert = new Notification('Vezquill', { body: clean, icon: '/favicon.svg' });
     alert.onclick = () => { window.focus(); alert.close(); };
-    window.addEventListener('focus', () => alert.close(), {once:true});
+    window.addEventListener('focus', () => alert.close(), { once: true });
   } catch { /* Desktop alerts are optional. */ }
+}
+
+export function notifyCompile(message: string) {
+  notifyUser(message, { desktop: true });
 }
 
 

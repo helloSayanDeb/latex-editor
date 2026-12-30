@@ -784,12 +784,23 @@ export function AIChatHistoryModal({
                         className={`chat-history-msg ${msg.sender === 'user' ? 'is-user' : 'is-assistant'}`}
                       >
                         <div className="chat-history-msg-badges">
-                          {msg.contextSnippet && msg.sender === 'user' && (
-                            <span className="chat-history-badge">
-                              <FileText size={11} />
-                              Included {msg.contextSnippet.split('\n').length} selected lines
-                            </span>
-                          )}
+                          {msg.contextSnippet && msg.sender === 'user' && (() => {
+                            const lineCount = msg.contextSnippet.split('\n').length;
+                            const lineWord = lineCount === 1 ? 'line' : 'lines';
+                            const fileLabel = msg.contextFile || msg.editTarget?.file || 'file';
+                            const label =
+                              msg.contextScope === 'selection'
+                                ? `Included ${lineCount} selected ${lineWord}`
+                                : msg.contextScope === 'document'
+                                ? `Included ${lineCount} ${lineWord} from ${fileLabel}`
+                                : `Included ${lineCount} ${lineWord}`;
+                            return (
+                              <span className="chat-history-badge">
+                                <FileText size={11} />
+                                {label}
+                              </span>
+                            );
+                          })()}
                           {msg.editTarget && (
                             <span className="chat-history-badge">
                               {msg.editTarget.file}
