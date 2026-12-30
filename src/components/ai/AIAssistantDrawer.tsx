@@ -12,9 +12,16 @@ import { useContextMenuToast, useContextMenuZone } from '@/components/ContextMen
 import { resolveAIConfig } from '@/lib/ai-config';
 import {
   getSessionCrawlerConfig,
+  isManagedPrivateEndpoint,
   setSessionCrawlerConfig,
   subscribeSessionCrawlerConfig,
 } from '@/lib/crawler-session';
+import {
+  getLiveStatusSnapshot,
+  startLiveStatusPolling,
+  subscribeLiveStatus,
+  type LiveCrawl4AIStatus,
+} from '@/lib/live-status';
 import { reviewURL } from '@/lib/paper-review';
 import {
   AI_WRITE_KINDS,
@@ -619,6 +626,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const [promptsOpen, setPromptsOpen] = useState<boolean>(false);
   const [contextSummaryOpen, setContextSummaryOpen] = useState<boolean>(false);
   const [webDotAlert, setWebDotAlert] = useState<boolean>(false);
+  const [liveCrawl4AI, setLiveCrawl4AI] = useState<LiveCrawl4AIStatus>(() => getLiveStatusSnapshot().crawl4ai);
+  useEffect(() => {
+    const unsub = subscribeLiveStatus(next => setLiveCrawl4AI(next.crawl4ai));
+    const stopPoll = startLiveStatusPolling();
+    return () => {
+      unsub();
+      stopPoll();
+    };
+  }, []);
   const webDotAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     return () => {
@@ -3087,7 +3103,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   Include recent chat
                 </Checkbox>
                 {(() => {
-                  const webReady = !isLocal || Boolean(crawlerToken.trim());
+                  const hasToken = Boolean(crawlerToken.trim());
+                  const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                  const webReady = !isLocal || (hasToken && !bridgeStopped);
                   if (webReady && webResearchEnabled) return null;
                   if (webReady && !webResearchEnabled) {
                     return (
@@ -3102,9 +3120,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                       </div>
                     );
                   }
+                  const statusLabel = bridgeStopped
+                    ? 'Web bridge stopped'
+                    : encryptedCrawlerToken
+                    ? 'Unlock web research'
+                    : 'Web setup required';
                   return (
                     <div className="assist-web-status-pill is-setup-required" role="status">
-                      <span>{encryptedCrawlerToken ? 'Unlock web research' : 'Web setup required'}</span>
+                      <span>{statusLabel}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -3168,12 +3191,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   : 'Web research: enable provider web search grounding'
               }
               onClick={() => {
-                const webReady = !isLocal || Boolean(crawlerToken.trim());
+                const hasToken = Boolean(crawlerToken.trim());
+                const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                const webReady = !isLocal || (hasToken && !bridgeStopped);
                 if (!webResearchEnabled && !webReady) {
                   setWebResearchEnabled(true);
                   triggerWebDotAlert();
                   notifyUser(
-                    encryptedCrawlerToken
+                    bridgeStopped
+                      ? 'Web bridge stopped — open Context options → Settings.'
+                      : encryptedCrawlerToken
                       ? 'Unlock web research in Context options → Settings.'
                       : 'Web setup required — open Context options → Settings.',
                     { desktop: false }
@@ -3200,7 +3227,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               }}
             >
               {(() => {
-                const webReady = !isLocal || Boolean(crawlerToken.trim());
+                const hasToken = Boolean(crawlerToken.trim());
+                const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                const webReady = !isLocal || (hasToken && !bridgeStopped);
                 const showSlidersDot = (!webReady && webResearchEnabled) || webDotAlert;
                 const summaryRes = resolveAssistantContext({
                   mode,

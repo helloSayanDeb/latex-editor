@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useOutsideDismiss } from './Dropdown';
+import { ingestSystemStatus, startLiveStatusPolling, subscribeLiveStatus } from '@/lib/live-status';
 import { FluidPillTrack } from './FluidPill';
 import type { ProjectMetadata } from '@/lib/project-store';
 import './editor/EditorQoL.css';
@@ -128,12 +129,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   });
   const [engineVersions, setEngineVersions] = useState<Record<string, string | null> | null>(null);
   useEffect(() => {
+    const unsub = subscribeLiveStatus(next => {
+      if (next.system.checked) setEngineVersions(next.system.engineVersions);
+    });
+    const stopPoll = startLiveStatusPolling();
+    return () => { unsub(); stopPoll(); };
+  }, []);
+  useEffect(() => {
     let active = true;
-    fetch('/api/system')
+    fetch('/api/system', { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
         if (active && data.ok) {
           setEngineVersions(data.engineVersions);
+          ingestSystemStatus(data);
         }
       })
       .catch(() => {});

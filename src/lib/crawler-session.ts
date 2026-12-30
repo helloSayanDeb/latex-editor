@@ -1,3 +1,5 @@
+import { ingestCrawl4AIStatus } from './live-status';
+
 export type SessionCrawlerConfig = {
   endpoint: string;
   token: string;
@@ -63,15 +65,8 @@ export async function probeCrawl4AIState(signal?: AbortSignal): Promise<{ ready:
       docker?: { containerExists?: boolean; healthy?: boolean };
     };
     if (!data?.ok) return { ready: false, privateInstalled: false };
-    const privateInstalled = Boolean(data.privateInstall?.installed);
-    const ready = Boolean(
-      privateInstalled ||
-        data.bridge?.running ||
-        data.bridge?.healthy ||
-        data.docker?.containerExists ||
-        data.docker?.healthy
-    );
-    return { ready, privateInstalled };
+    const status = ingestCrawl4AIStatus(data);
+    return { ready: status.ready, privateInstalled: status.privateInstalled };
   } catch {
     return { ready: false, privateInstalled: false };
   }

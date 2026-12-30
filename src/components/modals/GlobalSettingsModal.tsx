@@ -66,6 +66,11 @@ import {
   setSessionCrawlerConfig,
 } from '@/lib/crawler-session';
 import {
+  refreshCrawl4AIStatus,
+  refreshSystemStatus,
+  updateCrawl4AIStatusOptimistic,
+} from '@/lib/live-status';
+import {
   CONTEXT_MENU_ZONES,
   type ContextMenuPolicy,
   type ContextMenuZone,
@@ -948,6 +953,7 @@ export function GlobalSettingsModal({
       const data = (await response.json()) as { ok?: boolean; error?: string };
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save default TeX engine.');
       setDefaultEngine(engine);
+      void refreshSystemStatus({ force: true });
       onEnginesSaved?.();
     } catch {
       // VezquillSetup shows its own inline feedback if needed
@@ -1570,6 +1576,8 @@ export function GlobalSettingsModal({
                                     setCrawlerToken(data.token);
                                     setShowCrawlerToken(true);
                                     setSessionCrawlerConfig({ endpoint: data.endpoint, token: data.token });
+                                    updateCrawl4AIStatusOptimistic({ privateInstalled: true, bridgeRunning: true, bridgeHealthy: true });
+                                    void refreshCrawl4AIStatus({ force: true });
                                     savedCrawlerRef.current = { endpoint: data.endpoint, token: data.token };
                                     setAiDirty(true);
                                     setCrawlerCheckStatus('Rotated token and restarted private Crawl4AI bridge.');
@@ -2072,6 +2080,12 @@ export function GlobalSettingsModal({
           setCrawlerEndpoint(endpoint);
           setCrawlerToken(token);
           setSessionCrawlerConfig({ endpoint, token });
+          updateCrawl4AIStatusOptimistic(
+            mode === 'docker'
+              ? { dockerExists: true, dockerHealthy: true }
+              : { privateInstalled: true, bridgeRunning: true, bridgeHealthy: true }
+          );
+          void refreshCrawl4AIStatus({ force: true });
           savedCrawlerRef.current = { endpoint, token };
           setAiDirty(true);
           setCrawlerCheckStatus(
@@ -2098,7 +2112,11 @@ export function GlobalSettingsModal({
               }
             } catch { /* Ignore storage issues. */ }
             setCrawlerCheckStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
+            updateCrawl4AIStatusOptimistic({ privateInstalled: false, bridgeRunning: false, bridgeHealthy: false });
+            void refreshCrawl4AIStatus({ force: true });
           } else {
+            updateCrawl4AIStatusOptimistic({ bridgeRunning: false, bridgeHealthy: false });
+            void refreshCrawl4AIStatus({ force: true });
             setCrawlerCheckStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');
           }
         }}

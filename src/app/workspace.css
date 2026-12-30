@@ -261,6 +261,9 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:
 .assistant-divider { width: 7px; border-right: 0; }
 .workspace-main[data-assistant-docked=true] .workspace-panes[data-layout=split] .source-pane { flex-basis: clamp(240px, calc(var(--editor-width, 50%) - 3.5px), calc(100% - 247px)); }
 .assistant-shell[data-docked=false] { position: absolute; inset: 0 0 0 auto; width: min(440px, calc(100% - 24px)); z-index: 40; box-shadow: -12px 0 36px #0008; }
+@media (min-width: 720px) and (max-width: 1039px) {
+  .assistant-shell[data-docked=false] { width: min(360px, 42vw); }
+}
 .assistant-backdrop { position: absolute; inset: 0; z-index: 35; background: #060a1270; cursor: default; }
 @keyframes assist-panel-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes explorer-panel-enter { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }

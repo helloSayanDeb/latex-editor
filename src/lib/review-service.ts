@@ -400,7 +400,7 @@ async function collectOfficialRestEvidence(
 
   if (discovered.discoveryErrors.length > 0 && discovered.candidates.length === 0 && explicitUrls.length === 0) {
     throw new ResearchRetrievalError(
-      redactAIError('External web search failed before retrieving sources. No unrelated academic records were substituted.', [token]),
+      redactAIError('External web search failed before retrieving sources. No unrelated academic records were substituted. Try pasting direct public HTTPS URLs in Optional source URLs, or retry later.', [token]),
       'search-failed'
     );
   }
@@ -847,7 +847,7 @@ export async function collectCrawlerEvidenceDetailed(
   if (discoveryErrors.length > 0 && collectedCandidates.length === 0 && dedupedExplicit.length === 0) {
     throw new ResearchRetrievalError(
       redactAIError(
-        `External web search failed (${discoveryErrors.map(e => e.provider).join(', ')}). No unrelated academic records were substituted.`,
+        `External web search failed (${discoveryErrors.map(e => e.provider).join(', ')}). No unrelated academic records were substituted. Try pasting direct public HTTPS URLs in Optional source URLs, or retry later.`,
         [token]
       ),
       'search-failed'

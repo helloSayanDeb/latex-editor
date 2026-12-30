@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAppDialog } from '@/components/AppDialog';
 import type { Crawl4AIProgressEvent, Crawl4AIStatus } from '@/lib/crawl4ai-manager';
+import { ingestCrawl4AIStatus, refreshCrawl4AIStatus, updateCrawl4AIStatusOptimistic } from '@/lib/live-status';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 export type HostOS = 'win32' | 'darwin' | 'linux';
@@ -175,6 +176,7 @@ function Crawl4AIGuideContent({
       const data = (await res.json()) as { ok?: boolean } & Partial<Crawl4AIStatus>;
       if (res.ok && data.ok && data.privateInstall && data.docker && data.bridge && data.wsl) {
         setStatus(data as Crawl4AIStatus);
+        ingestCrawl4AIStatus(data);
         if (data.platform === 'win32' || data.platform === 'darwin' || data.platform === 'linux') {
           setOs(data.platform);
         }
@@ -201,6 +203,7 @@ function Crawl4AIGuideContent({
         if (!active) return;
         if (res.ok && data.ok && data.privateInstall && data.docker && data.bridge && data.wsl) {
           setStatus(data as Crawl4AIStatus);
+          ingestCrawl4AIStatus(data);
           if (data.platform === 'win32' || data.platform === 'darwin' || data.platform === 'linux') {
             setOs(data.platform);
           }
@@ -394,15 +397,19 @@ function Crawl4AIGuideContent({
       const data = (await res.json()) as { ok?: boolean; endpoint?: string; token?: string; error?: string };
       if (!res.ok || !data.ok) throw new Error(data.error || 'Action failed.');
       if (bridgeAction === 'start-bridge' && data.endpoint && data.token) {
+        updateCrawl4AIStatusOptimistic({ privateInstalled: true, bridgeRunning: true, bridgeHealthy: true });
         onConfigured?.({ endpoint: data.endpoint, token: data.token, mode: 'local' });
         setActionSuccess('Private Crawl4AI bridge started and connected.');
       } else if (bridgeAction === 'stop-bridge') {
+        updateCrawl4AIStatusOptimistic({ bridgeRunning: false, bridgeHealthy: false });
         onDisconnected?.({ action: 'stop-bridge' });
         setActionSuccess('Private Crawl4AI bridge stopped.');
       } else {
+        updateCrawl4AIStatusOptimistic({ privateInstalled: false, bridgeRunning: false, bridgeHealthy: false });
         onDisconnected?.({ action: 'uninstall-local' });
         setActionSuccess('Private Crawl4AI runtime removed cleanly.');
       }
+      void refreshCrawl4AIStatus({ force: true });
     } catch (err) {
       const fallback = bridgeAction === 'uninstall-local'
         ? 'Removal did not complete — runtime is still installed.'

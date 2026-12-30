@@ -39,6 +39,7 @@ import { PaperStudy } from './PaperStudy';
 import { ProjectLibrary, type FinderTab, type Library, type Paper } from './ProjectLibrary';
 import { GlobalSettingsModal } from './modals/GlobalSettingsModal';
 import { buildSampleArtSvg } from '@/lib/sample-cover';
+import { ingestSystemStatus, startLiveStatusPolling, subscribeLiveStatus } from '@/lib/live-status';
 import type { ProjectMetadata } from '@/lib/project-store';
 import { version, vezquillBuild } from '../../package.json';
 import '@/app/dashboard.css';
@@ -185,6 +186,7 @@ export default function Dashboard() {
     return api('/api/system')
       .then((data: DashboardSystem) => {
         setSystem(data);
+        ingestSystemStatus(data);
         return data;
       })
       .catch((e: Error) => {
@@ -194,6 +196,15 @@ export default function Dashboard() {
       .finally(() => {
         window.dispatchEvent(new Event('vezquill:system-ready'));
       });
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeLiveStatus(next => {
+      if (!next.system.checked) return;
+      setSystem(prev => (prev ? { ...prev, engines: next.system.engines } : prev));
+    });
+    const stopPoll = startLiveStatusPolling();
+    return () => { unsub(); stopPoll(); };
   }, []);
 
   useEffect(() => {

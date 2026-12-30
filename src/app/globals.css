@@ -387,7 +387,8 @@ html, body {
 .paper-tools .paper-entry{display:block;width:100%;text-align:left;padding:12px 4px;overflow-wrap:anywhere;border-bottom:1px solid #ffffff1c}
 .paper-tools .paper-entry:hover{background:#ffffff09}
 .paper-tools small{display:block;color:#bebbb5}
-.paper-tools textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;margin:12px 0;font-family:monospace}
+.paper-tools textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;margin:8px 0 10px;font-family:monospace}
+.paper-tools .vq-work-form textarea{margin:0}
 .paper-tools .custom-select{min-width:0;flex:1 1 auto}
 .paper-tools .custom-select-trigger{min-width:min(220px,100%);width:auto;max-width:100%}
 .paper-tools .custom-select-trigger>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
