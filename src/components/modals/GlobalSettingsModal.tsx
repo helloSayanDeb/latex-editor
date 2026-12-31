@@ -19,7 +19,6 @@ import {
   Sliders,
   Sparkles,
   Trash2,
-  X,
 } from 'lucide-react';
 import { CompileAlerts } from '@/components/CompileAlerts';
 import { AccentPicker } from '@/components/AccentPicker';
@@ -31,6 +30,7 @@ import { normalizeCredentialEndpoint, setActiveCredential } from '@/lib/ai-confi
 import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
+import { ModalWindowControls } from '@/components/modals/ModalWindowControls';
 import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
 import {
   AI_PROVIDER_CAPABILITIES,
@@ -336,10 +336,10 @@ export function GlobalSettingsModal({
     }
   }
 
-  const { ask, choose, dialog } = useAppDialog();
+  const { ask, dialog } = useAppDialog();
   const [confirming, setConfirming] = useState(false);
   const [crawlGuideOpen, setCrawlGuideOpen] = useState(false);
-  const [aiDirty, setAiDirty] = useState(false);
+  const [, setAiDirty] = useState(false);
 
   // System & storage state
   const [defaultEngine, setDefaultEngine] = useState<ProjectMetadata['engine']>('pdflatex');
@@ -421,6 +421,8 @@ export function GlobalSettingsModal({
   const savedEndpointsRef = useRef<Partial<Record<AIConfig['provider'], string>>>({});
   const lastLocalProviderRef = useRef<AIConfig['provider']>(DEFAULT_LOCAL_PROVIDER);
   const lastCloudProviderRef = useRef<AIConfig['provider']>(DEFAULT_CLOUD_PROVIDER);
+  const [expanded, setExpanded] = useState(false);
+  const autoSaveReadyRef = useRef(false);
 
   // Local model discovery state
   const isLocal = isLocalAIProvider(provider);
@@ -780,37 +782,97 @@ export function GlobalSettingsModal({
     }
   };
 
-  const attemptClose = async () => {
-    if (confirming || crawlGuideOpen || aiSaving) return;
-    if (!aiDirty) {
-      onClose();
+  // Listen for direct "Open Hub" jumps from Assist popover.
+  useEffect(() => {
+    const openHub = () => setCrawlGuideOpen(true);
+    window.addEventListener('vezquill:open-web-hub', openHub);
+    return () => window.removeEventListener('vezquill:open-web-hub', openHub);
+  }, []);
+
+  // Hybrid auto-save (~250ms debounced) for harmless AI preferences; secrets/endpoints use inline Save credentials.
+  useEffect(() => {
+    if (!open || activeTab !== 'ai') return;
+    if (!autoSaveReadyRef.current) {
+      autoSaveReadyRef.current = true;
       return;
     }
-    setConfirming(true);
-    try {
-      const choice = await choose({
-        title: 'Unsaved AI settings',
-        message: 'You have unsaved changes in AI Settings. Save them before closing?',
-        choices: [
-          { id: 'cancel', label: 'Keep editing', variant: 'secondary' },
-          { id: 'discard', label: 'Discard', variant: 'danger' },
-          { id: 'save', label: 'Save & close', variant: 'primary' },
-        ],
-      });
-      if (choice === 'discard') {
-        setSessionCrawlerConfig({
-          endpoint: savedCrawlerRef.current.endpoint,
-          token: savedCrawlerRef.current.token,
-        });
-        setAiDirty(false);
-        onClose();
-      } else if (choice === 'save') {
-        const saved = await handleSaveAiSettings();
-        if (saved) onClose();
-      }
-    } finally {
-      setConfirming(false);
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        const effectiveBaseUrl = !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : baseUrl.trim();
+        const prevProfile = profilesRef.current[provider] || {};
+        const normalizedTemp = normalizeTemperature(temperature);
+        const normalizedTimeout = normalizeAITimeout(timeoutSeconds);
+        const prefs = {
+          schemaVersion: 2 as const,
+          provider,
+          encryptedKey: isLocalAIProvider(provider) ? '' : encryptedKey,
+          baseUrl: effectiveBaseUrl,
+          modelName,
+          defaultMode,
+          temperature: normalizedTemp,
+          timeoutSeconds: normalizedTimeout,
+          followUpSuggestions,
+          defaultSourceSharing,
+          includeHistoryByDefault,
+          confirmScopeExpansion,
+          defaultWebResearch,
+          crawlerEndpoint: crawlerEndpoint.trim(),
+          encryptedCrawlerToken,
+          parallelResearchMode,
+          contextBudgetMode,
+          defaultWriteKind,
+          defaultWriteScope,
+          defaultWriteLength,
+          defaultBibtexSeparate,
+        };
+        localStorage.setItem('vezquill_ai_config', serializeAIConfigForStorage(prefs));
+        profilesRef.current[provider] = {
+          ...prevProfile,
+          encryptedKey: isLocalAIProvider(provider) ? '' : prevProfile.encryptedKey || encryptedKey,
+          baseUrl: effectiveBaseUrl,
+          modelName,
+          timeoutSeconds: normalizedTimeout,
+        };
+        localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizeAIProfiles(profilesRef.current)));
+        window.dispatchEvent(
+          new CustomEvent('vezquill:ai-config-updated', {
+            detail: {
+              provider,
+              baseUrl: effectiveBaseUrl,
+              modelName,
+              defaultMode,
+              temperature: normalizedTemp,
+              timeoutSeconds: normalizedTimeout,
+              followUpSuggestions,
+              defaultSourceSharing,
+              includeHistoryByDefault,
+              confirmScopeExpansion,
+              defaultWebResearch,
+              parallelResearchMode,
+              contextBudgetMode,
+              defaultWriteKind,
+              defaultWriteScope,
+              defaultWriteLength,
+              defaultBibtexSeparate,
+              crawlerEndpoint: crawlerEndpoint.trim(),
+            },
+          })
+        );
+      } catch { /* Ignore quota errors during background preference auto-save. */ }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    open, activeTab, provider, modelName, defaultMode, temperature, timeoutSeconds,
+    followUpSuggestions, defaultSourceSharing, includeHistoryByDefault, confirmScopeExpansion,
+    defaultWebResearch, parallelResearchMode, contextBudgetMode, defaultWriteKind,
+    defaultWriteScope, defaultWriteLength, defaultBibtexSeparate, baseUrl, encryptedKey,
+    crawlerEndpoint, encryptedCrawlerToken,
+  ]);
+
+  const attemptClose = async () => {
+    if (confirming || crawlGuideOpen || aiSaving) return;
+    setAiDirty(false);
+    onClose();
   };
 
   const panelRef = usePanelFocus<HTMLElement>(open, () => {
@@ -1045,25 +1107,26 @@ export function GlobalSettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label={engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}
-        className={`global-settings-modal${engineCheckOnly ? ' global-settings-modal--engine-only' : ''}`}
+        className={`global-settings-modal${engineCheckOnly ? ' global-settings-modal--engine-only' : ''}${expanded && !engineCheckOnly ? ' is-modal-expanded' : ''}`}
       >
         <header className="global-settings-header">
-          <div>
-            <h2>{engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}</h2>
-            <p>
-              {engineCheckOnly
-                ? 'Detect installed compilers, inspect tool paths, or verify welcome package compilation.'
-                : 'Configure TeX engines, appearance, AI providers, editor productivity, context menus, and storage.'}
-            </p>
+          <div className="crawl-guide-header-leading">
+            <ModalWindowControls
+              onClose={() => void attemptClose()}
+              closeLabel={engineCheckOnly ? 'Close engine check' : 'Close settings'}
+              expandable={!engineCheckOnly}
+              expanded={expanded}
+              onToggleExpand={() => setExpanded(v => !v)}
+            />
+            <div>
+              <h2>{engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}</h2>
+              <p>
+                {engineCheckOnly
+                  ? 'Detect installed compilers, inspect tool paths, or verify welcome package compilation.'
+                  : 'Configure TeX engines, appearance, AI providers, editor productivity, context menus, and storage.'}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label={engineCheckOnly ? 'Close engine check' : 'Close settings'}
-            onClick={() => void attemptClose()}
-          >
-            <X size={20} />
-          </button>
         </header>
 
         <div className={`global-settings-body${engineCheckOnly ? ' global-settings-body--single' : ''}`}>
@@ -1253,9 +1316,11 @@ export function GlobalSettingsModal({
                   </div>
 
                   {!isLocal && providerCaps.supportsApiKey && (
-                    <label className="gs-field">
-                      <span className="gs-field-label">API Key (masked)</span>
+                    <div className="gs-field">
+                      <label htmlFor="gs-api-key" className="gs-field-label">API Key (masked)</label>
                       <input
+                        id="gs-api-key"
+                        name="aiApiKey"
                         type="password"
                         autoComplete="off"
                         className="input-dark"
@@ -1264,9 +1329,20 @@ export function GlobalSettingsModal({
                         onChange={e => { setApiKey(e.target.value); setAiDirty(true); }}
                       />
                       <span className="gs-help">
-                        Stored encrypted in this browser only when a master password is set below. Sent directly to the selected provider.
+                        Preferences auto-save. Click <strong>Save credentials</strong> below to store/encrypt your API key, endpoint, or master password (sent directly to the selected provider).
                       </span>
-                    </label>
+                      <div className="gs-inline-actions">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={aiSaving}
+                          onClick={() => void handleSaveAiSettings()}
+                        >
+                          {aiSaving ? 'Saving…' : 'Save credentials'}
+                        </button>
+                        {aiMessage && <span className="gs-help" role="status">{aiMessage}</span>}
+                      </div>
+                    </div>
                   )}
 
                   {isLocal ? (
@@ -1315,9 +1391,11 @@ export function GlobalSettingsModal({
                           placeholder="Choose a suggested model or type any ID below"
                         />
                       )}
-                      <label className="gs-field">
+                      <label htmlFor="gs-model-name" className="gs-field">
                         <span className="gs-field-label">Model Name</span>
                         <input
+                          id="gs-model-name"
+                          name="aiModelName"
                           type="text"
                           className="input-dark"
                           placeholder={defaultModelForProvider(provider)}
@@ -1332,9 +1410,11 @@ export function GlobalSettingsModal({
                     <summary>Advanced provider &amp; credential options</summary>
                     <div className="gs-advanced-body">
                       {providerCaps.supportsBaseUrl && (
-                        <label className="gs-field">
+                        <label htmlFor="gs-base-url" className="gs-field">
                           <span className="gs-field-label">Base URL / Endpoint</span>
                           <input
+                            id="gs-base-url"
+                            name="aiBaseUrl"
                             type="text"
                             className="input-dark"
                             placeholder={providerCaps.defaultBaseUrl}
@@ -1344,9 +1424,11 @@ export function GlobalSettingsModal({
                         </label>
                       )}
 
-                      <label className="gs-field">
+                      <label htmlFor="gs-master-pass" className="gs-field">
                         <span className="gs-field-label">Master password (masked)</span>
                         <input
+                          id="gs-master-pass"
+                          name="aiMasterPassword"
                           type="password"
                           autoComplete="off"
                           className="input-dark"
@@ -1363,6 +1445,16 @@ export function GlobalSettingsModal({
                           storage.
                         </span>
                       </label>
+                      <div className="gs-inline-actions">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={aiSaving}
+                          onClick={() => void handleSaveAiSettings()}
+                        >
+                          {aiSaving ? 'Saving…' : 'Save credentials'}
+                        </button>
+                      </div>
                     </div>
                   </details>
                 </section>
@@ -1557,9 +1649,11 @@ export function GlobalSettingsModal({
                     <details className="gs-advanced">
                       <summary>Advanced bridge &amp; optional external search providers</summary>
                       <div className="gs-advanced-body">
-                        <label className="gs-field">
+                        <label htmlFor="gs-searxng-url" className="gs-field">
                           <span className="gs-field-label">Optional external SearXNG URL (session-only)</span>
                           <input
+                            id="gs-searxng-url"
+                            name="searxngUrl"
                             type="text"
                             className="input-dark"
                             placeholder="https://searx.example.org or http://127.0.0.1:8888"
@@ -1567,9 +1661,11 @@ export function GlobalSettingsModal({
                             onChange={e => setSessionCrawlerConfig({ searxngUrl: e.target.value.trim() })}
                           />
                         </label>
-                        <label className="gs-field">
+                        <label htmlFor="gs-brave-key" className="gs-field">
                           <span className="gs-field-label">Optional Brave Search API key (session-only)</span>
                           <input
+                            id="gs-brave-key"
+                            name="braveApiKey"
                             type="password"
                             autoComplete="off"
                             className="input-dark"
@@ -1578,9 +1674,11 @@ export function GlobalSettingsModal({
                             onChange={e => setSessionCrawlerConfig({ braveApiKey: e.target.value.trim() })}
                           />
                         </label>
-                        <label className="gs-field">
+                        <label htmlFor="gs-tavily-key" className="gs-field">
                           <span className="gs-field-label">Optional Tavily Search API key (session-only)</span>
                           <input
+                            id="gs-tavily-key"
+                            name="tavilyApiKey"
                             type="password"
                             autoComplete="off"
                             className="input-dark"
@@ -1589,9 +1687,11 @@ export function GlobalSettingsModal({
                             onChange={e => setSessionCrawlerConfig({ tavilyApiKey: e.target.value.trim() })}
                           />
                         </label>
-                        <label className="gs-field">
+                        <label htmlFor="gs-crawler-endpoint" className="gs-field">
                           <span className="gs-field-label">Local Web Hub bridge endpoint</span>
                         <input
+                          id="gs-crawler-endpoint"
+                          name="crawlerEndpoint"
                           type="text"
                           className="input-dark"
                           placeholder="http://127.0.0.1:8769"
@@ -1909,21 +2009,8 @@ export function GlobalSettingsModal({
                 </section>
 
                 <div className="gs-ai-save-bar">
-                  {aiMessage && (
-                    <div className="gs-status" role="status">
-                      {aiMessage}
-                    </div>
-                  )}
-
-                  <div className="gs-actions">
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={aiSaving}
-                      onClick={() => void handleSaveAiSettings()}
-                    >
-                      {aiSaving ? 'Saving…' : 'Save AI Settings'}
-                    </button>
+                  <div className="gs-status" role="status">
+                    {aiMessage || 'Preferences auto-save automatically. Use Save credentials for API keys, endpoints, or passwords.'}
                   </div>
                 </div>
               </>

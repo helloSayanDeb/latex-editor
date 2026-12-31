@@ -13,12 +13,12 @@ import {
   Square,
   Terminal,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useAppDialog } from '@/components/AppDialog';
 import type { Crawl4AIProgressEvent, Crawl4AIStatus } from '@/lib/crawl4ai-manager';
 import { ingestCrawl4AIStatus, refreshCrawl4AIStatus, updateCrawl4AIStatusOptimistic } from '@/lib/live-status';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
+import { ModalWindowControls } from './ModalWindowControls';
 
 export type HostOS = 'win32' | 'darwin' | 'linux';
 
@@ -84,6 +84,7 @@ function LocalWebHubContent({
   const [errorMsg, setErrorMsg] = useState('');
   const [linuxDepsCmd, setLinuxDepsCmd] = useState<string | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const panelRef = usePanelFocus<HTMLElement>(true, () => {
@@ -271,7 +272,7 @@ function LocalWebHubContent({
 
   return createPortal(
     <div
-      className="modal-backdrop"
+      className="modal-backdrop crawl-guide-backdrop"
       role="presentation"
       onPointerDown={backdropDismiss.onPointerDown}
       onClick={backdropDismiss.onClick}
@@ -281,19 +282,26 @@ function LocalWebHubContent({
         role="dialog"
         aria-modal="true"
         aria-labelledby="local-web-hub-title"
-        className="modal-panel crawl-guide-modal"
+        className={`modal-panel crawl-guide-modal${expanded ? ' is-modal-expanded' : ''}`}
       >
-        <header className="modal-head">
-          <div className="crawl-guide-title">
-            <Globe size={18} aria-hidden="true" />
-            <div>
-              <h2 id="local-web-hub-title">Local Web Research Hub</h2>
-              <p>One-click web research for local models (LM Studio &amp; Ollama) — no Docker or manual commands.</p>
+        <header className="modal-head crawl-guide-header">
+          <div className="crawl-guide-header-leading">
+            <ModalWindowControls
+              onClose={() => { if (!busy) onClose(); }}
+              closeLabel="Close Local Web Research Hub"
+              expandable
+              expanded={expanded}
+              onToggleExpand={() => setExpanded(v => !v)}
+              disabled={busy}
+            />
+            <div className="crawl-guide-title">
+              <Globe size={18} aria-hidden="true" />
+              <div>
+                <h2 id="local-web-hub-title">Local Web Research Hub</h2>
+                <p>One-click web research for local models (LM Studio &amp; Ollama) — no Docker or manual commands.</p>
+              </div>
             </div>
           </div>
-          <button type="button" className="btn-icon" aria-label="Close" onClick={() => { if (!busy) onClose(); }}>
-            <X size={16} />
-          </button>
         </header>
 
         <div className="crawl-guide-body">

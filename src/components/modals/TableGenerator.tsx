@@ -6,7 +6,7 @@ import { useAppDialog } from '../AppDialog';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 import { escapeLatexText } from '@/lib/latex-text';
 import React, { useState } from 'react';
-import { Table, Check, X, Plus } from 'lucide-react';
+import { Table, Check, Plus } from 'lucide-react';
 
 interface TableGeneratorProps {
   isOpen: boolean;
@@ -150,8 +150,8 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
               <p className="text-xs text-slate-400">Design academic booktabs & standard tables</p>
             </div>
           </div>
-          <button type="button" onClick={() => { void attemptClose(); }} className="btn-icon" aria-label="Close table generator">
-            <X size={18} />
+          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close table generator" title="Close">
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 

@@ -3194,6 +3194,74 @@ html[data-palette] :is(.vq-modal-sheet, .paper-review-panel, .journal-panel, .gi
   border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 999px !important;
 }
+.vq-tooltip {
+  padding: 8px 20px !important;
+  text-align: center !important;
+  max-width: min(360px, calc(100vw - 24px)) !important;
+  line-height: 1.42 !important;
+}
+
+/* Finder-style window control dots (Red Close + optional Green Expand) */
+.vq-window-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.vq-win-dot {
+  position: relative;
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: 0.5px solid rgba(0, 0, 0, 0.35) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.vq-win-dot.is-close {
+  background: #ff5f57 !important;
+  color: rgba(77, 0, 0, 0.85) !important;
+}
+.vq-win-dot.is-expand {
+  background: #28c840 !important;
+  color: rgba(0, 68, 12, 0.85) !important;
+}
+.vq-win-dot > span {
+  font-size: 9.5px;
+  line-height: 1;
+  font-weight: 800;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.vq-window-dots:hover .vq-win-dot > span,
+.vq-win-dot:focus-visible > span {
+  opacity: 1;
+}
+.vq-win-dot:hover {
+  filter: brightness(1.06);
+  transform: scale(1.08);
+}
+.vq-win-dot:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.crawl-guide-header-leading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.is-modal-expanded {
+  width: min(96vw, 1560px) !important;
+  max-width: 96vw !important;
+  height: min(94dvh, 980px) !important;
+  max-height: 94dvh !important;
+}
 
 /* ==========================================================================
    UNIFIED MODAL BACKDROPS (Always dim topbar!) & LIQUID GLASS SHEETS

@@ -332,7 +332,7 @@ export function resolveAssistantContext(input: AssistantContextInput): Assistant
       editTarget: null,
       lineCount: 0,
       message:
-        'The active document is empty. Add or open LaTeX source before requesting an inline edit.',
+        'Document is empty. Add or open LaTeX source before requesting an inline edit.',
     };
   }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Sigma, Search, X } from 'lucide-react';
+import { Sigma, Search } from 'lucide-react';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 interface SymbolPaletteProps {
@@ -133,8 +133,8 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
             </div>
             <h2 className="text-sm font-bold text-white">LaTeX Symbol Palette</h2>
           </div>
-          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close symbol palette">
-            <X size={17} />
+          <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close symbol palette" title="Close">
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 

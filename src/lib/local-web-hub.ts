@@ -2,11 +2,16 @@ import { serverFetch } from './ai-providers';
 import { reviewURL, type ReviewEvidence } from './paper-review';
 import { readRequestText } from './request-limits';
 import { isBlockedPrivateHost, safeExternalUrl } from './security';
-import type { HubProviderId } from './research-router-prompt';
+import {
+  extractCoreEntityQuery,
+  shortenQueryFallback,
+  type HubProviderId,
+} from './research-router-prompt';
 
 export const MAX_SOURCE_URLS = 50;
 const HUB_USER_AGENT = 'Vezquill-Research/2.0 (https://github.com/helloSayanDeb/latex-editor)';
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 128;
 
 interface CacheEntry<T> {
@@ -30,13 +35,12 @@ function getCached(key: string): ReviewEvidence[] | null {
   return hit.value.map(item => ({ ...item }));
 }
 
-function setCached(key: string, value: ReviewEvidence[]): void {
-  if (!value.length) return;
+function setCached(key: string, value: ReviewEvidence[], ttlMs = CACHE_TTL_MS): void {
   if (fetchCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = fetchCache.keys().next().value;
     if (oldestKey !== undefined) fetchCache.delete(oldestKey);
   }
-  fetchCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value: value.map(item => ({ ...item })) });
+  fetchCache.set(key, { expiresAt: Date.now() + ttlMs, value: value.map(item => ({ ...item })) });
 }
 
 /**
@@ -476,37 +480,48 @@ export async function fetchLocalWebHubEvidence(
   const errors: Array<{ provider: string; error: string }> = [];
   let cacheHits = 0;
 
+  const runProviderOnce = async (provider: HubProviderId, q: string, callSignal: AbortSignal): Promise<ReviewEvidence[]> => {
+    if (provider === 'wikipedia') return fetchWikipedia(q, callSignal);
+    if (provider === 'wikidata') return fetchWikidata(extractCoreEntityQuery(q), callSignal);
+    if (provider === 'openalex') return fetchOpenAlex(q, callSignal);
+    if (provider === 'pubmed') return fetchPubMed(q, callSignal);
+    if (provider === 'europe_pmc') return fetchEuropePMC(q, callSignal);
+    if (provider === 'open_library') return fetchOpenLibrary(q, callSignal);
+    if (provider === 'gdelt') return fetchGDELT(q, callSignal);
+    if (provider === 'google_news_rss') return fetchGoogleNewsRSS(q, callSignal);
+    if (provider === 'hacker_news') return fetchHackerNews(q, callSignal);
+    if (provider === 'stack_exchange') return fetchStackExchange(q, callSignal);
+    if (provider === 'searxng' && advanced?.searxngUrl?.trim()) return fetchCustomSearXNG(advanced.searxngUrl, q, callSignal);
+    if (provider === 'brave' && advanced?.braveApiKey?.trim()) return fetchBraveSearch(advanced.braveApiKey, q, callSignal);
+    if (provider === 'tavily' && advanced?.tavilyApiKey?.trim()) return fetchTavilySearch(advanced.tavilyApiKey, q, callSignal);
+    return [];
+  };
+
+  const fallbackQuery = shortenQueryFallback(cleanQuery);
+
   const tasks = active.map(async (provider): Promise<{ provider: string; items: ReviewEvidence[]; fromCache: boolean }> => {
     const cacheKey = `${provider}:${cleanQuery.toLowerCase()}`;
     const cached = getCached(cacheKey);
-    if (cached) return { provider, items: cached, fromCache: true };
+    if (cached !== null) return { provider, items: cached, fromCache: true };
 
     const perCallController = new AbortController();
-    const timer = setTimeout(() => perCallController.abort(), 9000);
+    const timeoutMs = provider === 'gdelt' ? 3500 : 9000;
+    const timer = setTimeout(() => perCallController.abort(), timeoutMs);
     const onParentAbort = () => perCallController.abort();
     if (signal.aborted) perCallController.abort();
     else signal.addEventListener('abort', onParentAbort, { once: true });
     try {
-      let items: ReviewEvidence[] = [];
-      if (provider === 'wikipedia') items = await fetchWikipedia(cleanQuery, perCallController.signal);
-      else if (provider === 'wikidata') items = await fetchWikidata(cleanQuery, perCallController.signal);
-      else if (provider === 'openalex') items = await fetchOpenAlex(cleanQuery, perCallController.signal);
-      else if (provider === 'pubmed') items = await fetchPubMed(cleanQuery, perCallController.signal);
-      else if (provider === 'europe_pmc') items = await fetchEuropePMC(cleanQuery, perCallController.signal);
-      else if (provider === 'open_library') items = await fetchOpenLibrary(cleanQuery, perCallController.signal);
-      else if (provider === 'gdelt') items = await fetchGDELT(cleanQuery, perCallController.signal);
-      else if (provider === 'google_news_rss') items = await fetchGoogleNewsRSS(cleanQuery, perCallController.signal);
-      else if (provider === 'hacker_news') items = await fetchHackerNews(cleanQuery, perCallController.signal);
-      else if (provider === 'stack_exchange') items = await fetchStackExchange(cleanQuery, perCallController.signal);
-      else if (provider === 'searxng' && advanced?.searxngUrl?.trim()) {
-        items = await fetchCustomSearXNG(advanced.searxngUrl, cleanQuery, perCallController.signal);
-      } else if (provider === 'brave' && advanced?.braveApiKey?.trim()) {
-        items = await fetchBraveSearch(advanced.braveApiKey, cleanQuery, perCallController.signal);
-      } else if (provider === 'tavily' && advanced?.tavilyApiKey?.trim()) {
-        items = await fetchTavilySearch(advanced.tavilyApiKey, cleanQuery, perCallController.signal);
+      let items = await runProviderOnce(provider, cleanQuery, perCallController.signal);
+      if (!items.length && fallbackQuery && provider !== 'wikidata' && !perCallController.signal.aborted) {
+        items = await runProviderOnce(provider, fallbackQuery, perCallController.signal);
       }
-      if (items.length) setCached(cacheKey, items);
+      setCached(cacheKey, items, items.length ? CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS);
       return { provider, items, fromCache: false };
+    } catch (err) {
+      if (provider === 'gdelt' || /abort|timed?\s*out/i.test((err as Error)?.message || '')) {
+        setCached(cacheKey, [], NEGATIVE_CACHE_TTL_MS);
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', onParentAbort);

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { FilePlus, X, Upload } from 'lucide-react';
+import { FilePlus, Upload } from 'lucide-react';
 import { validateFilename } from '@/lib/security';
 import { useAppDialog } from '../AppDialog';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
@@ -148,8 +148,8 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
             </div>
             <h2 className="text-sm font-bold text-white">Add Project File</h2>
           </div>
-          <button type="button" onClick={() => { void attemptClose(); }} className="btn-icon" aria-label="Close add file">
-            <X size={17} />
+          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close add file" title="Close">
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 

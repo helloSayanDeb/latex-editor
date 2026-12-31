@@ -674,8 +674,18 @@ export const ENGINE_OPTIONS = [
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: currentRelease,
-    date: 'Dec 31, 2026',
+    date: 'Jan 1, 2027',
     badge: 'Latest',
+    items: [
+      'Fixed the Local Web Research Hub popup sitting behind Global Settings (restored .crawl-guide-backdrop z-index 145 and .crawl-guide-header styling), and unified Finder-style window controls across 16 modals (Red Close + Green Expand/Restore on Settings, Local Web Hub, Paper Review, Visual Editor, Paper Tools, and Chat History; Red Close on smaller dialogs).',
+      'Switched AI Settings to Hybrid auto-save (~250ms debounced for harmless preferences, zero Save/Discard popup on close) with an inline Save credentials button for API keys, endpoints, and master passwords, added missing id/name attributes across collapsed Advanced fields, widened pill tooltip padding (8px 20px, centered), polished LocalWebHubIcon, jumped Open Hub directly from the Assist popover, and deduplicated /api/ai/history Workbench boot fetches.',
+      'Upgraded the deterministic research query cleaner (strips filler phrases and typos like "well reserched artcal" → "NVIDIA CEO"), added Wikidata core-entity extraction plus a 2-word retry fallback (fixes "Next.js 16 Turbopack migration"), lowered GDELT timeout to 3.5s, and added 5-minute negative caching so follow-up cache hits return in milliseconds.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 18',
+    date: 'Dec 31, 2026',
+    badge: 'Released',
     items: [
       'Redesigned AI Settings with side-by-side Local vs Cloud cards (Local/LM Studio active by default; Cloud defaults to OpenRouter with API keys hidden on Local), added dedicated OpenRouter (web plugin) and Anthropic Claude (native web_search) providers with per-provider encrypted profiles, and replaced raw JSON API errors with friendly chat error cards plus StatusBar toast notifications (401/402/404/429/529/context limits).',
       'Replaced manual Crawl4AI and Docker/WSL setup with a one-click All-in-One Local Web Research Hub featuring a hybrid local LLM query router, 12 free keyless sources (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT, Google News RSS, Hacker News, Stack Exchange) queried simultaneously with Crawl4AI, a 10-minute in-memory fetch cache, Linux system-Chromium detection with copyable sudo deps fallback, comma/newline URL parsing up to 50 links, and optional Advanced external SearXNG/Brave/Tavily fields.',

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Command, FileCode, X, ListTree, MessageSquare } from 'lucide-react';
+import { Search, Command, FileCode, ListTree, MessageSquare } from 'lucide-react';
 import { Checkbox } from '../Checkbox';
 import { useBackdropDismiss } from './usePanelFocus';
 import { searchProject } from '@/lib/project-search';
@@ -237,7 +237,7 @@ export function WorkspaceNavigator({
       else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); }
     }
   }}>
-    <header><nav aria-label="Navigator mode">{navTabs.map(tab => <button key={tab.value} aria-pressed={view === tab.value} onClick={() => { setView(tab.value); setQuery(''); setActive(0); input.current?.focus(); }}>{tab.icon}{tab.label}</button>)}</nav><button className="btn-icon" aria-label="Close navigator" onClick={onClose}><X size={18} /></button></header>
+    <header><nav aria-label="Navigator mode">{navTabs.map(tab => <button key={tab.value} aria-pressed={view === tab.value} onClick={() => { setView(tab.value); setQuery(''); setActive(0); input.current?.focus(); }}>{tab.icon}{tab.label}</button>)}</nav><button type="button" className="vq-win-dot is-close" aria-label="Close navigator" title="Close" onClick={onClose}><span aria-hidden="true">×</span></button></header>
     <input id="workspace-navigator-input" name="navigatorQuery" ref={input} role="combobox" aria-label={inputLabel} aria-expanded="true" aria-controls="navigator-results" aria-activedescendant={results.length ? `navigator-result-${selected}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setActive(0); }} placeholder={inputPlaceholder} />
     {view === 'search' && <div className="navigator-search-options"><Checkbox checked={matchCase} onChange={value => { setMatchCase(value); setActive(0); }}>Match case</Checkbox><small>Text files only · literal search · up to 300 results</small></div>}
     <div id="navigator-results" role="listbox" aria-label="Results" ref={list} className="navigator-results">

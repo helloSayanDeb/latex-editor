@@ -7,6 +7,7 @@ import { Dropdown } from '../Dropdown';
 import { useAppDialog } from '../AppDialog';
 import { useBackdropDismiss } from '../modals/usePanelFocus';
 import { Crawl4AIGuideModal } from '../modals/Crawl4AIGuideModal';
+import { ModalWindowControls } from '../modals/ModalWindowControls';
 import { parseReview, type ReviewProvider, type ReviewReport, type ReviewSource } from '@/lib/paper-review';
 import { preferredLocalModel } from '@/lib/ai-images';
 import type { AIConfig } from '@/lib/ai-providers';
@@ -30,6 +31,7 @@ export function PaperReviewPanel({ open, onClose, files, activeFile, currentProv
   const [provider,setProvider]=useState<ReviewProvider>(currentProvider),[model,setModel]=useState(currentModel),[baseUrl,setBaseUrl]=useState(currentBaseUrl),[apiKey,setApiKey]=useState('');
   const [selected,setSelected]=useState<string[]>([activeFile]),[consent,setConsent]=useState(false),[web,setWeb]=useState(false);
   const [approvedScope,setApprovedScope]=useState('');
+  const [expanded,setExpanded]=useState(false);
   const [endpoint,setEndpoint]=useState(()=>{
     const sessionEndpoint = getSessionCrawlerConfig().endpoint;
     if (sessionEndpoint) return sessionEndpoint;
@@ -156,12 +158,12 @@ export function PaperReviewPanel({ open, onClose, files, activeFile, currentProv
     try {setSessionCrawlerConfig({endpoint:endpoint.trim(),token:token.trim()});const response=await fetch('/api/review',{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'crawler-check',crawler:{endpoint,token}})});const result=await response.json();if(!response.ok)throw new Error(result.error);void refreshCrawl4AIStatus({force:true});if(epoch.current===revision&&!abort.signal.aborted)setStatus(result.ready?'Crawler bridge is ready. Public search discovery and approved URL extraction are enabled.':'Bridge is running, but Crawl4AI is not installed. See setup guide.');}catch(problem){void refreshCrawl4AIStatus({force:true});if(epoch.current===revision&&!abort.signal.aborted)setError((problem as Error).message);}finally{if(epoch.current===revision)setBusy(false);}
   }
   if(!open||typeof document==='undefined')return null;
-  return createPortal(<><div className="review-backdrop" {...backdropDismiss}><section ref={root} className="paper-review-panel" role="dialog" aria-modal="true" aria-labelledby="paper-review-title" onKeyDown={event=>{
+  return createPortal(<><div className="review-backdrop" {...backdropDismiss}><section ref={root} className={`paper-review-panel${expanded ? ' is-modal-expanded' : ''}`} role="dialog" aria-modal="true" aria-labelledby="paper-review-title" onKeyDown={event=>{
       if(confirming||crawlGuideOpen||dialogOpen||(event.target as HTMLElement).closest('dialog, .crawl-guide-modal')){event.stopPropagation();return;}
       if(event.defaultPrevented)return;
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();void attemptClose();}
     if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, a[href]')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(!controls.length)return;if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
-  }}>{dialog}<header><div><h2 id="paper-review-title"><BookOpen size={20}/>Paper review</h2><p>Structured feedback linked to your source. You choose what to share.</p></div><button className="btn-icon" aria-label="Close paper review" onClick={()=>{void attemptClose();}}><X size={20}/></button></header>
+  }}>{dialog}<header><div className="crawl-guide-header-leading"><ModalWindowControls onClose={()=>{void attemptClose();}} closeLabel="Close paper review" expandable expanded={expanded} onToggleExpand={()=>setExpanded(v=>!v)} /><div><h2 id="paper-review-title"><BookOpen size={20}/>Paper review</h2><p>Structured feedback linked to your source. You choose what to share.</p></div></div></header>
       <nav className="review-tabs"><button aria-pressed={tab === 'review'} onClick={() => setTab('review')}>AI paper review</button><button aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>Persistent notes</button></nav>
       {tab === 'notes' ? <ReviewNotebook project={projectId} files={files} activeFile={activeFile} cursorLine={cursorLine} report={report} onDirtyChange={setNotesDirty} onJump={(file,line) => { onJump(file,line); onClose(); }} onApply={applySavedEdit}/> : <div className="review-columns"><div className="review-settings">
       <Dropdown label="Review provider" value={provider} disabled={busy} options={providers} onChange={value=>{setProvider(value as ReviewProvider);setModel(value===currentProvider?currentModel:'');setBaseUrl(value===currentProvider?currentBaseUrl:value==='ollama'?'http://127.0.0.1:11434':'http://127.0.0.1:1234/v1');setApiKey('');setModels([]);setConsent(false);}}/>

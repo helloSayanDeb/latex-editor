@@ -1,7 +1,8 @@
 'use client';
+import { ModalWindowControls } from './ModalWindowControls';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Dropdown } from '../Dropdown';
 import { Checkbox } from '../Checkbox';
 import { NumberStepper } from '../NumberStepper';
@@ -77,7 +78,7 @@ export function BuildSettings({ project, files, onClose, onSave }: { project: Pr
       if(confirming||dialogOpen||(event.target as HTMLElement).closest('dialog')){event.stopPropagation();return;}
       if(event.key==='Escape'&&!busy){event.stopPropagation();void attemptClose();}
       if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),summary')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(!controls.length)return;if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
-    }}>{dialog}<header><div><span className="studio-eyebrow">PROJECT / BUILD</span><h2 id="build-settings-title"><SlidersHorizontal size={20}/>Project & build settings</h2></div><button type="button" className="btn-icon" aria-label="Close build settings" disabled={busy} onClick={()=>{void attemptClose();}}><X size={18}/></button></header>
+    }}>{dialog}<header><div className="crawl-guide-header-leading"><ModalWindowControls onClose={()=>{void attemptClose();}} closeLabel="Close build settings" disabled={busy} /><div><span className="studio-eyebrow">PROJECT / BUILD</span><h2 id="build-settings-title"><SlidersHorizontal size={20}/>Project & build settings</h2></div></div></header>
     <form onSubmit={async event=>{
       event.preventDefault();
       await submitSettings();

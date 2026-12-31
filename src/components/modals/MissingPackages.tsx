@@ -1,7 +1,8 @@
 'use client';
+import { ModalWindowControls } from './ModalWindowControls';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PACKAGE_BATCH_SIZE } from '@/lib/package-catalog';
-import { Check, Download, PackageSearch, RefreshCw, X } from 'lucide-react';
+import { Check, Download, PackageSearch, RefreshCw } from 'lucide-react';
 import { notifyCompile } from '../CompileAlerts';
 import { Dropdown } from '../Dropdown';
 import { useBackdropDismiss } from './usePanelFocus';
@@ -249,7 +250,7 @@ function PackageBatch({ files, engine, timed=false, onClose, onUpload, onInstall
   ] as const : [];
   return <div className="package-recovery-backdrop" {...backdropDismiss}>
     <div ref={root} tabIndex={-1} className="package-recovery glass-card" role="dialog" aria-modal="true" aria-labelledby="package-recovery-title" aria-busy={isBusy}>
-      <header><div><PackageSearch size={23}/><h2 id="package-recovery-title">{dashboard?'Manage packages':'This document needs extra packages'}</h2></div><button className="btn-icon" aria-label="Close package installer" disabled={isBusy} onClick={onClose}><X size={18}/></button></header>
+      <header><div className="crawl-guide-header-leading"><ModalWindowControls onClose={onClose} closeLabel="Close package installer" disabled={isBusy} /><div><PackageSearch size={23}/><h2 id="package-recovery-title">{dashboard?'Manage packages':'This document needs extra packages'}</h2></div></div></header>
       <div className="package-recovery-body">
         {busyState&&<section ref={progressRef} className="package-recovery-progress-card" data-phase={busyState.phase} aria-label="Package operation progress">
           <div className="package-recovery-progress-head">

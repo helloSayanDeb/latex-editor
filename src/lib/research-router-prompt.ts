@@ -108,6 +108,61 @@ const NEWS_RE = /\b(?:latest|recent|recently|today|yesterday|this\s+week|this\s+
 const TECH_DEV_RE = /\b(?:error|exception|bug|stack\s*overflow|hacker\s*news|github|npm|pypi|rust|python|typescript|javascript|react|next\.js|linux|macos|windows|api|sdk|cli|compiler|docker|kubernetes|latex|pdflatex|xelatex|lualatex|tikz|biblatex|package)\b/i;
 const BIO_ENTITY_RE = /\b(?:who\s+is|who\s+was|biography|born|founder|co[-\s]?founder|ceo|president|chairman|executive|company|history\s+of|headquarters|career|education|profile|nvidia|jensen|einstein|tesla|openai|google|anthropic|microsoft|apple|nasa|jwst)\b/i;
 
+const QUERY_NOISE_RE = new Set([
+  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'been', 'being', 'by', 'can', 'could', 'do', 'does',
+  'for', 'from', 'get', 'give', 'good', 'great', 'help', 'how', 'i', 'in', 'info', 'information',
+  'is', 'it', 'its', 'me', 'more', 'my', 'new', 'of', 'on', 'or', 'our', 'please', 'pls', 'plz',
+  'some', 'tell', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'this', 'to',
+  'up', 'vs', 'versus', 'want', 'was', 'well', 'were', 'what', 'when', 'where', 'which', 'who',
+  'why', 'will', 'with', 'would', 'about', 'above', 'also', 'article', 'artcal', 'artical', 'articl',
+  'brief', 'chapter', 'check', 'compare', 'comparison', 'comprehensive', 'current', 'currently',
+  'detailed', 'draft', 'explain', 'find', 'guide', 'happened', 'happening', 'include', 'isbn',
+  'latest', 'latex', 'list', 'make', 'need', 'news', 'overview', 'paper', 'papers', 'profile',
+  'recent', 'recently', 'report', 'research', 'researched', 'reserched', 'reasearch', 'reasearched',
+  'review', 'search', 'section', 'short', 'show', 'situation', 'sources', 'source', 'study',
+  'summarize', 'summary', 'tex', 'textbook', 'book', 'books', 'today', 'topic', 'update', 'updates',
+  'using', 'write', 'writing', 'yesterday', 'breaking', 'best', 'top',
+]);
+
+export function cleanResearchQuery(prompt: string): string {
+  const withoutUrls = (prompt || '').replace(/https?:\/\/\S+/gi, ' ');
+  const rawTokens = withoutUrls
+    .replace(/[^\p{L}\p{N}.+-]+/gu, ' ')
+    .split(/\s+/)
+    .map(t => t.replace(/^[.+-]+|[.+-]+$/g, ''))
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const tok of rawTokens) {
+    const low = tok.toLowerCase();
+    if (QUERY_NOISE_RE.has(low)) continue;
+    if (low.length === 1 && !/\d/.test(low)) continue;
+    if (seen.has(low)) continue;
+    seen.add(low);
+    kept.push(tok);
+    if (kept.length >= 5) break;
+  }
+  return (kept.join(' ') || withoutUrls.replace(/\s+/g, ' ').trim()).slice(0, 140);
+}
+
+export function extractCoreEntityQuery(query: string): string {
+  const tokens = (query || '').split(/\s+/).filter(Boolean);
+  if (tokens.length <= 2) {
+    const filtered = tokens.filter(t => !/^(?:ceo|cto|cfo|news|update|stock|price|founder|president)$/i.test(t));
+    return (filtered.join(' ') || query).trim();
+  }
+  const caps = tokens.filter(t => /^[A-Z][A-Za-z0-9.-]*$/.test(t) && !/^(?:CEO|CTO|CFO|AI|USA|UK|EU|ISBN)$/.test(t));
+  if (caps.length) return caps.slice(0, 2).join(' ');
+  return tokens.slice(0, 2).join(' ');
+}
+
+export function shortenQueryFallback(query: string): string | null {
+  const tokens = (query || '').split(/\s+/).filter(t => t && !/^\d{1,2}$/.test(t));
+  if (tokens.length <= 2) return null;
+  const shortened = tokens.slice(0, 2).join(' ');
+  return shortened.toLowerCase() === query.trim().toLowerCase() ? null : shortened;
+}
+
 export function classifyQueryDeterministic(
   prompt: string,
   hasExplicitUrls = false
@@ -128,16 +183,9 @@ export function classifyQueryDeterministic(
   if (!categories.length) push('general_concept');
   if (categories.length === 1 && categories[0] === 'breaking_news') push('biography_entity');
 
-  const cleanedQuery = text
-    .replace(/https?:\/\/\S+/gi, ' ')
-    .replace(/\b(?:please|can you|could you|tell me about|what is|who is|give me|write a|explain|summarize|find|search for)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 160);
-
   return {
     categories,
-    searchQuery: cleanedQuery || text.slice(0, 160),
+    searchQuery: cleanResearchQuery(text),
   };
 }
 

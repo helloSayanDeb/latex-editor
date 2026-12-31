@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { X, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { AccentPicker } from '../AccentPicker';
 import { Dropdown } from '../Dropdown';
 import { useBackdropDismiss } from './usePanelFocus';
@@ -95,7 +95,7 @@ export function VezquillSetup({
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <header><div><h2 id="vezquill-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div><button ref={closeRef} className="btn-icon" aria-label="Close Vezquill setup" onClick={onClose}><X size={20} /></button></header>
+    <header><div className="crawl-guide-header-leading"><button type="button" ref={closeRef} className="vq-win-dot is-close" aria-label="Close Vezquill setup" title="Close" onClick={onClose}><span aria-hidden="true">×</span></button><div><h2 id="vezquill-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div></div></header>
     {body}
   </section></div>;
 }

@@ -541,6 +541,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const userStartedNewChatRef = useRef<boolean>(false);
   const restoredFromHistoryRef = useRef<boolean>(false);
   const lastResumeSessionIdRef = useRef<string | null>(null);
+  const lastAutoRestoredProjectRef = useRef<string | null>(null);
 
   const { ask, choose, dialog } = useAppDialog();
   const showContextMenuToast = useContextMenuToast();
@@ -1241,12 +1242,18 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     };
   }, [syncConfigFromStorage]);
 
-  // Auto-restore latest saved thread for this paper on open/reload
+  // Auto-restore latest saved thread for this paper on open/reload (deduped per projectId)
+  const applyRestoredSessionRef = useRef(applyRestoredSession);
   useEffect(() => {
-    userStartedNewChatRef.current = false;
-    restoredFromHistoryRef.current = false;
+    applyRestoredSessionRef.current = applyRestoredSession;
+  }, [applyRestoredSession]);
+  useEffect(() => {
     if (!projectId || resumeSessionId) return;
     if (!readAiChatHistoryEnabled() || temporaryModeRef.current) return;
+    if (lastAutoRestoredProjectRef.current === projectId) return;
+    lastAutoRestoredProjectRef.current = projectId;
+    userStartedNewChatRef.current = false;
+    restoredFromHistoryRef.current = false;
 
     const controller = new AbortController();
     fetch(`/api/ai/history?projectId=${encodeURIComponent(projectId)}`, {
@@ -1273,14 +1280,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if (!session || controller.signal.aborted) return;
         if (userStartedNewChatRef.current || loadingRef.current) return;
         if (!messagesRef.current.every(m => m.id === 'welcome')) return;
-        applyRestoredSession(session);
+        applyRestoredSessionRef.current(session);
       })
       .catch(() => {
         // Ignore aborted or transient fetch errors on auto-restore.
       });
 
     return () => controller.abort();
-  }, [projectId, resumeSessionId, applyRestoredSession]);
+  }, [projectId, resumeSessionId]);
 
   // Resume specific session when requested externally (e.g. WorkspaceNavigator AI Chats tab)
   useEffect(() => {
@@ -3219,9 +3226,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         onClick={() => {
                           setContextSummaryOpen(false);
                           setShowSettings(true);
+                          window.setTimeout(() => window.dispatchEvent(new CustomEvent('vezquill:open-web-hub')), 60);
                         }}
                       >
-                        Settings
+                        {bridgeStopped || !encryptedCrawlerToken ? 'Open Hub' : 'Settings'}
                       </button>
                     </div>
                   );
@@ -3314,7 +3322,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 setWebResearchEnabled(v => !v);
               }}
             >
-              {isLocal ? <LocalWebHubIcon size={14} /> : <CloudSearchIcon size={14} />}
+              {isLocal ? <LocalWebHubIcon size={15} /> : <CloudSearchIcon size={15} />}
             </button>
             <button
               ref={contextSummaryTriggerRef}

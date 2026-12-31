@@ -1,11 +1,12 @@
 'use client';
 import {Dropdown} from '../Dropdown';
 import {Checkbox} from '../Checkbox';
-import {BookCheck, X} from 'lucide-react';
+import {BookCheck} from 'lucide-react';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {paperAnalysis} from '@/lib/paper-analysis';
 import {buildProjectIndex} from '@/lib/project-index';
 import {useNativeDialogBackdropDismiss} from './usePanelFocus';
+import {ModalWindowControls} from './ModalWindowControls';
 
 type Props={
   files:Record<string,string>;selected:string;active:string;
@@ -16,6 +17,7 @@ type Saved={name:string;source:string;template:boolean};
 export function PaperTools({files,selected,active,close,insert,write,jump,submission}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const [tab,setTab]=useState('Health');
+  const [expanded,setExpanded]=useState(false);
   const [query,search]=useState('');
   const [doi,setDoi]=useState('');
   const [bib,setBib]=useState('');
@@ -53,8 +55,8 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
   }
   function go(file:string,line:number){close();jump(file,line);}
   function put(value:string){close();insert(value);}
-  return <dialog className="work-tools paper-tools" ref={ref} onCancel={event=>{if(busy){event.preventDefault();return;}close();}} {...backdropDismiss} aria-label="Paper tools">
-    <div className="vq-work-tools-head"><div><div className="vq-modal-icon-badge"><BookCheck size={16}/></div><h2>Paper tools</h2></div><button type="button" className="btn-icon" aria-label="Close paper tools" onClick={close}><X size={17}/></button></div>
+  return <dialog className={`work-tools paper-tools${expanded ? ' is-modal-expanded' : ''}`} ref={ref} onCancel={event=>{if(busy){event.preventDefault();return;}close();}} {...backdropDismiss} aria-label="Paper tools">
+    <div className="vq-work-tools-head"><div className="crawl-guide-header-leading"><ModalWindowControls onClose={close} closeLabel="Close paper tools" expandable expanded={expanded} onToggleExpand={() => setExpanded(v => !v)} disabled={busy} /><div className="vq-modal-icon-badge"><BookCheck size={16}/></div><h2>Paper tools</h2></div></div>
     <nav>{['Health','Citations','Words','Glossary','Snippets'].map(item=><button key={item} aria-pressed={tab===item} onClick={()=>{setTab(item);setError('');}}>{item}</button>)}</nav>
     {error&&<p role="alert">{error}</p>}
     {tab==='Health'&&<>

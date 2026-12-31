@@ -1215,3 +1215,6 @@
   font-size: 11px;
   color: #cfcac0;
 }
+.local-model-status span {
+  text-wrap: balance;
+}

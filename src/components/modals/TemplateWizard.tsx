@@ -5,7 +5,7 @@ import { useAppDialog } from '../AppDialog';
 import { Dropdown } from '../Dropdown';
 import { generateTemplate } from '@/lib/templates';
 import React, { useState } from 'react';
-import { Sparkles, FileText, Cpu, BookOpen, Layers, Check, X, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Sparkles, FileText, Cpu, BookOpen, Layers, Check, ArrowRight, ArrowLeft } from 'lucide-react';
 
 interface TemplateWizardProps {
   isOpen: boolean;
@@ -170,8 +170,8 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
               </p>
             </div>
           </div>
-          <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="btn-icon">
-            <X size={18} />
+          <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close">
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 

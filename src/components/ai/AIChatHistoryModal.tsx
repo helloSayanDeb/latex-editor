@@ -22,6 +22,7 @@ import { useAppDialog } from '@/components/AppDialog';
 import { Dropdown } from '@/components/Dropdown';
 import { FluidPillTrack } from '@/components/FluidPill';
 import { useBackdropDismiss } from '@/components/modals/usePanelFocus';
+import { ModalWindowControls } from '@/components/modals/ModalWindowControls';
 import { ChatMarkdown } from '@/components/ai/ChatMarkdown';
 import { safeExternalUrl } from '@/lib/security';
 import type {
@@ -129,6 +130,7 @@ export function AIChatHistoryModal({
   onRenamedSession,
 }: AIChatHistoryModalProps) {
   const [scopeTab, setScopeTab] = useState<ScopeTab>('paper');
+  const [expanded, setExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [providerFilter, setProviderFilter] = useState<string>('all');
@@ -428,7 +430,7 @@ export function AIChatHistoryModal({
     >
       <section
         ref={panelRef}
-        className="chat-history-panel"
+        className={`chat-history-panel${expanded ? ' is-modal-expanded' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="AI Chat History"
@@ -468,24 +470,25 @@ export function AIChatHistoryModal({
         {dialog}
 
         <header className="chat-history-header">
-          <div>
-            <span className="studio-eyebrow">LOCAL HISTORY / SAVED THREADS</span>
-            <h2>
-              <History size={18} />
-              AI Chat History
-            </h2>
-            <p>
-              Saved locally outside your project files so paper deletions and app updates never remove your conversations.
-            </p>
+          <div className="crawl-guide-header-leading">
+            <ModalWindowControls
+              onClose={onClose}
+              closeLabel="Close chat history"
+              expandable
+              expanded={expanded}
+              onToggleExpand={() => setExpanded(v => !v)}
+            />
+            <div>
+              <span className="studio-eyebrow">LOCAL HISTORY / SAVED THREADS</span>
+              <h2>
+                <History size={18} />
+                AI Chat History
+              </h2>
+              <p>
+                Saved locally outside your project files so paper deletions and app updates never remove your conversations.
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label="Close chat history"
-            onClick={onClose}
-          >
-            <X size={20} />
-          </button>
         </header>
 
         <div className="chat-history-columns">

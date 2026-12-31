@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { BarChart3, X, FileText, Sigma, Image as ImageIcon, Table } from 'lucide-react';
+import { BarChart3, FileText, Sigma, Image as ImageIcon, Table } from 'lucide-react';
 import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
 
 interface WordCountModalProps {
@@ -76,11 +76,11 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="btn-icon"
+            className="vq-win-dot is-close"
             aria-label="Close document statistics"
             title="Close"
           >
-            <X size={17} />
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 

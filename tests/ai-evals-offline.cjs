@@ -63,6 +63,13 @@ function load(file) {
   assert(fbRoute.categories.includes('biomedical'));
   assert.equal(parseRouterJson('```json\n{"categories":["books"]}\n```').categories[0], 'books');
 
+  // 1b. Smart query cleaner handles messy/typo-filled prompts & entity extraction
+  const { cleanResearchQuery, extractCoreEntityQuery, shortenQueryFallback } = load('src/lib/research-router-prompt.ts');
+  assert.equal(cleanResearchQuery('Recent NVIDIA CEO news and a well reserched artcal on it'), 'NVIDIA CEO');
+  assert.equal(cleanResearchQuery('Pls find good textbook on convex optimization with ISBN'), 'convex optimization');
+  assert.equal(extractCoreEntityQuery('NVIDIA CEO'), 'NVIDIA');
+  assert.equal(shortenQueryFallback('Next.js 16 Turbopack migration'), 'Next.js Turbopack');
+
   // 2. Comma + newline URL parser (preserving commas inside URL paths)
   assert.equal(MAX_SOURCE_URLS, 50);
   const urls = parseSourceUrlList(
