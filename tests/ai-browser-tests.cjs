@@ -40,7 +40,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
    return route.fulfill({json:{text:'**A formula** with *emphasis* and <u>underline</u>.\n\n- First\n- Second\n\n1. Step one\n2. Step two\n\n```latex\nx^2\n```\n\n$$A=\\pi r^2$$'}});
   });
   const startup=page.waitForResponse(r=>r.url()===base+'/api/system');
-  await page.goto(base+'/vezquill');
+  await page.goto(base + '/vezquill/workbench');
   if(!(await(await startup).json()).setupAcknowledged)await page.getByRole('button',{name:'Continue editing only'}).click();
   await page.locator('.cm-content').waitFor();
   await page.getByRole('button',{name:/Vezquill Assist/}).first().click();

@@ -207,7 +207,7 @@ const NON_ENTITY_CAPITALIZED = new Set([
 ]);
 
 const ACADEMIC_TOPIC_RE =
-  /\b(?:theorem|lemma|corollary|proof|conjecture|arxiv|doi|preprint|peer[-\s]?reviewed|clinical\s+trial|randomized\s+controlled|meta[-\s]?analysis|experiment(?:al|s)?|empirical\s+evaluation|ablation|benchmark|dataset|neural\s+scaling|attention\s+mechanism|transformer\s+architecture|flashattention|eigenvalue|hamiltonian|lagrangian|euler[-\s]?lagrange|differential\s+equation|coupled\s+oscillator|quantum|genomics|crispr|protein\s+folding|spectroscopy|thermodynamics|stochastic|bayesian|regression|hypothesis|methodology|p[-\s]?value|statistical\s+significance|literature\s+review|scholarly)\b/i;
+  /\b(?:theorem|lemma|corollary|proof|conjecture|arxiv|doi|preprint|peer[-\s]?reviewed|clinical\s+trial|randomized\s+controlled|meta[-\s]?analysis|experiment(?:al|s)?|empirical\s+evaluation|ablation|benchmark|dataset|neural\s+scaling|attention\s+mechanism|transformer\s+architecture|flashattention|speculative\s+decoding|large\s+language\s+models?|diffusion\s+models?|reinforcement\s+learning|neural\s+networks?|fine[-\s]?tuning|eigenvalue|hamiltonian|lagrangian|euler[-\s]?lagrange|differential\s+equation|coupled\s+oscillator|quantum|genomics|crispr|protein\s+folding|spectroscopy|thermodynamics|stochastic|bayesian|regression|hypothesis|methodology|p[-\s]?value|statistical\s+significance|literature\s+review|scholarly)\b/i;
 
 const BIOGRAPHY_RE =
   /\b(?:biography|biographical|born|birthplace|early\s+life|education|alma\s+mater|degree|graduated|career|co[-\s]?founder|founder|ceo|chief\s+executive|president|chairman|leadership|life\s+and\s+work|profile)\b/i;
@@ -523,11 +523,23 @@ export function planResearchQueriesDeterministic(input: {
       pushQuery(`${primaryEntity} official documentation ${topicTokens.slice(0, 3).join(' ')}`.trim());
     }
   } else if (intent === 'academic') {
-    const academicTerms = [
+    const rawTokens = [
       ...entities.slice(0, 3),
       ...topicTokens.filter(t => !entities.some(e => e.toLowerCase().includes(t))).slice(0, 5),
       ...(dateRange ? [dateRange] : []),
-    ].join(' ');
+    ]
+      .join(' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const seenTerms = new Set<string>();
+    const academicTerms = rawTokens
+      .filter(tok => {
+        const key = tok.toLowerCase();
+        if (seenTerms.has(key)) return false;
+        seenTerms.add(key);
+        return true;
+      })
+      .join(' ');
     if (academicTerms) pushQuery(academicTerms);
   }
 

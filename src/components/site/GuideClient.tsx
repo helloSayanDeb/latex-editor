@@ -67,7 +67,7 @@ export function GuideClient() {
           <h1 className="sub-h1">Everything you need to run Vezquill.</h1>
           <p className="sub-lead">
             Complete step-by-step manual covering installation, compilers, editor
-            shortcuts, backups, local AI models, Crawl4AI, updates, and safe
+            shortcuts, backups, local and cloud AI models, Local Web Hub, updates, and safe
             removal.
           </p>
 

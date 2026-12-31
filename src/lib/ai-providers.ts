@@ -63,10 +63,11 @@ export type AIWebResearchConfig = {
   urls?: string[];
   searchQuery?: string;
   crawler?: { endpoint?: string; token?: string };
+  advanced?: { searxngUrl?: string; braveApiKey?: string; tavilyApiKey?: string };
 };
 
 export interface AIConfig {
-  provider: 'gemini' | 'openai' | 'ollama' | 'lmstudio';
+  provider: 'gemini' | 'openai' | 'openrouter' | 'anthropic' | 'ollama' | 'lmstudio';
   apiKey?: string;
   baseUrl?: string;
   model?: string;
@@ -129,6 +130,48 @@ export class AIStoppedError extends Error {
     super(message);
     this.name = 'AIStoppedError';
   }
+}
+
+export class AIProviderError extends Error {
+  status?: number;
+  providerLabel?: string;
+  constructor(message: string, status?: number, providerLabel?: string) {
+    super(message);
+    this.name = 'AIProviderError';
+    this.status = status;
+    this.providerLabel = providerLabel;
+  }
+}
+
+export type AIErrorKind =
+  | 'stopped'
+  | 'timeout'
+  | 'connection'
+  | 'auth'
+  | 'billing'
+  | 'not_found'
+  | 'rate_limit'
+  | 'overloaded'
+  | 'context_length'
+  | 'api';
+
+export function extractCleanApiErrorMessage(rawText: string): string {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) return '';
+  const jsonStart = trimmed.indexOf('{');
+  const candidate = jsonStart >= 0 ? trimmed.slice(jsonStart) : trimmed;
+  try {
+    const parsed = JSON.parse(candidate) as {
+      error?: string | { message?: string; type?: string; code?: string | number };
+      message?: string;
+    };
+    if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim().slice(0, 320);
+    if (parsed.error && typeof parsed.error === 'object' && typeof parsed.error.message === 'string' && parsed.error.message.trim()) {
+      return parsed.error.message.trim().slice(0, 320);
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message.trim().slice(0, 320);
+  } catch { /* Not JSON; return concise plain text below. */ }
+  return trimmed.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 260);
 }
 
 export function normalizeAITimeout(value?: unknown): number {
@@ -206,11 +249,19 @@ export function classifyAIError(
   isLocal: boolean,
   stoppedByUser = false,
   providerLabel?: string
-): { message: string; hint: string; kind: 'stopped' | 'timeout' | 'connection' | 'api' } {
+): { title: string; message: string; hint: string; kind: AIErrorKind; status?: number } {
   if (stoppedByUser || (error instanceof Error && error.name === 'AIStoppedError')) {
-    return { kind: 'stopped', message: 'Generation stopped.', hint: '' };
+    return { kind: 'stopped', title: 'Stopped', message: 'Generation stopped.', hint: '' };
   }
+  const providerName = providerLabel || (isLocal ? 'the local server' : 'the provider');
   const rawMessage = error instanceof Error ? error.message : String(error || 'Request failed.');
+  const statusFromErr = error instanceof AIProviderError ? error.status : undefined;
+  const statusMatch = rawMessage.match(/\b(?:error|status)\s*\((\d{3})\)|\bHTTP\s+(\d{3})\b/i);
+  const status = statusFromErr ?? (statusMatch ? Number(statusMatch[1] || statusMatch[2]) : undefined);
+  const cleanDetail = extractCleanApiErrorMessage(
+    rawMessage.replace(/^[A-Za-z0-9 .-]+API error(?:\s*\(\d{3}\))?:\s*/i, '')
+  );
+  const combined = `${rawMessage} ${cleanDetail}`;
   const name = error instanceof Error ? error.name : '';
   const cause = error instanceof Error ? (error as Error & { cause?: unknown }).cause : undefined;
   const causeName = cause && typeof cause === 'object' && 'name' in cause ? String((cause as { name?: unknown }).name) : '';
@@ -234,6 +285,8 @@ export function classifyAIError(
     const normalized = normalizeAITimeout(timeoutSeconds);
     return {
       kind: 'timeout',
+      title: 'Request timed out',
+      status,
       message: normalized > 0
         ? `Request timed out after ${formatAITimeout(normalized)}.`
         : 'The AI request timed out before completing.',
@@ -243,26 +296,86 @@ export function classifyAIError(
     };
   }
   if (name === 'AbortError' || /\b(?:aborted|the operation was aborted)\b/i.test(rawMessage)) {
-    return { kind: 'stopped', message: 'Generation stopped.', hint: '' };
+    return { kind: 'stopped', title: 'Stopped', message: 'Generation stopped.', hint: '' };
   }
   if (/\b(?:econnrefused|econnreset|enotfound|fetch failed|failed to fetch|networkerror|cannot reach|cannot read)\b/i.test(rawMessage)) {
     const hint = isLocal
-      ? `Check that ${providerLabel || 'the local server'} is running and verify the Base URL in Settings.`
+      ? `Check that ${providerName} is running and verify the Base URL in Settings.`
       : 'Check your network connection and Base URL in Settings.';
     return {
       kind: 'connection',
+      title: isLocal ? 'Local server unreachable' : 'Connection failed',
+      status,
       message: isLocal && !rawMessage.includes(hint)
-        ? 'Lost connection to ' + (providerLabel || 'the local model server') + '.'
-        : rawMessage,
+        ? `Lost connection to ${providerName}.`
+        : cleanDetail || rawMessage,
       hint: rawMessage.includes(hint) ? '' : hint,
+    };
+  }
+  if (/\b(?:context\s*(?:length|window|size|limit)|n_ctx|maximum\s+context|too\s+many\s+tokens|prompt\s+is\s+too\s+long|exceeds.*tokens?)\b/i.test(combined)) {
+    return {
+      kind: 'context_length',
+      title: 'Prompt exceeds context window',
+      status,
+      message: cleanDetail || `This request is too large for ${providerName}'s current context limit.`,
+      hint: isLocal
+        ? 'Shorten the selection, reduce source scope, or increase the context window inside LM Studio / Ollama.'
+        : 'Reduce your selected text or start a new chat with a larger-context model.',
+    };
+  }
+  if (status === 402 || /\b(?:insufficient\s*(?:credits?|balance|funds?|quota)|billing|payment\s*required|exceeded\s+your\s+current\s+quota|credit\s+balance)\b/i.test(combined)) {
+    return {
+      kind: 'billing',
+      title: 'Credits or quota exhausted',
+      status: status ?? 402,
+      message: cleanDetail || `${providerName} rejected this request because your account quota or credit balance is exhausted.`,
+      hint: `Top up credits or check billing on your ${providerName} dashboard, or switch to a local model in Settings.`,
+    };
+  }
+  if (status === 429 || /\b(?:rate\s*limit|too\s+many\s+requests|resource_exhausted|quota\s+exceeded)\b/i.test(combined)) {
+    return {
+      kind: 'rate_limit',
+      title: 'Rate limit reached',
+      status: status ?? 429,
+      message: cleanDetail || `${providerName} is rate-limiting requests right now.`,
+      hint: `Wait a moment and retry, check your ${providerName} tier limits, or switch models in Settings.`,
+    };
+  }
+  if (status === 401 || status === 403 || /\b(?:invalid[_\s-]?api[_\s-]?key|unauthorized|authentication\s+failed|incorrect\s+api\s+key|api\s*key\s*not\s*valid|permission\s*denied)\b/i.test(combined)) {
+    return {
+      kind: 'auth',
+      title: 'API key rejected',
+      status: status ?? 401,
+      message: cleanDetail || `${providerName} rejected your API key or permissions.`,
+      hint: `Verify your API key in Settings (Cloud card) and confirm it has access to this model.`,
+    };
+  }
+  if (status === 404 || /\b(?:model\s+not\s+found|does\s+not\s+exist|unknown\s+model|not\s+found\s+for\s+api\s+version)\b/i.test(combined)) {
+    return {
+      kind: 'not_found',
+      title: 'Model not found',
+      status: status ?? 404,
+      message: cleanDetail || `The selected model was not found on ${providerName}.`,
+      hint: 'Check the exact model ID in Settings or choose another model from the list.',
+    };
+  }
+  if (status === 529 || status === 503 || status === 502 || /\b(?:overloaded|temporarily\s+unavailable|capacity|high\s+demand|service\s+unavailable)\b/i.test(combined)) {
+    return {
+      kind: 'overloaded',
+      title: 'Provider temporarily overloaded',
+      status,
+      message: cleanDetail || `${providerName} is temporarily overloaded or unavailable.`,
+      hint: 'Wait a few seconds and retry, or pick a different model/provider.',
     };
   }
   const hint = isLocal
     ? 'Check the selected local model or prompt length in Settings.'
-    : 'Check your API key and selected model in Settings.';
+    : 'Check your API key, credits, and selected model in Settings.';
   return {
     kind: 'api',
-    message: rawMessage,
+    title: isLocal ? 'Local model error' : `${providerName} request failed`,
+    status,
+    message: cleanDetail || rawMessage,
     hint: rawMessage.includes(hint) ? '' : hint,
   };
 }
@@ -333,12 +446,30 @@ export async function sendAIPrompt(
     return result.text;
   }
   const systemPrompt = buildAssistantSystemPrompt(context);
-  const turns: AIChatTurn[] = [...boundedHistory(history), { role: 'user', content: contextualUserPrompt(prompt, context), ...(images.length ? { images } : {}) }];
+  const boundedHist = boundedHistory(history);
+  const historyChars = boundedHist.reduce((sum, t) => sum + t.content.length, 0);
+  const budgetForPacking = calculateContextBudget({
+    provider: config.provider,
+    model: config.model,
+    modelMetadata: config.modelMetadata,
+    instructionsText: systemPrompt,
+    questionText: prompt,
+    historyChars,
+    simulatedContextTokens: config.simulatedContextTokens,
+  });
+  const packedContext: AIContext | undefined = context
+    ? { ...context, maxContextChars: budgetForPacking.usableInputChars }
+    : undefined;
+  const turns: AIChatTurn[] = [...boundedHist, { role: 'user', content: contextualUserPrompt(prompt, packedContext), ...(images.length ? { images } : {}) }];
 
   if (config.provider === 'gemini') {
     return sendGemini(config, turns, signal, systemPrompt);
   } else if (config.provider === 'openai') {
     return sendOpenAI(config, turns, signal, systemPrompt);
+  } else if (config.provider === 'openrouter') {
+    return sendOpenRouter(config, turns, signal, systemPrompt);
+  } else if (config.provider === 'anthropic') {
+    return sendAnthropic(config, turns, signal, systemPrompt);
   } else if (config.provider === 'ollama') {
     return sendOllama(config, turns, signal, systemPrompt);
   } else if (config.provider === 'lmstudio') {
@@ -355,6 +486,8 @@ export async function directProviderCall(
 ): Promise<string> {
   const combined: AIChatTurn[] = [{ role: 'user', content: systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt }];
   if (config.provider === 'gemini') return sendGemini(config, combined, signal);
+  if (config.provider === 'anthropic') return sendAnthropic(config, [{ role: 'user', content: userPrompt }], signal, systemPrompt);
+  if (config.provider === 'openrouter') return sendOpenRouter(config, [{ role: 'user', content: userPrompt }], signal, systemPrompt);
   if (config.provider === 'openai') {
     const apiKey = config.apiKey?.trim();
     if (!apiKey) throw new Error('OpenAI API key is required');
@@ -639,6 +772,8 @@ export async function streamAIPrompt(
   const turns: AIChatTurn[] = [...boundedHist, { role: 'user', content: contextualUserPrompt(prompt, packedContext), ...(images.length ? { images } : {}) }];
   if (config.provider === 'gemini') return streamGemini(config, turns, onEvent, signal, externalSignal, systemPrompt);
   if (config.provider === 'openai') return streamOpenAI(config, turns, onEvent, signal, externalSignal, systemPrompt);
+  if (config.provider === 'openrouter') return streamOpenRouter(config, turns, onEvent, signal, externalSignal, systemPrompt);
+  if (config.provider === 'anthropic') return streamAnthropic(config, turns, onEvent, signal, externalSignal, systemPrompt);
   if (config.provider === 'ollama') return streamOllama(config, turns, onEvent, signal, externalSignal, systemPrompt);
   if (config.provider === 'lmstudio') return streamLMStudio(config, turns, onEvent, signal, externalSignal, systemPrompt);
   throw new Error(`Unsupported AI provider: ${config.provider}`);
@@ -1123,9 +1258,352 @@ async function streamOpenAI(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`OpenAI API error (${res.status}): ${redactAIError(errText, [apiKey])}`);
+    throw new AIProviderError(`OpenAI API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'OpenAI');
   }
   return readOpenAISSEStream(res, 'OpenAI', [apiKey], onEvent, externalSignal);
+}
+
+function openRouterHeaders(apiKey: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+    'X-Title': 'Vezquill',
+    ...(typeof window !== 'undefined' && window.location?.origin ? { 'HTTP-Referer': window.location.origin } : {}),
+  };
+}
+
+function extractOpenRouterAnnotations(annotations: unknown): AIWebSource[] {
+  if (!Array.isArray(annotations)) return [];
+  const raw: Array<{ id: string; url?: string; title?: string }> = [];
+  for (const item of annotations) {
+    const obj = item as { type?: string; url_citation?: { url?: string; title?: string }; url?: string; title?: string } | null;
+    if (obj?.type === 'url_citation' && obj.url_citation?.url) {
+      raw.push({ id: `S${raw.length + 1}`, url: obj.url_citation.url, title: obj.url_citation.title });
+    } else if (obj?.url) {
+      raw.push({ id: `S${raw.length + 1}`, url: obj.url, title: obj.title });
+    }
+  }
+  return normalizeWebSources(raw);
+}
+
+async function sendOpenRouter(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new AIProviderError('OpenRouter API key is required.', 401, 'OpenRouter');
+  const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://openrouter.ai/api/v1');
+  const model = config.model?.trim() || 'openai/gpt-4o-mini';
+
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: openRouterHeaders(apiKey),
+    body: JSON.stringify({
+      model,
+      messages: [
+        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+        ...turns.map(openAIContent),
+      ],
+      ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
+      ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new AIProviderError(`OpenRouter API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'OpenRouter');
+  }
+  const data = await res.json();
+  const message = data?.choices?.[0]?.message;
+  if (!message?.content) throw new AIProviderError(message?.refusal || 'OpenRouter returned no text.', undefined, 'OpenRouter');
+  return message.content;
+}
+
+async function streamOpenRouter(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
+): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new AIProviderError('OpenRouter API key is required.', 401, 'OpenRouter');
+  const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://openrouter.ai/api/v1');
+  const model = config.model?.trim() || 'openai/gpt-4o-mini';
+
+  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: openRouterHeaders(apiKey),
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+        ...turns.map(openAIContent),
+      ],
+      ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
+      ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new AIProviderError(`OpenRouter API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'OpenRouter');
+  }
+  const contentType = res.headers?.get?.('content-type') || '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const data = await res.json();
+    const message = data?.choices?.[0]?.message;
+    const text = message?.content;
+    if (!text) throw new AIProviderError(message?.refusal || 'OpenRouter returned no response text.', undefined, 'OpenRouter');
+    const sources = extractOpenRouterAnnotations(message?.annotations);
+    if (sources.length) onEvent?.({ type: 'sources', sources });
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text });
+    onEvent?.({ type: 'done', text });
+    return text;
+  }
+
+  let fullText = '';
+  let fullReasoning = '';
+  let stage: AIStreamStage = 'connecting';
+  let refusal = '';
+  const sources: AIWebSource[] = [];
+  const seenUrls = new Set<string>();
+  await readLines(res.body, line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let parsed: {
+      error?: { message?: string; code?: number } | string;
+      choices?: Array<{
+        delta?: { content?: string; reasoning_content?: string; reasoning?: string; refusal?: string; annotations?: unknown };
+        message?: { annotations?: unknown };
+      }>;
+    };
+    try { parsed = JSON.parse(payload); }
+    catch { return; }
+    if (parsed.error) {
+      const msg = typeof parsed.error === 'string' ? parsed.error : parsed.error.message || 'Stream error';
+      const code = typeof parsed.error === 'object' ? parsed.error.code : undefined;
+      throw new AIProviderError(`OpenRouter API error${code ? ` (${code})` : ''}: ${redactAIError(msg, [apiKey])}`, code, 'OpenRouter');
+    }
+    const choice = parsed.choices?.[0];
+    const delta = choice?.delta;
+    if (!delta) return;
+    for (const s of [...extractOpenRouterAnnotations(delta.annotations), ...extractOpenRouterAnnotations(choice?.message?.annotations)]) {
+      if (!seenUrls.has(s.url)) {
+        seenUrls.add(s.url);
+        sources.push({ ...s, id: `S${sources.length + 1}` });
+      }
+    }
+    if (typeof delta.refusal === 'string' && delta.refusal) refusal += delta.refusal;
+    const reasoningChunk = typeof delta.reasoning_content === 'string' ? delta.reasoning_content : typeof delta.reasoning === 'string' ? delta.reasoning : '';
+    if (reasoningChunk) {
+      if (stage !== 'reasoning') { stage = 'reasoning'; onEvent?.({ type: 'status', stage: 'reasoning' }); }
+      fullReasoning += reasoningChunk;
+      onEvent?.({ type: 'reasoning', text: reasoningChunk });
+    }
+    if (typeof delta.content === 'string' && delta.content) {
+      if (stage !== 'generating') { stage = 'generating'; onEvent?.({ type: 'status', stage: 'generating' }); }
+      fullText += delta.content;
+      onEvent?.({ type: 'delta', text: delta.content });
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (!fullText) {
+    if (refusal) throw new AIProviderError(refusal, undefined, 'OpenRouter');
+    throw new AIProviderError(
+      fullReasoning
+        ? 'OpenRouter stopped after reasoning without emitting a final answer. Increase Request timeout or context size.'
+        : 'OpenRouter returned no response text.',
+      undefined,
+      'OpenRouter'
+    );
+  }
+  if (sources.length) onEvent?.({ type: 'sources', sources });
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
+}
+
+function anthropicMessages(turns: AIChatTurn[]) {
+  return turns.map(turn => ({
+    role: turn.role,
+    content: turn.images?.length
+      ? [
+          ...turn.images.map(image => ({
+            type: 'image',
+            source: { type: 'base64', media_type: image.mimeType, data: image.data },
+          })),
+          { type: 'text', text: turn.content },
+        ]
+      : turn.content,
+  }));
+}
+
+function anthropicHeaders(apiKey: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'x-api-key': apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+}
+
+function extractAnthropicContentAndSources(blocks: unknown): { text: string; sources: AIWebSource[] } {
+  if (!Array.isArray(blocks)) return { text: '', sources: [] };
+  let text = '';
+  const rawSources: Array<{ id: string; url?: string; title?: string }> = [];
+  for (const part of blocks) {
+    const obj = part as {
+      type?: string;
+      text?: string;
+      citations?: Array<{ url?: string; title?: string }>;
+      content?: Array<{ type?: string; url?: string; title?: string }>;
+    } | null;
+    if (obj?.type === 'text' && typeof obj.text === 'string') {
+      text += obj.text;
+      if (Array.isArray(obj.citations)) {
+        for (const cite of obj.citations) {
+          if (cite?.url) rawSources.push({ id: `S${rawSources.length + 1}`, url: cite.url, title: cite.title });
+        }
+      }
+    } else if (obj?.type === 'web_search_tool_result' && Array.isArray(obj.content)) {
+      for (const item of obj.content) {
+        if (item?.type === 'web_search_result' && item.url) {
+          rawSources.push({ id: `S${rawSources.length + 1}`, url: item.url, title: item.title });
+        }
+      }
+    }
+  }
+  return { text, sources: normalizeWebSources(rawSources) };
+}
+
+async function sendAnthropic(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new AIProviderError('Anthropic API key is required.', 401, 'Anthropic');
+  const model = config.model?.trim() || 'claude-sonnet-4-20250514';
+
+  const res = await serverFetch('https://api.anthropic.com/v1/messages', {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: anthropicHeaders(apiKey),
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      ...(systemPrompt ? { system: systemPrompt } : {}),
+      messages: anthropicMessages(turns),
+      ...(config.webResearch?.enabled ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] } : {}),
+      ...(config.temperature === undefined ? {} : { temperature: Math.min(1, config.temperature) }),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new AIProviderError(`Anthropic API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'Anthropic');
+  }
+  const data = await res.json();
+  const { text } = extractAnthropicContentAndSources(data?.content);
+  if (!text) throw new AIProviderError('Anthropic returned no response text.', undefined, 'Anthropic');
+  return text;
+}
+
+async function streamAnthropic(
+  config: AIConfig,
+  turns: AIChatTurn[],
+  onEvent?: (event: AIStreamEvent) => void,
+  signal?: AbortSignal,
+  externalSignal?: AbortSignal,
+  systemPrompt = ACADEMIC_SYSTEM_PROMPT
+): Promise<string> {
+  const apiKey = config.apiKey?.trim();
+  if (!apiKey) throw new AIProviderError('Anthropic API key is required.', 401, 'Anthropic');
+  const model = config.model?.trim() || 'claude-sonnet-4-20250514';
+
+  const res = await serverFetch('https://api.anthropic.com/v1/messages', {
+    redirect: 'error',
+    signal,
+    method: 'POST',
+    headers: anthropicHeaders(apiKey),
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      stream: true,
+      ...(systemPrompt ? { system: systemPrompt } : {}),
+      messages: anthropicMessages(turns),
+      ...(config.webResearch?.enabled ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] } : {}),
+      ...(config.temperature === undefined ? {} : { temperature: Math.min(1, config.temperature) }),
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new AIProviderError(`Anthropic API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'Anthropic');
+  }
+  const contentType = res.headers?.get?.('content-type') || '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const data = await res.json();
+    const { text, sources } = extractAnthropicContentAndSources(data?.content);
+    if (!text) throw new AIProviderError('Anthropic returned no response text.', undefined, 'Anthropic');
+    if (sources.length) onEvent?.({ type: 'sources', sources });
+    onEvent?.({ type: 'status', stage: 'generating' });
+    onEvent?.({ type: 'delta', text });
+    onEvent?.({ type: 'done', text });
+    return text;
+  }
+
+  let fullText = '';
+  let fullReasoning = '';
+  let stage: AIStreamStage = 'connecting';
+  const sources: AIWebSource[] = [];
+  const seenUrls = new Set<string>();
+  const addSources = (list: AIWebSource[]) => {
+    for (const s of list) {
+      if (!seenUrls.has(s.url)) {
+        seenUrls.add(s.url);
+        sources.push({ ...s, id: `S${sources.length + 1}` });
+      }
+    }
+  };
+  await readLines(res.body, line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const payload = trimmed.slice(5).trim();
+    if (!payload) return;
+    let parsed: {
+      type?: string;
+      error?: { type?: string; message?: string };
+      content_block?: { type?: string; content?: Array<{ type?: string; url?: string; title?: string }> };
+      delta?: { type?: string; text?: string; thinking?: string; citation?: { url?: string; title?: string } };
+    };
+    try { parsed = JSON.parse(payload); }
+    catch { return; }
+    if (parsed.type === 'error' && parsed.error?.message) {
+      const status = parsed.error.type === 'overloaded_error' ? 529 : parsed.error.type === 'rate_limit_error' ? 429 : undefined;
+      throw new AIProviderError(`Anthropic API error: ${redactAIError(parsed.error.message, [apiKey])}`, status, 'Anthropic');
+    }
+    if (parsed.type === 'content_block_start' && parsed.content_block?.type === 'web_search_tool_result' && Array.isArray(parsed.content_block.content)) {
+      addSources(extractAnthropicContentAndSources([parsed.content_block]).sources);
+    }
+    if (parsed.type === 'content_block_delta' && parsed.delta) {
+      if (parsed.delta.type === 'thinking_delta' && typeof parsed.delta.thinking === 'string' && parsed.delta.thinking) {
+        if (stage !== 'reasoning') { stage = 'reasoning'; onEvent?.({ type: 'status', stage: 'reasoning' }); }
+        fullReasoning += parsed.delta.thinking;
+        onEvent?.({ type: 'reasoning', text: parsed.delta.thinking });
+      } else if (parsed.delta.type === 'text_delta' && typeof parsed.delta.text === 'string' && parsed.delta.text) {
+        if (stage !== 'generating') { stage = 'generating'; onEvent?.({ type: 'status', stage: 'generating' }); }
+        fullText += parsed.delta.text;
+        onEvent?.({ type: 'delta', text: parsed.delta.text });
+      } else if (parsed.delta.type === 'citations_delta' && parsed.delta.citation?.url) {
+        addSources(normalizeWebSources([{ id: `S${sources.length + 1}`, url: parsed.delta.citation.url, title: parsed.delta.citation.title }]));
+      }
+    }
+  });
+  if (externalSignal?.aborted) throw new AIStoppedError();
+  if (!fullText) throw new AIProviderError('Anthropic returned no response text.', undefined, 'Anthropic');
+  if (sources.length) onEvent?.({ type: 'sources', sources });
+  onEvent?.({ type: 'done', text: fullText, ...(fullReasoning ? { reasoning: fullReasoning } : {}) });
+  return fullText;
 }
 
 async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortSignal, systemPrompt = ACADEMIC_SYSTEM_PROMPT): Promise<string> {

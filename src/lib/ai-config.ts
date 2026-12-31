@@ -67,7 +67,35 @@ export interface AIProviderCapabilities {
   webSearchSummary: string;
 }
 
+export const DEFAULT_LOCAL_PROVIDER: AIProvider = 'lmstudio';
+export const DEFAULT_CLOUD_PROVIDER: AIProvider = 'openrouter';
+
+export const OPENROUTER_CURATED_MODELS = [
+  { value: 'openai/gpt-4o-mini', label: 'GPT-4o mini (fast & affordable)' },
+  { value: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4' },
+  { value: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+  { value: 'deepseek/deepseek-r1', label: 'DeepSeek R1' },
+  { value: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct' },
+] as const;
+
+export const ANTHROPIC_CURATED_MODELS = [
+  { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
+  { value: 'claude-opus-4-20250514', label: 'Claude Opus 4' },
+  { value: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet' },
+  { value: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku' },
+] as const;
+
 export const AI_PROVIDER_CAPABILITIES: Record<AIProvider, AIProviderCapabilities> = {
+  openrouter: {
+    isLocal: false,
+    supportsApiKey: true,
+    supportsBaseUrl: true,
+    supportsLocalDiscovery: false,
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+    costSummary: 'Cloud gateway billed by your OpenRouter credits across hundreds of models.',
+    webSearchSummary: 'Uses OpenRouter native web search plugin when Web Research is enabled.',
+  },
   gemini: {
     isLocal: false,
     supportsApiKey: true,
@@ -88,6 +116,16 @@ export const AI_PROVIDER_CAPABILITIES: Record<AIProvider, AIProviderCapabilities
     costSummary: 'Cloud API billed by your OpenAI account (or compatible endpoint) per token.',
     webSearchSummary: 'Uses OpenAI native web search when Web Research is enabled.',
   },
+  anthropic: {
+    isLocal: false,
+    supportsApiKey: true,
+    supportsBaseUrl: false,
+    supportsLocalDiscovery: false,
+    defaultBaseUrl: '',
+    defaultModel: 'claude-sonnet-4-20250514',
+    costSummary: 'Cloud API billed by your Anthropic Console account per token.',
+    webSearchSummary: 'Uses Anthropic native web_search server tool when Web Research is enabled.',
+  },
   lmstudio: {
     isLocal: true,
     supportsApiKey: false,
@@ -96,7 +134,7 @@ export const AI_PROVIDER_CAPABILITIES: Record<AIProvider, AIProviderCapabilities
     defaultBaseUrl: 'http://localhost:1234/v1',
     defaultModel: '',
     costSummary: 'Local inference on this computer (no API fees; no key required).',
-    webSearchSummary: 'Uses your optional loopback Crawl4AI bridge for external web research.',
+    webSearchSummary: 'Uses your one-click Local Web Hub (free APIs + Crawl4AI) for external web research.',
   },
   ollama: {
     isLocal: true,
@@ -106,16 +144,16 @@ export const AI_PROVIDER_CAPABILITIES: Record<AIProvider, AIProviderCapabilities
     defaultBaseUrl: 'http://localhost:11434',
     defaultModel: '',
     costSummary: 'Local inference on this computer (no API fees; no key required).',
-    webSearchSummary: 'Uses your optional loopback Crawl4AI bridge for external web research.',
+    webSearchSummary: 'Uses your one-click Local Web Hub (free APIs + Crawl4AI) for external web research.',
   },
 };
 
 export const DEFAULT_AI_STORED_PREFERENCES: AIStoredPreferences = {
   schemaVersion: 2,
-  provider: 'gemini',
+  provider: 'lmstudio',
   encryptedKey: '',
-  baseUrl: '',
-  modelName: 'gemini-3.8-flash',
+  baseUrl: 'http://localhost:1234/v1',
+  modelName: '',
   defaultMode: 'ask',
   temperature: 0.3,
   timeoutSeconds: DEFAULT_AI_TIMEOUT_SECONDS,
@@ -134,7 +172,7 @@ export const DEFAULT_AI_STORED_PREFERENCES: AIStoredPreferences = {
   defaultBibtexSeparate: false,
 };
 
-const VALID_PROVIDERS = new Set<AIProvider>(['gemini', 'openai', 'lmstudio', 'ollama']);
+const VALID_PROVIDERS = new Set<AIProvider>(['openrouter', 'gemini', 'openai', 'anthropic', 'lmstudio', 'ollama']);
 const VALID_MODES = new Set<AIMode>(['ask', 'write', 'edit']);
 const VALID_SHARING = new Set<AISourceSharingDefault>(['auto', 'none', 'selection', 'document']);
 const VALID_PARALLEL = new Set<AIParallelResearchMode>(['auto', 'sequential', 'balanced', 'maximum']);
@@ -239,7 +277,7 @@ export function migrateAIConfig(raw: unknown): MigratedAIConfigResult {
     schemaVersion: 2,
     provider,
     encryptedKey: !local && typeof obj.encryptedKey === 'string' ? obj.encryptedKey : '',
-    baseUrl: provider === 'gemini' ? '' : typeof obj.baseUrl === 'string' ? obj.baseUrl.trim() : '',
+    baseUrl: !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : typeof obj.baseUrl === 'string' ? obj.baseUrl.trim() : '',
     modelName,
     defaultMode: VALID_MODES.has(obj.defaultMode as AIMode)
       ? (obj.defaultMode as AIMode)
@@ -331,7 +369,7 @@ export function sanitizeAIProfiles(
     const local = isLocalAIProvider(prov);
     out[prov] = {
       encryptedKey: !local && typeof rec.encryptedKey === 'string' ? rec.encryptedKey : '',
-      baseUrl: prov === 'gemini' ? '' : typeof rec.baseUrl === 'string' ? rec.baseUrl.trim() : '',
+      baseUrl: !AI_PROVIDER_CAPABILITIES[prov].supportsBaseUrl ? '' : typeof rec.baseUrl === 'string' ? rec.baseUrl.trim() : '',
       modelName:
         prov === 'gemini' && rec.modelName === 'gemini-1.5-flash'
           ? defaultModelForProvider('gemini')
@@ -351,7 +389,7 @@ export function serializeAIConfigForStorage(prefs: AIStoredPreferences): string 
     schemaVersion: 2,
     provider: prefs.provider,
     encryptedKey: isLocalAIProvider(prefs.provider) ? '' : prefs.encryptedKey || '',
-    baseUrl: prefs.provider === 'gemini' ? '' : prefs.baseUrl || '',
+    baseUrl: !AI_PROVIDER_CAPABILITIES[prefs.provider].supportsBaseUrl ? '' : prefs.baseUrl || '',
     modelName: prefs.modelName || '',
     defaultMode: prefs.defaultMode,
     temperature: normalizeTemperature(prefs.temperature),
@@ -454,7 +492,7 @@ export async function resolveAIConfig(provider: AIConfig['provider'], settings: 
   return {
     provider,
     apiKey: local ? undefined : settings.apiKey || (settings.encryptedKey ? await unlock(settings.encryptedKey, settings.masterPass) : ''),
-    baseUrl: provider === 'gemini' ? '' : settings.baseUrl,
+    baseUrl: !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : settings.baseUrl,
     model: settings.modelName,
     timeoutSeconds: normalizeAITimeout(settings.timeoutSeconds),
     ...(settings.temperature !== undefined ? { temperature: normalizeTemperature(settings.temperature) } : {}),

@@ -234,7 +234,7 @@ function buildMatrix() {
 
     // Seed LM Studio as default.
     const sysWait = page.waitForResponse(r => r.url() === base + '/api/system');
-    await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
+    await page.goto(base + '/vezquill/workbench?project=' + encodeURIComponent(projectId));
     await sysWait;
     const sysRes = await (await context.request.get(base + '/api/system')).json();
     if (!sysRes.setupAcknowledged) {

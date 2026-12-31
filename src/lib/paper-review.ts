@@ -1,6 +1,6 @@
 import { isBlockedPrivateHost } from './security';
 
-export type ReviewProvider = 'gemini' | 'openai' | 'claude' | 'lmstudio' | 'ollama';
+export type ReviewProvider = 'gemini' | 'openai' | 'openrouter' | 'anthropic' | 'claude' | 'lmstudio' | 'ollama';
 export type ReviewSource = { file: string; text: string };
 export type ReviewEvidenceSection = {
   id: string;

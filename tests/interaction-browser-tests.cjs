@@ -8,7 +8,7 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
   const page = await context.newPage(); let id;
   try {
     const startup = page.waitForResponse(response => response.url() === base + '/api/system');
-    await page.goto(base + '/vezquill'); const system = await (await startup).json();
+    await page.goto(base + '/vezquill/workbench'); const system = await (await startup).json();
     if (!system.setupAcknowledged) { await page.getByRole('button', { name: 'Continue editing only' }).click(); await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' }); }
     const status = await (await context.request.get(base + '/api/system')).json(); assert.equal(status.setupAcknowledged, true);
     const source = '\\documentclass{article}\n\\begin{document}\nOriginal claim.\n' + 'A long explanation '.repeat(60) + '\n\\end{document}';

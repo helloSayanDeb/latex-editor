@@ -231,7 +231,7 @@ function load(file) {
 
     // Resetting AI defaults preserves accent, layout, productivity, and chat-history setting.
     const reset = resetStoredAIConfigDefaults();
-    assert.equal(reset.provider, 'gemini');
+    assert.equal(reset.provider, 'lmstudio');
     assert.equal(reset.defaultSourceSharing, 'auto');
     assert.equal(storageMap['vezquill-accent'], 'cyan');
     assert.equal(storageMap.vezquill_workbench_layout, 'flush');
@@ -249,13 +249,32 @@ function load(file) {
     }
   }
 
+  // 8. Friendly API error classifier parses raw JSON errors and maps 401/402/404/429/529/context cleanly.
+  {
+    const { classifyAIError, AIProviderError } = load('src/lib/ai-providers.ts');
+    const r429 = classifyAIError(new AIProviderError('{"error":{"message":"Too many requests today"}}', 429, 'OpenRouter'), 600, false, false, 'OpenRouter');
+    assert.equal(r429.kind, 'rate_limit');
+    assert.equal(r429.status, 429);
+    assert.equal(r429.message, 'Too many requests today');
+    const r402 = classifyAIError(new AIProviderError('{"error":{"message":"Insufficient credits"}}', 402, 'OpenRouter'), 600, false, false, 'OpenRouter');
+    assert.equal(r402.kind, 'billing');
+    const r529 = classifyAIError(new AIProviderError('{"error":{"type":"overloaded_error","message":"Overloaded"}}', 529, 'Anthropic'), 600, false, false, 'Anthropic');
+    assert.equal(r529.kind, 'overloaded');
+    const r401 = classifyAIError(new AIProviderError('{"error":{"message":"Invalid API key"}}', 401, 'Anthropic'), 600, false, false, 'Anthropic');
+    assert.equal(r401.kind, 'auth');
+    const r404 = classifyAIError(new AIProviderError('{"error":{"message":"model not found"}}', 404, 'OpenAI'), 600, false, false, 'OpenAI');
+    assert.equal(r404.kind, 'not_found');
+    const rCtx = classifyAIError(new Error('Prompt exceeds n_ctx context window'), 600, true, false, 'LM Studio');
+    assert.equal(rCtx.kind, 'context_length');
+  }
+
   // 7. GlobalSettingsModal UI structure check for all 7 groups, collapsed advanced sections, & explanations.
   const modalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/modals/GlobalSettingsModal.tsx'), 'utf8');
   for (const heading of [
     'Provider &amp; Models',
     'Generation',
     'Source &amp; Context',
-    'Web Research',
+    'Local Web Research Hub',
     'Performance',
     'Writing',
     'Privacy &amp; Storage',
@@ -266,7 +285,7 @@ function load(file) {
   assert(advancedCount >= 6, `Expected collapsed <details className="gs-advanced"> blocks, found ${advancedCount}`);
   assert(/deferred to a later phase/i.test(modalSrc), 'Must document managed installation deferral');
   assert(/local inference/i.test(modalSrc), 'Must explain local inference');
-  assert(/sends search queries externally/i.test(modalSrc), 'Must explain external web search');
+  assert(/external research for LM Studio and Ollama|sends search queries externally/i.test(modalSrc), 'Must explain external web search');
   assert(/never silently alter/i.test(modalSrc), 'Must explain per-message scope overrides');
   assert(/model context limits/i.test(modalSrc), 'Must explain model limits');
   assert(/Temporary/.test(modalSrc) && /Saved/.test(modalSrc), 'Must explain Saved vs Temporary');

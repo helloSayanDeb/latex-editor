@@ -64,5 +64,7 @@ export async function prepareReferenceImage(file: File): Promise<AIImage> {
 export function cloudVisionSupport(provider: string, model: string, baseUrl?: string): VisionSupport {
   if (provider === 'gemini' && /^gemini-(?:1\.5|2\.0|2\.5|3|3\.1|3\.8)-(?:flash|pro)(?:-preview|-latest|-\d+)?$/.test(model)) return 'vision';
   if (provider === 'openai' && (!baseUrl || baseUrl.replace(/\/$/, '') === 'https://api.openai.com/v1') && /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-(?:5\.6|6|6\.1)-(?:sol|luna|terra|astra))(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) return 'vision';
+  if (provider === 'anthropic' && /^claude-(?:3(?:\.5|\.7|-5|-7)?|4|sonnet-4|opus-4|haiku-4)/i.test(model)) return 'vision';
+  if (provider === 'openrouter' && /^(?:openai\/gpt-(?:4o|4\.1|5)|anthropic\/claude-(?:3|4|sonnet|opus|haiku)|google\/gemini-(?:1\.5|2|3))/i.test(model)) return 'vision';
   return 'unknown';
 }

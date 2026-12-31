@@ -42,7 +42,7 @@ assert(process.env.VEZQUILL_TEST_DISPOSABLE==='yes' && /^http:\/\/127\.0\.0\.1:\
     await auto.uncheck();
     assert.equal(await p.evaluate(()=>localStorage.getItem('vezquill-timed-install')),'off');
     await auto.check();
-    await p.goto(base+'/vezquill');
+    await p.goto(base + '/vezquill/workbench');
     await p.locator('.cm-content').first().waitFor();
     const button=name=>p.getByRole('button',{name,exact:true}).first();
     if(await button('Continue editing only').isVisible())await button('Continue editing only').click();

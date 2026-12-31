@@ -48,7 +48,7 @@ assert.notEqual(base,home);
     await page.getByRole('button',{name:'Settings',exact:true}).waitFor();
     assert.equal(await panel.count(),0);
     await page.evaluate(()=>localStorage.permission='default');
-    await page.goto(home+'/vezquill');
+    await page.goto(home + '/vezquill/workbench');
     await page.locator('.cm-content').first().waitFor();
     assert.equal(await page.locator('.notification-guide').count(),0);
     await page.goto(base);

@@ -284,7 +284,7 @@ function build48Matrix() {
     assert.equal(created.ok, true);
     projectId = created.id;
 
-    await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
+    await page.goto(base + '/vezquill/workbench?project=' + encodeURIComponent(projectId));
     const sysRes = await (await context.request.get(base + '/api/system')).json();
     if (!sysRes.setupAcknowledged) {
       await page.getByRole('button', { name: 'Continue editing only' }).click();

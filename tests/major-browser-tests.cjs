@@ -15,7 +15,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
     const files={'main.tex':'\\documentclass{article}\n\\begin{document}\nAlpha \\ref{test}\n\\input{chapter}\n\\end{document}','chapter.tex':'\\section{Alpha}\\label{test}'};
     id=(await (await p.request.post(base+'/api/projects',{data:{name:'Tools '+Date.now(),files}})).json()).id;
     assert(id);
-    await p.goto(base+'/vezquill?project='+id);
+    await p.goto(base+'/vezquill/workbench?project='+id);
     await p.locator('.cm-content').waitFor();
     await cmd('Replace across project');
     await p.getByRole('textbox',{name:'Find',exact:true}).fill('Alpha');

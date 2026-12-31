@@ -3,8 +3,6 @@ export type LiveCrawl4AIStatus = {
   privateInstalled: boolean;
   bridgeRunning: boolean;
   bridgeHealthy: boolean;
-  dockerExists: boolean;
-  dockerHealthy: boolean;
   running: boolean;
   ready: boolean;
   checkedAt: number;
@@ -29,8 +27,6 @@ const DEFAULT_CRAWL4AI: LiveCrawl4AIStatus = {
   privateInstalled: false,
   bridgeRunning: false,
   bridgeHealthy: false,
-  dockerExists: false,
-  dockerHealthy: false,
   running: false,
   ready: false,
   checkedAt: 0,
@@ -83,15 +79,12 @@ export function subscribeLiveStatus(listener: (next: LiveStatusSnapshot) => void
 export function ingestCrawl4AIStatus(raw: {
   privateInstall?: { installed?: boolean };
   bridge?: { running?: boolean; healthy?: boolean };
-  docker?: { containerExists?: boolean; healthy?: boolean };
 }) {
   const privateInstalled = Boolean(raw.privateInstall?.installed);
   const bridgeRunning = Boolean(raw.bridge?.running);
   const bridgeHealthy = Boolean(raw.bridge?.healthy);
-  const dockerExists = Boolean(raw.docker?.containerExists);
-  const dockerHealthy = Boolean(raw.docker?.healthy);
-  const running = bridgeRunning || bridgeHealthy || dockerHealthy;
-  const ready = privateInstalled || running || dockerExists;
+  const running = bridgeRunning || bridgeHealthy;
+  const ready = privateInstalled || running;
   snapshot = {
     ...snapshot,
     crawl4ai: {
@@ -99,8 +92,6 @@ export function ingestCrawl4AIStatus(raw: {
       privateInstalled,
       bridgeRunning,
       bridgeHealthy,
-      dockerExists,
-      dockerHealthy,
       running,
       ready,
       checkedAt: Date.now(),
@@ -117,8 +108,8 @@ export function updateCrawl4AIStatusOptimistic(patch: Partial<LiveCrawl4AIStatus
     checked: true,
     checkedAt: Date.now(),
   };
-  next.running = next.bridgeRunning || next.bridgeHealthy || next.dockerHealthy;
-  next.ready = next.privateInstalled || next.running || next.dockerExists;
+  next.running = next.bridgeRunning || next.bridgeHealthy;
+  next.ready = next.privateInstalled || next.running;
   snapshot = { ...snapshot, crawl4ai: next };
   emit();
   return next;

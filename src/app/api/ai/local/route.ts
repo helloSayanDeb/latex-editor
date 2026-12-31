@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   classifyAIError,
+  directProviderCall,
   normalizeAITimeout,
   redactAIError,
   sendAIPrompt,
@@ -19,6 +20,8 @@ import { validateAIImages } from '@/lib/ai-images';
 import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { normalizeWorkerConcurrencyMode } from '@/lib/research-chunker';
 import { collectCrawlerEvidenceDetailed, MAX_CRAWLER_URLS, ResearchRetrievalError } from '@/lib/review-service';
+import { fetchLocalWebHubEvidence, parseSourceUrlList } from '@/lib/local-web-hub';
+import { routeQueryHybrid } from '@/lib/research-router-prompt';
 import { extractSourceTopicHint } from '@/lib/research-planner';
 import { reviewURL, type ResearchRetrievalMeta } from '@/lib/paper-review';
 import { publicErrorMessage } from '@/lib/security';
@@ -116,13 +119,21 @@ export async function POST(request: NextRequest) {
     let retrievedSources: AIWebSource[] = [];
     let researchMeta: ResearchRetrievalMeta | undefined;
     if (body.webResearch?.enabled === true) {
-      const rawUrls: unknown[] = Array.isArray(body.webResearch.urls) ? body.webResearch.urls : [];
+      const rawUrls: unknown[] = Array.isArray(body.webResearch.urls)
+        ? body.webResearch.urls
+        : typeof body.webResearch.urls === 'string'
+        ? parseSourceUrlList(body.webResearch.urls)
+        : [];
       if (rawUrls.length > MAX_CRAWLER_URLS || rawUrls.some(url => typeof url !== 'string' || url.length > 2048 || !reviewURL(url))) {
         return NextResponse.json({ error: `Use up to ${MAX_CRAWLER_URLS} public HTTPS source URLs.` }, { status: 400 });
       }
       const urls = rawUrls as string[];
       const crawlerEndpoint = typeof body.webResearch?.crawler?.endpoint === 'string' ? body.webResearch.crawler.endpoint.slice(0, 300) : undefined;
       crawlerSecret = typeof body.webResearch?.crawler?.token === 'string' ? body.webResearch.crawler.token.slice(0, 1000) : '';
+      const adv = body.webResearch?.advanced && typeof body.webResearch.advanced === 'object' ? body.webResearch.advanced : undefined;
+      const searxngUrl = typeof adv?.searxngUrl === 'string' ? adv.searxngUrl.trim().slice(0, 300) : undefined;
+      const braveApiKey = typeof adv?.braveApiKey === 'string' ? adv.braveApiKey.trim().slice(0, 300) : undefined;
+      const tavilyApiKey = typeof adv?.tavilyApiKey === 'string' ? adv.tavilyApiKey.trim().slice(0, 300) : undefined;
       const explicitQuery = typeof body.webResearch?.searchQuery === 'string'
         ? body.webResearch.searchQuery.trim().slice(0, 400)
         : '';
@@ -130,11 +141,35 @@ export async function POST(request: NextRequest) {
       const sourceHeading = !urls.length && !explicitQuery && !body.prompt.trim()
         ? extractSourceTopicHint(body.context?.selectedText || body.context?.fullDocument || '')
         : '';
-      try {
-        const detailed = await collectCrawlerEvidenceDetailed(
+
+      const routerPrompt = explicitQuery || body.prompt.trim().slice(0, 1000) || sourceHeading;
+      const route = await routeQueryHybrid({
+        prompt: routerPrompt,
+        explicitQuery: explicitQuery || undefined,
+        hasExplicitUrls: urls.length > 0,
+        hasSearxng: Boolean(searxngUrl),
+        hasBrave: Boolean(braveApiKey),
+        hasTavily: Boolean(tavilyApiKey),
+        signal: request.signal,
+        modelCaller: config.model && !urls.length
+          ? async (sys, usr, sig) =>
+              directProviderCall({ ...config, timeoutSeconds: 5 }, sys, usr, sig)
+          : undefined,
+      });
+
+      const [hubSettled, crawlSettled] = await Promise.allSettled([
+        route.searchQuery
+          ? fetchLocalWebHubEvidence(
+              route.searchQuery,
+              route.providers,
+              { searxngUrl, braveApiKey, tavilyApiKey },
+              request.signal
+            )
+          : Promise.resolve({ evidence: [], providersUsed: [], errors: [], cacheHits: 0, discoveredUrls: [] }),
+        collectCrawlerEvidenceDetailed(
           {
             urls,
-            query: explicitQuery || undefined,
+            query: explicitQuery || route.searchQuery || undefined,
             prompt: !urls.length ? body.prompt.trim().slice(0, 2000) : undefined,
             sourceTitleOrHeading: sourceHeading || undefined,
             crawler: { endpoint: crawlerEndpoint, token: crawlerSecret },
@@ -142,24 +177,73 @@ export async function POST(request: NextRequest) {
             useSearchEndpoint: Boolean(explicitQuery) || !urls.length,
           },
           request.signal
-        );
-        researchMeta = detailed.meta;
-        if (detailed.evidence.length) {
-          effectiveContext = { ...(effectiveContext || {}), webEvidence: detailed.evidence };
-          retrievedSources = detailed.evidence.map(item => ({
-            id: item.id,
-            url: item.url,
-            title: item.title,
-            ...(item.provider ? { provider: item.provider } : {}),
-            ...(item.passages?.length ? { passages: item.passages.slice(0, 3) } : {}),
-            ...(item.retrievedAt ? { retrievedAt: item.retrievedAt } : {}),
-          }));
-        } else {
-          effectiveContext = { ...(effectiveContext || {}), webResearchNotice: detailed.meta.message };
+        ),
+      ]);
+
+      const mergedEvidence: NonNullable<AIContext['webEvidence']> = [];
+      const seenMergedUrls = new Set<string>();
+      const pushMerged = (item: { id?: string; url: string; title: string; text?: string; provider?: string; passages?: string[]; retrievedAt?: string; originalChars?: number; extractedChars?: number; truncated?: boolean; coverageRatio?: number; partialCoverage?: boolean; partialReason?: string; sections?: NonNullable<AIContext['webEvidence']>[number]['sections'] }) => {
+        if (!item?.url || seenMergedUrls.has(item.url)) return;
+        seenMergedUrls.add(item.url);
+        mergedEvidence.push({
+          ...item,
+          id: `S${mergedEvidence.length + 1}`,
+        });
+      };
+
+      const usedProviders: string[] = [];
+      let crawlError: unknown = null;
+      if (crawlSettled.status === 'fulfilled') {
+        researchMeta = crawlSettled.value.meta;
+        for (const p of crawlSettled.value.meta.providersUsed || []) {
+          if (!usedProviders.includes(p)) usedProviders.push(p);
         }
-      } catch (err) {
+        for (const item of crawlSettled.value.evidence) pushMerged(item);
+      } else {
+        crawlError = crawlSettled.reason;
+      }
+
+      let cacheHits = 0;
+      if (hubSettled.status === 'fulfilled') {
+        cacheHits = hubSettled.value.cacheHits;
+        for (const p of hubSettled.value.providersUsed) {
+          if (!usedProviders.includes(p)) usedProviders.push(p);
+        }
+        for (const item of hubSettled.value.evidence) pushMerged(item);
+      }
+
+      if (mergedEvidence.length) {
+        effectiveContext = { ...(effectiveContext || {}), webEvidence: mergedEvidence };
+        retrievedSources = mergedEvidence.map(item => ({
+          id: item.id,
+          url: item.url,
+          title: item.title,
+          ...(item.provider ? { provider: item.provider } : {}),
+          ...(item.passages?.length ? { passages: item.passages.slice(0, 3) } : {}),
+          ...(item.retrievedAt ? { retrievedAt: item.retrievedAt } : {}),
+        }));
+        const summaryMsg = `Retrieved ${mergedEvidence.length} source${mergedEvidence.length === 1 ? '' : 's'} via ${usedProviders.join(', ') || 'local web hub'}${cacheHits ? ` (${cacheHits} cached)` : ''}.`;
+        researchMeta = {
+          ...(researchMeta || {
+            searchMode: 'local-bridge-external',
+            inferenceLocality: 'local',
+            searchExternal: true,
+            queriesExecuted: route.searchQuery ? [route.searchQuery] : [],
+            retrievedCount: mergedEvidence.length,
+            rejectedCount: 0,
+            duplicateCount: 0,
+            partial: false,
+            insufficientEvidence: false,
+          }),
+          status: 'ok',
+          message: summaryMsg,
+          providersUsed: usedProviders,
+          acceptedCount: mergedEvidence.length,
+        };
+      } else if (crawlError) {
+        const err = crawlError;
         const code = err instanceof ResearchRetrievalError ? err.code : 'search-failed';
-        const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim()]);
+        const safeMsg = redactAIError(publicErrorMessage(err, 'Web research retrieval failed.'), [crawlerSecret, crawlerSecret.trim(), braveApiKey || '', tavilyApiKey || '']);
         if (body.stream === true) {
           const encoder = new TextEncoder();
           return new Response(
@@ -178,6 +262,8 @@ export async function POST(request: NextRequest) {
           );
         }
         return NextResponse.json({ error: safeMsg, code }, { status: code === 'bridge-unreachable' ? 503 : 400 });
+      } else if (researchMeta) {
+        effectiveContext = { ...(effectiveContext || {}), webResearchNotice: researchMeta.message };
       }
     }
 

@@ -477,6 +477,63 @@ button.status-word-count:hover {
   flex-direction: column;
   gap: 5px;
 }
+.assist-error-card {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 120, 120, 0.34);
+  background: rgba(255, 92, 92, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.assist-error-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #ffb8b8;
+}
+.assist-error-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(255, 92, 92, 0.16);
+  border: 1px solid rgba(255, 120, 120, 0.35);
+  color: #ffd1d1;
+  white-space: nowrap;
+}
+.assist-error-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary, #f0f1f5);
+  overflow-wrap: anywhere;
+}
+.assist-error-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted, #a0a3ac);
+}
+.assist-guardrail-bar {
+  margin-top: 7px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 180, 94, 0.34);
+  background: rgba(255, 180, 94, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.assist-guardrail-item {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #ffe0b5;
+}
 .assist-sources-label {
   font-size: 10px;
   font-weight: 600;

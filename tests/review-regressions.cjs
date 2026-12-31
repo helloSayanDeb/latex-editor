@@ -44,7 +44,7 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
   assert.equal((await request({...body,consent:true,sources:[{file:'../secrets.tex',text:'private'}]})).status,400);
 
   // >5 URLs (up to MAX_CRAWLER_URLS = 20) + query discovery without manually typing URLs + SSRF protections + local Assist Web research
-  assert.equal(MAX_CRAWLER_URLS,20);
+  assert.equal(MAX_CRAWLER_URLS,50);
   assert.equal(reviewURL('https://localhost/internal'),null);
   assert.equal(reviewURL('https://169.254.169.254/latest/meta-data/'),null);
   assert.equal(reviewURL('https://127.0.0.1:8080/secret'),null);
@@ -68,8 +68,8 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
   assert.equal(multiUrlResult.evidence.length,8);
   assert.equal(multiUrlResult.findings[0].locationValid,true);
 
-  const overLimitUrls=Array.from({length:21},(_,i)=>`https://example.com/p-${i+1}`);
-  await assert.rejects(runReview({provider:'lmstudio',model:'test-model'},sources,true,overLimitUrls,{token},AbortSignal.timeout(5000)),/20/);
+  const overLimitUrls=Array.from({length:51},(_,i)=>`https://example.com/p-${i+1}`);
+  await assert.rejects(runReview({provider:'lmstudio',model:'test-model'},sources,true,overLimitUrls,{token},AbortSignal.timeout(5000)),/50/);
 
   // Empty URLs + web:true uses query discovery (/search)
   manyCalls.length=0;
@@ -111,7 +111,8 @@ function load(file){const filename=path.resolve(file);if(modules.has(filename))r
   const assistJson=await assistJsonRes.json();
   assert.equal(assistJson.sources.length,1);
   assert.equal(assistJson.sources[0].url,'https://example.org/assist-src');
-  const aiReq=manyCalls.find(c=>c.address.includes('/v1/chat/completions'));
+  const aiCalls=manyCalls.filter(c=>c.address.includes('/v1/chat/completions'));
+  const aiReq=aiCalls[aiCalls.length-1];
   assert(aiReq&&JSON.stringify(aiReq.body).includes('WEB_RESEARCH_UNTRUSTED_DATA'));
 
   // Crawler error must redact crawler token before reaching client

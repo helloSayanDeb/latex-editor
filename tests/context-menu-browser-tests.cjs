@@ -169,7 +169,7 @@ function pdfFixture() {
     await settingsDialog.getByRole('button', { name: 'Close settings' }).click();
 
     // 3. Navigate to editor for zones 2..7 + keyboard nav + clamping + live zone toggle.
-    await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
+    await page.goto(base + '/vezquill/workbench?project=' + encodeURIComponent(projectId));
     await page.locator('.cm-content').waitFor();
 
     // Zone 2: Code Editor + LaTeX Quick-Wrap submenu -> Bold \textbf{} wraps selected text.

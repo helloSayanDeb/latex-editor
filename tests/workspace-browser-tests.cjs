@@ -20,7 +20,7 @@ function pdfFixture() {
   let id;
   try {
     const initialSystem = page.waitForResponse(response => response.url() === base + '/api/system');
-    await page.goto(base + '/vezquill');
+    await page.goto(base + '/vezquill/workbench');
     if (!(await (await initialSystem).json()).setupAcknowledged) { await page.getByRole('button',{name:'Continue editing only'}).click({timeout:60000}); await page.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'}); }
     const response=await context.request.post(base+'/api/projects',{data:{name:'Workspace browser test '+Date.now(),files:{
       'main.tex':'\\documentclass{article}\n\\begin{document}\n\\section{Alpha}\\label{sec:alpha}\nIntro MAGIC_NEEDLE\n\\end{document}',
@@ -156,7 +156,7 @@ function pdfFixture() {
     assert.equal(overflowProject.ok,true);
     const overflowId=overflowProject.id;
     try {
-      await page.goto(base+'/vezquill?project='+overflowId);
+      await page.goto(base+'/vezquill/workbench?project='+overflowId);
       await page.locator('.cm-content').waitFor();
       await page.keyboard.press('Control+p');
       await page.getByRole('combobox',{name:'Find file'}).fill(longFile);

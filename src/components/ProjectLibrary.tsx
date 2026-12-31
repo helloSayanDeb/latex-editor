@@ -411,7 +411,7 @@ export function ProjectLibrary({
     if (typeof document !== 'undefined') {
       document.querySelector<HTMLDialogElement>('dialog.documents[open]')?.close();
     }
-    router.push('/vezquill?project=' + encodeURIComponent(id));
+    router.push('/vezquill/workbench?project=' + encodeURIComponent(id));
   }
 
   function handleItemSelect(key: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
@@ -752,7 +752,7 @@ export function ProjectLibrary({
           </button>
         )}
         {!multi && (
-          <Link href={'/vezquill?tool=health&project=' + encodeURIComponent(p.id)} onClick={() => setMenu(null)}>
+          <Link href={'/vezquill/workbench?tool=health&project=' + encodeURIComponent(p.id)} onClick={() => setMenu(null)}>
             Check paper
           </Link>
         )}
@@ -815,7 +815,7 @@ export function ProjectLibrary({
       {!hideLauncher && (
         <>
           {active.slice(0, 4).map(p => (
-            <Link key={p.id} className="paper-row" href={'/vezquill?project=' + encodeURIComponent(p.id)}>
+            <Link key={p.id} className="paper-row" href={'/vezquill/workbench?project=' + encodeURIComponent(p.id)}>
               <FileText size={20} />
               <span>
                 <strong>{p.name}</strong>
@@ -1711,7 +1711,7 @@ export function ProjectLibrary({
           >
             <FolderPlus /> <span className="doc-foot-label">New folder</span>
           </button>
-          <Link className="doc-btn doc-foot-icon" href="/vezquill?tool=import" aria-label="Import ZIP" title="Import ZIP">
+          <Link className="doc-btn doc-foot-icon" href="/vezquill/workbench?tool=import" aria-label="Import ZIP" title="Import ZIP">
             <Upload className="doc-foot-import-mob" style={{ display: 'none' }} aria-hidden="true" />
             <span className="doc-foot-label">Import ZIP</span>
           </Link>
@@ -1792,7 +1792,7 @@ export function ProjectLibrary({
                   >
                     {folder ? 'New subfolder' : 'New folder'}
                   </button>
-                  <Link href="/vezquill?tool=import" onClick={() => setMenu(null)}>
+                  <Link href="/vezquill/workbench?tool=import" onClick={() => setMenu(null)}>
                     Import ZIP
                   </Link>
                   <hr />

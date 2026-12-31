@@ -32,7 +32,7 @@ const source=String.raw`\documentclass{article}
    await p.getByLabel(/Ask before searching/).check();
    id=(await (await p.request.post(base+'/api/projects',{data:{name:'Flux '+Date.now(),files:{'main.tex':source}}})).json()).id;
    assert(id);
-   await p.goto(base+'/vezquill?project='+id);
+   await p.goto(base+'/vezquill/workbench?project='+id);
    await p.locator('.cm-content').waitFor();
    await p.getByRole('button',{name:'Compile document'}).first().click();
    const modal=p.locator('.package-recovery');

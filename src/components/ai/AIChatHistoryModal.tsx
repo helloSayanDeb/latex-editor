@@ -48,15 +48,19 @@ type BucketKey = 'Pinned' | 'Today' | 'Yesterday' | 'Last 7 days' | 'Older';
 
 const PROVIDER_FILTER_OPTIONS = [
   { value: 'all', label: 'All providers' },
-  { value: 'gemini', label: 'Google Gemini' },
-  { value: 'openai', label: 'OpenAI' },
   { value: 'lmstudio', label: 'LM Studio' },
   { value: 'ollama', label: 'Ollama' },
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'anthropic', label: 'Anthropic Claude' },
 ];
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
+  openrouter: 'OpenRouter',
   gemini: 'Gemini',
   openai: 'OpenAI',
+  anthropic: 'Anthropic',
   lmstudio: 'LM Studio',
   ollama: 'Ollama',
 };

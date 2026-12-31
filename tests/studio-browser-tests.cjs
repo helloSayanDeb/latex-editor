@@ -16,7 +16,7 @@ const base = process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
   async function visual(name) { await page.locator('.tools-menu > summary').click(); await page.getByRole('button', { name, exact: true }).click(); return page.getByRole('dialog').filter({ has: page.locator('#visual-title') }); }
   async function notebook() { await page.getByRole('button', { name: 'Assistant menu' }).click(); await page.getByRole('menuitem', { name: 'Paper review' }).click(); await page.getByRole('button', { name: 'Persistent notes', exact: true }).click(); }
   try {
-    const startup = page.waitForResponse(response => response.url() === base + '/api/system'); await page.goto(base + '/vezquill');
+    const startup = page.waitForResponse(response => response.url() === base + '/api/system'); await page.goto(base + '/vezquill/workbench');
     if (!(await (await startup).json()).setupAcknowledged) { await page.getByRole('button', { name: 'Continue editing only' }).click(); await page.getByRole('dialog', { name: 'Welcome to Vezquill' }).waitFor({ state: 'hidden' }); }
     if (process.env.VEZQUILL_TEST_TEX_BIN) assert.equal((await context.request.post(base + '/api/system', { data: { action: 'configure', binDirectory: process.env.VEZQUILL_TEST_TEX_BIN } })).status(), 200);
     const image = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 40; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#d6b28a'; ctx.fillRect(0,0,64,40); return canvas.toDataURL('image/png'); });

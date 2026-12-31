@@ -310,7 +310,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
    await p.goBack();await openBackupsModal();await p.getByText('Scheduled ZIP backups').click();await button('Stop schedule').click();await button('Done').click();
    console.log('PASS Finder folders, folder recycle/restore, layout separation, styled bin buttons, labels, favorites, archive, duplicate, recovery with snapshots and source ZIP');
    const startupSystem=p.waitForResponse(r=>r.url()===base+'/api/system'&&r.request().method()==='GET');
-   await p.goto(base+'/vezquill?project='+id);
+   await p.goto(base+'/vezquill/workbench?project='+id);
    await p.locator('.cm-content').waitFor();
    const systemInfo=await(await startupSystem).json();
    const welcomeDialog=p.getByRole('dialog',{name:'Welcome to Vezquill'});

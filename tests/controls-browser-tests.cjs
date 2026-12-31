@@ -111,7 +111,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
     const files={'main.tex':'Original text'};
     id=(await (await p.request.post(base+'/api/projects',{data:{name:'Controls '+Date.now(),files}})).json()).id;
     assert(id);
-    await p.goto(base+'/vezquill?project='+id);
+    await p.goto(base+'/vezquill/workbench?project='+id);
     const editor=p.locator('.cm-content').first();
     await editor.getByText('Original text').waitFor();
     await button('Templates').click();

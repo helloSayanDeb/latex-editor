@@ -102,7 +102,7 @@ export function BackupSession({children}:{children:ReactNode}){
     const host=window.location.hostname;
     const isLocalHost=host==='localhost'||host==='127.0.0.1'||host==='[::1]';
     const isShowcase=new URLSearchParams(window.location.search).has('showcase');
-    const isWorkstation=pathname==='/vezquill'||(pathname==='/'&&!isShowcase);
+    const isWorkstation=pathname==='/vezquill'||pathname==='/vezquill/workbench'||(pathname==='/'&&!isShowcase);
     if(!isLocalHost||!isWorkstation)return;
 
     const clientId=getOrCreateTabId();

@@ -783,7 +783,7 @@ export function FaqsClient({ initialIssues, issuesStatus }: FaqsClientProps) {
           <h1 className="sub-h1">Frequently asked questions.</h1>
           <p className="sub-lead">
             {FAQS.length} detailed answers covering installation, compilers,
-            package recovery, SyncTeX, backups, local AI models, Crawl4AI,
+            package recovery, SyncTeX, backups, local and cloud AI models, Local Web Hub,
             updates, and safe removal.
           </p>
 
@@ -796,7 +796,7 @@ export function FaqsClient({ initialIssues, issuesStatus }: FaqsClientProps) {
                 setFaqQuery(e.target.value);
                 setOpenFaq(0);
               }}
-              placeholder="Search FAQs (MiKTeX, SyncTeX, WSL…)"
+              placeholder="Search FAQs (MiKTeX, SyncTeX, Local Web Hub…)"
               aria-label="Search FAQs"
             />
           </label>

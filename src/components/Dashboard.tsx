@@ -372,7 +372,7 @@ export default function Dashboard() {
           settings: { folder, tags: [], archived: false, favorite: false },
         });
       }
-      router.push('/vezquill?project=' + encodeURIComponent(id));
+      router.push('/vezquill/workbench?project=' + encodeURIComponent(id));
     } catch (problem) {
       report(problem as Error);
       setCreating(false);
@@ -903,7 +903,7 @@ export default function Dashboard() {
                       ) : (
                         <Link
                           className="paper-list-open"
-                          href={'/vezquill?project=' + encodeURIComponent(p.id)}
+                          href={'/vezquill/workbench?project=' + encodeURIComponent(p.id)}
                         >
                           <div style={{ fontWeight: 500 }}>{p.name}</div>
                           <div className="hide-mob" style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
@@ -954,7 +954,7 @@ export default function Dashboard() {
                       ) : (
                         <Link
                           className="paper-open-btn"
-                          href={'/vezquill?project=' + encodeURIComponent(p.id)}
+                          href={'/vezquill/workbench?project=' + encodeURIComponent(p.id)}
                         >
                           {renderPaperSheet(item)}
                         </Link>
@@ -1251,7 +1251,7 @@ export default function Dashboard() {
               </button>
               <Link
                 className="dock-btn"
-                href="/vezquill?tool=import"
+                href="/vezquill/workbench?tool=import"
                 aria-label="Import ZIP"
                 title="Import ZIP"
                 onPointerEnter={e => {

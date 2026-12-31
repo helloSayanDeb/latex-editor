@@ -28,7 +28,7 @@ const base=process.env.VEZQUILL_TEST_URL || 'http://127.0.0.1:2306';
     await check.click();
     await page.getByText(/Latest release v2.1.0/).waitFor();
     const startupSystem=page.waitForResponse(r=>r.url()===base+'/api/system'&&r.request().method()==='GET');
-    await page.goto(base+'/vezquill');
+    await page.goto(base + '/vezquill/workbench');
     const sysInfo=await(await startupSystem).json();
     if(!sysInfo.setupAcknowledged){
       const welcome=page.getByRole('dialog',{name:'Welcome to Vezquill'});

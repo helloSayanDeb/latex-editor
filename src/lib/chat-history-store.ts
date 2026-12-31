@@ -9,7 +9,7 @@ import {
   type AIWriteOptions,
 } from './ai-conversation';
 
-export type ChatProvider = 'gemini' | 'openai' | 'ollama' | 'lmstudio';
+export type ChatProvider = 'gemini' | 'openai' | 'openrouter' | 'anthropic' | 'ollama' | 'lmstudio';
 
 export interface ChatHistoryEditTarget {
   project: string;
@@ -95,7 +95,7 @@ interface ChatHistoryIndex {
   sessions: ChatHistorySummary[];
 }
 
-const VALID_PROVIDERS: readonly ChatProvider[] = ['gemini', 'openai', 'ollama', 'lmstudio'];
+const VALID_PROVIDERS: readonly ChatProvider[] = ['gemini', 'openai', 'openrouter', 'anthropic', 'ollama', 'lmstudio'];
 const VALID_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const VALID_EDIT_OUTCOMES = new Set(['proposed', 'accepted', 'rejected', 'saved']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

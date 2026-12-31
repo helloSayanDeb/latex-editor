@@ -130,7 +130,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(seedRes.ok, true);
     seededSessionId = seedRes.session.id;
 
-    await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
+    await page.goto(base + '/vezquill/workbench?project=' + encodeURIComponent(projectId));
     const sysRes = await (await context.request.get(base + '/api/system')).json();
     if (!sysRes.setupAcknowledged) {
       await page.getByRole('button', { name: 'Continue editing only' }).click();

@@ -22,6 +22,7 @@ import {
   subscribeLiveStatus,
   type LiveCrawl4AIStatus,
 } from '@/lib/live-status';
+import { parseSourceUrlList } from '@/lib/local-web-hub';
 import { reviewURL } from '@/lib/paper-review';
 import {
   AI_WRITE_KINDS,
@@ -59,6 +60,8 @@ import { PaperReviewPanel } from './PaperReviewPanel';
 import { AIChatHistoryModal } from './AIChatHistoryModal';
 import { preferredLocalModel, cloudVisionSupport, prepareReferenceImage, type AIImage, type AIModel } from '@/lib/ai-images';
 import { Mascot } from '../Mascot';
+import { CloudSearchIcon, LocalWebHubIcon } from '@/components/icons/WebSearchIcons';
+import { runOutputGuardrails } from '@/lib/ai-output-guardrails';
 import {
   isSourceSharing,
   normalizeSourceSharing,
@@ -85,7 +88,6 @@ import {
   BookOpen,
   Bookmark,
   History,
-  Globe,
   ExternalLink,
   MoreHorizontal,
   Plus,
@@ -157,13 +159,23 @@ type ProviderProfile = {
 };
 
 const defaultModel = (provider: AIConfig['provider']) =>
-  provider === 'gemini' ? 'gemini-3.8-flash' : provider === 'openai' ? 'gpt-4o-mini' : '';
+  provider === 'openrouter'
+    ? 'openai/gpt-4o-mini'
+    : provider === 'gemini'
+    ? 'gemini-3.8-flash'
+    : provider === 'openai'
+    ? 'gpt-4o-mini'
+    : provider === 'anthropic'
+    ? 'claude-sonnet-4-20250514'
+    : '';
 
 const providerOptions = [
-  { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · cloud' },
-  { value: 'openai', label: 'OpenAI', detail: 'API key · cloud or compatible endpoint' },
   { value: 'lmstudio', label: 'LM Studio', detail: 'Models on this computer · no key needed' },
   { value: 'ollama', label: 'Ollama', detail: 'Models on this computer · no key needed' },
+  { value: 'openrouter', label: 'OpenRouter', detail: 'One key · cloud gateway + web plugin' },
+  { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · cloud' },
+  { value: 'openai', label: 'OpenAI', detail: 'API key · cloud or compatible endpoint' },
+  { value: 'anthropic', label: 'Anthropic Claude', detail: 'API key · native web search' },
 ];
 
 const WRITE_KIND_LABELS: Record<AIWriteKind, string> = {
@@ -239,6 +251,7 @@ interface Message {
   editTarget?: AIEditTarget;
   editOutcome?: 'proposed' | 'accepted' | 'rejected' | 'saved';
   error?: boolean;
+  errorInfo?: { kind: string; title: string; message: string; hint?: string; status?: number };
   stopped?: boolean;
   sources?: AIWebSource[];
   researchNotice?: string;
@@ -577,7 +590,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [loading, streamStartedAt]);
 
   // Provider configuration
-  const [provider, setProvider] = useState<'gemini' | 'openai' | 'ollama' | 'lmstudio'>('gemini');
+  const [provider, setProvider] = useState<AIConfig['provider']>('lmstudio');
   const providerRef = useRef(provider);
   useEffect(() => {
     providerRef.current = provider;
@@ -604,7 +617,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [settingsToast]);
   const [masterPass, setMasterPass] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
-  const [modelName, setModelName] = useState('gemini-3.8-flash');
+  const [modelName, setModelName] = useState('');
   const modelNameRef = useRef(modelName);
   useEffect(() => {
     modelNameRef.current = modelName;
@@ -1069,7 +1082,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         option => option.value === parsed.provider
       )
         ? parsed.provider
-        : 'gemini';
+        : 'lmstudio';
       const local = savedProvider === 'lmstudio' || savedProvider === 'ollama';
       const sessionKey = local ? '' : getActiveCredential(savedProvider, parsed.baseUrl || '') || parsed.apiKey || '';
 
@@ -1449,7 +1462,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               crawlerTokenRef.current = resolvedToken;
               setSessionCrawlerConfig({ token: resolvedToken });
             }
-            const endpoint = crawlerEndpointRef.current.trim() || getSessionCrawlerConfig().endpoint.trim();
+            const sessionCrawler = getSessionCrawlerConfig();
+            const endpoint = crawlerEndpointRef.current.trim() || sessionCrawler.endpoint.trim();
+            const searxngUrl = sessionCrawler.searxngUrl?.trim() || '';
+            const braveApiKey = sessionCrawler.braveApiKey?.trim() || '';
+            const tavilyApiKey = sessionCrawler.tavilyApiKey?.trim() || '';
             webResearch = {
               enabled: true,
               ...(payload.crawlerUrls.length ? { urls: payload.crawlerUrls } : {}),
@@ -1457,6 +1474,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 ...(endpoint ? { endpoint } : {}),
                 ...(resolvedToken ? { token: resolvedToken } : {}),
               },
+              ...(searxngUrl || braveApiKey || tavilyApiKey
+                ? {
+                    advanced: {
+                      ...(searxngUrl ? { searxngUrl } : {}),
+                      ...(braveApiKey ? { braveApiKey } : {}),
+                      ...(tavilyApiKey ? { tavilyApiKey } : {}),
+                    },
+                  }
+                : {}),
             };
           } else {
             webResearch = { enabled: true };
@@ -1591,12 +1617,26 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         if (epoch !== requestEpoch.current) return;
         setStreaming(null);
         const elapsedSeconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+        const providerLabel =
+          activeProvider === 'lmstudio'
+            ? 'LM Studio'
+            : activeProvider === 'ollama'
+            ? 'Ollama'
+            : activeProvider === 'openrouter'
+            ? 'OpenRouter'
+            : activeProvider === 'anthropic'
+            ? 'Anthropic'
+            : activeProvider === 'openai'
+            ? 'OpenAI'
+            : activeProvider === 'gemini'
+            ? 'Gemini'
+            : activeProvider;
         const classified = classifyAIError(
           err,
           timeoutSeconds,
           isLocal,
           stoppedByUserRef.current,
-          activeProvider === 'lmstudio' ? 'LM Studio' : activeProvider === 'ollama' ? 'Ollama' : activeProvider
+          providerLabel
         );
         if (classified.kind === 'timeout' && isLocal) {
           classified.hint = partialContent || partialReasoning
@@ -1629,9 +1669,16 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           const cleanPartial = stripStreamingFollowUpMarker(partialContent);
           const errMsg: Message = {
             error: true,
+            errorInfo: {
+              kind: classified.kind,
+              title: classified.title,
+              message: classified.message,
+              ...(classified.hint ? { hint: classified.hint } : {}),
+              ...(classified.status ? { status: classified.status } : {}),
+            },
             id: (Date.now() + 1).toString(),
             sender: 'assistant',
-            content: `${cleanPartial ? cleanPartial + '\n\n---\n' : ''}⚠️ Error: ${classified.message}${classified.hint ? `\n\n${classified.hint}` : ''}`,
+            content: cleanPartial,
             reasoning: partialReasoning || undefined,
             isAcademic: false,
             mode: payload.mode,
@@ -1645,6 +1692,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
           messagesRef.current = nextMessages;
           setMessages(nextMessages);
           void persistSession(nextMessages);
+          window.dispatchEvent(
+            new CustomEvent('vezquill:status-toast', {
+              detail: {
+                text: `${classified.title}${classified.status ? ` (${classified.status})` : ''}`,
+              },
+            })
+          );
         }
       } finally {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
@@ -1816,12 +1870,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         image: requestImage || undefined,
       };
 
-      const settingsUrls = webResearchEnabled
-        ? crawlerUrlsText
-            .split(/\r?\n/)
-            .map(u => u.trim())
-            .filter(Boolean)
-        : [];
+      const settingsUrls = webResearchEnabled ? parseSourceUrlList(crawlerUrlsText) : [];
       const extractedPromptUrls: string[] = [];
       let skippedPromptUrls = 0;
       if (webResearchEnabled) {
@@ -2439,19 +2488,55 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     </details>
                   )}
                   {msg.sender === 'assistant' ? (
-                    <ChatMarkdown
-                      content={msg.content}
-                      incomplete={Boolean(msg.stopped || msg.error)}
-                      onCodeAction={
-                        onApplyCodeBlock
-                          ? req => void handleCodeBlockAction(req, msg.editTarget?.file || activeFile, Boolean(msg.stopped || msg.error))
-                          : undefined
-                      }
-                      onClipboardError={message => showContextMenuToast(message)}
-                    />
+                    <>
+                      {msg.content && (
+                        <ChatMarkdown
+                          content={msg.content}
+                          incomplete={Boolean(msg.stopped || msg.error)}
+                          onCodeAction={
+                            onApplyCodeBlock
+                              ? req => void handleCodeBlockAction(req, msg.editTarget?.file || activeFile, Boolean(msg.stopped || msg.error))
+                              : undefined
+                          }
+                          onClipboardError={message => showContextMenuToast(message)}
+                        />
+                      )}
+                      {msg.error && msg.errorInfo && (
+                        <div className="assist-error-card" role="alert">
+                          <div className="assist-error-head">
+                            <strong>{msg.errorInfo.title}</strong>
+                            {msg.errorInfo.status && (
+                              <span className="assist-error-badge">HTTP {msg.errorInfo.status}</span>
+                            )}
+                          </div>
+                          <p className="assist-error-body">{msg.errorInfo.message}</p>
+                          {msg.errorInfo.hint && (
+                            <p className="assist-error-hint">{msg.errorInfo.hint}</p>
+                          )}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   )}
+
+                  {msg.sender === 'assistant' && !msg.error && msg.id !== 'welcome' && (() => {
+                    const report = runOutputGuardrails(msg.content, msg.sources || [], {
+                      isWriteMode: msg.mode === 'write',
+                      isStopped: msg.stopped,
+                      isError: msg.error,
+                    });
+                    if (!report.warnings.length) return null;
+                    return (
+                      <div className="assist-guardrail-bar" role="status" aria-label="Output safety checks">
+                        {report.warnings.map((w, idx) => (
+                          <div key={idx} className="assist-guardrail-item">
+                            <span>⚠ {w}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {msg.researchNotice && (
                     <div className="assist-sources-box" role="status" aria-label="External web research status">
@@ -2849,13 +2934,13 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   </div>
                 </div>
                 {isLocal && (                <label className="flex flex-col gap-2.5 pb-1">
-                  <span className="text-slate-300 font-semibold">Optional source URLs (one per line, up to 20)</span>
+                  <span className="text-slate-300 font-semibold">Explicit website URLs (comma or newline separated, up to 50)</span>
                   <textarea
                     id="assist-crawler-urls"
                     name="crawlerUrls"
                     rows={4}
                     className="input-dark assist-urls-textarea"
-                    placeholder="Blank = auto discovery, or paste HTTPS URLs (one per line)"
+                    placeholder="Blank = auto research across free APIs, or paste HTTPS URLs (comma or newline separated)"
                     value={crawlerUrlsText}
                     onChange={e => setCrawlerUrlsText(e.target.value)}
                   />
@@ -3103,14 +3188,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   Include recent chat
                 </Checkbox>
                 {(() => {
+                  if (!isLocal) return null;
                   const hasToken = Boolean(crawlerToken.trim());
-                  const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
-                  const webReady = !isLocal || (hasToken && !bridgeStopped);
+                  const bridgeStopped = isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                  const webReady = hasToken && !bridgeStopped;
                   if (webReady && webResearchEnabled) return null;
                   if (webReady && !webResearchEnabled) {
                     return (
                       <div className="assist-web-status-pill is-ready-off" role="status">
-                        <span>Web search ready (disabled)</span>
+                        <span>Local Web Hub ready (disabled)</span>
                         <button
                           type="button"
                           onClick={() => setWebResearchEnabled(true)}
@@ -3121,10 +3207,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                     );
                   }
                   const statusLabel = bridgeStopped
-                    ? 'Web bridge stopped'
+                    ? 'Web Hub bridge stopped'
                     : encryptedCrawlerToken
-                    ? 'Unlock web research'
-                    : 'Web setup required';
+                    ? 'Unlock Local Web Hub'
+                    : 'Local Web Hub setup';
                   return (
                     <div className="assist-web-status-pill is-setup-required" role="status">
                       <span>{statusLabel}</span>
@@ -3184,25 +3270,42 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               type="button"
               className="assist-web-toggle is-icon-only"
               aria-pressed={webResearchEnabled}
-              aria-label={webResearchEnabled ? 'Web research enabled' : 'Web research disabled'}
+              aria-label={
+                isLocal
+                  ? webResearchEnabled
+                    ? 'Local Web Hub enabled'
+                    : 'Local Web Hub disabled'
+                  : webResearchEnabled
+                  ? 'Cloud native web search enabled'
+                  : 'Cloud native web search disabled'
+              }
               title={
                 isLocal
-                  ? 'Web research (Crawl4AI bridge): search public web/academic sources'
-                  : 'Web research: enable provider web search grounding'
+                  ? 'Local Web Hub: free keyless APIs + Crawl4AI full-page reader'
+                  : 'Cloud native search: uses this provider API built-in web search'
               }
               onClick={() => {
+                if (!isLocal) {
+                  setWebDotAlert(false);
+                  setWebResearchEnabled(prev => {
+                    const next = !prev;
+                    notifyUser(next ? 'Native cloud search enabled.' : 'Native cloud search disabled.', { desktop: false });
+                    return next;
+                  });
+                  return;
+                }
                 const hasToken = Boolean(crawlerToken.trim());
-                const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
-                const webReady = !isLocal || (hasToken && !bridgeStopped);
+                const bridgeStopped = isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                const webReady = hasToken && !bridgeStopped;
                 if (!webResearchEnabled && !webReady) {
                   setWebResearchEnabled(true);
                   triggerWebDotAlert();
                   notifyUser(
                     bridgeStopped
-                      ? 'Web bridge stopped — open Context options → Settings.'
+                      ? 'Web Hub bridge stopped — free APIs work; open Context options → Settings to start full-page reader.'
                       : encryptedCrawlerToken
-                      ? 'Unlock web research in Context options → Settings.'
-                      : 'Web setup required — open Context options → Settings.',
+                      ? 'Unlock Local Web Hub in Context options → Settings.'
+                      : 'Local Web Hub not installed — free APIs work; open Settings for full-page reading.',
                     { desktop: false }
                   );
                   return;
@@ -3211,7 +3314,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 setWebResearchEnabled(v => !v);
               }}
             >
-              <Globe size={13} aria-hidden="true" />
+              {isLocal ? <LocalWebHubIcon size={14} /> : <CloudSearchIcon size={14} />}
             </button>
             <button
               ref={contextSummaryTriggerRef}
@@ -3230,7 +3333,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 const hasToken = Boolean(crawlerToken.trim());
                 const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
                 const webReady = !isLocal || (hasToken && !bridgeStopped);
-                const showSlidersDot = (!webReady && webResearchEnabled) || webDotAlert;
+                const showSlidersDot = isLocal && ((!webReady && webResearchEnabled) || webDotAlert);
                 const summaryRes = resolveAssistantContext({
                   mode,
                   sourceSharing,

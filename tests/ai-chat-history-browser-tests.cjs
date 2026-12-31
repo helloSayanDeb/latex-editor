@@ -62,7 +62,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
 
     // Ensure session cookie exists and create a disposable project.
     const sysPromise = page.waitForResponse(r => r.url() === base + '/api/system');
-    await page.goto(base + '/vezquill');
+    await page.goto(base + '/vezquill/workbench');
     const sysData = await (await sysPromise).json();
     if (!sysData.setupAcknowledged) {
       await page.getByRole('button', { name: 'Continue editing only' }).click();
@@ -81,7 +81,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     assert.equal(created.ok, true, 'Disposable project must be created');
     projectId = created.id;
 
-    await page.goto(base + '/vezquill?project=' + encodeURIComponent(projectId));
+    await page.goto(base + '/vezquill/workbench?project=' + encodeURIComponent(projectId));
     await page.locator('.cm-content').waitFor();
 
     // Open Vezquill Assist and configure LM Studio mock provider.
@@ -334,7 +334,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await docsDialog.getByRole('button', { name: 'Close documents' }).click();
 
     // Open default workspace -> History -> This paper (0 for deleted) vs All papers (still has renamedTitle!).
-    await page.goto(base + '/vezquill');
+    await page.goto(base + '/vezquill/workbench');
     await page.locator('.cm-content').waitFor();
     await page.getByRole('button', { name: /Vezquill Assist/ }).first().click();
     await drawer.waitFor();

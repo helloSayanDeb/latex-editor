@@ -7,7 +7,7 @@ export function normalizeWorkerConcurrencyMode(value: unknown): WorkerConcurrenc
   return 'auto';
 }
 
-export type ResearchProvider = 'gemini' | 'openai' | 'claude' | 'lmstudio' | 'ollama';
+export type ResearchProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'claude' | 'lmstudio' | 'ollama';
 
 export interface ModelContextMetadata {
   id?: string;
@@ -47,12 +47,12 @@ export interface ContextBudget {
 
 export const DEFAULT_MAX_EXTRACTED_CHARS = 250_000;
 const CHARS_PER_TOKEN_PROSE = 3.6;
-const CHARS_PER_TOKEN_DENSE = 3.0;
+const CHARS_PER_TOKEN_DENSE = 2.5;
 
 export function estimateTokens(text: string): number {
   if (!text) return 0;
-  // LaTeX/math and structured markdown tokenize slightly denser than plain English prose.
-  const denseSignal = (text.match(/[\\{}$^_=|]/g) || []).length;
+  // LaTeX/math, citations, and link-dense markdown tokenize noticeably denser than plain prose.
+  const denseSignal = (text.match(/[\\{}$^_=|[\]()/]/g) || []).length;
   const ratio = denseSignal > text.length * 0.04 ? CHARS_PER_TOKEN_DENSE : CHARS_PER_TOKEN_PROSE;
   return Math.ceil(text.length / ratio);
 }
@@ -91,8 +91,9 @@ function catalogContextTokens(provider: ResearchProvider, model?: string): numbe
 function conservativeDefaultContextTokens(provider: ResearchProvider): number {
   if (provider === 'lmstudio' || provider === 'ollama') return 4_096;
   if (provider === 'openai') return 16_384;
+  if (provider === 'openrouter') return 32_768;
   if (provider === 'gemini') return 32_768;
-  if (provider === 'claude') return 64_000;
+  if (provider === 'claude' || provider === 'anthropic') return 64_000;
   return 4_096;
 }
 

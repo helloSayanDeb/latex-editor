@@ -106,6 +106,7 @@ function CursorController() {
         new URLSearchParams(window.location.search).has('showcase');
       const isLocalRoute =
         pathname === '/vezquill' ||
+        pathname === '/vezquill/workbench' ||
         (pathname === '/' && isLocalHost && !hasShowcase);
 
       const accent = isLocalRoute

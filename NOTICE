@@ -1,0 +1,13 @@
+Vezquill Third-Party Notices
+============================
+
+Vezquill itself is licensed under the MIT License (see LICENSE).
+
+1. Primary UI Icons
+   - Lucide Icons (`lucide-react`) — ISC License.
+
+2. AI Assistant Web Search Toggle Icons (two-icon carve-out)
+   - Source slots in `src/components/icons/WebSearchIcons.tsx`:
+     - `LocalWebHubIcon` — currently ships clean MIT-compatible inline vector geometry; designated swap-in slot for **Iconsax Free (Rounded) `global-search`**.
+     - `CloudSearchIcon` — currently ships clean MIT-compatible inline vector geometry; designated swap-in slot for **Iconsax Free (Rounded) `cloud-connection`**.
+   - Note on Iconsax Free License: If official Iconsax Free SVGs (from https://app.iconsax.io/) are dropped into those two slots, those two individual icons remain covered by the Iconsax Free License (https://docs.iconsax.io/license-and-terms/license — attribution required, integrated in code only, no loose SVG redistribution, Free rounded icons only, never Pro icons). They are carved out from Vezquill's MIT license.

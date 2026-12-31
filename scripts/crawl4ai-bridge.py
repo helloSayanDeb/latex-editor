@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, parse_qs, quote_plus, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
-MAX_URLS = 20
+MAX_URLS = 50
 DEFAULT_SEARCH_LIMIT = 6
 MAX_SEARCH_CANDIDATES = 12
 MAX_SOURCE_CHARS = 250_000
@@ -437,10 +437,10 @@ def discover_urls(query, max_candidates=MAX_SEARCH_CANDIDATES, queries=None, dis
             ddg_failed = True
             discovery_errors.append({'provider': 'duckduckgo', 'error': str(err)[:180]})
 
-    # Use academic indexes ONLY for academic queries (or mixed queries with explicit academic terms when DDG did not fail).
+    # Use academic indexes for academic queries, or mixed queries with explicit academic terms (even if DDG returned a challenge).
     allow_academic = (
         discovery_scope == 'academic'
-        or (discovery_scope == 'mixed' and not ddg_failed and any(ACADEMIC_DISCOVERY_RE.search(q) for q in query_list))
+        or (discovery_scope == 'mixed' and any(ACADEMIC_DISCOVERY_RE.search(q) for q in query_list))
     )
 
     if allow_academic and len(candidates) < max_candidates:
@@ -567,8 +567,12 @@ async def collect(urls, best_effort=False, provider_map=None, return_diagnostics
         diag = {'rejectionCounts': rejection_counts, 'httpOutcomes': http_outcomes}
         return ([], diag) if return_diagnostics else []
     rules = ','.join('MAP ' + host + ' ' + address for host, address in pinned.items())
+    extra_cfg = {}
+    custom_chromium = os.environ.get('VEZQUILL_CHROMIUM_PATH', '').strip()
+    if custom_chromium and os.path.isfile(custom_chromium):
+        extra_cfg['executable_path'] = custom_chromium
     browser = BrowserConfig(headless=True, java_script_enabled=False, ignore_https_errors=False, verbose=False,
-                            text_mode=True, extra_args=['--host-resolver-rules=' + rules, '--no-proxy-server', '--disable-background-networking', '--disable-quic'])
+                            text_mode=True, extra_args=['--host-resolver-rules=' + rules, '--no-proxy-server', '--disable-background-networking', '--disable-quic'], **extra_cfg)
     async with AsyncWebCrawler(config=browser) as crawler:
         async def restrict(page, context, **_):
             session = await context.new_cdp_session(page)

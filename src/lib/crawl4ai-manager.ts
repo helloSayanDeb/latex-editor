@@ -9,7 +9,6 @@ import { unzipSync } from 'fflate';
 import { redactAIError } from './ai-providers';
 import { sanitizedChildEnv } from './vezquill-environment';
 
-const CRAWL4AI_DOCKER_IMAGE = 'unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68';
 const UV_RELEASE_PREFIX = 'https://github.com/astral-sh/uv/releases/download/';
 const MAX_UV_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 
@@ -30,7 +29,7 @@ export type Crawl4AIProgressEvent =
   | {
       type: 'done';
       result: {
-        mode: 'local' | 'docker';
+        mode: 'local';
         endpoint: string;
         token?: string;
         installDir?: string;
@@ -39,15 +38,15 @@ export type Crawl4AIProgressEvent =
     }
   | {
       type: 'error';
-      code?: 'REBOOT_REQUIRED' | 'DOCKER_ONBOARDING' | 'UNSUPPORTED' | 'CANCELLED' | 'FAILED';
+      code?: 'LINUX_MISSING_DEPS' | 'UNSUPPORTED' | 'CANCELLED' | 'FAILED';
       message: string;
+      command?: string;
     };
 
 export type Crawl4AIStatus = {
   platform: NodeJS.Platform;
   arch: string;
   bridgeEndpoint: string;
-  dockerEndpoint: string;
   privateInstall: {
     installed: boolean;
     dir: string | null;
@@ -62,22 +61,10 @@ export type Crawl4AIStatus = {
     healthy: boolean;
     hasSavedToken: boolean;
   };
-  wsl: {
-    supported: boolean;
-    available: boolean;
-    defaultVersion: number | null;
-    needsInstall: boolean;
-    summary: string;
-  };
-  docker: {
-    installed: boolean;
-    running: boolean;
-    desktopPath: string | null;
-    version: string | null;
-    containerExists: boolean;
-    containerRunning: boolean;
-    healthy: boolean;
-    error: string | null;
+  linux: {
+    systemChromiumPath: string | null;
+    missingLibs: boolean;
+    installDepsCommand: string | null;
   };
 };
 
@@ -281,141 +268,45 @@ async function probeLoopbackHealth(url: string, token?: string): Promise<boolean
   }
 }
 
-async function inspectWsl(): Promise<Crawl4AIStatus['wsl']> {
-  if (process.platform !== 'win32') {
-    return { supported: false, available: false, defaultVersion: null, needsInstall: false, summary: '' };
-  }
-  const wslExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wsl.exe');
-  if (!fs.existsSync(/*turbopackIgnore: true*/ wslExe)) {
-    return { supported: true, available: false, defaultVersion: null, needsInstall: true, summary: 'wsl.exe not found' };
-  }
-  try {
-    const { stdout, stderr } = await execFileAsync(wslExe, ['--status'], {
-      timeout: 4500,
-      windowsHide: true,
-      env: sanitizedChildEnv({ WSL_UTF8: '1' }),
-    });
-    const combined = `${stdout}\n${stderr}`.replaceAll('\0', '').trim();
-    const matchVer = /Default Version:\s*(\d+)/i.exec(combined);
-    const defaultVersion = matchVer ? Number(matchVer[1]) : 2;
-    const needsInstall = /not installed|enable the "Virtual Machine Platform"|wsl\.exe --install/i.test(combined);
-    return {
-      supported: true,
-      available: !needsInstall,
-      defaultVersion: Number.isFinite(defaultVersion) ? defaultVersion : null,
-      needsInstall,
-      summary: combined.split(/\r?\n/).slice(0, 3).join(' · ').slice(0, 240),
-    };
-  } catch (err) {
-    const text = String((err as { stdout?: string; stderr?: string; message?: string }).stdout || (err as Error).message || '')
-      .replaceAll('\0', '')
-      .trim();
-    return {
-      supported: true,
-      available: false,
-      defaultVersion: null,
-      needsInstall: true,
-      summary: text.split(/\r?\n/).slice(0, 2).join(' · ').slice(0, 240) || 'WSL2 not configured yet.',
-    };
-  }
-}
-
-function findDockerExecutable(): { cli: string | null; desktopPath: string | null } {
-  const desktopCandidates =
-    process.platform === 'win32'
-      ? [
-          path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Docker', 'Docker', 'Docker Desktop.exe'),
-          path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Docker', 'Docker', 'Docker Desktop.exe'),
-        ]
-      : process.platform === 'darwin'
-      ? ['/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/MacOS/Docker Desktop', '/Applications/Docker.app']
-      : ['/usr/bin/docker-desktop', '/opt/docker-desktop/bin/docker-desktop'];
-
-  const desktopPath = desktopCandidates.find(candidate => fs.existsSync(/*turbopackIgnore: true*/ candidate)) || null;
-  const cliCandidates =
-    process.platform === 'win32'
-      ? [
-          path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Docker', 'Docker', 'resources', 'bin', 'docker.exe'),
-          'docker.exe',
-        ]
-      : ['/usr/local/bin/docker', '/opt/homebrew/bin/docker', '/usr/bin/docker', 'docker'];
-
-  const resolvedCli = cliCandidates.find(c => !path.isAbsolute(c) || fs.existsSync(/*turbopackIgnore: true*/ c)) || null;
-  return { cli: resolvedCli, desktopPath };
-}
-
-async function inspectDocker(): Promise<Crawl4AIStatus['docker']> {
-  const { cli, desktopPath } = findDockerExecutable();
-  const dockerEndpoint = 'http://127.0.0.1:11235';
-  if (!cli && !desktopPath) {
-    return {
-      installed: false,
-      running: false,
-      desktopPath: null,
-      version: null,
-      containerExists: false,
-      containerRunning: false,
-      healthy: false,
-      error: null,
-    };
-  }
-  const bin = cli || 'docker';
-  let version: string | null = null;
-  let installed = Boolean(desktopPath);
-  try {
-    const v = await execFileAsync(bin, ['--version'], { timeout: 3500, windowsHide: true, env: sanitizedChildEnv() });
-    version = v.stdout.trim().slice(0, 120);
-    installed = true;
-  } catch {
-    if (!desktopPath) {
-      return {
-        installed: false,
-        running: false,
-        desktopPath: null,
-        version: null,
-        containerExists: false,
-        containerRunning: false,
-        healthy: false,
-        error: null,
-      };
-    }
-  }
-
-  let running = false;
-  let error: string | null = null;
-  try {
-    await execFileAsync(bin, ['info', '--format', '{{.ServerVersion}}'], { timeout: 4500, windowsHide: true, env: sanitizedChildEnv() });
-    running = true;
-  } catch (err) {
-    error = ((err as { stderr?: string; message?: string }).stderr || (err as Error).message || 'Docker daemon is not running').split(/\r?\n/)[0].slice(0, 220);
-  }
-
-  let containerExists = false;
-  let containerRunning = false;
-  if (running) {
+function findLinuxSystemChromium(): string | null {
+  if (process.platform !== 'linux') return null;
+  const candidates = [
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/snap/bin/chromium',
+  ];
+  for (const c of candidates) {
     try {
-      const ps = await execFileAsync(bin, ['ps', '-a', '--filter', 'name=^vezquill-crawl4ai$', '--format', '{{.State}}'], {
-        timeout: 3500,
-        windowsHide: true,
-        env: sanitizedChildEnv(),
-      });
-      const state = ps.stdout.trim().toLowerCase();
-      containerExists = Boolean(state);
-      containerRunning = state === 'running';
-    } catch { /* Ignore ps check error. */ }
+      if (fs.existsSync(/*turbopackIgnore: true*/ c)) return c;
+    } catch { /* Ignore unreadable path. */ }
   }
-  // Crawl4AI v0.9+ exposes /health publicly without bearer auth (all crawl/md endpoints still require CRAWL4AI_API_TOKEN).
-  const healthy = containerRunning ? await probeLoopbackHealth(`${dockerEndpoint}/health`) : false;
-  return {
-    installed,
-    running,
-    desktopPath,
-    version,
-    containerExists,
-    containerRunning,
-    healthy,
-    error,
-  };
+  return null;
+}
+
+async function detectLinuxMissingChromiumLibs(venvPython: string | null, systemChromium: string | null): Promise<{ missingLibs: boolean; installDepsCommand: string | null }> {
+  if (process.platform !== 'linux' || systemChromium) {
+    return { missingLibs: false, installDepsCommand: null };
+  }
+  if (!venvPython || !fs.existsSync(/*turbopackIgnore: true*/ venvPython)) {
+    return { missingLibs: false, installDepsCommand: null };
+  }
+  const cmd = `sudo "${venvPython}" -m playwright install-deps chromium`;
+  try {
+    await execFileAsync(
+      venvPython,
+      ['-c', 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True); b.close(); p.stop()'],
+      { timeout: 12000, env: sanitizedChildEnv() }
+    );
+    return { missingLibs: false, installDepsCommand: null };
+  } catch (err) {
+    const msg = `${(err as { stderr?: string }).stderr || ''} ${(err as Error).message || ''}`;
+    if (/shared libraries|libnss3|libnspr4|libgbm|libasound|libatk|host system is missing dependencies/i.test(msg)) {
+      return { missingLibs: true, installDepsCommand: cmd };
+    }
+    return { missingLibs: false, installDepsCommand: null };
+  }
 }
 
 export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
@@ -429,9 +320,11 @@ export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
   let running = false;
   let healthy = false;
   let hasSavedToken = false;
+  let venvPython: string | null = null;
 
   if (dir) {
     const p = venvPaths(dir);
+    venvPython = p.venvPython;
     uvReady = fs.existsSync(/*turbopackIgnore: true*/ p.uvBin);
     pythonReady = fs.existsSync(/*turbopackIgnore: true*/ p.pythonDir) && fs.readdirSync(/*turbopackIgnore: true*/ p.pythonDir).length > 0;
     venvReady = fs.existsSync(/*turbopackIgnore: true*/ p.venvPython);
@@ -448,12 +341,15 @@ export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
     }
   }
 
-  const [wsl, docker] = await Promise.all([inspectWsl(), inspectDocker()]);
+  const systemChromiumPath = findLinuxSystemChromium();
+  const linuxLibState = crawl4aiReady
+    ? await detectLinuxMissingChromiumLibs(venvPython, systemChromiumPath)
+    : { missingLibs: false, installDepsCommand: null };
+
   return {
     platform: process.platform,
     arch: process.arch,
     bridgeEndpoint,
-    dockerEndpoint: 'http://127.0.0.1:11235',
     privateInstall: {
       installed: crawl4aiReady,
       dir,
@@ -463,8 +359,11 @@ export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
       crawl4aiReady,
     },
     bridge: { running, pid, healthy, hasSavedToken },
-    wsl,
-    docker,
+    linux: {
+      systemChromiumPath,
+      missingLibs: linuxLibState.missingLibs,
+      installDepsCommand: linuxLibState.installDepsCommand,
+    },
   };
 }
 
@@ -689,6 +588,8 @@ export async function startPrivateBridge(explicitToken?: string): Promise<{ endp
 
   const env = sanitizedSubprocessEnv(dir);
   env.VEZQUILL_CRAWL_TOKEN = token;
+  const sysChromium = findLinuxSystemChromium();
+  if (sysChromium) env.VEZQUILL_CHROMIUM_PATH = sysChromium;
 
   const child = spawn(paths.venvPython, ['-B', bridgeScript, '--port', '8769'], {
     cwd: dir,
@@ -789,16 +690,39 @@ export async function installLocalCrawl4AI(
   const pipRes = await runLoggedCommand(paths.uvBin, ['pip', 'install', '--python', paths.venvPython, '-U', 'crawl4ai'], { cwd: dir, env, signal }, log);
   if (pipRes.exitCode !== 0) throw new Error('Failed to install crawl4ai package.');
 
-  emit({
-    type: 'progress',
-    stage: 'browser',
-    stepIndex: 2,
-    totalSteps: 4,
-    percent: 72,
-    message: 'Installing headless Chromium browser inside private folder…',
-  });
-  const pwRes = await runLoggedCommand(paths.venvPython, ['-m', 'playwright', 'install', 'chromium'], { cwd: dir, env, signal }, log);
-  if (pwRes.exitCode !== 0) throw new Error('Failed to install Playwright Chromium for private Crawl4AI.');
+  const sysChromium = findLinuxSystemChromium();
+  if (sysChromium) {
+    env.VEZQUILL_CHROMIUM_PATH = sysChromium;
+    log(`Detected system-wide Linux Chromium at ${sysChromium}; skipping Playwright browser download.`);
+  } else {
+    emit({
+      type: 'progress',
+      stage: 'browser',
+      stepIndex: 2,
+      totalSteps: 4,
+      percent: 72,
+      message: 'Installing headless Chromium browser inside private folder…',
+    });
+    const pwRes = await runLoggedCommand(paths.venvPython, ['-m', 'playwright', 'install', 'chromium'], { cwd: dir, env, signal }, log);
+    if (pwRes.exitCode !== 0) throw new Error('Failed to install Playwright Chromium for private Local Web Hub.');
+  }
+
+  if (process.platform === 'linux' && !sysChromium) {
+    const libCheck = await detectLinuxMissingChromiumLibs(paths.venvPython, sysChromium);
+    if (libCheck.missingLibs && libCheck.installDepsCommand) {
+      emit({
+        type: 'error',
+        code: 'LINUX_MISSING_DEPS',
+        command: libCheck.installDepsCommand,
+        message: 'Private Chromium downloaded, but Linux system libraries (like libnss3) are missing. Run the command below in your terminal, then click Start Hub.',
+      });
+      fs.writeFileSync(/*turbopackIgnore: true*/ paths.markerFile, JSON.stringify({ installedAt: new Date().toISOString() }), 'utf8');
+      if (!process.env.VEZQUILL_CRAWL4AI_HOME?.trim()) {
+        loadLedger().complete(resolveAppRoot(), 'crawl4ai', { version: 'local-venv' });
+      }
+      return;
+    }
+  }
 
   const docRes = await runLoggedCommand(paths.venvPython, ['-m', 'crawl4ai.doctor'], { cwd: dir, env, signal }, log);
   if (docRes.exitCode !== 0) {
@@ -837,256 +761,7 @@ export async function installLocalCrawl4AI(
       endpoint: started.endpoint,
       token: started.token,
       installDir: dir,
-      message: 'Private Crawl4AI installed cleanly inside Vezquill AppData and bridge is running.',
+      message: 'Local Web Research Hub installed and running cleanly on 127.0.0.1:8769.',
     },
-  });
-}
-
-async function launchDockerDesktopIfStopped(
-  cli: string,
-  desktopPath: string | null,
-  signal: AbortSignal,
-  emit: (ev: Crawl4AIProgressEvent) => void
-): Promise<boolean> {
-  try {
-    await execFileAsync(cli, ['info'], { timeout: 3000, windowsHide: true, env: sanitizedChildEnv() });
-    return true;
-  } catch { /* Engine not ready yet. */ }
-
-  emit({
-    type: 'progress',
-    stage: 'docker-engine',
-    stepIndex: 0,
-    totalSteps: 4,
-    percent: 8,
-    message: 'Starting Docker Desktop engine…',
-  });
-
-  if (process.platform === 'win32') {
-    if (desktopPath && fs.existsSync(/*turbopackIgnore: true*/ desktopPath)) {
-      const proc = spawn(desktopPath, [], { detached: true, stdio: 'ignore', windowsHide: true, env: sanitizedChildEnv() });
-      proc.unref();
-    } else {
-      await runLoggedCommand(cli, ['desktop', 'start'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
-    }
-  } else if (process.platform === 'darwin') {
-    const proc = spawn('/usr/bin/open', ['-a', 'Docker'], { detached: true, stdio: 'ignore', env: sanitizedChildEnv() });
-    proc.unref();
-  } else {
-    await runLoggedCommand('systemctl', ['--user', 'start', 'docker-desktop'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line })).catch(() => {});
-  }
-
-  for (let i = 0; i < 45; i++) {
-    if (signal.aborted) throw new Error('Cancelled while waiting for Docker Engine.');
-    try {
-      await execFileAsync(cli, ['info', '--format', '{{.ServerVersion}}'], { timeout: 3500, windowsHide: true, env: sanitizedChildEnv() });
-      return true;
-    } catch {
-      const pct = Math.min(24, 10 + Math.round((i / 45) * 14));
-      emit({
-        type: 'progress',
-        stage: 'docker-engine',
-        stepIndex: 0,
-        totalSteps: 4,
-        percent: pct,
-        message: 'Waiting for Docker Engine daemon to accept requests…',
-      });
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-  }
-  emit({
-    type: 'error',
-    code: 'DOCKER_ONBOARDING',
-    message: 'Docker Desktop was launched, but the engine did not respond within 90s. Check if Docker requires accepting terms or signing in, then click Retry.',
-  });
-  return false;
-}
-
-export async function startDockerCrawl4AI(
-  signal: AbortSignal,
-  emit: (ev: Crawl4AIProgressEvent) => void,
-  explicitToken?: string
-): Promise<void> {
-  const { cli, desktopPath } = findDockerExecutable();
-  if (!cli && !desktopPath) {
-    throw new Error('Docker Desktop is not installed on this machine.');
-  }
-  const dockerBin = cli || 'docker';
-  if(!await launchDockerDesktopIfStopped(dockerBin, desktopPath, signal, emit))return;
-
-  emit({
-    type: 'progress',
-    stage: 'docker-pull',
-    stepIndex: 1,
-    totalSteps: 4,
-    percent: 28,
-    message: `Pulling ${CRAWL4AI_DOCKER_IMAGE} container image…`,
-  });
-
-  const layerStates = new Map<string, string>();
-  const pullRes = await runLoggedCommand(
-    dockerBin,
-    ['pull', CRAWL4AI_DOCKER_IMAGE],
-    { signal, env: sanitizedChildEnv() },
-    line => {
-      emit({ type: 'log', line });
-      const m = /^([a-f0-9]{6,16}):\s*(Downloading|Extracting|Pull complete|Already exists)/i.exec(line);
-      if (m) {
-        layerStates.set(m[1], m[2].toLowerCase());
-        const total = Math.max(layerStates.size, 6);
-        const doneCount = Array.from(layerStates.values()).filter(v => v === 'pull complete' || v === 'already exists').length;
-        const pct = Math.min(74, 30 + Math.round((doneCount / total) * 44));
-        emit({
-          type: 'progress',
-          stage: 'docker-pull',
-          stepIndex: 1,
-          totalSteps: 4,
-          percent: pct,
-          message: `Pulling Crawl4AI layers (${doneCount}/${layerStates.size})…`,
-        });
-      }
-    }
-  );
-  if (pullRes.exitCode !== 0) throw new Error(`docker pull ${CRAWL4AI_DOCKER_IMAGE} failed.`);
-
-  emit({
-    type: 'progress',
-    stage: 'docker-run',
-    stepIndex: 2,
-    totalSteps: 4,
-    percent: 78,
-    message: 'Configuring token & starting loopback Crawl4AI container…',
-  });
-
-  const token = explicitToken?.trim() && explicitToken.trim().length >= 24 ? explicitToken.trim() : randomBytes(24).toString('base64url');
-  await runLoggedCommand(dockerBin, ['rm', '-f', 'vezquill-crawl4ai'], { signal, env: sanitizedChildEnv() }, () => {}, [token]).catch(() => {});
-
-  const runRes = await runLoggedCommand(
-    dockerBin,
-    [
-      'run',
-      '-d',
-      '-p',
-      '127.0.0.1:11235:11235',
-      '--name',
-      'vezquill-crawl4ai',
-      '--shm-size=1g',
-      '-e',
-      'CRAWL4AI_API_TOKEN',
-      CRAWL4AI_DOCKER_IMAGE,
-    ],
-    { signal, env: sanitizedChildEnv({ CRAWL4AI_API_TOKEN: token }) },
-    line => emit({ type: 'log', line }),
-    [token]
-  );
-  if (runRes.exitCode !== 0) throw new Error('Failed to start unclecode/crawl4ai Docker container.');
-
-  const endpoint = 'http://127.0.0.1:11235';
-  emit({
-    type: 'progress',
-    stage: 'docker-health',
-    stepIndex: 3,
-    totalSteps: 4,
-    percent: 90,
-    message: 'Verifying Crawl4AI container health on http://127.0.0.1:11235…',
-  });
-
-  for (let i = 0; i < 40; i++) {
-    if (signal.aborted) throw new Error('Cancelled while waiting for container /health.');
-    if (await probeLoopbackHealth(`${endpoint}/health`, token)) {
-      emit({
-        type: 'progress',
-        stage: 'docker-health',
-        stepIndex: 3,
-        totalSteps: 4,
-        percent: 100,
-        message: 'Crawl4AI Docker container is ready on 127.0.0.1:11235.',
-      });
-      emit({
-        type: 'done',
-        result: {
-          mode: 'docker',
-          endpoint,
-          token,
-          message: 'Crawl4AI Docker container is running cleanly on http://127.0.0.1:11235.',
-        },
-      });
-      return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 750));
-  }
-  throw new Error('Container started but http://127.0.0.1:11235/health did not respond in time.');
-}
-
-export async function installDockerDesktopAndStart(
-  signal: AbortSignal,
-  emit: (ev: Crawl4AIProgressEvent) => void
-): Promise<void> {
-  if (process.platform === 'win32') {
-    emit({
-      type: 'progress',
-      stage: 'docker-install',
-      stepIndex: 0,
-      totalSteps: 4,
-      percent: 5,
-      message: 'Running winget install Docker.DockerDesktop (approve UAC prompt if shown)…',
-    });
-    const res = await runLoggedCommand(
-      'winget',
-      ['install', '-e', '--id', 'Docker.DockerDesktop', '--accept-package-agreements', '--accept-source-agreements'],
-      { signal, env: sanitizedChildEnv() },
-      line => {
-        emit({ type: 'log', line });
-        const pctMatch = /(\d{1,3})\s*%/.exec(line);
-        if (pctMatch) {
-          const val = Math.min(95, Number(pctMatch[1]));
-          emit({
-            type: 'progress',
-            stage: 'docker-install',
-            stepIndex: 0,
-            totalSteps: 4,
-            percent: Math.max(6, Math.round(val * 0.25)),
-            message: `Installing Docker Desktop (${val}%)…`,
-          });
-        }
-      }
-    );
-    const rebootHint = res.exitCode === 3010 || /restart|reboot/i.test(res.output);
-    if (rebootHint) {
-      emit({
-        type: 'error',
-        code: 'REBOOT_REQUIRED',
-        message: 'Docker Desktop installed on Windows and requires a system reboot before WSL2 / Docker Engine can start. Reboot now, open Vezquill again, and click Resume Container Setup.',
-      });
-      return;
-    }
-    if (res.exitCode !== 0 && !/already installed/i.test(res.output)) {
-      throw new Error(`winget exited with code ${res.exitCode}. If WSL2 is missing, run "wsl --install" in an elevated PowerShell first.`);
-    }
-    await startDockerCrawl4AI(signal, emit);
-    return;
-  }
-
-  if (process.platform === 'darwin') {
-    emit({
-      type: 'progress',
-      stage: 'docker-install',
-      stepIndex: 0,
-      totalSteps: 4,
-      percent: 8,
-      message: 'Installing Docker Desktop via Homebrew cask…',
-    });
-    const res = await runLoggedCommand('brew', ['install', '--cask', 'docker'], { signal, env: sanitizedChildEnv() }, line => emit({ type: 'log', line }));
-    if (res.exitCode !== 0 && !/already installed/i.test(res.output)) {
-      throw new Error('Homebrew Docker install failed. Download Docker Desktop for Mac from docker.com, move it to Applications, and retry.');
-    }
-    await startDockerCrawl4AI(signal, emit);
-    return;
-  }
-
-  emit({
-    type: 'error',
-    code: 'UNSUPPORTED',
-    message: 'Unattended Docker installation on Linux requires sudo package-manager access. Install Docker Engine or Docker Desktop using your distro package manager, then click Start Docker & Spin Up Crawl4AI.',
   });
 }

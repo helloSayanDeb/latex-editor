@@ -46,7 +46,7 @@ export type ReviewConfig = {
   modelMetadata?: ModelContextMetadata;
 };
 export type CrawlerConfig = { endpoint?: string; token?: string };
-export const MAX_CRAWLER_URLS = 20;
+export const MAX_CRAWLER_URLS = 50;
 const MAX_SEARCH_REQUEST_BUDGET = 2;
 const SEARCH_TIME_BUDGET_MS = 25000;
 
@@ -995,14 +995,23 @@ async function callReviewModel(
     }
     return out;
   }
-  if (config.provider === 'claude') {
+  if (config.provider === 'claude' || config.provider === 'anthropic') {
     const result = await jsonRequest(
       'https://api.anthropic.com/v1/messages',
       { model: config.model, max_tokens: 6000, messages: [{ role: 'user', content: combinedPrompt }] },
-      { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       signal
     );
     return (result.content || []).filter((p: { type?: string }) => p.type === 'text').map((p: { text?: string }) => p.text || '').join('');
+  }
+  if (config.provider === 'openrouter') {
+    const result = await jsonRequest(
+      'https://openrouter.ai/api/v1/chat/completions',
+      { model: config.model, messages: systemPrompt ? [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }] : [{ role: 'user', content: userPrompt }], max_tokens: 6000 },
+      { Authorization: `Bearer ${key}`, 'X-Title': 'Vezquill' },
+      signal
+    );
+    return result.choices?.[0]?.message?.content || '';
   }
   const provider = config.provider as 'lmstudio' | 'ollama';
   const base = localAIBase(provider, config.baseUrl);
@@ -1214,7 +1223,7 @@ export async function runReview(
           }
         }
       }
-    } else if (config.provider === 'claude') {
+    } else if (config.provider === 'claude' || config.provider === 'anthropic') {
       const result = await jsonRequest(
         'https://api.anthropic.com/v1/messages',
         {
@@ -1223,7 +1232,7 @@ export async function runReview(
           messages: [{ role: 'user', content: prompt }],
           ...(web ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] } : {}),
         },
-        { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         signal
       );
       for (const part of result.content || []) {
@@ -1239,6 +1248,28 @@ export async function runReview(
               used = true;
               addSource(source.url, source.title, 'claude-search');
             }
+          }
+        }
+      }
+    } else if (config.provider === 'openrouter') {
+      const result = await jsonRequest(
+        'https://openrouter.ai/api/v1/chat/completions',
+        {
+          model: config.model,
+          messages: [{ role: 'user', content: prompt }],
+          ...(web ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
+          max_tokens: 6000,
+        },
+        { Authorization: `Bearer ${key}`, 'X-Title': 'Vezquill' },
+        signal
+      );
+      const message = result.choices?.[0]?.message;
+      text = message?.content || '';
+      if (web && Array.isArray(message?.annotations)) {
+        for (const ann of message.annotations) {
+          if (ann?.type === 'url_citation' && ann.url_citation?.url) {
+            used = true;
+            addSource(ann.url_citation.url, ann.url_citation.title, 'openrouter-web');
           }
         }
       }

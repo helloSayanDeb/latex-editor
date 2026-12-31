@@ -318,7 +318,7 @@ export const ARCHITECTURE_STEPS: ArchitectureStep[] = [
     step: '05',
     title: 'Bounded AI assist & privacy gate',
     tag: 'OPTIONAL AI',
-    summary: 'Connect local models (LM Studio, Ollama) for offline inference. Cloud APIs and Crawl4AI web research remain strictly opt-in behind an explicit source-sharing preview.',
+    summary: 'Connect local models (LM Studio, Ollama) for offline inference, or cloud APIs (OpenRouter, Gemini, OpenAI, Anthropic) with per-provider encrypted profiles. Local Web Research Hub and cloud native search remain strictly opt-in behind explicit privacy controls.',
     points: [
       'Ask mode explains; Edit mode proposes inline diffs',
       'Saved chat history survives upgrades and uninstalls',
@@ -498,14 +498,15 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     },
   },
   {
-    id: 'crawl4ai',
+    id: 'local-web-hub',
     group: 'AI & privacy',
-    title: 'Optional Crawl4AI web research',
-    intro: 'Fresh web research is off by default and explicitly toggled per prompt when you want current paper or documentation lookups.',
+    title: 'All-in-One Local Web Research Hub (no Docker)',
+    intro: 'Web research is off by default and split cleanly by provider: local models (LM Studio / Ollama) use the Local Web Research Hub, while cloud models (OpenRouter, Gemini, OpenAI, Anthropic) use their built-in native API search.',
     steps: [
-      'Open Settings → AI Assistant & History → Web Research (or Assist Settings) to launch the OS-aware graphical Crawl4AI setup guide.',
-      'Even with local inference (LM Studio / Ollama), turning Web research on performs external lookups through your loopback Crawl4AI bridge; Gemini and OpenAI use their native web search tools.',
-      'Run Re-check or Test bridge (under Advanced Crawl4AI bridge configuration) to confirm the bridge responds. Keep tokens masked and private; independent Docker installations remain after uninstall.',
+      'Open Settings → AI Assistant & History → Local Web Research Hub setup (visible when the Local card is active) for one-click install on Windows, macOS, and Linux — no Docker, WSL, or manual terminal setup required.',
+      'The Hub runs a fast hybrid query router to hit targeted free keyless sources simultaneously (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT News, Google News RSS, Hacker News, and Stack Exchange) alongside Crawl4AI full-page Markdown reading and a 10-minute in-memory fetch cache.',
+      'For website-specific data, paste explicit public HTTPS links inside Assist or Paper Review — separate multiple links with commas or new lines (up to 50 links). Optional Advanced fields let you supply your own external SearXNG URL, Brave key, or Tavily key for the current session.',
+      'Linux note: Vezquill checks for system-wide Chromium first (/usr/bin/chromium, chromium-browser, google-chrome). If none is found and OS shared libraries like libnss3 are missing for Playwright Chromium, the Hub displays a copyable sudo command — run it once in your terminal and click Start Hub.',
     ],
   },
   {
@@ -572,14 +573,15 @@ export const FAQS: FaqItem[] = [
   // AI & Web
   { q: 'LM Studio or Ollama models do not appear in Vezquill Assist', cat: 'AI & Web', a: 'Start LM Studio or Ollama and open Assist settings. Check the endpoint and selected model. Assist keeps a valid previous selection, otherwise prefers a loaded model. An installed model may still need time to load.' },
   { q: 'AI replies time out or stop midway — do I lose the text?', cat: 'AI & Web', a: 'No. Assist separates waiting for the first token from active generation timeouts, restores per-provider saved timeouts when switching models, and keeps any partial generated text if a reply is interrupted.' },
-  { q: 'What is the difference between Ask, Edit source, and Web research?', cat: 'AI & Web', a: 'Ask answers questions without modifying your file. Edit source proposes focused inline diffs you review before applying (clicking Compile accepts pending edits by design). Web research calls your local Crawl4AI bridge only when toggled on explicitly.' },
+  { q: 'What is the difference between Ask, Edit source, and Web research?', cat: 'AI & Web', a: 'Ask answers questions without modifying your file. Edit source proposes focused inline diffs you review before applying (clicking Compile accepts pending edits by design). Web research uses the All-in-One Local Web Hub (free keyless APIs + Crawl4AI) for LM Studio/Ollama, and native built-in API search for OpenRouter, Gemini, OpenAI, and Anthropic.' },
   { q: 'Where is local AI chat history stored, and how do I use Temporary chats?', cat: 'AI & Web', a: 'Saved conversations live in a local chat-history folder. Choose Temporary for an unsaved thread or change the default in Settings > AI Assistant & History. Remove everything deletes saved conversations.' },
-  { q: 'Crawl4AI Docker setup asks for WSL on Windows or stays offline', cat: 'AI & Web', a: 'Check that Docker Desktop and the crawler container are running. If Docker requests WSL, complete its setup first. Then use Re-check in the Crawl4AI guide. Uninstalling Vezquill leaves independent Docker installations alone.' },
+  { q: 'Does Local Web Research Hub require Docker or manual setup?', cat: 'AI & Web', a: 'No — Docker, WSL, and manual terminal setups have been removed. Windows and macOS install automatically with one click inside Settings > AI Assistant & History > Local Web Hub setup. On Linux, Vezquill uses system-wide Chromium if installed; otherwise it prints a one-line sudo command only if shared libraries like libnss3 are missing. For website-specific facts, paste up to 50 HTTPS URLs separated by commas or new lines.' },
+  { q: 'What happened to /vezquill? Why is the editor at /vezquill/workbench?', cat: 'Workspace', a: 'The Dashboard is served at / (local) and /vezquill, while the LaTeX Workbench permanently moved to /vezquill/workbench?project=<id> with no redirect from the old path.' },
 
   // Data & Backups
   { q: 'Does updating or uninstalling delete my papers or saved AI chats?', cat: 'Data & Backups', a: 'Managed updates preserve papers, settings, and saved chats. Uninstall selectively lets you choose whether to keep or remove papers, saved chats, settings, app files, shortcuts, caches, and private tools. Remove everything permanently deletes the entire managed installation folder (including modified or added files inside it) plus papers, archived and recycled work, snapshots, reviews, and saved chats. Back up important data separately first.' },
   { q: 'How do automatic ZIP backups and Recycle bin recovery work?', cat: 'Data & Backups', a: 'Local snapshots and ZIP exports are separate. Enable ZIP Backups in Tools and choose a destination. Keep the tab open. Use Download ZIP for a single paper. Restore discarded papers from Documents > Recycle bin before emptying it.' },
-  { q: 'Can I use Vezquill completely offline?', cat: 'Data & Backups', a: 'Yes for editing, compilation (once your packages and fonts are installed), SyncTeX, offline English spellcheck, ZIP backups, and local AI (LM Studio or Ollama). Internet is used only for update checks, CTAN/MiKTeX/TeX Live downloads, DOI lookups, Git remotes, cloud AI, and Crawl4AI web research.' },
+  { q: 'Can I use Vezquill completely offline?', cat: 'Data & Backups', a: 'Yes for editing, compilation (once your packages and fonts are installed), SyncTeX, offline English spellcheck, ZIP backups, and local AI (LM Studio or Ollama). Internet is used only for update checks, CTAN/MiKTeX/TeX Live downloads, DOI lookups, Git remotes, cloud AI, and opt-in Local Web Research Hub lookups.' },
 
   // Updates & Removal
   { q: 'Why does the updater show a new build inside the same version number?', cat: 'Updates & Removal', a: 'Minor fixes ship as numbered builds inside the same release version (for example, v2.0.10 Build 6). The updater compares both version and build number, offers only SHA-256 verified platform archives, and checks that the downloaded archive matches its published build number.' },
@@ -672,8 +674,18 @@ export const ENGINE_OPTIONS = [
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: currentRelease,
-    date: 'Dec 30, 2026',
+    date: 'Dec 31, 2026',
     badge: 'Latest',
+    items: [
+      'Redesigned AI Settings with side-by-side Local vs Cloud cards (Local/LM Studio active by default; Cloud defaults to OpenRouter with API keys hidden on Local), added dedicated OpenRouter (web plugin) and Anthropic Claude (native web_search) providers with per-provider encrypted profiles, and replaced raw JSON API errors with friendly chat error cards plus StatusBar toast notifications (401/402/404/429/529/context limits).',
+      'Replaced manual Crawl4AI and Docker/WSL setup with a one-click All-in-One Local Web Research Hub featuring a hybrid local LLM query router, 12 free keyless sources (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT, Google News RSS, Hacker News, Stack Exchange) queried simultaneously with Crawl4AI, a 10-minute in-memory fetch cache, Linux system-Chromium detection with copyable sudo deps fallback, comma/newline URL parsing up to 50 links, and optional Advanced external SearXNG/Brave/Tavily fields.',
+      'Split the web toggle into distinct Local Web Hub vs Cloud Native Search icons (hiding local hub setup & blinking dot on Cloud providers), added lightweight output guardrails ([S#]/DOI citation check, \\write18/external \\input LaTeX warnings, prompt-leak/truncation detection) plus offline AI evals, and permanently moved the Workbench route to /vezquill/workbench (Dashboard at /vezquill, no redirect).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 17',
+    date: 'Dec 30, 2026',
+    badge: 'Released',
     items: [
       'Mirrored the header Project pill with a floating circular Project & build settings button (desktop + mobile) and added extra left breathing room before the wordmark; narrow PDF panes keep chip logo, Δ, Dark paper, zoom +/-, Fit width/page, and Download visible while hiding the label text and zoom percentage.',
       'Restored mobile Finder green/yellow sidebar dots with a right-aligned opaque custom Dropdown, removed the mobile bulk-actions overflow menu, restored the centered Dashboard Preview anyway card with landscape/portrait guidance, and added skeleton loading cards inside .dash-content-slot.',

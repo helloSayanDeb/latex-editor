@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     const crawler={endpoint:typeof body.crawler?.endpoint==='string'?body.crawler.endpoint.slice(0,300):undefined,token:typeof body.crawler?.token==='string'?body.crawler.token.slice(0,1000):undefined};
     if(body.action==='crawler-check')return NextResponse.json(await checkCrawler(crawler,signal));
     const provider=body.config?.provider;
-    if(!['gemini','openai','claude','lmstudio','ollama'].includes(provider))throw new Error('Choose a review provider.');
+    if(!['gemini','openai','openrouter','anthropic','claude','lmstudio','ollama'].includes(provider))throw new Error('Choose a review provider.');
     if(typeof body.config?.model!=='string'||!body.config.model.trim()||body.config.model.length>200)throw new Error('Choose a model for review.');
     const local=provider==='lmstudio'||provider==='ollama';
     if(!local&&(typeof body.config.apiKey!=='string'||!body.config.apiKey.trim()||body.config.apiKey.length>1000))throw new Error('A cloud provider API key is required.');

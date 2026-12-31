@@ -5,7 +5,7 @@ const base=process.env.VEZQUILL_TEST_URL||'http://127.0.0.1:2306';
  const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1651,height:1000}}),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));let id;
  try{
   const startup=page.waitForResponse(response=>response.url()===base+'/api/system');
-  await page.goto(base+'/vezquill');await page.locator('.workspace').waitFor();
+  await page.goto(base + '/vezquill/workbench');await page.locator('.workspace').waitFor();
   if(!(await(await startup).json()).setupAcknowledged){await page.getByRole('button',{name:'Continue editing only'}).click();await page.getByRole('dialog',{name:'Welcome to Vezquill'}).waitFor({state:'hidden'});}
   if(process.env.VEZQUILL_TEST_TEX_BIN){const r=await context.request.post(base+'/api/system',{data:{action:'configure',binDirectory:process.env.VEZQUILL_TEST_TEX_BIN}});assert(r.ok(),await r.text());}
   const old='\\documentclass{article}\n\\begin{document}\nAlpha claim original.\nUntouched middle.\nBeta claim original.\n\\end{document}';

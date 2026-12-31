@@ -31,7 +31,7 @@ assert(process.env.VEZQUILL_TEST_DISPOSABLE==='yes' && /^http:\/\/127\.0\.0\.1:\
       builds++;
       return route.fulfill({status:400,json:{log:'missing again',missingPackages:['pkg126.sty']}});
     });
-    await page.goto(base+'/vezquill');
+    await page.goto(base + '/vezquill/workbench');
     const editor=page.locator('.cm-content').first();
     await editor.waitFor();
     const button=name=>page.getByRole('button',{name,exact:true}).first();

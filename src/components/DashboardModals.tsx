@@ -739,7 +739,7 @@ export function DashboardModals({
                         <Link
                           key={p.id}
                           className="action-link"
-                          href={'/vezquill?tool=history&project=' + encodeURIComponent(p.id)}
+                          href={'/vezquill/workbench?tool=history&project=' + encodeURIComponent(p.id)}
                           onClick={safeClose}
                         >
                           Snapshot history / {p.name}

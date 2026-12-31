@@ -35,6 +35,10 @@ import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
 import {
   AI_PROVIDER_CAPABILITIES,
   DEFAULT_AI_STORED_PREFERENCES,
+  DEFAULT_CLOUD_PROVIDER,
+  DEFAULT_LOCAL_PROVIDER,
+  ANTHROPIC_CURATED_MODELS,
+  OPENROUTER_CURATED_MODELS,
   type AIContextBudgetMode,
   type AIMode,
   type AIParallelResearchMode,
@@ -186,11 +190,16 @@ const TABS: { id: GlobalSettingsTab; label: string; icon: React.ComponentType<{ 
   { id: 'storage', label: 'Backups & Storage', icon: HardDrive },
 ];
 
-const PROVIDER_OPTIONS = [
-  { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · cloud' },
-  { value: 'openai', label: 'OpenAI', detail: 'API key · cloud or compatible endpoint' },
-  { value: 'lmstudio', label: 'LM Studio', detail: 'Models on this computer · no key needed' },
+const LOCAL_PROVIDER_OPTIONS = [
+  { value: 'lmstudio', label: 'LM Studio (recommended)', detail: 'Models on this computer · no key needed' },
   { value: 'ollama', label: 'Ollama', detail: 'Models on this computer · no key needed' },
+];
+
+const CLOUD_PROVIDER_OPTIONS = [
+  { value: 'openrouter', label: 'OpenRouter (recommended)', detail: 'One key · GPT, Claude, Gemini, DeepSeek + web plugin' },
+  { value: 'gemini', label: 'Google Gemini', detail: 'Google AI Studio · native Google Search grounding' },
+  { value: 'openai', label: 'OpenAI', detail: 'API key · native web_search or compatible endpoint' },
+  { value: 'anthropic', label: 'Anthropic Claude', detail: 'API key · native web_search server tool' },
 ];
 
 const TIMEOUT_PRESETS = [
@@ -342,12 +351,12 @@ export function GlobalSettingsModal({
   const [storageMessage, setStorageMessage] = useState('');
 
   // AI settings state
-  const [provider, setProvider] = useState<AIConfig['provider']>('gemini');
+  const [provider, setProvider] = useState<AIConfig['provider']>(DEFAULT_LOCAL_PROVIDER);
   const [apiKey, setApiKey] = useState('');
   const [encryptedKey, setEncryptedKey] = useState('');
   const [masterPass, setMasterPass] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
-  const [modelName, setModelName] = useState('gemini-3.8-flash');
+  const [baseUrl, setBaseUrl] = useState(AI_PROVIDER_CAPABILITIES[DEFAULT_LOCAL_PROVIDER].defaultBaseUrl);
+  const [modelName, setModelName] = useState('');
   const [defaultMode, setDefaultMode] = useState<AIMode>(DEFAULT_AI_STORED_PREFERENCES.defaultMode);
   const [temperature, setTemperature] = useState<number>(DEFAULT_AI_STORED_PREFERENCES.temperature);
   const [followUpSuggestions, setFollowUpSuggestions] = useState<boolean>(
@@ -410,6 +419,8 @@ export function GlobalSettingsModal({
   const [aiSaving, setAiSaving] = useState(false);
   const profilesRef = useRef<Partial<Record<AIConfig['provider'], AIProviderProfile>>>({});
   const savedEndpointsRef = useRef<Partial<Record<AIConfig['provider'], string>>>({});
+  const lastLocalProviderRef = useRef<AIConfig['provider']>(DEFAULT_LOCAL_PROVIDER);
+  const lastCloudProviderRef = useRef<AIConfig['provider']>(DEFAULT_CLOUD_PROVIDER);
 
   // Local model discovery state
   const isLocal = isLocalAIProvider(provider);
@@ -468,6 +479,8 @@ export function GlobalSettingsModal({
         }
         setProvider(prefs.provider);
         const local = isLocalAIProvider(prefs.provider);
+        if (local) lastLocalProviderRef.current = prefs.provider;
+        else lastCloudProviderRef.current = prefs.provider;
         setEncryptedKey(!local && prefs.encryptedKey ? prefs.encryptedKey : '');
         if (!local && sessionApiKey) {
           setApiKey(sessionApiKey);
@@ -632,7 +645,7 @@ export function GlobalSettingsModal({
       setTimeoutSeconds(normalizedTimeout);
       setTimeoutInput(String(normalizedTimeout));
 
-      const effectiveBaseUrl = provider === 'gemini' ? '' : baseUrl.trim();
+      const effectiveBaseUrl = !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : baseUrl.trim();
       const prevSavedEndpoint =
         (savedEndpointsRef.current[provider] || '').trim() || providerCaps.defaultBaseUrl;
       const nextSavedEndpoint = effectiveBaseUrl || providerCaps.defaultBaseUrl;
@@ -811,10 +824,14 @@ export function GlobalSettingsModal({
 
   const handleProviderChange = (value: string) => {
     const next = value as AIConfig['provider'];
+    if (isLocalAIProvider(provider)) lastLocalProviderRef.current = provider;
+    else lastCloudProviderRef.current = provider;
+    if (isLocalAIProvider(next)) lastLocalProviderRef.current = next;
+    else lastCloudProviderRef.current = next;
     profilesRef.current[provider] = {
       apiKey,
       encryptedKey,
-      baseUrl: provider === 'gemini' ? '' : baseUrl,
+      baseUrl: !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : baseUrl,
       modelName,
       timeoutSeconds,
     };
@@ -825,7 +842,7 @@ export function GlobalSettingsModal({
     setAiMessage('');
     setApiKey(nextIsLocal ? '' : profile.apiKey || '');
     setEncryptedKey(nextIsLocal ? '' : profile.encryptedKey || '');
-    setBaseUrl(next === 'gemini' ? '' : profile.baseUrl || '');
+    setBaseUrl(!AI_PROVIDER_CAPABILITIES[next].supportsBaseUrl ? '' : profile.baseUrl || '');
     setModelName(
       next === 'gemini' && profile.modelName === 'gemini-1.5-flash'
         ? defaultModelForProvider(next)
@@ -1193,10 +1210,41 @@ export function GlobalSettingsModal({
                     </div>
                   </div>
 
+                  <div className="gs-zone-grid" role="group" aria-label="AI provider category">
+                    <button
+                      type="button"
+                      className={`gs-zone-card gs-choice-card${isLocal ? ' is-selected' : ''}`}
+                      aria-pressed={isLocal}
+                      onClick={() => {
+                        if (!isLocal) handleProviderChange(lastLocalProviderRef.current || DEFAULT_LOCAL_PROVIDER);
+                      }}
+                    >
+                      <div className="gs-choice-head">
+                        <strong>Local</strong>
+                        <span className="gs-choice-pill">{isLocal ? 'Active' : 'Off'}</span>
+                      </div>
+                      <small>Run LM Studio or Ollama on this computer. Free and private — no API key needed.</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={`gs-zone-card gs-choice-card${!isLocal ? ' is-selected' : ''}`}
+                      aria-pressed={!isLocal}
+                      onClick={() => {
+                        if (isLocal) handleProviderChange(lastCloudProviderRef.current || DEFAULT_CLOUD_PROVIDER);
+                      }}
+                    >
+                      <div className="gs-choice-head">
+                        <strong>Cloud</strong>
+                        <span className="gs-choice-pill">{!isLocal ? 'Active' : 'Off'}</span>
+                      </div>
+                      <small>Connect OpenRouter, Gemini, OpenAI, or Anthropic. Uses each provider&apos;s native web search.</small>
+                    </button>
+                  </div>
+
                   <Dropdown
-                    label="Provider"
+                    label={isLocal ? 'Local server' : 'Cloud provider'}
                     value={provider}
-                    options={PROVIDER_OPTIONS}
+                    options={isLocal ? LOCAL_PROVIDER_OPTIONS : CLOUD_PROVIDER_OPTIONS}
                     onChange={handleProviderChange}
                   />
 
@@ -1204,17 +1252,20 @@ export function GlobalSettingsModal({
                     <span>{providerCaps.costSummary}</span>
                   </div>
 
-                  {providerCaps.supportsApiKey && (
+                  {!isLocal && providerCaps.supportsApiKey && (
                     <label className="gs-field">
                       <span className="gs-field-label">API Key (masked)</span>
                       <input
                         type="password"
                         autoComplete="off"
                         className="input-dark"
-                        placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : 'Enter API Key...'}
+                        placeholder={encryptedKey ? 'Encrypted key saved — enter new key to replace' : `Enter ${provider === 'openrouter' ? 'OpenRouter' : provider === 'anthropic' ? 'Anthropic' : provider === 'openai' ? 'OpenAI' : 'Gemini'} API key...`}
                         value={apiKey}
                         onChange={e => { setApiKey(e.target.value); setAiDirty(true); }}
                       />
+                      <span className="gs-help">
+                        Stored encrypted in this browser only when a master password is set below. Sent directly to the selected provider.
+                      </span>
                     </label>
                   )}
 
@@ -1254,16 +1305,27 @@ export function GlobalSettingsModal({
                       </div>
                     </div>
                   ) : (
-                    <label className="gs-field">
-                      <span className="gs-field-label">Model Name</span>
-                      <input
-                        type="text"
-                        className="input-dark"
-                        placeholder={provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini'}
-                        value={modelName}
-                        onChange={e => { setModelName(e.target.value); setAiDirty(true); }}
-                      />
-                    </label>
+                    <div className="gs-field">
+                      {(provider === 'openrouter' || provider === 'anthropic') && (
+                        <Dropdown
+                          label="Quick-pick model"
+                          value={(provider === 'openrouter' ? OPENROUTER_CURATED_MODELS : ANTHROPIC_CURATED_MODELS).some(m => m.value === modelName) ? modelName : ''}
+                          options={(provider === 'openrouter' ? OPENROUTER_CURATED_MODELS : ANTHROPIC_CURATED_MODELS).map(m => ({ value: m.value, label: m.label, detail: m.value }))}
+                          onChange={val => { setModelName(val); setAiDirty(true); }}
+                          placeholder="Choose a suggested model or type any ID below"
+                        />
+                      )}
+                      <label className="gs-field">
+                        <span className="gs-field-label">Model Name</span>
+                        <input
+                          type="text"
+                          className="input-dark"
+                          placeholder={defaultModelForProvider(provider)}
+                          value={modelName}
+                          onChange={e => { setModelName(e.target.value); setAiDirty(true); }}
+                        />
+                      </label>
+                    </div>
                   )}
 
                   <details className="gs-advanced">
@@ -1464,21 +1526,24 @@ export function GlobalSettingsModal({
                     <div>
                       <h3 id="gs-ai-web-heading" className="gs-section-title">
                         <Globe size={16} aria-hidden="true" />
-                        <span>Web Research</span>
+                        <span>{isLocal ? 'Local Web Research Hub' : 'Native Cloud Web Search'}</span>
                       </h3>
                       <p>
-                        Web research is opt-in and sends search queries externally—even when using local inference
-                        (LM Studio or Ollama via your loopback Crawl4AI bridge). {providerCaps.webSearchSummary}
+                        {isLocal
+                          ? 'Opt-in external research for LM Studio and Ollama. Queries free keyless APIs (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT, Google News RSS, Hacker News, Stack Exchange) simultaneously with Crawl4AI full-page reading. For website-specific data, paste explicit URLs (comma or newline separated, up to 50).'
+                          : `Uses the selected cloud provider's built-in search API — no local Crawl4AI or SearXNG setup needed. ${providerCaps.webSearchSummary}`}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => setCrawlGuideOpen(true)}
-                    >
-                      <BookOpen size={14} aria-hidden="true" />
-                      Crawl4AI setup guide
-                    </button>
+                    {isLocal && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setCrawlGuideOpen(true)}
+                      >
+                        <BookOpen size={14} aria-hidden="true" />
+                        Local Web Hub setup
+                      </button>
+                    )}
                   </div>
 
                   <Checkbox
@@ -1488,11 +1553,44 @@ export function GlobalSettingsModal({
                     Enable Web Research by default for new chats
                   </Checkbox>
 
-                  <details className="gs-advanced">
-                    <summary>Advanced Crawl4AI bridge configuration</summary>
-                    <div className="gs-advanced-body">
-                      <label className="gs-field">
-                        <span className="gs-field-label">Crawler bridge endpoint</span>
+                  {isLocal && (
+                    <details className="gs-advanced">
+                      <summary>Advanced bridge &amp; optional external search providers</summary>
+                      <div className="gs-advanced-body">
+                        <label className="gs-field">
+                          <span className="gs-field-label">Optional external SearXNG URL (session-only)</span>
+                          <input
+                            type="text"
+                            className="input-dark"
+                            placeholder="https://searx.example.org or http://127.0.0.1:8888"
+                            value={getSessionCrawlerConfig().searxngUrl || ''}
+                            onChange={e => setSessionCrawlerConfig({ searxngUrl: e.target.value.trim() })}
+                          />
+                        </label>
+                        <label className="gs-field">
+                          <span className="gs-field-label">Optional Brave Search API key (session-only)</span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            className="input-dark"
+                            placeholder="Your own Brave Search API key"
+                            value={getSessionCrawlerConfig().braveApiKey || ''}
+                            onChange={e => setSessionCrawlerConfig({ braveApiKey: e.target.value.trim() })}
+                          />
+                        </label>
+                        <label className="gs-field">
+                          <span className="gs-field-label">Optional Tavily Search API key (session-only)</span>
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            className="input-dark"
+                            placeholder="Your own Tavily API key"
+                            value={getSessionCrawlerConfig().tavilyApiKey || ''}
+                            onChange={e => setSessionCrawlerConfig({ tavilyApiKey: e.target.value.trim() })}
+                          />
+                        </label>
+                        <label className="gs-field">
+                          <span className="gs-field-label">Local Web Hub bridge endpoint</span>
                         <input
                           type="text"
                           className="input-dark"
@@ -1630,7 +1728,8 @@ export function GlobalSettingsModal({
                         )}
                       </div>
                     </div>
-                  </details>
+                    </details>
+                  )}
                 </section>
 
                 <section className="gs-section" aria-labelledby="gs-ai-perf-heading">
@@ -2075,24 +2174,16 @@ export function GlobalSettingsModal({
       <Crawl4AIGuideModal
         open={crawlGuideOpen}
         onClose={() => setCrawlGuideOpen(false)}
-        onConfigured={({ endpoint, token, mode }) => {
-          if (mode === 'local') setPrivateCrawlInstalled(true);
+        onConfigured={({ endpoint, token }) => {
+          setPrivateCrawlInstalled(true);
           setCrawlerEndpoint(endpoint);
           setCrawlerToken(token);
           setSessionCrawlerConfig({ endpoint, token });
-          updateCrawl4AIStatusOptimistic(
-            mode === 'docker'
-              ? { dockerExists: true, dockerHealthy: true }
-              : { privateInstalled: true, bridgeRunning: true, bridgeHealthy: true }
-          );
+          updateCrawl4AIStatusOptimistic({ privateInstalled: true, bridgeRunning: true, bridgeHealthy: true });
           void refreshCrawl4AIStatus({ force: true });
           savedCrawlerRef.current = { endpoint, token };
           setAiDirty(true);
-          setCrawlerCheckStatus(
-            mode === 'docker'
-              ? 'Official Crawl4AI Docker container is running and connected on 127.0.0.1:11235.'
-              : 'Private local Crawl4AI bridge is running and connected on 127.0.0.1:8769.'
-          );
+          setCrawlerCheckStatus('All-in-one Local Web Research Hub is running on 127.0.0.1:8769.');
         }}
         onDisconnected={({ action }) => {
           if (action === 'uninstall-local') {
@@ -2111,13 +2202,13 @@ export function GlobalSettingsModal({
                 localStorage.setItem('vezquill_ai_config', JSON.stringify(parsed));
               }
             } catch { /* Ignore storage issues. */ }
-            setCrawlerCheckStatus('Private local Crawl4AI runtime removed. Set up a runtime to use Web research.');
+            setCrawlerCheckStatus('Local Web Research Hub removed. Re-install it anytime from Local Web Hub setup.');
             updateCrawl4AIStatusOptimistic({ privateInstalled: false, bridgeRunning: false, bridgeHealthy: false });
             void refreshCrawl4AIStatus({ force: true });
           } else {
             updateCrawl4AIStatusOptimistic({ bridgeRunning: false, bridgeHealthy: false });
             void refreshCrawl4AIStatus({ force: true });
-            setCrawlerCheckStatus('Private local Crawl4AI bridge is stopped. Start it from the setup guide before using Web research.');
+            setCrawlerCheckStatus('Local Web Research Hub bridge is stopped. Start it before crawling explicit webpages.');
           }
         }}
       />

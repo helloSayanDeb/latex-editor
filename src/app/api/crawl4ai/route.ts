@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getCrawl4AIStatus,
-  installDockerDesktopAndStart,
   installLocalCrawl4AI,
-  startDockerCrawl4AI,
   startPrivateBridge,
   stopPrivateBridge,
   uninstallPrivateCrawl4AI,
@@ -97,8 +95,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (!['install-local', 'start-docker', 'install-docker'].includes(action)) {
-    return NextResponse.json({ ok: false, error: 'Unsupported Crawl4AI setup action.' }, { status: 400 });
+  if (action !== 'install-local') {
+    return NextResponse.json({ ok: false, error: 'Unsupported Local Web Hub setup action.' }, { status: 400 });
   }
 
   const release = acquireJob('crawl4ai-setup', 1);
@@ -121,13 +119,7 @@ export async function POST(request: NextRequest) {
         } catch { /* Stream closed by client. */ }
       };
       try {
-        if (action === 'install-local') {
-          await installLocalCrawl4AI(controller.signal, emit);
-        } else if (action === 'start-docker') {
-          await startDockerCrawl4AI(controller.signal, emit, explicitToken);
-        } else {
-          await installDockerDesktopAndStart(controller.signal, emit);
-        }
+        await installLocalCrawl4AI(controller.signal, emit);
       } catch (err) {
         if (!controller.signal.aborted) {
           emit({
