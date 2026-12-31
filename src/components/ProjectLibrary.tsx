@@ -937,7 +937,14 @@ export function ProjectLibrary({
               title={navDrawerOpen ? 'Close library sidebar' : 'Open library sidebar'}
               onClick={() => setNavDrawerOpen(v => !v)}
             />
-            <button type="button" className="traffic-max" aria-label="Maximize documents" title="Maximize documents" onClick={() => setMax(!max)} />
+            <button
+              type="button"
+              className="traffic-max"
+              aria-label={max ? 'Minimize' : 'Maximize'}
+              title={max ? 'Minimize' : 'Maximize'}
+              aria-pressed={max}
+              onClick={() => setMax(!max)}
+            />
           </div>
           <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
           <button className="doc-hist-btn" aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>

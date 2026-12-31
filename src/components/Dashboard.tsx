@@ -20,7 +20,6 @@ import {
   SlidersHorizontal,
   Star,
   Upload,
-  X,
 } from 'lucide-react';
 import { ACCENT_PALETTES, RestoreAccent, applyAccent } from './AccentPicker';
 import { useAppDialog } from './AppDialog';
@@ -1006,16 +1005,16 @@ export default function Dashboard() {
             {popover === 'engines' && (
               <div className="popover" role="dialog" aria-label="TeX engines">
                 <div className="pop-head">
-                  <strong>TeX Engines</strong>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 28, height: 28 }}
-                    aria-label="Close engines popover"
-                    onClick={() => setPopover(null)}
-                  >
-                    <X size={15} />
-                  </button>
+                  <div className="vq-modal-head-leading">
+                    <button
+                      type="button"
+                      className="vq-win-dot is-close"
+                      aria-label="Close engines popover"
+                      title="Close"
+                      onClick={() => setPopover(null)}
+                     />
+                    <strong>TeX Engines</strong>
+                  </div>
                 </div>
                 {ENGINE_KEYS.map(key => {
                   const ready = Boolean(system?.engines?.[key]);
@@ -1053,16 +1052,16 @@ export default function Dashboard() {
             {popover === 'palette' && (
               <div className="popover" role="dialog" aria-label="Accent palettes">
                 <div className="pop-head">
-                  <strong>Accent · {activePalette.name}</strong>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 28, height: 28 }}
-                    aria-label="Close palette popover"
-                    onClick={() => setPopover(null)}
-                  >
-                    <X size={15} />
-                  </button>
+                  <div className="vq-modal-head-leading">
+                    <button
+                      type="button"
+                      className="vq-win-dot is-close"
+                      aria-label="Close palette popover"
+                      title="Close"
+                      onClick={() => setPopover(null)}
+                     />
+                    <strong>Accent · {activePalette.name}</strong>
+                  </div>
                 </div>
                 <div className="palette-pop-grid">
                   {ACCENT_PALETTES.map(p => (
@@ -1094,16 +1093,16 @@ export default function Dashboard() {
             {popover === 'tools' && (
               <div className="popover" role="dialog" aria-label="Tools and maintenance">
                 <div className="pop-head">
-                  <strong>Tools &amp; Maintenance</strong>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 28, height: 28 }}
-                    aria-label="Close tools popover"
-                    onClick={() => setPopover(null)}
-                  >
-                    <X size={15} />
-                  </button>
+                  <div className="vq-modal-head-leading">
+                    <button
+                      type="button"
+                      className="vq-win-dot is-close"
+                      aria-label="Close tools popover"
+                      title="Close"
+                      onClick={() => setPopover(null)}
+                     />
+                    <strong>Tools &amp; Maintenance</strong>
+                  </div>
                 </div>
 
                 <div style={{ paddingBottom: 14 }}>

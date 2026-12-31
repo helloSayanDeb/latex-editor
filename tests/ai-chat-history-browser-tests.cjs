@@ -97,7 +97,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     await page.getByRole('option', { name: /History Test Model/ }).click();
     await drawer.getByRole('button', { name: 'Save Provider Configuration' }).click();
 
-    // Verify top-bar has single clean row: + New chat, Assistant menu, Close Drawer (no cluttered inline icons).
+    // Verify top-bar has single clean row: Close pill on left, right controls have Settings, + New chat, Assistant menu.
     assert.equal(await drawer.getByRole('button', { name: 'Clear conversation' }).count(), 0, 'Redundant top-bar Clear conversation Trash2 button must be removed');
     const webToggle = drawer.locator('.assist-web-toggle');
     await webToggle.waitFor();
@@ -113,7 +113,7 @@ assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'VEZQUILL_TEST_URL must be loop
     const headerOrder = await drawer.locator('.assist-header-controls button').evaluateAll(btns =>
       btns.map(b => b.getAttribute('aria-label') || b.textContent?.trim() || '')
     );
-    assert.deepEqual(headerOrder, ['New chat', 'Assistant menu', 'Close Drawer'], `Expected clean 1-line header buttons, got: ${JSON.stringify(headerOrder)}`);
+    assert.deepEqual(headerOrder, ['Assistant settings', 'New chat', 'Assistant menu'], `Expected clean 1-line header buttons, got: ${JSON.stringify(headerOrder)}`);
 
     const composer = drawer.getByRole('textbox', { name: 'Message Vezquill Assist' });
     await composer.waitFor();

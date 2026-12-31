@@ -127,15 +127,15 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
         style={{ maxHeight: '85vh' }}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <div className="vq-modal-icon-badge">
-              <Sigma size={16} />
+          <div className="vq-modal-head-leading">
+            <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close symbol palette" title="Close" />
+            <div className="flex items-center gap-2.5">
+              <div className="vq-modal-icon-badge">
+                <Sigma size={16} />
+              </div>
+              <h2 className="text-sm font-bold text-white">LaTeX Symbol Palette</h2>
             </div>
-            <h2 className="text-sm font-bold text-white">LaTeX Symbol Palette</h2>
           </div>
-          <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close symbol palette" title="Close">
-            <span aria-hidden="true">×</span>
-          </button>
         </div>
 
         {/* Search */}

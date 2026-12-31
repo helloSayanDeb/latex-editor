@@ -1,5 +1,5 @@
 import {Dropdown} from '../Dropdown';
-import {Keyboard, Replace, X} from 'lucide-react';
+import {Keyboard, Replace} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceCommand} from '../modals/WorkspaceNavigator';
 import {useNativeDialogBackdropDismiss} from '../modals/usePanelFocus';
@@ -35,7 +35,7 @@ export function WorkbenchTools({files,commands,mode,close,apply}:Props){
   },[commands,bindings]);
   const {hits,truncated}=mode==='replace'?searchProject(files,query,{matchCase:true}):{hits:[],truncated:false};
   return <dialog className="work-tools" ref={dlg} onCancel={close} {...backdropDismiss}>
-    <div className="vq-work-tools-head"><div><div className="vq-modal-icon-badge">{mode==='keys'?<Keyboard size={16}/>:<Replace size={16}/>}</div><h2>{mode==='keys'?'Additional shortcuts':'Replace across project'}</h2></div><button type="button" className="btn-icon" aria-label="Close" onClick={close}><X size={17}/></button></div>
+    <div className="vq-work-tools-head"><div className="vq-modal-head-leading"><button type="button" className="vq-win-dot is-close" aria-label="Close" title="Close" onClick={close} /><div className="vq-modal-icon-badge">{mode==='keys'?<Keyboard size={16}/>:<Replace size={16}/>}</div><h2>{mode==='keys'?'Additional shortcuts':'Replace across project'}</h2></div></div>
     {mode==='keys'?<>
       <p>Use Alt + Shift and the selected key. Existing shortcuts stay available.</p>
       {commands.map(c=><Dropdown key={c.id} label={c.label} value={bindings[c.id]||''} onChange={value=>{

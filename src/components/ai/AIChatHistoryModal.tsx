@@ -470,7 +470,7 @@ export function AIChatHistoryModal({
         {dialog}
 
         <header className="chat-history-header">
-          <div className="crawl-guide-header-leading">
+          <div className="vq-modal-head-leading">
             <ModalWindowControls
               onClose={onClose}
               closeLabel="Close chat history"

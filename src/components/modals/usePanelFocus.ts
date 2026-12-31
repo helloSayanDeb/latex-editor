@@ -15,7 +15,7 @@ export function usePanelFocus<T extends HTMLElement=HTMLElement>(open:boolean,cl
     });
     function key(event:KeyboardEvent){
       if(document.querySelector('dialog[open]'))return;
-      if(document.querySelector('.crawl-guide-modal')&&!panel.current?.classList.contains('crawl-guide-modal'))return;
+      if(document.querySelector('.local-web-hub-dialog[open]')&&!panel.current?.classList.contains('local-web-hub-dialog'))return;
       if(panel.current?.querySelector('.custom-select-menu'))return;
       if(event.key==='Escape'){
         if(state.current.locked)return;

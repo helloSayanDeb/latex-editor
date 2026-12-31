@@ -237,7 +237,7 @@ export function WorkspaceNavigator({
       else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); }
     }
   }}>
-    <header><nav aria-label="Navigator mode">{navTabs.map(tab => <button key={tab.value} aria-pressed={view === tab.value} onClick={() => { setView(tab.value); setQuery(''); setActive(0); input.current?.focus(); }}>{tab.icon}{tab.label}</button>)}</nav><button type="button" className="vq-win-dot is-close" aria-label="Close navigator" title="Close" onClick={onClose}><span aria-hidden="true">×</span></button></header>
+    <header><div className="vq-modal-head-leading"><button type="button" className="vq-win-dot is-close" aria-label="Close navigator" title="Close" onClick={onClose} /><nav aria-label="Navigator mode">{navTabs.map(tab => <button key={tab.value} aria-pressed={view === tab.value} onClick={() => { setView(tab.value); setQuery(''); setActive(0); input.current?.focus(); }}>{tab.icon}{tab.label}</button>)}</nav></div></header>
     <input id="workspace-navigator-input" name="navigatorQuery" ref={input} role="combobox" aria-label={inputLabel} aria-expanded="true" aria-controls="navigator-results" aria-activedescendant={results.length ? `navigator-result-${selected}` : undefined} value={query} onChange={event => { setQuery(event.target.value); setActive(0); }} placeholder={inputPlaceholder} />
     {view === 'search' && <div className="navigator-search-options"><Checkbox checked={matchCase} onChange={value => { setMatchCase(value); setActive(0); }}>Match case</Checkbox><small>Text files only · literal search · up to 300 results</small></div>}
     <div id="navigator-results" role="listbox" aria-label="Results" ref={list} className="navigator-results">

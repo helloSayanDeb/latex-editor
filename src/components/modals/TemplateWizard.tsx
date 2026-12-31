@@ -159,20 +159,20 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
         {dialog}
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="vq-modal-icon-badge">
-              <Sparkles size={16} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white">Document Template Wizard</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
-              </p>
+          <div className="vq-modal-head-leading">
+            <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" />
+            <div className="flex items-center gap-3">
+              <div className="vq-modal-icon-badge">
+                <Sparkles size={16} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white">Document Template Wizard</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Step {step} of 3: {step === 1 ? 'Select Blueprint' : step === 2 ? 'Configure Details' : 'Review & Create'}
+                </p>
+              </div>
             </div>
           </div>
-          <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close">
-            <span aria-hidden="true">×</span>
-          </button>
         </div>
 
         {/* Content Body */}

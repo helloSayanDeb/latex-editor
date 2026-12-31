@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import { FileCode2, RefreshCw, X } from 'lucide-react';
+import { FileCode2, RefreshCw } from 'lucide-react';
 import { buildSampleCoverDataUrl } from '@/lib/sample-cover';
 const Viewer=dynamic(()=>import('./preview/PDFViewer').then(m=>m.PDFViewer),{ssr:false});
 export function QuickLook({id,name,close,open}:{id:string,name:string,close:()=>void,open?:()=>void}){
@@ -24,10 +24,12 @@ export function QuickLook({id,name,close,open}:{id:string,name:string,close:()=>
  },[id,retry]);
  return <dialog ref={ref} className="vq-look" aria-label="Quick Look" onCancel={close} onKeyDown={e=>{e.stopPropagation();if(e.key===' '&&e.target===ref.current)close()}}>
  <header className="vq-look-head">
-   <strong title={name}>{name}{legacy?' (older preview)':''}</strong>
+   <div className="vq-modal-head-leading" style={{flex:'1 1 auto',minWidth:0}}>
+     <button type="button" className="vq-win-dot is-close" aria-label="Close Quick Look" title="Close Quick Look" onClick={close} />
+     <strong title={name}>{name}{legacy?' (older preview)':''}</strong>
+   </div>
    <div className="vq-look-actions">
      {open&&<button type="button" className="doc-btn doc-btn-primary vq-look-open" onClick={open}>Open editor</button>}
-     <button type="button" className="doc-icon-btn vq-look-close" aria-label="Close Quick Look" title="Close Quick Look" onClick={close}><X size={18}/></button>
    </div>
  </header>
  {pdf?<Viewer pdfBlob={pdf} isCompiling={false}/>:(

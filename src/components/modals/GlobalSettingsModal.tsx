@@ -1110,7 +1110,7 @@ export function GlobalSettingsModal({
         className={`global-settings-modal${engineCheckOnly ? ' global-settings-modal--engine-only' : ''}${expanded && !engineCheckOnly ? ' is-modal-expanded' : ''}`}
       >
         <header className="global-settings-header">
-          <div className="crawl-guide-header-leading">
+          <div className="vq-modal-head-leading">
             <ModalWindowControls
               onClose={() => void attemptClose()}
               closeLabel={engineCheckOnly ? 'Close engine check' : 'Close settings'}

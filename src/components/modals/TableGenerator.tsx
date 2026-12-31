@@ -141,18 +141,18 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
       >
         {dialog}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <div className="vq-modal-icon-badge">
-              <Table size={16} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white">Visual Table Generator</h2>
-              <p className="text-xs text-slate-400">Design academic booktabs & standard tables</p>
+          <div className="vq-modal-head-leading">
+            <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close table generator" title="Close" />
+            <div className="flex items-center gap-2.5">
+              <div className="vq-modal-icon-badge">
+                <Table size={16} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white">Visual Table Generator</h2>
+                <p className="text-xs text-slate-400">Design academic booktabs & standard tables</p>
+              </div>
             </div>
           </div>
-          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close table generator" title="Close">
-            <span aria-hidden="true">×</span>
-          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4 text-xs">

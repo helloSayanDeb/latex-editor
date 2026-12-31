@@ -2,7 +2,7 @@
 
 import { SnapshotComparison } from './SnapshotComparison';
 import React, { useState, useEffect } from 'react';
-import { History, X, Plus, RotateCcw, Trash2, Clock, HardDrive } from 'lucide-react';
+import { History, Plus, RotateCcw, Trash2, Clock, HardDrive } from 'lucide-react';
 import type { SnapshotItem } from '@/lib/project-store';
 import { useAppDialog } from '../AppDialog';
 import { useBackdropDismiss } from '../modals/usePanelFocus';
@@ -133,24 +133,23 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
       {restoreError && <p role="alert" className="workspace-error">{restoreError}</p>}
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-        <div className="flex items-center gap-2.5">
-          <div className="vq-modal-icon-badge">
-            <History size={16} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-white">Project Snapshots</h2>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 font-mono">
-              <HardDrive size={11} />
-              <span>
-                {autoCount}/50 auto + {manualCount} manual ({formatSize(totalSize)})
-              </span>
+        <div className="vq-modal-head-leading">
+          <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close snapshots" title="Close snapshots" autoFocus />
+          <div className="flex items-center gap-2.5">
+            <div className="vq-modal-icon-badge">
+              <History size={16} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-white">Project Snapshots</h2>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 font-mono">
+                <HardDrive size={11} />
+                <span>
+                  {autoCount}/50 auto + {manualCount} manual ({formatSize(totalSize)})
+                </span>
+              </div>
             </div>
           </div>
         </div>
-
-        <button type="button" onClick={onClose} className="btn-icon" aria-label="Close snapshots" autoFocus>
-          <X size={18} />
-        </button>
       </div>
 
       {comparing ? <SnapshotComparison snapshot={comparing} current={currentFiles} activeFile={activeFile} onBack={() => setComparing(null)} onRestore={async (files,active,expected) => { await onRestoreSnapshot(files,active,expected); await fetchSnapshots(); }}/> : <>

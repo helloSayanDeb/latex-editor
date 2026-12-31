@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { AlertCircle, AlertTriangle, X, FileText, Sparkles } from 'lucide-react';
+import { AlertCircle, AlertTriangle, FileText, Sparkles } from 'lucide-react';
 import type { CompileDiagnostic } from '@/lib/compile-diagnostics';
 import './editor/EditorQoL.css';
 
@@ -26,7 +26,7 @@ export function ProblemsPanel({
   const activeFilter=choice.value;
   const visible = activeFilter === 'all' ? items : items.filter(item => item.severity === activeFilter);
   return <section className="problems-panel" aria-label="Problems">
-    <header><strong>Problems <span>{items.length}</span></strong><div className="problems-filters" role="group" aria-label="Problem filters">{(['all', 'error', 'warning'] as const).map(value => <button type="button" key={value} aria-pressed={activeFilter === value} onClick={() => setChoice({initial:selectedFilter,value})}>{value === 'all' ? 'All' : value === 'error' ? 'Errors' : 'Warnings'}</button>)}</div><button type="button" onClick={onLog} className="btn-secondary problems-details-btn" aria-label="Compile details" title="Compile details"><FileText size={13} className="problems-details-icon" aria-hidden="true" /><span className="problems-details-label">Compile details</span></button><button type="button" onClick={onClose} className="btn-icon" aria-label="Close Problems"><X size={15} /></button></header>
+    <header><div className="vq-modal-head-leading"><button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close Problems" title="Close Problems" /><strong>Problems <span>{items.length}</span></strong></div><div className="problems-filters" role="group" aria-label="Problem filters">{(['all', 'error', 'warning'] as const).map(value => <button type="button" key={value} aria-pressed={activeFilter === value} onClick={() => setChoice({initial:selectedFilter,value})}>{value === 'all' ? 'All' : value === 'error' ? 'Errors' : 'Warnings'}</button>)}</div><button type="button" onClick={onLog} className="btn-secondary problems-details-btn" aria-label="Compile details" title="Compile details"><FileText size={13} className="problems-details-icon" aria-hidden="true" /><span className="problems-details-label">Compile details</span></button></header>
     {stale && <p className="problems-note">Source changed since compilation. Compiler locations may have moved; recompile for current results.</p>}
     <div className="problems-list">{!visible.length ? <p>No {activeFilter === 'all' ? 'problems to display. Compile your document to check it.' : `${activeFilter}s to display.`}</p> : visible.map((item, index) => {
       const located = Boolean(item.file && item.line);

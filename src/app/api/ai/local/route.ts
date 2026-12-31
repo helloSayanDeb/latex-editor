@@ -153,7 +153,10 @@ export async function POST(request: NextRequest) {
         signal: request.signal,
         modelCaller: config.model && !urls.length
           ? async (sys, usr, sig) =>
-              directProviderCall({ ...config, timeoutSeconds: 5 }, sys, usr, sig)
+              directProviderCall({ ...config, timeoutSeconds: 5 }, sys, usr, sig, {
+                maxTokens: 140,
+                disableThinking: true,
+              })
           : undefined,
       });
 

@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -17,7 +16,7 @@ import {
 import { useAppDialog } from '@/components/AppDialog';
 import type { Crawl4AIProgressEvent, Crawl4AIStatus } from '@/lib/crawl4ai-manager';
 import { ingestCrawl4AIStatus, refreshCrawl4AIStatus, updateCrawl4AIStatusOptimistic } from '@/lib/live-status';
-import { useBackdropDismiss, usePanelFocus } from './usePanelFocus';
+import { useNativeDialogBackdropDismiss } from './usePanelFocus';
 import { ModalWindowControls } from './ModalWindowControls';
 
 export type HostOS = 'win32' | 'darwin' | 'linux';
@@ -67,7 +66,7 @@ function LocalWebHubContent({
   onConfigured,
   onDisconnected,
 }: Omit<Crawl4AIGuideModalProps, 'open'>) {
-  const { ask } = useAppDialog();
+  const { ask, dialog } = useAppDialog();
   const [status, setStatus] = useState<Crawl4AIStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -86,11 +85,19 @@ function LocalWebHubContent({
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const panelRef = usePanelFocus<HTMLElement>(true, () => {
-    if (!busy) onClose();
-  }, busy);
-  const backdropDismiss = useBackdropDismiss(() => {
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (el && !el.open) {
+      el.showModal();
+    }
+    return () => {
+      if (el?.open) el.close();
+    };
+  }, []);
+
+  const backdropDismiss = useNativeDialogBackdropDismiss(() => {
     if (!busy) onClose();
   }, busy);
 
@@ -270,191 +277,191 @@ function LocalWebHubContent({
   const running = Boolean(status?.bridge?.running || status?.bridge?.healthy);
   const activeStep = progress?.stepIndex ?? -1;
 
-  return createPortal(
-    <div
-      className="modal-backdrop crawl-guide-backdrop"
-      role="presentation"
-      onPointerDown={backdropDismiss.onPointerDown}
-      onClick={backdropDismiss.onClick}
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="local-web-hub-title"
+      className={`local-web-hub-dialog${expanded ? ' is-hub-expanded' : ''}`}
+      onCancel={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onClose();
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') event.stopPropagation();
+      }}
+      {...backdropDismiss}
     >
-      <section
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="local-web-hub-title"
-        className={`modal-panel crawl-guide-modal${expanded ? ' is-modal-expanded' : ''}`}
-      >
-        <header className="modal-head crawl-guide-header">
-          <div className="crawl-guide-header-leading">
-            <ModalWindowControls
-              onClose={() => { if (!busy) onClose(); }}
-              closeLabel="Close Local Web Research Hub"
-              expandable
-              expanded={expanded}
-              onToggleExpand={() => setExpanded(v => !v)}
-              disabled={busy}
-            />
-            <div className="crawl-guide-title">
-              <Globe size={18} aria-hidden="true" />
-              <div>
-                <h2 id="local-web-hub-title">Local Web Research Hub</h2>
-                <p>One-click web research for local models (LM Studio &amp; Ollama) — no Docker or manual commands.</p>
-              </div>
+      {dialog}
+      <header className="local-web-hub-header">
+        <div className="local-web-hub-head-leading">
+          <ModalWindowControls
+            onClose={() => { if (!busy) onClose(); }}
+            closeLabel="Close Local Web Research Hub"
+            expandable
+            expanded={expanded}
+            onToggleExpand={() => setExpanded(v => !v)}
+            disabled={busy}
+          />
+          <div className="local-web-hub-title">
+            <Globe size={18} aria-hidden="true" />
+            <div>
+              <h2 id="local-web-hub-title">Local Web Research Hub</h2>
+              <p>One-click web research for local models (LM Studio &amp; Ollama) — no Docker or manual commands.</p>
             </div>
-          </div>
-        </header>
-
-        <div className="crawl-guide-body">
-          <div className="crawl-guide-card">
-            <div className="crawl-guide-status-row">
-              <div>
-                <strong>
-                  {loadingStatus
-                    ? 'Checking Local Web Hub…'
-                    : running
-                    ? 'Bridge ready (127.0.0.1:8769)'
-                    : installed
-                    ? 'Installed (bridge stopped)'
-                    : 'Not installed yet'}
-                </strong>
-                <p>
-                  {running
-                    ? 'Free keyless APIs run automatically alongside Crawl4AI full-page reading.'
-                    : 'Free keyless APIs work right away; install the Hub to read full websites, PDFs, and explicit links cleanly.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={busy || loadingStatus}
-                onClick={() => void fetchStatus()}
-              >
-                <RefreshCw size={13} className={loadingStatus ? 'animate-spin' : ''} aria-hidden="true" />
-                Refresh
-              </button>
-            </div>
-
-            <div className="crawl-guide-sources" aria-label="Built-in free keyless sources">
-              {BUILTIN_SOURCES.map(src => (
-                <span key={src} className="crawl-guide-source-pill">{src}</span>
-              ))}
-            </div>
-
-            <div className="crawl-guide-tip" role="note">
-              <CheckCircle2 size={14} aria-hidden="true" />
-              <span>
-                <strong>Tip for website-specific data:</strong> Paste explicit public HTTPS links inside Assist or
-                Paper Review — separate multiple links with <strong>commas or new lines</strong> (up to <strong>50</strong> links).
-              </span>
-            </div>
-
-            {status?.platform === 'linux' && status.linux?.systemChromiumPath && (
-              <div className="crawl-guide-tip" role="status">
-                <CheckCircle2 size={14} aria-hidden="true" />
-                <span>Using system-wide Linux Chromium at <code>{status.linux.systemChromiumPath}</code>.</span>
-              </div>
-            )}
-
-            {(linuxDepsCmd || status?.linux?.missingLibs) && (
-              <div className="crawl-guide-warning" role="alert">
-                <AlertTriangle size={15} aria-hidden="true" />
-                <div className="crawl-guide-warning-body">
-                  <strong>Linux Chromium libraries required</strong>
-                  <p>
-                    Install Chromium&apos;s OS shared libraries (like <code>libnss3</code> and <code>libgbm1</code>), then
-                    click <strong>Start Hub</strong>.
-                  </p>
-                  {linuxDepsCmd && (
-                    <div className="crawl-guide-block">
-                      <div className="crawl-guide-block-head">
-                        <span><Terminal size={12} aria-hidden="true" /> Run once in terminal</span>
-                        <button type="button" className="btn-secondary crawl-guide-copy" onClick={() => void handleCopy(linuxDepsCmd)}>
-                          {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
-                          {copiedCmd ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                      <pre><code>{linuxDepsCmd}</code></pre>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {errorMsg && (
-              <div className="crawl-guide-error" role="alert">
-                <AlertTriangle size={14} aria-hidden="true" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            {progress && (
-              <div className="crawl-guide-progress">
-                <div className="crawl-guide-stages">
-                  {HUB_STAGES.map((label, idx) => (
-                    <span
-                      key={label}
-                      className={`crawl-guide-stage${idx < activeStep ? ' is-done' : idx === activeStep ? ' is-active' : ''}`}
-                    >
-                      {label}
-                    </span>
-                  ))}
-                </div>
-                <div className="crawl-guide-bar" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-                  <span style={{ width: `${Math.min(100, Math.max(2, progress.percent))}%` }} />
-                </div>
-                <div className="crawl-guide-progress-meta">
-                  <span>{progress.message}</span>
-                  <span>
-                    {progress.totalBytes
-                      ? `${formatMB(progress.downloadedBytes)} / ${formatMB(progress.totalBytes)}`
-                      : `${progress.percent}%`}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="crawl-guide-actions">
-              {!installed && (
-                <button type="button" className="btn-primary" disabled={busy} onClick={() => void runInstall()}>
-                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                  {busy ? 'Installing Hub…' : 'Install & Start Local Hub'}
-                </button>
-              )}
-              {installed && !running && (
-                <button type="button" className="btn-primary" disabled={busy} onClick={() => void runBridgeAction('start-bridge')}>
-                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                  Start Hub
-                </button>
-              )}
-              {running && (
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => void runBridgeAction('stop-bridge')}>
-                  <Square size={13} />
-                  Stop Hub
-                </button>
-              )}
-              {installed && (
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => void runBridgeAction('uninstall-local')}>
-                  <Trash2 size={13} />
-                  Remove
-                </button>
-              )}
-              {busy && (
-                <button type="button" className="btn-secondary" onClick={() => abortRef.current?.abort()}>
-                  Cancel
-                </button>
-              )}
-            </div>
-
-            {logs.length > 0 && (
-              <details className="crawl-guide-logs">
-                <summary>Setup log ({logs.length} lines)</summary>
-                <pre>{logs.join('\n')}</pre>
-              </details>
-            )}
           </div>
         </div>
-      </section>
-    </div>,
-    document.body
+      </header>
+
+      <div className="local-web-hub-body">
+        <div className="local-web-hub-card">
+          <div className="local-web-hub-status-row">
+            <div>
+              <strong>
+                {loadingStatus
+                  ? 'Checking Local Web Hub…'
+                  : running
+                  ? 'Bridge ready (127.0.0.1:8769)'
+                  : installed
+                  ? 'Installed (bridge stopped)'
+                  : 'Not installed yet'}
+              </strong>
+              <p>
+                {running
+                  ? 'Free keyless APIs run automatically alongside Crawl4AI full-page reading.'
+                  : 'Free keyless APIs work right away; install the Hub to read full websites, PDFs, and explicit links cleanly.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy || loadingStatus}
+              onClick={() => void fetchStatus()}
+            >
+              <RefreshCw size={13} className={loadingStatus ? 'animate-spin' : ''} aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
+
+          <div className="local-web-hub-sources" aria-label="Built-in free keyless sources">
+            {BUILTIN_SOURCES.map(src => (
+              <span key={src} className="local-web-hub-source-pill">{src}</span>
+            ))}
+          </div>
+
+          <div className="local-web-hub-tip" role="note">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            <span>
+              <strong>Tip for website-specific data:</strong> Paste explicit public HTTPS links inside Assist or
+              Paper Review — separate multiple links with <strong>commas or new lines</strong> (up to <strong>50</strong> links).
+            </span>
+          </div>
+
+          {status?.platform === 'linux' && status.linux?.systemChromiumPath && (
+            <div className="local-web-hub-tip" role="status">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>Using system-wide Linux Chromium at <code>{status.linux.systemChromiumPath}</code>.</span>
+            </div>
+          )}
+
+          {(linuxDepsCmd || status?.linux?.missingLibs) && (
+            <div className="local-web-hub-warning" role="alert">
+              <AlertTriangle size={15} aria-hidden="true" />
+              <div className="local-web-hub-warning-body">
+                <strong>Linux Chromium libraries required</strong>
+                <p>
+                  Install Chromium&apos;s OS shared libraries (like <code>libnss3</code> and <code>libgbm1</code>), then
+                  click <strong>Start Hub</strong>.
+                </p>
+                {linuxDepsCmd && (
+                  <div className="local-web-hub-block">
+                    <div className="local-web-hub-block-head">
+                      <span><Terminal size={12} aria-hidden="true" /> Run once in terminal</span>
+                      <button type="button" className="btn-secondary local-web-hub-copy" onClick={() => void handleCopy(linuxDepsCmd)}>
+                        {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedCmd ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                    <pre><code>{linuxDepsCmd}</code></pre>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="local-web-hub-error" role="alert">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {progress && (
+            <div className="local-web-hub-progress">
+              <div className="local-web-hub-stages">
+                {HUB_STAGES.map((label, idx) => (
+                  <span
+                    key={label}
+                    className={`local-web-hub-stage${idx < activeStep ? ' is-done' : idx === activeStep ? ' is-active' : ''}`}
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <div className="local-web-hub-bar" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${Math.min(100, Math.max(2, progress.percent))}%` }} />
+              </div>
+              <div className="local-web-hub-progress-meta">
+                <span>{progress.message}</span>
+                <span>
+                  {progress.totalBytes
+                    ? `${formatMB(progress.downloadedBytes)} / ${formatMB(progress.totalBytes)}`
+                    : `${progress.percent}%`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="local-web-hub-actions">
+            {!installed && (
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => void runInstall()}>
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                {busy ? 'Installing Hub…' : 'Install & Start Local Hub'}
+              </button>
+            )}
+            {installed && !running && (
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => void runBridgeAction('start-bridge')}>
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                Start Hub
+              </button>
+            )}
+            {running && (
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => void runBridgeAction('stop-bridge')}>
+                <Square size={13} />
+                Stop Hub
+              </button>
+            )}
+            {installed && (
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => void runBridgeAction('uninstall-local')}>
+                <Trash2 size={13} />
+                Remove
+              </button>
+            )}
+            {busy && (
+              <button type="button" className="btn-secondary" onClick={() => abortRef.current?.abort()}>
+                Cancel
+              </button>
+            )}
+          </div>
+
+          {logs.length > 0 && (
+            <details className="local-web-hub-logs">
+              <summary>Setup log ({logs.length} lines)</summary>
+              <pre>{logs.join('\n')}</pre>
+            </details>
+          )}
+        </div>
+      </div>
+    </dialog>
   );
 }

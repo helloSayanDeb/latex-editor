@@ -482,7 +482,8 @@ export async function directProviderCall(
   config: AIConfig,
   systemPrompt: string,
   userPrompt: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { maxTokens?: number; disableThinking?: boolean }
 ): Promise<string> {
   const combined: AIChatTurn[] = [{ role: 'user', content: systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt }];
   if (config.provider === 'gemini') return sendGemini(config, combined, signal);
@@ -532,8 +533,30 @@ export async function directProviderCall(
           { role: 'user', content: userPrompt },
         ],
         stream: false,
+        ...(options?.disableThinking ? { think: false } : {}),
+        ...(options?.maxTokens ? { options: { num_predict: options.maxTokens } } : {}),
       }),
     });
+    if (!res.ok && (options?.disableThinking || options?.maxTokens) && res.status === 400) {
+      const retry = await serverFetch(`${baseUrl}/api/chat`, {
+        signal,
+        redirect: 'error',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [
+            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            { role: 'user', content: userPrompt },
+          ],
+          stream: false,
+        }),
+      });
+      if (!retry.ok) throw new Error(`Ollama connection error (${retry.status}): ${await retry.text()}`);
+      const retryData = await retry.json();
+      if (!retryData?.message?.content) throw new Error(retryData?.error || 'Ollama returned no response text.');
+      return retryData.message.content;
+    }
     if (!res.ok) throw new Error(`Ollama connection error (${res.status}): ${await res.text()}`);
     const data = await res.json();
     if (!data?.message?.content) throw new Error(data?.error || 'Ollama returned no response text.');
@@ -543,20 +566,33 @@ export async function directProviderCall(
     const baseUrl = localAIBase('lmstudio', config.baseUrl);
     const model = config.model?.trim();
     if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
-    const res = await serverFetch(`${baseUrl}/chat/completions`, {
+    const payload: Record<string, unknown> = {
+      model,
+      messages: [
+        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: options?.disableThinking ? 0 : (config.temperature ?? 0.3),
+      ...(options?.maxTokens ? { max_tokens: options.maxTokens } : {}),
+      ...(options?.disableThinking ? { reasoning_effort: 'none' } : {}),
+    };
+    let res = await serverFetch(`${baseUrl}/chat/completions`, {
       signal,
       redirect: 'error',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        messages: [
-          ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: config.temperature ?? 0.3,
-      }),
+      body: JSON.stringify(payload),
     });
+    if (!res.ok && options?.disableThinking && res.status === 400) {
+      delete payload.reasoning_effort;
+      res = await serverFetch(`${baseUrl}/chat/completions`, {
+        signal,
+        redirect: 'error',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    }
     if (!res.ok) throw new Error(`LM Studio error (${res.status}): ${await res.text()}`);
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content;

@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   Focus,
   ChevronUp,
-  X,
 } from 'lucide-react';
 import { useOutsideDismiss } from './Dropdown';
 import { countLatex } from '@/lib/latex-text';
@@ -240,15 +239,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {detailsOpen && (
             <div className="status-details-popover" role="dialog" aria-label="Workspace status details">
               <div className="status-details-head">
-                <strong>Workspace status</strong>
-                <button
-                  type="button"
-                  className="btn-icon"
-                  aria-label="Close status details"
-                  onClick={() => setDetailsOpen(false)}
-                >
-                  <X size={13} />
-                </button>
+                <div className="vq-modal-head-leading">
+                  <button
+                    type="button"
+                    className="vq-win-dot is-close"
+                    aria-label="Close status details"
+                    title="Close"
+                    onClick={() => setDetailsOpen(false)}
+                   />
+                  <strong>Workspace status</strong>
+                </div>
               </div>
               <dl className="status-details-grid">
                 <dt>File</dt>

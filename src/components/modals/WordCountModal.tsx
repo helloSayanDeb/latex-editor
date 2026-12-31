@@ -67,21 +67,21 @@ export const WordCountModal: React.FC<WordCountModalProps> = ({
         className="vq-modal-sheet flex flex-col w-full max-w-md overflow-hidden"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <div className="vq-modal-icon-badge">
-              <BarChart3 size={16} />
+          <div className="vq-modal-head-leading">
+            <button
+              type="button"
+              onClick={onClose}
+              className="vq-win-dot is-close"
+              aria-label="Close document statistics"
+              title="Close"
+             />
+            <div className="flex items-center gap-2.5">
+              <div className="vq-modal-icon-badge">
+                <BarChart3 size={16} />
+              </div>
+              <h2 className="text-sm font-bold text-white">Academic Document Statistics</h2>
             </div>
-            <h2 className="text-sm font-bold text-white">Academic Document Statistics</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="vq-win-dot is-close"
-            aria-label="Close document statistics"
-            title="Close"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
         </div>
 
         <div className="p-5 flex flex-col gap-3">

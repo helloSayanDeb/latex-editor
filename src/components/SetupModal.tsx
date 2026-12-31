@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink } from 'lucide-react';
 import { FluidPillTrack } from '@/components/FluidPill';
 import {
   detectClientOs,
@@ -114,22 +114,23 @@ export function SetupModal({
         aria-labelledby="setup-modal-title"
       >
         <div className="site-modal-head">
-          <div>
-            <h2 id="setup-modal-title">{mobileDevice ? "Desktop required" : "Install Vezquill"}</h2>
-            <p>
-              {mobileDevice ? "Vezquill cannot be installed on this phone or tablet." : mobile
-                ? 'Run Vezquill locally on Windows, macOS, or Linux.'
-                : 'One-command setup with private TeX engine detection.'}
-            </p>
+          <div className="vq-modal-head-leading">
+            <button
+              type="button"
+              className="vq-win-dot is-close"
+              aria-label="Close setup modal"
+              title="Close"
+              onClick={handleClose}
+             />
+            <div>
+              <h2 id="setup-modal-title">{mobileDevice ? "Desktop required" : "Install Vezquill"}</h2>
+              <p>
+                {mobileDevice ? "Vezquill cannot be installed on this phone or tablet." : mobile
+                  ? 'Run Vezquill locally on Windows, macOS, or Linux.'
+                  : 'One-command setup with private TeX engine detection.'}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Close setup modal"
-            onClick={handleClose}
-          >
-            <X size={15} />
-          </button>
         </div>
 
         <div className="site-modal-body">{mobileDevice ? <div className="desktop-note"><strong>Continue on a computer</strong><p>Open this website on a Windows, Mac or Linux computer to install Vezquill. You can still try the live demo here.</p></div> : <>

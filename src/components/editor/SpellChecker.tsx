@@ -1,7 +1,7 @@
 'use client';
 import { readPreference } from '@/lib/preferences';
 import React, { useEffect, useRef, useState } from 'react';
-import { SpellCheck, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { SpellCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { EditorView } from '@codemirror/view';
 import { setSpelling, type SpellingIssue } from '@/lib/editor-spelling';
 import { useOutsideDismiss } from '../Dropdown';
@@ -105,7 +105,7 @@ export function SpellChecker({ isEnabled, onToggle, documentText, documentKey, g
   return <div className="spelling-control" ref={spellingMenuRef}>
     <button className="btn-icon" aria-label={`Spell Checker: ${isEnabled ? 'ON' : 'OFF'}`} title="English spell checking" aria-expanded={open && isEnabled} onClick={() => { if (!isEnabled) { onToggle(true); setOpen(true); } else setOpen(value => !value); }}><SpellCheck size={16} /></button>
     {isEnabled && open && <div className="spelling-panel">
-      <div className="spelling-heading"><strong>English spelling</strong><button className="btn-icon" aria-label="Close spelling panel" onClick={() => setOpen(false)}><X size={14} /></button></div>
+      <div className="spelling-heading"><div className="vq-modal-head-leading"><button type="button" className="vq-win-dot is-close" aria-label="Close spelling panel" title="Close" onClick={() => setOpen(false)} /><strong>English spelling</strong></div></div>
       <p role="status">{checking ? 'Checking prose…' : `${issues.length} spelling ${issues.length === 1 ? 'issue' : 'issues'}`}</p>
       {error && <p role="alert">{error}</p>}
       {issue && <><div className="spelling-heading"><button className="btn-icon" aria-label="Previous spelling issue" onClick={() => jump((index + issues.length - 1) % issues.length)}><ChevronLeft size={14} /></button><button className="spelling-word" onClick={() => jump(index)}>{issue.word} ({index + 1}/{issues.length})</button><button className="btn-icon" aria-label="Next spelling issue" onClick={() => jump((index + 1) % issues.length)}><ChevronRight size={14} /></button></div>

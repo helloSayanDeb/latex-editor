@@ -2336,7 +2336,17 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
       {/* Header */}
       <div className="assistant-header flex items-center justify-between px-3 border-b border-white/10">
-        <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+        <div className="assist-header-leading">
+          <button
+            type="button"
+            onClick={() => {
+              setHeaderMenuOpen(false);
+              onClose();
+            }}
+            className="vq-win-dot is-close"
+            aria-label="Close Drawer"
+            title="Close Drawer"
+           />
           <div className="assist-avatar-badge">
             <Mascot size={20} />
           </div>
@@ -2417,18 +2427,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setHeaderMenuOpen(false);
-                  onClose();
-                }}
-                className="btn-icon hover:text-rose-400"
-                aria-label="Close Drawer"
-                title="Close Drawer"
-              >
-                <X size={17} />
-              </button>
         </div>
       </div>
 

@@ -142,15 +142,15 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
       >
         {dialog}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <div className="vq-modal-icon-badge">
-              <FilePlus size={16} />
+          <div className="vq-modal-head-leading">
+            <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close add file" title="Close" />
+            <div className="flex items-center gap-2.5">
+              <div className="vq-modal-icon-badge">
+                <FilePlus size={16} />
+              </div>
+              <h2 className="text-sm font-bold text-white">Add Project File</h2>
             </div>
-            <h2 className="text-sm font-bold text-white">Add Project File</h2>
           </div>
-          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close add file" title="Close">
-            <span aria-hidden="true">×</span>
-          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4 text-xs">

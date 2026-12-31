@@ -5,7 +5,7 @@ import {safeExternalUrl} from '@/lib/security';
 import { useRef } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {Download, X} from 'lucide-react';
+import {Download} from 'lucide-react';
 import { useNativeDialogBackdropDismiss } from './modals/usePanelFocus';
 
 export function ReleaseNotes({notes,version}:{notes:string;version:string}){
@@ -16,8 +16,10 @@ export function ReleaseNotes({notes,version}:{notes:string;version:string}){
     <dialog ref={dialog} className="release-sheet" aria-labelledby="release-title"
       {...backdropDismiss}>
       <div className="report-title">
-        <h2 id="release-title">Vezquill {version}</h2>
-        <button className="btn-icon" aria-label="Close release notes" onClick={()=>dialog.current?.close()}><X size={18}/></button>
+        <div className="vq-modal-head-leading">
+          <button type="button" className="vq-win-dot is-close" aria-label="Close release notes" title="Close" onClick={()=>dialog.current?.close()} />
+          <h2 id="release-title">Vezquill {version}</h2>
+        </div>
       </div>
       <article tabIndex={0}>
         <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{

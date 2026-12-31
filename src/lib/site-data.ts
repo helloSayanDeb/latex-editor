@@ -677,6 +677,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Jan 1, 2027',
     badge: 'Latest',
     items: [
+      'Rebuilt the Local Web Research Hub modal as a native top-layer <dialog> (showModal()) with fresh .local-web-hub-* classes so it can never be hidden behind Global Settings or any other backdrop, and rendered its Remove Hub confirmation dialog cleanly inside.',
+      'Redesigned window controls across every dialog, drawer, popover, and Documents Finder: clean 14px glossy red Close dot (no × glyph on hover) plus a sliding 38px×14px green/yellow Maximize–Minimize pill on expandable panels (50% green / 10%+10% gradient / 30% yellow when minimized with "Maximize" hover tooltip; reverses to 30% green / 10%+10% gradient / 50% yellow when maximized with "Minimize" hover tooltip, no inner glyph). Unified concentric macOS top-left corner placement across all tall, eyebrow, and single-line headers, and moved all remaining right-side Close buttons to the left.',
+      'Tightened pill tooltip padding to 7px 14px (centered, fit-content, 999px pill radius with text-wrap: balance removed to eliminate extra horizontal dead space), removed 11+ KB of obsolete .crawl-guide-* CSS, and sped up LM Studio/Ollama Step 1 query routing (reasoning_effort: "none" + max_tokens: 140 with HTTP 400 fallback) from a 4.5s timeout to ~640ms real LLM routing (usedModelRouter: true).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 19',
+    date: 'Jan 1, 2027',
+    badge: 'Released',
+    items: [
       'Fixed the Local Web Research Hub popup sitting behind Global Settings (restored .crawl-guide-backdrop z-index 145 and .crawl-guide-header styling), and unified Finder-style window controls across 16 modals (Red Close + Green Expand/Restore on Settings, Local Web Hub, Paper Review, Visual Editor, Paper Tools, and Chat History; Red Close on smaller dialogs).',
       'Switched AI Settings to Hybrid auto-save (~250ms debounced for harmless preferences, zero Save/Discard popup on close) with an inline Save credentials button for API keys, endpoints, and master passwords, added missing id/name attributes across collapsed Advanced fields, widened pill tooltip padding (8px 20px, centered), polished LocalWebHubIcon, jumped Open Hub directly from the Assist popover, and deduplicated /api/ai/history Workbench boot fetches.',
       'Upgraded the deterministic research query cleaner (strips filler phrases and typos like "well reserched artcal" → "NVIDIA CEO"), added Wikidata core-entity extraction plus a 2-word retry fallback (fixes "Next.js 16 Turbopack migration"), lowered GDELT timeout to 3.5s, and added 5-minute negative caching so follow-up cache hits return in milliseconds.',

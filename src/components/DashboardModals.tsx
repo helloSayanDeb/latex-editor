@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Copy, Loader2, RefreshCw, X } from 'lucide-react';
+import { Copy, Loader2, RefreshCw } from 'lucide-react';
 import { Dropdown } from './Dropdown';
 import { Backups } from './BackupSession';
 import { Diagnostics, ReleaseNotes, type DiagnosticData } from './DashboardReports';
@@ -553,19 +553,20 @@ export function DashboardModals({
             className={`modal-sheet${meta.narrow ? ' narrow' : ''}`}
           >
             <div className="modal-head">
-              <div>
-                <h2>{meta.title}</h2>
-                <p>{meta.subtitle}</p>
+              <div className="vq-modal-head-leading">
+                <button
+                  type="button"
+                  className="vq-win-dot is-close"
+                  aria-label={`Close ${meta.title}`}
+                  title={`Close ${meta.title}`}
+                  disabled={closeLocked}
+                  onClick={safeClose}
+                 />
+                <div>
+                  <h2>{meta.title}</h2>
+                  <p>{meta.subtitle}</p>
+                </div>
               </div>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={`Close ${meta.title}`}
-                disabled={closeLocked}
-                onClick={safeClose}
-              >
-                <X size={16} />
-              </button>
             </div>
 
             <div className="modal-body">
