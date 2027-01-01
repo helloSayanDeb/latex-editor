@@ -1,5 +1,6 @@
 export type AIImage = { name: string; mimeType: 'image/png'; data: string; width: number; height: number };
 export type VisionSupport = 'vision' | 'text' | 'unknown';
+export type AIReasoningEffort = 'auto' | 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 export type AIModel = {
   id: string;
   label: string;
@@ -8,6 +9,9 @@ export type AIModel = {
   key?: string;
   contextLength?: number;
   maxOutputTokens?: number;
+  reasoningOptions?: AIReasoningEffort[];
+  defaultReasoning?: 'on' | 'off';
+  serverReasoningLabels?: string[];
 };
 
 export function preferredLocalModel(current:string, ids:string[], details:AIModel[]=[]):string {

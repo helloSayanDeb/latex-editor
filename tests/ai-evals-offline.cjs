@@ -63,6 +63,22 @@ function load(file) {
   assert(fbRoute.categories.includes('biomedical'));
   assert.equal(parseRouterJson('```json\n{"categories":["books"]}\n```').categories[0], 'books');
 
+  // Hybrid router unions breaking_news on recency prompts and cleans verbose LLM searchQuery to <=6 core terms
+  const mergedRoute = await routeQueryHybrid({
+    prompt: 'CRISPR prime editing clinical trials 2025 2026 sickle cell efficacy',
+    modelCaller: async () => '{"categories":["biomedical"],"searchQuery":"CRISPR prime editing clinical trials 2025 2026 sickle cell efficacy safety outcomes"}',
+  });
+  assert.equal(mergedRoute.usedModelRouter, true);
+  assert(mergedRoute.categories.includes('biomedical') && mergedRoute.categories.includes('breaking_news'), 'Expected breaking_news union on 2025/2026 prompt');
+  assert(mergedRoute.providers.includes('google_news_rss') && mergedRoute.providers.includes('pubmed'));
+  assert(mergedRoute.searchQuery.split(/\s+/).length <= 6, `Expected cleaned LLM query <=6 terms, got: ${mergedRoute.searchQuery}`);
+
+  const cleanNvidia = await routeQueryHybrid({
+    prompt: 'Recent NVIDIA CEO news and a well reserched artcal on it',
+    modelCaller: async () => '{"categories":["biography_entity","breaking_news"],"searchQuery":"NVIDIA CEO Jensen Huang recent news and biography"}',
+  });
+  assert.equal(cleanNvidia.searchQuery, 'NVIDIA CEO Jensen Huang', `Unexpected cleaned query: ${cleanNvidia.searchQuery}`);
+
   // 1b. Smart query cleaner handles messy/typo-filled prompts & entity extraction
   const { cleanResearchQuery, extractCoreEntityQuery, shortenQueryFallback } = load('src/lib/research-router-prompt.ts');
   assert.equal(cleanResearchQuery('Recent NVIDIA CEO news and a well reserched artcal on it'), 'NVIDIA CEO');

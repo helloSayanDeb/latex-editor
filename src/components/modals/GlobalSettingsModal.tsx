@@ -31,7 +31,7 @@ import { Crawl4AIGuideModal } from '@/components/modals/Crawl4AIGuideModal';
 import { VezquillSetup } from '@/components/modals/VezquillSetup';
 import { useBackdropDismiss, usePanelFocus } from '@/components/modals/usePanelFocus';
 import { ModalWindowControls } from '@/components/modals/ModalWindowControls';
-import { preferredLocalModel, type AIModel } from '@/lib/ai-images';
+import { preferredLocalModel, type AIModel, type AIReasoningEffort } from '@/lib/ai-images';
 import {
   AI_PROVIDER_CAPABILITIES,
   DEFAULT_AI_STORED_PREFERENCES,
@@ -58,6 +58,7 @@ import {
   type AIConfig,
   DEFAULT_AI_TIMEOUT_SECONDS,
   decryptApiKey,
+  normalizeReasoningEffort,
   encryptApiKey,
   formatAITimeout,
   normalizeAITimeout,
@@ -223,6 +224,15 @@ const DEFAULT_MODE_OPTIONS: { value: AIMode; label: string; detail: string }[] =
   { value: 'edit', label: 'Edit source', detail: 'Propose focused inline diffs for your approval' },
 ];
 
+const REASONING_EFFORT_META: Record<AIReasoningEffort, { label: string; detail: string }> = {
+  none: { label: 'Off / Fast', detail: 'Skip thinking tokens for fast replies (recommended for Qwen 3.5 local)' },
+  low: { label: 'Low', detail: 'Brief reasoning before answering' },
+  medium: { label: 'Medium', detail: 'Balanced reasoning depth and speed' },
+  high: { label: 'High', detail: 'Deeper step-by-step reasoning' },
+  xhigh: { label: 'Extra High', detail: 'Maximum reasoning depth (slowest)' },
+  auto: { label: 'Auto (server default)', detail: 'Let the model/server choose its default thinking mode' },
+};
+
 const PARALLEL_MODE_OPTIONS: { value: AIParallelResearchMode; label: string; detail: string }[] = [
   { value: 'auto', label: 'Auto', detail: 'Adapts worker concurrency with rate-limit backoff' },
   { value: 'sequential', label: 'Sequential (1)', detail: 'One source/chunk at a time for low-memory setups' },
@@ -364,6 +374,9 @@ export function GlobalSettingsModal({
   );
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
   const [timeoutInput, setTimeoutInput] = useState<string>(String(DEFAULT_AI_TIMEOUT_SECONDS));
+  const [reasoningEffort, setReasoningEffort] = useState<AIReasoningEffort>(
+    DEFAULT_AI_STORED_PREFERENCES.reasoningEffort
+  );
   const [defaultSourceSharing, setDefaultSourceSharing] = useState<AISourceSharingDefault>(
     DEFAULT_AI_STORED_PREFERENCES.defaultSourceSharing
   );
@@ -500,6 +513,7 @@ export function GlobalSettingsModal({
         setFollowUpSuggestions(prefs.followUpSuggestions);
         setTimeoutSeconds(prefs.timeoutSeconds);
         setTimeoutInput(String(prefs.timeoutSeconds));
+        setReasoningEffort(prefs.reasoningEffort);
         setDefaultSourceSharing(prefs.defaultSourceSharing);
         setIncludeHistoryByDefault(prefs.includeHistoryByDefault);
         setConfirmScopeExpansion(prefs.confirmScopeExpansion);
@@ -523,6 +537,7 @@ export function GlobalSettingsModal({
           baseUrl: prefs.baseUrl,
           modelName: prefs.modelName,
           timeoutSeconds: prefs.timeoutSeconds,
+          reasoningEffort: prefs.reasoningEffort,
         };
         savedEndpointsRef.current[prefs.provider] = prefs.baseUrl;
       } else {
@@ -696,6 +711,7 @@ export function GlobalSettingsModal({
         defaultMode,
         temperature: normalizedTemp,
         timeoutSeconds: normalizedTimeout,
+        reasoningEffort,
         followUpSuggestions,
         defaultSourceSharing,
         includeHistoryByDefault,
@@ -719,6 +735,7 @@ export function GlobalSettingsModal({
         baseUrl: effectiveBaseUrl,
         modelName,
         timeoutSeconds: normalizedTimeout,
+        reasoningEffort,
       };
       savedEndpointsRef.current[provider] = effectiveBaseUrl;
       localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizeAIProfiles(profilesRef.current)));
@@ -758,6 +775,7 @@ export function GlobalSettingsModal({
             defaultMode,
             temperature: normalizedTemp,
             timeoutSeconds: normalizedTimeout,
+            reasoningEffort,
             followUpSuggestions,
             defaultSourceSharing,
             includeHistoryByDefault,
@@ -811,6 +829,7 @@ export function GlobalSettingsModal({
           defaultMode,
           temperature: normalizedTemp,
           timeoutSeconds: normalizedTimeout,
+          reasoningEffort,
           followUpSuggestions,
           defaultSourceSharing,
           includeHistoryByDefault,
@@ -832,6 +851,7 @@ export function GlobalSettingsModal({
           baseUrl: effectiveBaseUrl,
           modelName,
           timeoutSeconds: normalizedTimeout,
+          reasoningEffort,
         };
         localStorage.setItem('vezquill_ai_profiles', JSON.stringify(sanitizeAIProfiles(profilesRef.current)));
         window.dispatchEvent(
@@ -843,6 +863,7 @@ export function GlobalSettingsModal({
               defaultMode,
               temperature: normalizedTemp,
               timeoutSeconds: normalizedTimeout,
+              reasoningEffort,
               followUpSuggestions,
               defaultSourceSharing,
               includeHistoryByDefault,
@@ -862,7 +883,7 @@ export function GlobalSettingsModal({
     }, 250);
     return () => window.clearTimeout(timer);
   }, [
-    open, activeTab, provider, modelName, defaultMode, temperature, timeoutSeconds,
+    open, activeTab, provider, modelName, defaultMode, temperature, timeoutSeconds, reasoningEffort,
     followUpSuggestions, defaultSourceSharing, includeHistoryByDefault, confirmScopeExpansion,
     defaultWebResearch, parallelResearchMode, contextBudgetMode, defaultWriteKind,
     defaultWriteScope, defaultWriteLength, defaultBibtexSeparate, baseUrl, encryptedKey,
@@ -896,6 +917,7 @@ export function GlobalSettingsModal({
       baseUrl: !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : baseUrl,
       modelName,
       timeoutSeconds,
+      reasoningEffort,
     };
     const profile = profilesRef.current[next] || {};
     const nextIsLocal = isLocalAIProvider(next);
@@ -913,6 +935,7 @@ export function GlobalSettingsModal({
     const normalized = normalizeAITimeout(profile.timeoutSeconds);
     setTimeoutSeconds(normalized);
     setTimeoutInput(String(normalized));
+    setReasoningEffort(normalizeReasoningEffort(profile.reasoningEffort, DEFAULT_AI_STORED_PREFERENCES.reasoningEffort));
     setLocalModelsList([]);
     setModelsError('');
     setAiDirty(true);
@@ -924,6 +947,7 @@ export function GlobalSettingsModal({
     setFollowUpSuggestions(DEFAULT_AI_STORED_PREFERENCES.followUpSuggestions);
     setTimeoutSeconds(DEFAULT_AI_STORED_PREFERENCES.timeoutSeconds);
     setTimeoutInput(String(DEFAULT_AI_STORED_PREFERENCES.timeoutSeconds));
+    setReasoningEffort(DEFAULT_AI_STORED_PREFERENCES.reasoningEffort);
     setDefaultSourceSharing(DEFAULT_AI_STORED_PREFERENCES.defaultSourceSharing);
     setIncludeHistoryByDefault(DEFAULT_AI_STORED_PREFERENCES.includeHistoryByDefault);
     setConfirmScopeExpansion(DEFAULT_AI_STORED_PREFERENCES.confirmScopeExpansion);
@@ -1479,6 +1503,42 @@ export function GlobalSettingsModal({
                     options={DEFAULT_MODE_OPTIONS}
                     onChange={val => { setDefaultMode(val as AIMode); setAiDirty(true); }}
                   />
+
+                  {(() => {
+                    const selectedDetail = isLocal ? localModelDetails.find(item => item.id === modelName) : undefined;
+                    const serverOptions = selectedDetail?.reasoningOptions;
+                    const allowedEfforts: AIReasoningEffort[] = serverOptions?.length
+                      ? serverOptions
+                      : ['none', 'low', 'medium', 'high', 'xhigh', 'auto'];
+                    const orderedEfforts = (['none', 'low', 'medium', 'high', 'xhigh', 'auto'] as AIReasoningEffort[])
+                      .filter(lvl => allowedEfforts.includes(lvl));
+                    const effectiveValue = orderedEfforts.includes(reasoningEffort) ? reasoningEffort : 'auto';
+                    const serverHint = isLocal
+                      ? selectedDetail?.serverReasoningLabels?.length
+                        ? `Server reports: ${selectedDetail.serverReasoningLabels.join(' / ')}${selectedDetail.defaultReasoning ? ` (default: ${selectedDetail.defaultReasoning})` : ''}. Unsupported levels fall back automatically.`
+                        : selectedDetail
+                        ? 'No reasoning flag reported by server for this model — unsupported levels fall back safely.'
+                        : 'Select a local model to inspect its server-reported thinking capability.'
+                      : 'Passed directly to the cloud provider (unsupported levels fall back automatically on HTTP 400).';
+                    return (
+                      <div className="gs-field">
+                        <Dropdown
+                          label="Thinking / reasoning effort"
+                          value={effectiveValue}
+                          options={orderedEfforts.map(lvl => ({
+                            value: lvl,
+                            label: REASONING_EFFORT_META[lvl].label,
+                            detail: REASONING_EFFORT_META[lvl].detail,
+                          }))}
+                          onChange={val => {
+                            setReasoningEffort(normalizeReasoningEffort(val));
+                            setAiDirty(true);
+                          }}
+                        />
+                        <span className="gs-help">{serverHint}</span>
+                      </div>
+                    );
+                  })()}
 
                   <div className="assist-timeout-settings">
                     <div className="gs-row-between">

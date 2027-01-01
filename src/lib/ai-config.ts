@@ -1,4 +1,5 @@
-import { DEFAULT_AI_TIMEOUT_SECONDS, normalizeAITimeout, type AIConfig } from './ai-providers';
+import { DEFAULT_AI_TIMEOUT_SECONDS, normalizeAITimeout, normalizeReasoningEffort, type AIConfig } from './ai-providers';
+import type { AIReasoningEffort } from './ai-images';
 import { normalizeWorkerConcurrencyMode, type WorkerConcurrencyMode } from './research-chunker';
 
 export type AIProvider = AIConfig['provider'];
@@ -24,6 +25,7 @@ export interface AIProviderProfile {
   baseUrl?: string;
   modelName?: string;
   timeoutSeconds?: number;
+  reasoningEffort?: AIReasoningEffort;
 }
 
 export interface AIStoredPreferences {
@@ -37,6 +39,7 @@ export interface AIStoredPreferences {
   defaultMode: AIMode;
   temperature: number;
   timeoutSeconds: number;
+  reasoningEffort: AIReasoningEffort;
   followUpSuggestions: boolean;
   // Group 3: Source & Context
   defaultSourceSharing: AISourceSharingDefault;
@@ -157,6 +160,7 @@ export const DEFAULT_AI_STORED_PREFERENCES: AIStoredPreferences = {
   defaultMode: 'ask',
   temperature: 0.3,
   timeoutSeconds: DEFAULT_AI_TIMEOUT_SECONDS,
+  reasoningEffort: 'none',
   followUpSuggestions: false,
   defaultSourceSharing: 'auto',
   includeHistoryByDefault: true,
@@ -287,6 +291,7 @@ export function migrateAIConfig(raw: unknown): MigratedAIConfigResult {
       obj.timeoutSeconds !== undefined
         ? normalizeAITimeout(obj.timeoutSeconds)
         : defaults.timeoutSeconds,
+    reasoningEffort: normalizeReasoningEffort(obj.reasoningEffort, defaults.reasoningEffort),
     followUpSuggestions:
       typeof obj.followUpSuggestions === 'boolean'
         ? obj.followUpSuggestions
@@ -379,6 +384,9 @@ export function sanitizeAIProfiles(
       ...(rec.timeoutSeconds !== undefined
         ? { timeoutSeconds: normalizeAITimeout(rec.timeoutSeconds) }
         : {}),
+      ...(rec.reasoningEffort !== undefined
+        ? { reasoningEffort: normalizeReasoningEffort(rec.reasoningEffort) }
+        : {}),
     };
   }
   return out;
@@ -394,6 +402,7 @@ export function serializeAIConfigForStorage(prefs: AIStoredPreferences): string 
     defaultMode: prefs.defaultMode,
     temperature: normalizeTemperature(prefs.temperature),
     timeoutSeconds: normalizeAITimeout(prefs.timeoutSeconds),
+    reasoningEffort: normalizeReasoningEffort(prefs.reasoningEffort),
     followUpSuggestions: Boolean(prefs.followUpSuggestions),
     defaultSourceSharing: prefs.defaultSourceSharing,
     includeHistoryByDefault: Boolean(prefs.includeHistoryByDefault),
@@ -485,6 +494,7 @@ export async function resolveAIConfig(provider: AIConfig['provider'], settings: 
   modelName: string;
   timeoutSeconds?: number;
   temperature?: number;
+  reasoningEffort?: AIReasoningEffort;
   workerMode?: WorkerConcurrencyMode;
   longDocument?: boolean;
 }, unlock: (cipher: string, password: string) => Promise<string>): Promise<AIConfig> {
@@ -495,6 +505,7 @@ export async function resolveAIConfig(provider: AIConfig['provider'], settings: 
     baseUrl: !AI_PROVIDER_CAPABILITIES[provider].supportsBaseUrl ? '' : settings.baseUrl,
     model: settings.modelName,
     timeoutSeconds: normalizeAITimeout(settings.timeoutSeconds),
+    ...(settings.reasoningEffort ? { reasoningEffort: normalizeReasoningEffort(settings.reasoningEffort) } : {}),
     ...(settings.temperature !== undefined ? { temperature: normalizeTemperature(settings.temperature) } : {}),
     ...(settings.workerMode ? { workerMode: normalizeWorkerConcurrencyMode(settings.workerMode) } : {}),
     ...(settings.longDocument ? { longDocument: true } : {}),

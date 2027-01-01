@@ -69,7 +69,7 @@ Classify the user's question into 1 to 3 categories from this exact list:
 - explicit_url: user specifically wants pasted URLs read (uses Crawl4AI)
 
 Output STRICT JSON only with no markdown fences and no extra explanation:
-{"categories":["..."],"searchQuery":"concise 3-8 word clean search query"}`;
+{"categories":["..."],"searchQuery":"concise 2-6 core keywords, no filler words"}`;
 
 export function categoriesToProviders(
   categories: readonly ResearchCategory[],
@@ -109,7 +109,7 @@ const TECH_DEV_RE = /\b(?:error|exception|bug|stack\s*overflow|hacker\s*news|git
 const BIO_ENTITY_RE = /\b(?:who\s+is|who\s+was|biography|born|founder|co[-\s]?founder|ceo|president|chairman|executive|company|history\s+of|headquarters|career|education|profile|nvidia|jensen|einstein|tesla|openai|google|anthropic|microsoft|apple|nasa|jwst)\b/i;
 
 const QUERY_NOISE_RE = new Set([
-  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'been', 'being', 'by', 'can', 'could', 'do', 'does',
+  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'been', 'being', 'biography', 'by', 'can', 'citations', 'classic', 'could', 'do', 'does',
   'for', 'from', 'get', 'give', 'good', 'great', 'help', 'how', 'i', 'in', 'info', 'information',
   'is', 'it', 'its', 'me', 'more', 'my', 'new', 'of', 'on', 'or', 'our', 'please', 'pls', 'plz',
   'some', 'tell', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'this', 'to',
@@ -124,7 +124,7 @@ const QUERY_NOISE_RE = new Set([
   'using', 'write', 'writing', 'yesterday', 'breaking', 'best', 'top',
 ]);
 
-export function cleanResearchQuery(prompt: string): string {
+export function cleanResearchQuery(prompt: string, maxTerms = 5): string {
   const withoutUrls = (prompt || '').replace(/https?:\/\/\S+/gi, ' ');
   const rawTokens = withoutUrls
     .replace(/[^\p{L}\p{N}.+-]+/gu, ' ')
@@ -140,7 +140,7 @@ export function cleanResearchQuery(prompt: string): string {
     if (seen.has(low)) continue;
     seen.add(low);
     kept.push(tok);
-    if (kept.length >= 5) break;
+    if (kept.length >= maxTerms) break;
   }
   return (kept.join(' ') || withoutUrls.replace(/\s+/g, ' ').trim()).slice(0, 140);
 }
@@ -256,8 +256,16 @@ export async function routeQueryHybrid(input: {
       );
       const parsed = parseRouterJson(reply);
       if (parsed) {
-        categories = parsed.categories;
-        if (!input.explicitQuery?.trim() && parsed.searchQuery) searchQuery = parsed.searchQuery;
+        // Union recency/news category deterministically so prompts mentioning years/recent/latest never drop Google News RSS.
+        const mergedCats = [...parsed.categories];
+        if (NEWS_RE.test(baseQuery) && !mergedCats.includes('breaking_news')) {
+          mergedCats.push('breaking_news');
+        }
+        categories = mergedCats.slice(0, 4);
+        if (!input.explicitQuery?.trim() && parsed.searchQuery) {
+          const cleanedModelQuery = cleanResearchQuery(parsed.searchQuery, 6);
+          if (cleanedModelQuery) searchQuery = cleanedModelQuery;
+        }
         usedModelRouter = true;
       }
     } catch {

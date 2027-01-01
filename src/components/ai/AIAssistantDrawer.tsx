@@ -625,6 +625,11 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [modelName]);
 
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(DEFAULT_AI_TIMEOUT_SECONDS);
+  const [reasoningEffort, setReasoningEffort] = useState<'auto' | 'none' | 'low' | 'medium' | 'high' | 'xhigh'>('none');
+  const reasoningEffortRef = useRef(reasoningEffort);
+  useEffect(() => {
+    reasoningEffortRef.current = reasoningEffort;
+  }, [reasoningEffort]);
   const [workerMode, setWorkerMode] = useState<WorkerConcurrencyMode>('auto');
   const workerModeRef = useRef(workerMode);
   useEffect(() => {
@@ -1099,6 +1104,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         const normalized = normalizeAITimeout(parsed.timeoutSeconds);
         setTimeoutSeconds(normalized);
       }
+      if (parsed.reasoningEffort !== undefined && ['auto', 'none', 'low', 'medium', 'high', 'xhigh'].includes(parsed.reasoningEffort)) {
+        setReasoningEffort(parsed.reasoningEffort);
+        reasoningEffortRef.current = parsed.reasoningEffort;
+      }
       if (parsed.defaultWriteKind && (preserveProviderIfRestored || !writeOptionsDirtyRef.current)) {
         setWriteOptions(prev => normalizeWriteOptions({ ...prev, kind: parsed.defaultWriteKind,
           length: parsed.defaultWriteLength, scope: parsed.defaultWriteScope }));
@@ -1453,6 +1462,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             baseUrl,
             modelName: activeModel,
             timeoutSeconds,
+            reasoningEffort: reasoningEffortRef.current,
             workerMode: payload.workerMode ?? workerModeRef.current,
             longDocument: payload.longDocument,
           },

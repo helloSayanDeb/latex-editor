@@ -505,7 +505,7 @@ export async function fetchLocalWebHubEvidence(
     if (cached !== null) return { provider, items: cached, fromCache: true };
 
     const perCallController = new AbortController();
-    const timeoutMs = provider === 'gdelt' ? 3500 : 9000;
+    const timeoutMs = provider === 'gdelt' ? 1800 : 9000;
     const timer = setTimeout(() => perCallController.abort(), timeoutMs);
     const onParentAbort = () => perCallController.abort();
     if (signal.aborted) perCallController.abort();

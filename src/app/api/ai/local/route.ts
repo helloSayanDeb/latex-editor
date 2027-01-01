@@ -3,6 +3,7 @@ import {
   classifyAIError,
   directProviderCall,
   normalizeAITimeout,
+  normalizeReasoningEffort,
   redactAIError,
   sendAIPrompt,
   streamAIPrompt,
@@ -64,6 +65,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid AI timeout setting.' }, { status: 400 });
     }
     const timeoutSeconds = normalizeAITimeout(rawTimeout);
+    const reasoningEffort = body.config?.reasoningEffort !== undefined
+      ? normalizeReasoningEffort(body.config.reasoningEffort)
+      : undefined;
     const workerMode = normalizeWorkerConcurrencyMode(body.config?.workerMode);
     const longDocument = body.config?.longDocument === true;
     const rawSimCtx = body.config?.simulatedContextTokens;
@@ -76,6 +80,7 @@ export async function POST(request: NextRequest) {
       baseUrl,
       model: typeof body.config.model === 'string' ? body.config.model.slice(0, 200) : undefined,
       timeoutSeconds,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       workerMode,
       ...(longDocument ? { longDocument: true } : {}),
       ...(simulatedContextTokens ? { simulatedContextTokens } : {}),
@@ -154,7 +159,7 @@ export async function POST(request: NextRequest) {
         modelCaller: config.model && !urls.length
           ? async (sys, usr, sig) =>
               directProviderCall({ ...config, timeoutSeconds: 5 }, sys, usr, sig, {
-                maxTokens: 140,
+                maxTokens: 256,
                 disableThinking: true,
               })
           : undefined,

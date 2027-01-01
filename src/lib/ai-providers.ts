@@ -3,7 +3,7 @@ import { boundedHistory, buildAssistantSystemPrompt, contextualUserPrompt, type 
  * AI Provider abstraction, academic filtering, streaming, timeout control, and client-side key encryption
  */
 import { localAIBase } from './local-ai';
-import { validateAIImages, type AIImage } from './ai-images';
+import { validateAIImages, type AIImage, type AIReasoningEffort } from './ai-images';
 import { isBlockedPrivateHost, safeExternalUrl } from './security';
 import {
   calculateContextBudget,
@@ -66,6 +66,31 @@ export type AIWebResearchConfig = {
   advanced?: { searxngUrl?: string; braveApiKey?: string; tavilyApiKey?: string };
 };
 
+export const VALID_REASONING_EFFORTS = new Set<AIReasoningEffort>(['auto', 'none', 'low', 'medium', 'high', 'xhigh']);
+
+export function normalizeReasoningEffort(value: unknown, fallback: AIReasoningEffort = 'none'): AIReasoningEffort {
+  return typeof value === 'string' && VALID_REASONING_EFFORTS.has(value as AIReasoningEffort)
+    ? (value as AIReasoningEffort)
+    : fallback;
+}
+
+function geminiThinkingBudget(effort?: AIReasoningEffort): number | undefined {
+  if (!effort || effort === 'auto') return undefined;
+  if (effort === 'none') return 0;
+  if (effort === 'low') return 1024;
+  if (effort === 'medium') return 4096;
+  if (effort === 'high') return 16384;
+  return 24576;
+}
+
+function anthropicThinkingBudget(effort?: AIReasoningEffort): number | undefined {
+  if (!effort || effort === 'auto' || effort === 'none') return undefined;
+  if (effort === 'low') return 1024;
+  if (effort === 'medium') return 4096;
+  if (effort === 'high') return 8192;
+  return 16384;
+}
+
 export interface AIConfig {
   provider: 'gemini' | 'openai' | 'openrouter' | 'anthropic' | 'ollama' | 'lmstudio';
   apiKey?: string;
@@ -73,6 +98,7 @@ export interface AIConfig {
   model?: string;
   temperature?: number;
   timeoutSeconds?: number;
+  reasoningEffort?: AIReasoningEffort;
   webResearch?: AIWebResearchConfig;
   workerMode?: WorkerConcurrencyMode;
   longDocument?: boolean;
@@ -432,6 +458,7 @@ export async function sendAIPrompt(
           timeoutSeconds,
           ...(config.workerMode ? { workerMode: config.workerMode } : {}),
           ...(config.longDocument ? { longDocument: true } : {}),
+          ...(config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : {}),
         },
         prompt,
         context,
@@ -628,6 +655,7 @@ export async function streamAIPrompt(
           timeoutSeconds,
           ...(config.workerMode ? { workerMode: config.workerMode } : {}),
           ...(config.longDocument ? { longDocument: true } : {}),
+          ...(config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : {}),
         },
         prompt,
         context,
@@ -976,19 +1004,33 @@ async function sendGemini(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
 
   const model = config.model || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const thinkingBudget = geminiThinkingBudget(config.reasoningEffort);
+  const bodyPayload = (withThinking: boolean) => JSON.stringify({
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
+    ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
+    generationConfig: {
+      temperature: config.temperature ?? 0.3,
+      ...(withThinking && thinkingBudget !== undefined ? { thinkingConfig: { thinkingBudget } } : {}),
+    },
+  });
 
-  const res = await serverFetch(url, {
+  let res = await serverFetch(url, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
-      ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
-      generationConfig: { temperature: config.temperature ?? 0.3 }
-    })
+    body: bodyPayload(thinkingBudget !== undefined),
   });
+  if (!res.ok && thinkingBudget !== undefined && res.status === 400) {
+    res = await serverFetch(url, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: bodyPayload(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1014,18 +1056,32 @@ async function streamGemini(
 
   const model = config.model || 'gemini-3.8-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-  const res = await serverFetch(url, {
+  const thinkingBudget = geminiThinkingBudget(config.reasoningEffort);
+  const bodyPayload = (withThinking: boolean) => JSON.stringify({
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
+    ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
+    generationConfig: {
+      temperature: config.temperature ?? 0.3,
+      ...(withThinking && thinkingBudget !== undefined ? { thinkingConfig: { thinkingBudget } } : {}),
+    },
+  });
+  let res = await serverFetch(url, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: turns.map(turn => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }, ...(turn.images || []).map(image => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))] })),
-      ...(config.webResearch?.enabled ? { tools: [{ google_search: {} }] } : {}),
-      generationConfig: { temperature: config.temperature ?? 0.3 }
-    })
+    body: bodyPayload(thinkingBudget !== undefined),
   });
+  if (!res.ok && thinkingBudget !== undefined && res.status === 400) {
+    res = await serverFetch(url, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: bodyPayload(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1122,6 +1178,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
   const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
   const model = config.model || 'gpt-4o-mini';
 
+  const openAIEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
   if (config.webResearch?.enabled) {
     const res = await serverFetch(`${baseUrl}/responses`, {
       redirect: 'error',
@@ -1133,6 +1190,7 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
         instructions: systemPrompt,
         input: openAIResponseInput(turns),
         tools: [{ type: 'web_search' }],
+        ...(openAIEffort && openAIEffort !== 'none' ? { reasoning: { effort: openAIEffort } } : {}),
       }),
     });
     if (!res.ok) {
@@ -1144,23 +1202,37 @@ async function sendOpenAI(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
     return text;
   }
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const openAIBody = (withEffort: boolean) => JSON.stringify({
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...turns.map(openAIContent),
+    ],
+    ...(withEffort && openAIEffort ? { reasoning_effort: openAIEffort } : {}),
+    ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
+      Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...turns.map(openAIContent)
-      ],
-      ...(config.temperature === undefined ? {} : { temperature: config.temperature })
-    })
+    body: openAIBody(Boolean(openAIEffort)),
   });
+  if (!res.ok && openAIEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: openAIBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1186,6 +1258,7 @@ async function streamOpenAI(
   const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://api.openai.com/v1');
   const model = config.model || 'gpt-4o-mini';
 
+  const openAIEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
   if (config.webResearch?.enabled) {
     const res = await serverFetch(`${baseUrl}/responses`, {
       redirect: 'error',
@@ -1198,6 +1271,7 @@ async function streamOpenAI(
         instructions: systemPrompt,
         input: openAIResponseInput(turns),
         tools: [{ type: 'web_search' }],
+        ...(openAIEffort && openAIEffort !== 'none' ? { reasoning: { effort: openAIEffort } } : {}),
       }),
     });
     if (!res.ok) {
@@ -1273,24 +1347,38 @@ async function streamOpenAI(
     return fullText;
   }
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const openAIBody = (withEffort: boolean) => JSON.stringify({
+    model,
+    stream: true,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...turns.map(openAIContent),
+    ],
+    ...(withEffort && openAIEffort ? { reasoning_effort: openAIEffort } : {}),
+    ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
+      Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      stream: true,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...turns.map(openAIContent)
-      ],
-      ...(config.temperature === undefined ? {} : { temperature: config.temperature })
-    })
+    body: openAIBody(Boolean(openAIEffort)),
   });
+  if (!res.ok && openAIEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: openAIBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1328,21 +1416,33 @@ async function sendOpenRouter(config: AIConfig, turns: AIChatTurn[], signal?: Ab
   const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://openrouter.ai/api/v1');
   const model = config.model?.trim() || 'openai/gpt-4o-mini';
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const openRouterEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
+  const openRouterBody = (withReasoning: boolean) => JSON.stringify({
+    model,
+    messages: [
+      ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+      ...turns.map(openAIContent),
+    ],
+    ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
+    ...(withReasoning && openRouterEffort ? { reasoning: { effort: openRouterEffort } } : {}),
+    ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: openRouterHeaders(apiKey),
-    body: JSON.stringify({
-      model,
-      messages: [
-        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
-        ...turns.map(openAIContent),
-      ],
-      ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
-      ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
-    }),
+    body: openRouterBody(Boolean(openRouterEffort)),
   });
+  if (!res.ok && openRouterEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: openRouterHeaders(apiKey),
+      body: openRouterBody(false),
+    });
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new AIProviderError(`OpenRouter API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'OpenRouter');
@@ -1366,22 +1466,34 @@ async function streamOpenRouter(
   const baseUrl = validateCloudBaseUrl(config.baseUrl, 'https://openrouter.ai/api/v1');
   const model = config.model?.trim() || 'openai/gpt-4o-mini';
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const openRouterEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
+  const openRouterBody = (withReasoning: boolean) => JSON.stringify({
+    model,
+    stream: true,
+    messages: [
+      ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+      ...turns.map(openAIContent),
+    ],
+    ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
+    ...(withReasoning && openRouterEffort ? { reasoning: { effort: openRouterEffort } } : {}),
+    ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     redirect: 'error',
     signal,
     method: 'POST',
     headers: openRouterHeaders(apiKey),
-    body: JSON.stringify({
-      model,
-      stream: true,
-      messages: [
-        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
-        ...turns.map(openAIContent),
-      ],
-      ...(config.webResearch?.enabled ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
-      ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
-    }),
+    body: openRouterBody(Boolean(openRouterEffort)),
   });
+  if (!res.ok && openRouterEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      redirect: 'error',
+      signal,
+      method: 'POST',
+      headers: openRouterHeaders(apiKey),
+      body: openRouterBody(false),
+    });
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new AIProviderError(`OpenRouter API error (${res.status}): ${redactAIError(errText, [apiKey])}`, res.status, 'OpenRouter');
@@ -1521,6 +1633,7 @@ async function sendAnthropic(config: AIConfig, turns: AIChatTurn[], signal?: Abo
   if (!apiKey) throw new AIProviderError('Anthropic API key is required.', 401, 'Anthropic');
   const model = config.model?.trim() || 'claude-sonnet-4-20250514';
 
+  const budget = anthropicThinkingBudget(config.reasoningEffort);
   const res = await serverFetch('https://api.anthropic.com/v1/messages', {
     redirect: 'error',
     signal,
@@ -1528,11 +1641,12 @@ async function sendAnthropic(config: AIConfig, turns: AIChatTurn[], signal?: Abo
     headers: anthropicHeaders(apiKey),
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: budget ? budget + 4096 : 4096,
       ...(systemPrompt ? { system: systemPrompt } : {}),
       messages: anthropicMessages(turns),
       ...(config.webResearch?.enabled ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] } : {}),
-      ...(config.temperature === undefined ? {} : { temperature: Math.min(1, config.temperature) }),
+      ...(budget ? { thinking: { type: 'enabled', budget_tokens: budget } } : {}),
+      ...(!budget && config.temperature !== undefined ? { temperature: Math.min(1, config.temperature) } : {}),
     }),
   });
   if (!res.ok) {
@@ -1557,6 +1671,7 @@ async function streamAnthropic(
   if (!apiKey) throw new AIProviderError('Anthropic API key is required.', 401, 'Anthropic');
   const model = config.model?.trim() || 'claude-sonnet-4-20250514';
 
+  const budget = anthropicThinkingBudget(config.reasoningEffort);
   const res = await serverFetch('https://api.anthropic.com/v1/messages', {
     redirect: 'error',
     signal,
@@ -1564,12 +1679,13 @@ async function streamAnthropic(
     headers: anthropicHeaders(apiKey),
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: budget ? budget + 4096 : 4096,
       stream: true,
       ...(systemPrompt ? { system: systemPrompt } : {}),
       messages: anthropicMessages(turns),
       ...(config.webResearch?.enabled ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] } : {}),
-      ...(config.temperature === undefined ? {} : { temperature: Math.min(1, config.temperature) }),
+      ...(budget ? { thinking: { type: 'enabled', budget_tokens: budget } } : {}),
+      ...(!budget && config.temperature !== undefined ? { temperature: Math.min(1, config.temperature) } : {}),
     }),
   });
   if (!res.ok) {
@@ -1647,17 +1763,29 @@ async function sendOllama(config: AIConfig, turns: AIChatTurn[], signal?: AbortS
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
-  const res = await serverFetch(`${baseUrl}/api/chat`, {
+  const ollamaThink = config.reasoningEffort === 'none' ? false : config.reasoningEffort && config.reasoningEffort !== 'auto' ? true : undefined;
+  const ollamaBody = (withThink: boolean) => JSON.stringify({
+    model,
+    messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
+    stream: false,
+    ...(withThink && ollamaThink !== undefined ? { think: ollamaThink } : {}),
+  });
+  let res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
-      stream: false
-    })
+    body: ollamaBody(ollamaThink !== undefined),
   });
+  if (!res.ok && ollamaThink !== undefined && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/api/chat`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: ollamaBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1681,17 +1809,29 @@ async function streamOllama(
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
-  const res = await serverFetch(`${baseUrl}/api/chat`, {
+  const ollamaThink = config.reasoningEffort === 'none' ? false : config.reasoningEffort && config.reasoningEffort !== 'auto' ? true : undefined;
+  const ollamaBody = (withThink: boolean) => JSON.stringify({
+    model,
+    messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
+    stream: true,
+    ...(withThink && ollamaThink !== undefined ? { think: ollamaThink } : {}),
+  });
+  let res = await serverFetch(`${baseUrl}/api/chat`, {
     signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: 'system', content: systemPrompt }, ...turns.map(turn => ({ role: turn.role, content: turn.content, ...(turn.images?.length ? { images: turn.images.map(image => image.data) } : {}) }))],
-      stream: true
-    })
+    body: ollamaBody(ollamaThink !== undefined),
   });
+  if (!res.ok && ollamaThink !== undefined && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/api/chat`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: ollamaBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1747,20 +1887,32 @@ async function sendLMStudio(config: AIConfig, turns: AIChatTurn[], signal?: Abor
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const lmsEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
+  const lmsBody = (withEffort: boolean) => JSON.stringify({
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...turns.map(openAIContent),
+    ],
+    temperature: config.temperature ?? 0.3,
+    ...(withEffort && lmsEffort ? { reasoning_effort: lmsEffort } : {}),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...turns.map(openAIContent)
-      ],
-      temperature: config.temperature ?? 0.3
-    })
+    body: lmsBody(Boolean(lmsEffort)),
   });
+  if (!res.ok && lmsEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: lmsBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1785,21 +1937,33 @@ async function streamLMStudio(
   const model = config.model?.trim();
   if (!model) throw new Error('Choose a local model in Assistant settings before sending.');
 
-  const res = await serverFetch(`${baseUrl}/chat/completions`, {
+  const lmsEffort = config.reasoningEffort && config.reasoningEffort !== 'auto' ? config.reasoningEffort : undefined;
+  const lmsBody = (withEffort: boolean) => JSON.stringify({
+    model,
+    stream: true,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...turns.map(openAIContent),
+    ],
+    temperature: config.temperature ?? 0.3,
+    ...(withEffort && lmsEffort ? { reasoning_effort: lmsEffort } : {}),
+  });
+  let res = await serverFetch(`${baseUrl}/chat/completions`, {
     signal,
     redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      stream: true,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        ...turns.map(openAIContent)
-      ],
-      temperature: config.temperature ?? 0.3
-    })
+    body: lmsBody(Boolean(lmsEffort)),
   });
+  if (!res.ok && lmsEffort && res.status === 400) {
+    res = await serverFetch(`${baseUrl}/chat/completions`, {
+      signal,
+      redirect: 'error',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: lmsBody(false),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text();

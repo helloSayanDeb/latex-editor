@@ -1,4 +1,4 @@
-import type { AIModel, VisionSupport } from './ai-images';
+import type { AIModel, AIReasoningEffort, VisionSupport } from './ai-images';
 export type LocalProvider = 'lmstudio' | 'ollama';
 export function localAIBase(provider: LocalProvider, input?: string): string {
   const url = new URL(input?.trim() || (provider === 'lmstudio' ? 'http://127.0.0.1:1234/v1' : 'http://127.0.0.1:11434'));
@@ -30,6 +30,44 @@ function positiveContextInt(value: unknown): number | undefined {
     return Math.round(value);
   }
   return undefined;
+}
+
+function parseLMStudioReasoning(raw: unknown): {
+  reasoningOptions?: AIReasoningEffort[];
+  defaultReasoning?: 'on' | 'off';
+  serverReasoningLabels?: string[];
+} {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const rec = raw as { allowed_options?: unknown; default?: unknown };
+  const allowed = Array.isArray(rec.allowed_options)
+    ? rec.allowed_options.filter((v): v is string => typeof v === 'string').map(v => v.toLowerCase())
+    : [];
+  const defaultReasoning = rec.default === 'off' ? 'off' : rec.default === 'on' ? 'on' : undefined;
+  if (!allowed.length) return defaultReasoning ? { defaultReasoning } : {};
+  const mapped: AIReasoningEffort[] = ['auto'];
+  const hasOn = allowed.includes('on');
+  const hasOff = allowed.includes('off');
+  const explicitLevels: AIReasoningEffort[] = [];
+  for (const level of ['none', 'low', 'medium', 'high', 'xhigh'] as const) {
+    if (allowed.includes(level) || (level === 'none' && hasOff)) {
+      if (!explicitLevels.includes(level)) explicitLevels.push(level);
+    }
+  }
+  if (hasOn) {
+    if (hasOff && !mapped.includes('none')) mapped.push('none');
+    for (const lvl of ['low', 'medium', 'high', 'xhigh'] as const) {
+      if (!mapped.includes(lvl)) mapped.push(lvl);
+    }
+  } else {
+    for (const lvl of explicitLevels) {
+      if (!mapped.includes(lvl)) mapped.push(lvl);
+    }
+  }
+  return {
+    reasoningOptions: mapped,
+    ...(defaultReasoning ? { defaultReasoning } : {}),
+    serverReasoningLabels: allowed,
+  };
 }
 
 function parseOllamaContextLength(data: Record<string, unknown>): number | undefined {
@@ -75,6 +113,7 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
                 positiveContextInt(item.max_context_length) ||
                 positiveContextInt(item.context_length) ||
                 positiveContextInt(item.loaded_context_length);
+              const reasoningMeta = parseLMStudioReasoning(item.capabilities?.reasoning);
               if (loadedInstances.length) {
                 return loadedInstances.map((instance: { id: string; config?: { context_length?: unknown } }) => ({
                   id: instance.id,
@@ -85,6 +124,7 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
                   ...(positiveContextInt(instance.config?.context_length) || modelContextLength
                     ? { contextLength: positiveContextInt(instance.config?.context_length) || modelContextLength }
                     : {}),
+                  ...reasoningMeta,
                 }));
               }
               const fallbackId = item.key || item.id;
@@ -96,6 +136,7 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
                     vision,
                     loaded: item.state === 'loaded',
                     ...(modelContextLength ? { contextLength: modelContextLength } : {}),
+                    ...reasoningMeta,
                   }]
                 : [];
             }).slice(0, 64);
@@ -131,12 +172,26 @@ export async function localModelDetails(provider: LocalProvider, input?: string,
         const id = ids[index];
         let vision: VisionSupport = 'unknown';
         let contextLength: number | undefined;
+        let reasoningOptions: AIReasoningEffort[] | undefined;
+        let serverReasoningLabels: string[] | undefined;
         try {
           const data = await modelJSON(`${base}/api/show`, metadata, { model: id });
-          if (Array.isArray(data.capabilities)) vision = data.capabilities.includes('vision') ? 'vision' : 'text';
+          if (Array.isArray(data.capabilities)) {
+            vision = data.capabilities.includes('vision') ? 'vision' : 'text';
+            if (data.capabilities.includes('thinking')) {
+              reasoningOptions = ['auto', 'none', 'low', 'medium', 'high', 'xhigh'];
+              serverReasoningLabels = ['thinking'];
+            }
+          }
           contextLength = parseOllamaContextLength(data as Record<string, unknown>);
         } catch { /* Keep text chat available when older servers omit metadata. */ }
-        result[index] = { id, label: id, vision, ...(contextLength ? { contextLength } : {}) };
+        result[index] = {
+          id,
+          label: id,
+          vision,
+          ...(contextLength ? { contextLength } : {}),
+          ...(reasoningOptions ? { reasoningOptions, serverReasoningLabels } : {}),
+        };
       }
     }));
     const active = await running;

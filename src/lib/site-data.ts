@@ -677,6 +677,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Jan 1, 2027',
     badge: 'Latest',
     items: [
+      'Added a server-detected Thinking / reasoning effort selector (Off / Fast default, Low, Medium, High, Extra High, Auto) under Settings → AI → Generation. Reads capabilities.reasoning from LM Studio (/api/v1/models) and capabilities: ["thinking"] from Ollama (/api/show), displays the server-reported capability hint, passes provider-native parameters across LM Studio, Ollama, OpenAI, OpenRouter, Gemini, and Anthropic with safe HTTP 400 fallback, and prevents Qwen 3.5 runaway thinking timeouts.',
+      'Upgraded the hybrid query router to deterministically union breaking_news when recency or year terms (2025, 2026, recent, latest, etc.) appear so Google News RSS is never dropped, and cleaned verbose LLM-generated queries down to up to 6 core keywords (stripping filler like "biography", "citations", and "classic").',
+      'Lowered GDELT timeout from 3.5 s to 1.8 s (Google News RSS runs independently in parallel at 9.0 s) and bumped Step 1 query router max_tokens from 140 to 256.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 20',
+    date: 'Jan 1, 2027',
+    badge: 'Released',
+    items: [
       'Rebuilt the Local Web Research Hub modal as a native top-layer <dialog> (showModal()) with fresh .local-web-hub-* classes so it can never be hidden behind Global Settings or any other backdrop, and rendered its Remove Hub confirmation dialog cleanly inside.',
       'Redesigned window controls across every dialog, drawer, popover, and Documents Finder: clean 14px glossy red Close dot (no × glyph on hover) plus a sliding 38px×14px green/yellow Maximize–Minimize pill on expandable panels (50% green / 10%+10% gradient / 30% yellow when minimized with "Maximize" hover tooltip; reverses to 30% green / 10%+10% gradient / 50% yellow when maximized with "Minimize" hover tooltip, no inner glyph). Unified concentric macOS top-left corner placement across all tall, eyebrow, and single-line headers, and moved all remaining right-side Close buttons to the left.',
       'Tightened pill tooltip padding to 7px 14px (centered, fit-content, 999px pill radius with text-wrap: balance removed to eliminate extra horizontal dead space), removed 11+ KB of obsolete .crawl-guide-* CSS, and sped up LM Studio/Ollama Step 1 query routing (reasoning_effort: "none" + max_tokens: 140 with HTTP 400 fallback) from a 4.5s timeout to ~640ms real LLM routing (usedModelRouter: true).',
