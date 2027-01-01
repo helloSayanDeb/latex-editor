@@ -4,13 +4,24 @@ import './Tooltip.css';
 
 const TOOLTIP_SELECTOR = '[title], [data-tooltip], [data-vq-title]';
 
+function formatTooltipText(raw: string): string {
+  const clean = raw.trim();
+  if (/^https?:\/\//i.test(clean) && clean.length > 64) {
+    return `${clean.slice(0, 48)}…${clean.slice(-14)}`;
+  }
+  if (clean.length > 160) {
+    return `${clean.slice(0, 156)}…`;
+  }
+  return clean;
+}
+
 function readElementText(el: HTMLElement): string {
-  return (
+  return formatTooltipText(
     el.getAttribute('data-tooltip') ||
-    el.getAttribute('title') ||
-    el.getAttribute('data-vq-title') ||
-    ''
-  ).trim();
+      el.getAttribute('title') ||
+      el.getAttribute('data-vq-title') ||
+      ''
+  );
 }
 
 function stashNativeTitle(el: HTMLElement) {

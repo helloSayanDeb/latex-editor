@@ -1,7 +1,7 @@
 import { serverFetch } from './ai-providers';
 import { reviewURL, type ReviewEvidence } from './paper-review';
 import { readRequestText } from './request-limits';
-import { isBlockedPrivateHost, safeExternalUrl } from './security';
+import { safeExternalUrl } from './security';
 import {
   extractCoreEntityQuery,
   shortenQueryFallback,
@@ -63,7 +63,6 @@ export function parseSourceUrlList(raw: string): string[] {
 }
 
 export interface LocalWebHubAdvancedConfig {
-  searxngUrl?: string;
   braveApiKey?: string;
   tavilyApiKey?: string;
 }
@@ -399,24 +398,15 @@ async function fetchStackExchange(query: string, signal: AbortSignal): Promise<R
   return out;
 }
 
-async function fetchCustomSearXNG(baseUrl: string, query: string, signal: AbortSignal): Promise<ReviewEvidence[]> {
-  let parsed: URL;
-  try { parsed = new URL(baseUrl.trim()); } catch { return []; }
-  const isLoopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname.toLowerCase());
-  if (!['http:', 'https:'].includes(parsed.protocol)) return [];
-  if (!isLoopback && (parsed.protocol !== 'https:' || isBlockedPrivateHost(parsed.hostname.toLowerCase()))) return [];
-  parsed.pathname = '/search';
-  parsed.search = `q=${encodeURIComponent(query)}&format=json`;
-  const data = (await safeGetJson(parsed.toString(), {}, signal)) as {
-    results?: Array<{ url?: string; title?: string; content?: string }>;
-  };
-  const out: ReviewEvidence[] = [];
-  for (const item of (data.results || []).slice(0, 5)) {
-    if (!item.url || !item.title) continue;
-    const ev = makeEvidence({ url: item.url, title: item.title, text: item.content || item.title, provider: 'searxng' });
-    if (ev) out.push(ev);
-  }
-  return out;
+function matchesQueryRelevance(query: string, title: string, text: string): boolean {
+  const tokens = query
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}.+-]+/gu, ' ')
+    .split(/\s+/)
+    .filter(t => t.length >= 3 && !/^(?:the|and|for|with|from|that|this|how|what|why|when|where|news|recent|latest|update|about|new)$/i.test(t));
+  if (!tokens.length) return true;
+  const hay = `${title} ${text}`.toLowerCase();
+  return tokens.some(t => hay.includes(t));
 }
 
 async function fetchBraveSearch(apiKey: string, query: string, signal: AbortSignal): Promise<ReviewEvidence[]> {
@@ -463,7 +453,7 @@ export interface HubFetchResult {
 }
 
 /**
- * Hits every requested free keyless API (and optional Advanced SearXNG/Brave/Tavily) simultaneously,
+ * Hits every requested free keyless API (and optional Advanced Brave/Tavily keys) simultaneously,
  * with a bounded 10-minute in-memory TTL cache for instant follow-up questions.
  */
 export async function fetchLocalWebHubEvidence(
@@ -489,9 +479,8 @@ export async function fetchLocalWebHubEvidence(
     if (provider === 'open_library') return fetchOpenLibrary(q, callSignal);
     if (provider === 'gdelt') return fetchGDELT(q, callSignal);
     if (provider === 'google_news_rss') return fetchGoogleNewsRSS(q, callSignal);
-    if (provider === 'hacker_news') return fetchHackerNews(q, callSignal);
-    if (provider === 'stack_exchange') return fetchStackExchange(q, callSignal);
-    if (provider === 'searxng' && advanced?.searxngUrl?.trim()) return fetchCustomSearXNG(advanced.searxngUrl, q, callSignal);
+    if (provider === 'hacker_news') return (await fetchHackerNews(q, callSignal)).filter(it => matchesQueryRelevance(q, it.title, it.text || ''));
+    if (provider === 'stack_exchange') return (await fetchStackExchange(q, callSignal)).filter(it => matchesQueryRelevance(q, it.title, it.text || ''));
     if (provider === 'brave' && advanced?.braveApiKey?.trim()) return fetchBraveSearch(advanced.braveApiKey, q, callSignal);
     if (provider === 'tavily' && advanced?.tavilyApiKey?.trim()) return fetchTavilySearch(advanced.tavilyApiKey, q, callSignal);
     return [];

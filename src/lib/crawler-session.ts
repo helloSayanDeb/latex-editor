@@ -3,7 +3,6 @@ import { ingestCrawl4AIStatus } from './live-status';
 export type SessionCrawlerConfig = {
   endpoint: string;
   token: string;
-  searxngUrl?: string;
   braveApiKey?: string;
   tavilyApiKey?: string;
 };
@@ -11,7 +10,6 @@ export type SessionCrawlerConfig = {
 let currentConfig: SessionCrawlerConfig = {
   endpoint: '',
   token: '',
-  searxngUrl: '',
   braveApiKey: '',
   tavilyApiKey: '',
 };
@@ -26,14 +24,12 @@ export function setSessionCrawlerConfig(patch: Partial<SessionCrawlerConfig>) {
   const next: SessionCrawlerConfig = {
     endpoint: typeof patch.endpoint === 'string' ? patch.endpoint : currentConfig.endpoint,
     token: typeof patch.token === 'string' ? patch.token : currentConfig.token,
-    searxngUrl: typeof patch.searxngUrl === 'string' ? patch.searxngUrl : currentConfig.searxngUrl,
     braveApiKey: typeof patch.braveApiKey === 'string' ? patch.braveApiKey : currentConfig.braveApiKey,
     tavilyApiKey: typeof patch.tavilyApiKey === 'string' ? patch.tavilyApiKey : currentConfig.tavilyApiKey,
   };
   if (
     next.endpoint === currentConfig.endpoint &&
     next.token === currentConfig.token &&
-    next.searxngUrl === currentConfig.searxngUrl &&
     next.braveApiKey === currentConfig.braveApiKey &&
     next.tavilyApiKey === currentConfig.tavilyApiKey
   ) return;

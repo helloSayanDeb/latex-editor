@@ -246,6 +246,14 @@ function abortError(message = 'Generation stopped.'): Error {
   return err;
 }
 
+function outerAbortReason(signal?: AbortSignal): unknown {
+  const reason = signal?.reason;
+  if (reason && typeof reason === 'object' && (reason as { name?: string }).name === 'TimeoutError') {
+    return reason;
+  }
+  return abortError();
+}
+
 function isAbortLike(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as { name?: string; message?: string };
@@ -522,8 +530,8 @@ export async function runBoundedResearchPipeline(
   const maxRetries = Math.max(0, Math.min(3, options.maxRetries ?? 1));
   const maxMergeDepth = Math.max(1, Math.min(4, options.maxMergeDepth ?? 3));
   const masterAbort = new AbortController();
-  const onOuterAbort = () => masterAbort.abort();
-  if (options.signal?.aborted) masterAbort.abort();
+  const onOuterAbort = () => masterAbort.abort(outerAbortReason(options.signal));
+  if (options.signal?.aborted) masterAbort.abort(outerAbortReason(options.signal));
   else options.signal?.addEventListener('abort', onOuterAbort, { once: true });
 
   const probeFn = options.resourceProbe ?? defaultResourceProbe;
@@ -717,7 +725,10 @@ export async function runBoundedResearchPipeline(
         let attempt = 0;
         let lastErr: unknown;
         while (attempt <= maxRetries) {
-          if (masterAbort.signal.aborted) throw abortError();
+          if (masterAbort.signal.aborted) {
+            const r = masterAbort.signal.reason;
+            throw r instanceof Error || (r && typeof r === 'object' && 'name' in r) ? r : abortError();
+          }
           const workerSignal =
             typeof options.workerTimeoutMs === 'number' && options.workerTimeoutMs > 0 && typeof AbortSignal.any === 'function'
               ? AbortSignal.any([masterAbort.signal, AbortSignal.timeout(options.workerTimeoutMs)])

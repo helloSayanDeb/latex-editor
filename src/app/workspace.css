@@ -101,7 +101,7 @@ label:has(> input[type=checkbox]) { display:inline-flex; align-items:center; gap
 
 /* Build 8: Sticky per-block code actions, soft wrap, removable context chips */
 .chat-code-block { position: relative; margin: 10px 0; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: #101116; overflow: visible; }
-.chat-code-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 9px 9px 0 0; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgba(20,21,28,0.96); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.chat-code-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 9px 9px 0 0; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgb(22,23,30); }
 .chat-code-lang { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #a7abb6; }
 .chat-code-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .chat-code-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #e2e4ea; font-size: 10.5px; cursor: pointer; }

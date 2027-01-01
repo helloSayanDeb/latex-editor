@@ -3462,7 +3462,7 @@ dialog.local-web-hub-dialog::backdrop {
   padding: 7px 14px !important;
   border-radius: 999px !important;
   text-align: center !important;
-  max-width: min(360px, calc(100vw - 24px)) !important;
+  max-width: min(500px, calc(100vw - 24px)) !important;
   line-height: 1.4 !important;
 }
 

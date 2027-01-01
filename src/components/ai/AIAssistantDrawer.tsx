@@ -1481,7 +1481,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             }
             const sessionCrawler = getSessionCrawlerConfig();
             const endpoint = crawlerEndpointRef.current.trim() || sessionCrawler.endpoint.trim();
-            const searxngUrl = sessionCrawler.searxngUrl?.trim() || '';
             const braveApiKey = sessionCrawler.braveApiKey?.trim() || '';
             const tavilyApiKey = sessionCrawler.tavilyApiKey?.trim() || '';
             webResearch = {
@@ -1491,10 +1490,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 ...(endpoint ? { endpoint } : {}),
                 ...(resolvedToken ? { token: resolvedToken } : {}),
               },
-              ...(searxngUrl || braveApiKey || tavilyApiKey
+              ...(braveApiKey || tavilyApiKey
                 ? {
                     advanced: {
-                      ...(searxngUrl ? { searxngUrl } : {}),
                       ...(braveApiKey ? { braveApiKey } : {}),
                       ...(tavilyApiKey ? { tavilyApiKey } : {}),
                     },
@@ -2162,10 +2160,34 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         setSettingsMessage('Open a source file in the editor before reviewing generated LaTeX.');
         return;
       }
-      const target: AIEditTarget =
-        selectedText && rawTarget.from < rawTarget.to
-          ? rawTarget
-          : { ...rawTarget, from: 0, to: rawTarget.document.length };
+      const isSelectionReplace = Boolean(selectedText && rawTarget.from < rawTarget.to);
+      if (isSelectionReplace) {
+        onRequestDiff(rawTarget, latexCode);
+        if (!docked) onClose();
+        return;
+      }
+      const trimmedNew = latexCode.trim();
+      const newHasPreamble = /\\documentclass\b/.test(trimmedNew) || /\\begin\{document\}/.test(trimmedNew);
+      if (!newHasPreamble) {
+        const doc = rawTarget.document;
+        const beginMatch = /\\begin\{document\}/.exec(doc);
+        const endIdx = doc.lastIndexOf('\\end{document}');
+        if (beginMatch && endIdx > beginMatch.index) {
+          // Inject body-only LaTeX inside existing preamble so \documentclass & \end{document} stay valid.
+          const insertStart = beginMatch.index + beginMatch[0].length;
+          onRequestDiff(
+            { ...rawTarget, from: insertStart, to: endIdx },
+            `\n${trimmedNew}\n`
+          );
+          if (!docked) onClose();
+          return;
+        }
+        const wrapped = `\\documentclass[11pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amsmath,amssymb}\n\\begin{document}\n${trimmedNew}\n\\end{document}\n`;
+        onRequestDiff({ ...rawTarget, from: 0, to: doc.length }, wrapped);
+        if (!docked) onClose();
+        return;
+      }
+      const target: AIEditTarget = { ...rawTarget, from: 0, to: rawTarget.document.length };
       onRequestDiff(target, latexCode);
       if (!docked) onClose();
     },
@@ -3205,8 +3227,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 {(() => {
                   if (!isLocal) return null;
                   const hasToken = Boolean(crawlerToken.trim());
-                  const bridgeStopped = isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
-                  const webReady = hasToken && !bridgeStopped;
+                  const isManaged = !crawlerEndpoint.trim() || isManagedPrivateEndpoint(crawlerEndpoint);
+                  const liveReady = isManaged && liveCrawl4AI.checked && (liveCrawl4AI.bridgeHealthy || (liveCrawl4AI.privateInstalled && liveCrawl4AI.running));
+                  const bridgeStopped = isManaged && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                  const webReady = liveReady || (hasToken && !bridgeStopped);
                   if (webReady && webResearchEnabled) return null;
                   if (webReady && !webResearchEnabled) {
                     return (
@@ -3311,8 +3335,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   return;
                 }
                 const hasToken = Boolean(crawlerToken.trim());
-                const bridgeStopped = isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
-                const webReady = hasToken && !bridgeStopped;
+                const isManaged = !crawlerEndpoint.trim() || isManagedPrivateEndpoint(crawlerEndpoint);
+                const liveReady = isManaged && liveCrawl4AI.checked && (liveCrawl4AI.bridgeHealthy || (liveCrawl4AI.privateInstalled && liveCrawl4AI.running));
+                const bridgeStopped = isManaged && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                const webReady = liveReady || (hasToken && !bridgeStopped);
                 if (!webResearchEnabled && !webReady) {
                   setWebResearchEnabled(true);
                   triggerWebDotAlert();
@@ -3347,8 +3373,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             >
               {(() => {
                 const hasToken = Boolean(crawlerToken.trim());
-                const bridgeStopped = isLocal && isManagedPrivateEndpoint(crawlerEndpoint) && liveCrawl4AI.checked && !liveCrawl4AI.running;
-                const webReady = !isLocal || (hasToken && !bridgeStopped);
+                const isManaged = !crawlerEndpoint.trim() || isManagedPrivateEndpoint(crawlerEndpoint);
+                const liveReady = isManaged && liveCrawl4AI.checked && (liveCrawl4AI.bridgeHealthy || (liveCrawl4AI.privateInstalled && liveCrawl4AI.running));
+                const bridgeStopped = isLocal && isManaged && liveCrawl4AI.checked && !liveCrawl4AI.running;
+                const webReady = !isLocal || liveReady || (hasToken && !bridgeStopped);
                 const showSlidersDot = isLocal && ((!webReady && webResearchEnabled) || webDotAlert);
                 const summaryRes = resolveAssistantContext({
                   mode,
@@ -3553,6 +3581,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </div>
             {loading ? (
               <button
+                key="stop-btn"
                 type="button"
                 onClick={handleStop}
                 aria-label="Stop generation"
@@ -3563,10 +3592,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               </button>
             ) : (
               <button
+                key="send-btn"
                 type="button"
                 onClick={() => void handleSend()}
                 disabled={!prompt.trim() || imagePreparing || Boolean(image && !imageAllowed)}
                 aria-label="Send message"
+                title="Send message"
                 className="btn-primary"
               >
                 <Send size={16} />

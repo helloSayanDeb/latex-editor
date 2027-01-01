@@ -309,6 +309,12 @@ async function detectLinuxMissingChromiumLibs(venvPython: string | null, systemC
   }
 }
 
+export function getManagedBridgeToken(): string {
+  const dir = getManagedCrawlDir(false);
+  if (!dir) return '';
+  return readTokenFile(venvPaths(dir).tokenFile);
+}
+
 export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
   const dir = getManagedCrawlDir(false);
   const bridgeEndpoint = 'http://127.0.0.1:8769';
@@ -687,7 +693,7 @@ export async function installLocalCrawl4AI(
     percent: 52,
     message: 'Installing Crawl4AI package into private environment…',
   });
-  const pipRes = await runLoggedCommand(paths.uvBin, ['pip', 'install', '--python', paths.venvPython, '-U', 'crawl4ai'], { cwd: dir, env, signal }, log);
+  const pipRes = await runLoggedCommand(paths.uvBin, ['pip', 'install', '--no-cache', '--python', paths.venvPython, '-U', 'crawl4ai'], { cwd: dir, env, signal }, log);
   if (pipRes.exitCode !== 0) throw new Error('Failed to install crawl4ai package.');
 
   const sysChromium = findLinuxSystemChromium();
@@ -701,9 +707,13 @@ export async function installLocalCrawl4AI(
       stepIndex: 2,
       totalSteps: 4,
       percent: 72,
-      message: 'Installing headless Chromium browser inside private folder…',
+      message: 'Installing headless Chromium shell inside private folder…',
     });
-    const pwRes = await runLoggedCommand(paths.venvPython, ['-m', 'playwright', 'install', 'chromium'], { cwd: dir, env, signal }, log);
+    let pwRes = await runLoggedCommand(paths.venvPython, ['-m', 'playwright', 'install', '--only-shell', 'chromium'], { cwd: dir, env, signal }, log);
+    if (pwRes.exitCode !== 0) {
+      log('Headless shell flag unavailable; falling back to standard Chromium install…');
+      pwRes = await runLoggedCommand(paths.venvPython, ['-m', 'playwright', 'install', 'chromium'], { cwd: dir, env, signal }, log);
+    }
     if (pwRes.exitCode !== 0) throw new Error('Failed to install Playwright Chromium for private Local Web Hub.');
   }
 
@@ -735,6 +745,10 @@ export async function installLocalCrawl4AI(
   if (!process.env.VEZQUILL_CRAWL4AI_HOME?.trim()) {
     loadLedger().complete(resolveAppRoot(), 'crawl4ai', { version: 'local-venv' });
   }
+  try {
+    fs.rmSync(/*turbopackIgnore: true*/ paths.uvCacheDir, { recursive: true, force: true });
+    log('Cleaned temporary uv download cache.');
+  } catch { /* Non-fatal cache cleanup. */ }
 
   emit({
     type: 'progress',

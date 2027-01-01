@@ -505,7 +505,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Open Settings → AI Assistant & History → Local Web Research Hub setup (visible when the Local card is active) for one-click install on Windows, macOS, and Linux — no Docker, WSL, or manual terminal setup required.',
       'The Hub runs a fast hybrid query router to hit targeted free keyless sources simultaneously (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT News, Google News RSS, Hacker News, and Stack Exchange) alongside Crawl4AI full-page Markdown reading and a 10-minute in-memory fetch cache.',
-      'For website-specific data, paste explicit public HTTPS links inside Assist or Paper Review — separate multiple links with commas or new lines (up to 50 links). Optional Advanced fields let you supply your own external SearXNG URL, Brave key, or Tavily key for the current session.',
+      'For website-specific data, paste explicit public HTTPS links inside Assist or Paper Review — separate multiple links with commas or new lines (up to 50 links). Optional Advanced fields let you supply your own Brave key or Tavily key for the current session.',
       'Linux note: Vezquill checks for system-wide Chromium first (/usr/bin/chromium, chromium-browser, google-chrome). If none is found and OS shared libraries like libnss3 are missing for Playwright Chromium, the Hub displays a copyable sudo command — run it once in your terminal and click Start Hub.',
     ],
   },
@@ -676,6 +676,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Jan 1, 2027',
     badge: 'Latest',
+    items: [
+      'Fixed Write mode "Review & replace document" wiping the LaTeX preamble on body-only output (now injects body snippets inside existing \\begin{document}...\\end{document}, or wraps them in a minimal compilable article preamble), and fixed Assist falsely showing "Local Web Hub setup" with a blinking amber dot when the local Crawl4AI bridge is already running and healthy (plus auto-reads the managed loopback token server-side).',
+      'Removed optional external SearXNG configuration (keeping Brave and Tavily), trimmed Local Web Hub disk footprint by passing --no-cache to uv pip install, auto-deleting uv-cache after setup (~1.02 GB saved), and installing Playwright with --only-shell (~687 MB saved, with fallback to standard Chromium).',
+      'Prevented "LaTeX article" output-format phrases from triggering Stack Exchange coding noise, added query-relevance filtering on Stack Exchange/Hacker News results, truncated long URL tooltips cleanly to one crisp line (max 64 chars) inside the 999px pill, raised Dropdown maxHeight (280px → 380px) so the 6th reasoning option is not clipped, preserved TimeoutError instead of reporting "Generation stopped." in long research runs, removed duplicate "connecting" SSE events, fixed stale "Stop generation" tooltip reuse on the Send button, and made the sticky LATEX code block header solid opaque.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 21',
+    date: 'Jan 1, 2027',
+    badge: 'Released',
     items: [
       'Added a server-detected Thinking / reasoning effort selector (Off / Fast default, Low, Medium, High, Extra High, Auto) under Settings → AI → Generation. Reads capabilities.reasoning from LM Studio (/api/v1/models) and capabilities: ["thinking"] from Ollama (/api/show), displays the server-reported capability hint, passes provider-native parameters across LM Studio, Ollama, OpenAI, OpenRouter, Gemini, and Anthropic with safe HTTP 400 fallback, and prevents Qwen 3.5 runaway thinking timeouts.',
       'Upgraded the hybrid query router to deterministically union breaking_news when recency or year terms (2025, 2026, recent, latest, etc.) appear so Google News RSS is never dropped, and cleaned verbose LLM-generated queries down to up to 6 core keywords (stripping filler like "biography", "citations", and "classic").',

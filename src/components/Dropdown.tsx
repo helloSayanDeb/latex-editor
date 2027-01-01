@@ -45,7 +45,7 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       Object.assign(panel.style, {
         position:'fixed', margin:'0', inset:'auto', width:width+'px',
         left:left+'px',
-        maxHeight:Math.max(44, Math.min(280,flip?above:below))+'px',
+        maxHeight:Math.max(44, Math.min(380,flip?above:below))+'px',
         ...(flip ? {bottom:innerHeight-rect.top+6+'px'} : {top:rect.bottom+6+'px'})
       });
     };

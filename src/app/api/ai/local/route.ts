@@ -22,6 +22,7 @@ import { readRequestJSON, acquireJob } from '@/lib/request-limits';
 import { normalizeWorkerConcurrencyMode } from '@/lib/research-chunker';
 import { collectCrawlerEvidenceDetailed, MAX_CRAWLER_URLS, ResearchRetrievalError } from '@/lib/review-service';
 import { fetchLocalWebHubEvidence, parseSourceUrlList } from '@/lib/local-web-hub';
+import { getManagedBridgeToken } from '@/lib/crawl4ai-manager';
 import { routeQueryHybrid } from '@/lib/research-router-prompt';
 import { extractSourceTopicHint } from '@/lib/research-planner';
 import { reviewURL, type ResearchRetrievalMeta } from '@/lib/paper-review';
@@ -135,8 +136,10 @@ export async function POST(request: NextRequest) {
       const urls = rawUrls as string[];
       const crawlerEndpoint = typeof body.webResearch?.crawler?.endpoint === 'string' ? body.webResearch.crawler.endpoint.slice(0, 300) : undefined;
       crawlerSecret = typeof body.webResearch?.crawler?.token === 'string' ? body.webResearch.crawler.token.slice(0, 1000) : '';
+      if (!crawlerSecret.trim() && (!crawlerEndpoint || /^http:\/\/(?:127\.0\.0\.1|localhost):8769\/?$/i.test(crawlerEndpoint.trim()))) {
+        crawlerSecret = getManagedBridgeToken();
+      }
       const adv = body.webResearch?.advanced && typeof body.webResearch.advanced === 'object' ? body.webResearch.advanced : undefined;
-      const searxngUrl = typeof adv?.searxngUrl === 'string' ? adv.searxngUrl.trim().slice(0, 300) : undefined;
       const braveApiKey = typeof adv?.braveApiKey === 'string' ? adv.braveApiKey.trim().slice(0, 300) : undefined;
       const tavilyApiKey = typeof adv?.tavilyApiKey === 'string' ? adv.tavilyApiKey.trim().slice(0, 300) : undefined;
       const explicitQuery = typeof body.webResearch?.searchQuery === 'string'
@@ -152,7 +155,6 @@ export async function POST(request: NextRequest) {
         prompt: routerPrompt,
         explicitQuery: explicitQuery || undefined,
         hasExplicitUrls: urls.length > 0,
-        hasSearxng: Boolean(searxngUrl),
         hasBrave: Boolean(braveApiKey),
         hasTavily: Boolean(tavilyApiKey),
         signal: request.signal,
@@ -170,7 +172,7 @@ export async function POST(request: NextRequest) {
           ? fetchLocalWebHubEvidence(
               route.searchQuery,
               route.providers,
-              { searxngUrl, braveApiKey, tavilyApiKey },
+              { braveApiKey, tavilyApiKey },
               request.signal
             )
           : Promise.resolve({ evidence: [], providersUsed: [], errors: [], cacheHits: 0, discoveredUrls: [] }),
@@ -341,6 +343,7 @@ export async function POST(request: NextRequest) {
               images,
               event => {
                 if (upstreamController.signal.aborted) return;
+                if (event.type === 'status' && event.stage === 'connecting') return;
                 if (event.type === 'reasoning') reasoningChars += event.text.length;
                 if (event.type === 'delta' && event.text && firstAnswerMs === undefined) {
                   firstAnswerMs = Date.now() - startedAt;

@@ -1683,7 +1683,7 @@ export function GlobalSettingsModal({
                       <p>
                         {isLocal
                           ? 'Opt-in external research for LM Studio and Ollama. Queries free keyless APIs (Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, Europe PMC, Open Library, GDELT, Google News RSS, Hacker News, Stack Exchange) simultaneously with Crawl4AI full-page reading. For website-specific data, paste explicit URLs (comma or newline separated, up to 50).'
-                          : `Uses the selected cloud provider's built-in search API — no local Crawl4AI or SearXNG setup needed. ${providerCaps.webSearchSummary}`}
+                          : `Uses the selected cloud provider's built-in search API — no local Crawl4AI setup needed. ${providerCaps.webSearchSummary}`}
                       </p>
                     </div>
                     {isLocal && (
@@ -1709,18 +1709,6 @@ export function GlobalSettingsModal({
                     <details className="gs-advanced">
                       <summary>Advanced bridge &amp; optional external search providers</summary>
                       <div className="gs-advanced-body">
-                        <label htmlFor="gs-searxng-url" className="gs-field">
-                          <span className="gs-field-label">Optional external SearXNG URL (session-only)</span>
-                          <input
-                            id="gs-searxng-url"
-                            name="searxngUrl"
-                            type="text"
-                            className="input-dark"
-                            placeholder="https://searx.example.org or http://127.0.0.1:8888"
-                            value={getSessionCrawlerConfig().searxngUrl || ''}
-                            onChange={e => setSessionCrawlerConfig({ searxngUrl: e.target.value.trim() })}
-                          />
-                        </label>
                         <label htmlFor="gs-brave-key" className="gs-field">
                           <span className="gs-field-label">Optional Brave Search API key (session-only)</span>
                           <input

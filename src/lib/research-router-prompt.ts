@@ -22,7 +22,6 @@ export type HubProviderId =
   | 'google_news_rss'
   | 'hacker_news'
   | 'stack_exchange'
-  | 'searxng'
   | 'brave'
   | 'tavily'
   | 'duckduckgo'
@@ -75,7 +74,6 @@ export function categoriesToProviders(
   categories: readonly ResearchCategory[],
   options?: {
     hasExplicitUrls?: boolean;
-    hasSearxng?: boolean;
     hasBrave?: boolean;
     hasTavily?: boolean;
   }
@@ -95,7 +93,6 @@ export function categoriesToProviders(
     add('wikidata');
     add('gdelt');
   }
-  if (options?.hasSearxng) add('searxng');
   if (options?.hasBrave) add('brave');
   if (options?.hasTavily) add('tavily');
   return out;
@@ -105,7 +102,8 @@ const BIOMEDICAL_RE = /\b(?:medicine|medical|clinical|patient|disease|cancer|tum
 const SCIENTIFIC_RE = /\b(?:paper|papers|study|studies|preprint|arxiv|doi|citation|cite|bibtex|theorem|lemma|proof|algorithm|attention|transformer|flashattention|speculative\s+decoding|large\s+language\s+models?|llm|diffusion\s+models?|reinforcement\s+learning|neural\s+networks?|fine[-\s]?tuning|benchmark|ablation|dataset|quantum|eigenvalue|hamiltonian|lagrangian|differential\s+equation|spectroscopy|thermodynamics|stochastic|bayesian|regression|hypothesis|research|journal|conference|neurips|icml|iclr|cvpr|ieee|acm)\b/i;
 const BOOK_RE = /\b(?:book|books|textbook|monograph|isbn|novel|handbook|edition|publisher|chapter|open\s*library|author\s+of)\b/i;
 const NEWS_RE = /\b(?:latest|recent|recently|today|yesterday|this\s+week|this\s+month|current|currently|breaking|news|announcement|announced|situation|update|updates|happened|happening|2025|2026|now|new\s+release|stock|earnings|deal|lawsuit|outage|launch|launched)\b/i;
-const TECH_DEV_RE = /\b(?:error|exception|bug|stack\s*overflow|hacker\s*news|github|npm|pypi|rust|python|typescript|javascript|react|next\.js|linux|macos|windows|api|sdk|cli|compiler|docker|kubernetes|latex|pdflatex|xelatex|lualatex|tikz|biblatex|package)\b/i;
+const TECH_DEV_RE = /\b(?:error|exception|bug|stack\s*overflow|hacker\s*news|github|npm|pypi|rust|python|typescript|javascript|react|next\.js|linux|macos|windows|api|sdk|cli|compiler|docker|kubernetes|pdflatex|xelatex|lualatex|tikz|biblatex|package\s+error|undefined\s+control\s+sequence)\b/i;
+const LATEX_OUTPUT_PHRASE_RE = /\b(?:in\s+latex|as\s+(?:a\s+)?latex|latex\s+(?:article|report|paper|section|document|essay|summary|format|draft|snippet|table|equation))\b/gi;
 const BIO_ENTITY_RE = /\b(?:who\s+is|who\s+was|biography|born|founder|co[-\s]?founder|ceo|president|chairman|executive|company|history\s+of|headquarters|career|education|profile|nvidia|jensen|einstein|tesla|openai|google|anthropic|microsoft|apple|nasa|jwst)\b/i;
 
 const QUERY_NOISE_RE = new Set([
@@ -178,7 +176,8 @@ export function classifyQueryDeterministic(
   if (SCIENTIFIC_RE.test(text)) push('scientific_paper');
   if (BOOK_RE.test(text)) push('books');
   if (NEWS_RE.test(text)) push('breaking_news');
-  if (TECH_DEV_RE.test(text)) push(categories.includes('breaking_news') ? 'tech_dev' : 'software_docs');
+  const techCheckText = text.replace(LATEX_OUTPUT_PHRASE_RE, ' ');
+  if (TECH_DEV_RE.test(techCheckText)) push(categories.includes('breaking_news') ? 'tech_dev' : 'software_docs');
   if (BIO_ENTITY_RE.test(text)) push('biography_entity');
   if (!categories.length) push('general_concept');
   if (categories.length === 1 && categories[0] === 'breaking_news') push('biography_entity');
@@ -228,7 +227,6 @@ export async function routeQueryHybrid(input: {
   prompt: string;
   explicitQuery?: string;
   hasExplicitUrls?: boolean;
-  hasSearxng?: boolean;
   hasBrave?: boolean;
   hasTavily?: boolean;
   modelCaller?: (systemPrompt: string, userPrompt: string, signal: AbortSignal) => Promise<string>;
@@ -256,8 +254,14 @@ export async function routeQueryHybrid(input: {
       );
       const parsed = parseRouterJson(reply);
       if (parsed) {
+        // Strip software_docs/tech_dev when the prompt only mentioned LaTeX as output format without actual dev keywords.
+        const nonFormatText = baseQuery.replace(LATEX_OUTPUT_PHRASE_RE, ' ');
+        const hasRealTechTopic = TECH_DEV_RE.test(nonFormatText);
+        let mergedCats = hasRealTechTopic
+          ? [...parsed.categories]
+          : parsed.categories.filter(c => c !== 'software_docs' && c !== 'tech_dev');
+        if (!mergedCats.length) mergedCats = [...fallback.categories];
         // Union recency/news category deterministically so prompts mentioning years/recent/latest never drop Google News RSS.
-        const mergedCats = [...parsed.categories];
         if (NEWS_RE.test(baseQuery) && !mergedCats.includes('breaking_news')) {
           mergedCats.push('breaking_news');
         }
@@ -280,7 +284,6 @@ export async function routeQueryHybrid(input: {
     categories,
     providers: categoriesToProviders(categories, {
       hasExplicitUrls: input.hasExplicitUrls,
-      hasSearxng: input.hasSearxng,
       hasBrave: input.hasBrave,
       hasTavily: input.hasTavily,
     }),

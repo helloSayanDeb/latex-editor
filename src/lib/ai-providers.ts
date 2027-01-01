@@ -63,7 +63,7 @@ export type AIWebResearchConfig = {
   urls?: string[];
   searchQuery?: string;
   crawler?: { endpoint?: string; token?: string };
-  advanced?: { searxngUrl?: string; braveApiKey?: string; tavilyApiKey?: string };
+  advanced?: { braveApiKey?: string; tavilyApiKey?: string };
 };
 
 export const VALID_REASONING_EFFORTS = new Set<AIReasoningEffort>(['auto', 'none', 'low', 'medium', 'high', 'xhigh']);

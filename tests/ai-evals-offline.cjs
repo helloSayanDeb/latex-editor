@@ -79,6 +79,14 @@ function load(file) {
   });
   assert.equal(cleanNvidia.searchQuery, 'NVIDIA CEO Jensen Huang', `Unexpected cleaned query: ${cleanNvidia.searchQuery}`);
 
+  // Prompt requesting "LaTeX article" output format must NOT route to Stack Exchange / software_docs
+  const latexArticleRoute = await routeQueryHybrid({
+    prompt: 'Write a well-researched LaTeX article about recent NVIDIA CEO Jensen Huang news with proper sections.',
+    modelCaller: async () => '{"categories":["biography_entity","breaking_news","software_docs"],"searchQuery":"NVIDIA CEO Jensen Huang news"}',
+  });
+  assert(!latexArticleRoute.categories.includes('software_docs'), 'LaTeX output-format phrase must not trigger software_docs');
+  assert(!latexArticleRoute.providers.includes('stack_exchange'), 'LaTeX output-format phrase must not query stack_exchange');
+
   // 1b. Smart query cleaner handles messy/typo-filled prompts & entity extraction
   const { cleanResearchQuery, extractCoreEntityQuery, shortenQueryFallback } = load('src/lib/research-router-prompt.ts');
   assert.equal(cleanResearchQuery('Recent NVIDIA CEO news and a well reserched artcal on it'), 'NVIDIA CEO');
