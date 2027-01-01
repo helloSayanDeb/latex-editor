@@ -401,6 +401,7 @@ interface AIAssistantDrawerProps {
   settingsHost?: HTMLDivElement | null;
   externalPrompt?: ExternalAssistPrompt | null;
   resumeSessionId?: string | null;
+  proposalDismissToken?: number;
   onHistoryChanged?: () => void;
 }
 
@@ -427,6 +428,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   settingsHost,
   externalPrompt,
   resumeSessionId,
+  proposalDismissToken,
   onHistoryChanged,
 }) => {
   const [messages, setMessages] = useState<Message[]>(() => [createWelcomeMessage()]);
@@ -472,6 +474,14 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
     target: AIEditTarget;
     code: string;
   } | null>(null);
+  const [seenDismissToken, setSeenDismissToken] = useState(proposalDismissToken);
+  if (proposalDismissToken !== seenDismissToken) {
+    setSeenDismissToken(proposalDismissToken);
+    if (proposalDismissToken) {
+      setVerification('');
+      setSavedProposal(null);
+    }
+  }
 
   const [sourceSharing, setSourceSharing] = useState<SourceSharing>('auto');
   const [sourceChipCleared, setSourceChipCleared] = useState(false);
@@ -2172,17 +2182,40 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         const doc = rawTarget.document;
         const beginMatch = /\\begin\{document\}/.exec(doc);
         const endIdx = doc.lastIndexOf('\\end{document}');
+        const needsHref = /\\href\s*\{/.test(trimmedNew);
+        const needsUrl = !needsHref && /\\url\s*\{/.test(trimmedNew);
         if (beginMatch && endIdx > beginMatch.index) {
           // Inject body-only LaTeX inside existing preamble so \documentclass & \end{document} stay valid.
-          const insertStart = beginMatch.index + beginMatch[0].length;
-          onRequestDiff(
-            { ...rawTarget, from: insertStart, to: endIdx },
-            `\n${trimmedNew}\n`
-          );
+          const preamble = doc.slice(0, beginMatch.index);
+          const hasHyperref = /\\usepackage(?:\[[^\]]*\])?\{[^}]*\bhyperref\b[^}]*\}/.test(preamble);
+          const hasUrlPkg = hasHyperref || /\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:url|xurl)\b[^}]*\}/.test(preamble);
+          const pkgLine =
+            needsHref && !hasHyperref
+              ? '\\usepackage[hidelinks]{hyperref}\n'
+              : needsUrl && !hasUrlPkg
+              ? '\\usepackage{url}\n'
+              : '';
+          if (pkgLine) {
+            onRequestDiff(
+              { ...rawTarget, from: beginMatch.index, to: endIdx },
+              `${pkgLine}\\begin{document}\n${trimmedNew}\n`
+            );
+          } else {
+            const insertStart = beginMatch.index + beginMatch[0].length;
+            onRequestDiff(
+              { ...rawTarget, from: insertStart, to: endIdx },
+              `\n${trimmedNew}\n`
+            );
+          }
           if (!docked) onClose();
           return;
         }
-        const wrapped = `\\documentclass[11pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amsmath,amssymb}\n\\begin{document}\n${trimmedNew}\n\\end{document}\n`;
+        const pkgLine = needsHref
+          ? '\\usepackage[hidelinks]{hyperref}\n'
+          : needsUrl
+          ? '\\usepackage{url}\n'
+          : '';
+        const wrapped = `\\documentclass[11pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amsmath,amssymb}\n${pkgLine}\\begin{document}\n${trimmedNew}\n\\end{document}\n`;
         onRequestDiff({ ...rawTarget, from: 0, to: doc.length }, wrapped);
         if (!docked) onClose();
         return;
@@ -2463,13 +2496,15 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       </div>
 
           {/* Messages list */}
-          <div
-            role="log"
-            aria-label="Assistant conversation"
-            tabIndex={0}
-            data-context-zone="chat"
-            className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
-          >
+          <div className="assist-chat-viewport">
+            <div aria-hidden="true" className="assist-scroll-top-veil" />
+            <div
+              role="log"
+              aria-label="Assistant conversation"
+              tabIndex={0}
+              data-context-zone="chat"
+              className="assist-chat-scroll flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+            >
             {messages.map(msg => (
               <div
                 key={msg.id}
@@ -2863,6 +2898,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             )}
 
             <div ref={conversationEnd} />
+            </div>
           </div>
 
           {settingsHost && createPortal(

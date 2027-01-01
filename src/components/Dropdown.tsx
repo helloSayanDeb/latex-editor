@@ -17,9 +17,9 @@ export function useOutsideDismiss<T extends HTMLElement>(open: boolean, close: (
   return ref;
 }
 
-export function Dropdown({ label, value, options, onChange, placeholder = 'Select…', disabled = false, align = 'left', menuClassName = '' }: {
+export function Dropdown({ label, value, options, onChange, placeholder = 'Select…', disabled = false, align = 'left', menuClassName = '', menuMinWidth }: {
   label: string; value: string; options: { value: string; label: string; detail?: string; capability?: 'vision' | 'text' | 'unknown' }[];
-  onChange: (value: string) => void; placeholder?: string; disabled?: boolean; align?: 'left' | 'right'; menuClassName?: string;
+  onChange: (value: string) => void; placeholder?: string; disabled?: boolean; align?: 'left' | 'right'; menuClassName?: string; menuMinWidth?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(0);
@@ -27,6 +27,7 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useOutsideDismiss<HTMLDivElement>(open, () => setOpen(false));
   const menu = useRef<HTMLDivElement>(null);
+  const hasDetails = options.some(option => Boolean(option.detail));
   useLayoutEffect(() => {
     const panel = menu.current, anchor = trigger.current;
     if (!open || !panel || !anchor || !panel.showPopover) return;
@@ -35,17 +36,18 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       const rect = anchor.getBoundingClientRect();
       const below = innerHeight - rect.bottom - 14;
       const above = rect.top - 14;
-      const flip = below < 200 && above > below;
+      const flip = below < 220 && above > below;
       const dialogRect = anchor.closest('dialog')?.getBoundingClientRect();
       const boundLeft = dialogRect ? Math.max(12, dialogRect.left + 8) : 12;
       const boundRight = dialogRect ? Math.min(innerWidth - 12, dialogRect.right - 8) : innerWidth - 12;
-      const width = Math.min(boundRight - boundLeft, Math.max(rect.width, 170));
+      const minW = menuMinWidth ?? (hasDetails ? 280 : 170);
+      const width = Math.min(boundRight - boundLeft, Math.max(rect.width, minW));
       const preferredLeft = align === 'right' ? rect.right - width : rect.left;
       const left = Math.max(boundLeft, Math.min(preferredLeft, boundRight - width));
       Object.assign(panel.style, {
         position:'fixed', margin:'0', inset:'auto', width:width+'px',
         left:left+'px',
-        maxHeight:Math.max(44, Math.min(380,flip?above:below))+'px',
+        maxHeight:Math.max(44, Math.min(460,flip?above:below))+'px',
         ...(flip ? {bottom:innerHeight-rect.top+6+'px'} : {top:rect.bottom+6+'px'})
       });
     };
@@ -57,7 +59,7 @@ export function Dropdown({ label, value, options, onChange, placeholder = 'Selec
       window.removeEventListener('scroll',place,true);
       if(panel.matches(':popover-open')) panel.hidePopover();
     };
-  }, [open, align]);
+  }, [open, align, hasDetails, menuMinWidth]);
   const selected = options.find(option => option.value === value);
   useEffect(() => { if (open) root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[focused]?.focus(); }, [open, focused, root]);
   const choose = (next: string) => { onChange(next); setOpen(false); trigger.current?.focus(); };

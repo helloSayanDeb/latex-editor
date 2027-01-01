@@ -88,7 +88,35 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
   const [softWrap, setSoftWrap] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
+  const blockRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const block = blockRef.current;
+    const header = headerRef.current;
+    if (!block || !header) return;
+    let scroller: HTMLElement | null = block.parentElement;
+    while (scroller && scroller !== document.body) {
+      const style = window.getComputedStyle(scroller);
+      if (/(auto|scroll)/.test(style.overflowY)) break;
+      scroller = scroller.parentElement;
+    }
+    const target: EventTarget = scroller || window;
+    const update = () => {
+      const b = block.getBoundingClientRect();
+      const h = header.getBoundingClientRect();
+      const stuck = b.top < h.top - 0.5 && b.bottom > h.bottom + 0.5;
+      header.dataset.stuck = stuck ? 'true' : 'false';
+    };
+    update();
+    target.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
+    return () => {
+      target.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -140,8 +168,8 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
   };
 
   return (
-    <div className="chat-code-block" data-language={language} data-soft-wrap={softWrap ? 'true' : 'false'}>
-      <div className="chat-code-header">
+    <div ref={blockRef} className="chat-code-block" data-language={language} data-soft-wrap={softWrap ? 'true' : 'false'}>
+      <div ref={headerRef} className="chat-code-header" data-stuck="false">
         <span className="chat-code-lang">{language}</span>
         <div className="chat-code-actions">
           <button

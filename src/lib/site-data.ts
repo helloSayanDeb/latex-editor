@@ -674,8 +674,20 @@ export const ENGINE_OPTIONS = [
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: currentRelease,
-    date: 'Jan 1, 2027',
+    date: 'Jan 2, 2027',
     badge: 'Latest',
+    items: [
+      'Fixed the sticky LATEX code header in Assist so its top corners flatten to square when scrolled into the code body, and added a frosted-glass blur strip over the top scroll edge so scrolled lines softly blur above the header.',
+      'Fixed the inline AI review card (Vezquill Assist · proposed change) losing its rounded bottom borders (added overflow clipping and matching bottom radius) and fixed Accept, Reject, and footer label fonts inheriting CodeMirror monospace instead of the UI font.',
+      'Auto-closed the Problems popup once compilation succeeds (even if harmless Overfull \\hbox warnings remain), prevented duplicate /api/compile requests when manually compiling after an edit, and auto-inserted \\usepackage{url} or \\usepackage[hidelinks]{hyperref} when Write mode inserts \\url{} or \\href{} into a document missing those packages.',
+      'Widened Dropdown menus with option descriptions (minWidth 280px, maxHeight 460px) so all 6 Thinking / reasoning effort options fit cleanly without clipping or scrolling.',
+      'Improved Fix with Assist reliability and polish: attached the failing source line right alongside each compiler error in diagnostics so smaller local models see the exact undefined command, condensed verification compile errors to concise summaries, cleared stale verification banners and Save Proposal buttons after Accept/Reject, removed the duplicate "done" SSE frame, and skipped non-content/duplicate Wikipedia sections (Contents, References, External links, See also, Notes, Sources) during deep chunking unless requested.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 22',
+    date: 'Jan 1, 2027',
+    badge: 'Released',
     items: [
       'Fixed Write mode "Review & replace document" wiping the LaTeX preamble on body-only output (now injects body snippets inside existing \\begin{document}...\\end{document}, or wraps them in a minimal compilable article preamble), and fixed Assist falsely showing "Local Web Hub setup" with a blinking amber dot when the local Crawl4AI bridge is already running and healthy (plus auto-reads the managed loopback token server-side).',
       'Removed optional external SearXNG configuration (keeping Brave and Tavily), trimmed Local Web Hub disk footprint by passing --no-cache to uv pip install, auto-deleting uv-cache after setup (~1.02 GB saved), and installing Playwright with --only-shell (~687 MB saved, with fallback to standard Chromium).',

@@ -212,6 +212,8 @@ export default function WorkspacePage() {
   const [compileLog, setCompileLog] = useState<string>('');
   const [compilerProblems, setCompilerProblems] = useState<CompileDiagnostic[]>([]);
   const [problemsOpen, setProblemsOpen] = useState(false);
+  const problemsOpenedByError = useRef(false);
+  const [proposalDismissToken, setProposalDismissToken] = useState(0);
   const [problemFilter, setProblemFilter] = useState<'all' | 'error' | 'warning'>('all');
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => { const update = () => setFullscreen(Boolean(document.fullscreenElement)); document.addEventListener('fullscreenchange', update); return () => document.removeEventListener('fullscreenchange', update); }, []);
@@ -481,7 +483,17 @@ export default function WorkspacePage() {
         try {
           const parsed: CompileDiagnostic[] = encoded ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), char => char.charCodeAt(0)))) : [];
           setCompilerProblems(parsed); setCompileLog(parsed.length ? 'Successful compilation: bounded warning summary (up to 12 warnings).\n\n' + parsed.map(item => `${item.file || ''}${item.line ? ':' + item.line : ''} ${item.message}`).join('\n') : 'Compilation succeeded without recorded warnings.');
-        } catch { setCompilerProblems([]); }
+          if (problemsOpenedByError.current || parsed.length === 0) {
+            problemsOpenedByError.current = false;
+            setProblemsOpen(false);
+          }
+        } catch {
+          setCompilerProblems([]);
+          if (problemsOpenedByError.current) {
+            problemsOpenedByError.current = false;
+            setProblemsOpen(false);
+          }
+        }
         setDiagnosticSource({ ...targetFiles });
 
         // Never save the temporary includeonly directive into project history.
@@ -510,6 +522,7 @@ export default function WorkspacePage() {
         if(repeated||!errData.missingPackages?.length){
           notifyCompile('Compilation stopped. Review the Problems panel.');
           setProblemFilter('all');
+          problemsOpenedByError.current = true;
           setProblemsOpen(true);
         }
       }
@@ -518,6 +531,7 @@ export default function WorkspacePage() {
       setCompileStatus('error');
       notifyCompile('Compilation failed. Check the editor for details.');
       setCompileLog((err as Error).message);
+      problemsOpenedByError.current = true;
       setCompilerProblems([{ severity: 'error', message: (err as Error).message }]); setProblemsOpen(true);
     } finally {
       if (revision === compileRevision.current) setIsCompiling(false);
@@ -764,12 +778,15 @@ export default function WorkspacePage() {
     }
 
     const main = currentProject?.mainFile || 'main.tex';
+    const projId = currentProject?.id || 'default';
+    const recipe = currentProject?.buildRecipe || 'standard';
+    autoBuildBaseline.current = { project: projId, source: JSON.stringify([latestFiles, engineRef.current, main, recipe]) };
     await compileWithPayload(
       latestFiles,
       main,
       engineRef.current,
-      currentProject?.id || 'default',
-      currentProject?.buildRecipe || 'standard', false, false, true
+      projId,
+      recipe, false, false, true
     );
   };
 
@@ -895,7 +912,18 @@ export default function WorkspacePage() {
     const candidate = { ...files, [activeFile]: target.document.slice(0, target.from) + code + target.document.slice(target.to) };
     const candidateEngine = engineRef.current;
     const response = await fetch('/api/compile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: candidate, mainFile: currentProject?.mainFile || 'main.tex', engine: candidateEngine, synctex: false }) });
-    if (!response.ok) { const failure = await response.json(); return { ok: false, message: 'Verification still reports errors. ' + String(failure.log || failure.error).slice(0, 1600) }; }
+    if (!response.ok) {
+      const failure = await response.json();
+      const rawLog = String(failure.log || failure.error || 'Verification failed.');
+      const parsed = Array.isArray(failure.diagnostics) && failure.diagnostics.length
+        ? failure.diagnostics as CompileDiagnostic[]
+        : parseCompileLog(rawLog, Object.keys(candidate), currentProject?.mainFile || 'main.tex');
+      const topErrors = parsed.filter(d => d.severity === 'error').slice(0, 2);
+      const summary = topErrors.length
+        ? topErrors.map(d => `${d.file || 'main.tex'}${d.line ? `:${d.line}` : ''}: ${d.message}`).join(' · ')
+        : rawLog.replace(/\s+/g, ' ').trim().slice(0, 220);
+      return { ok: false, message: `Verification still reports errors: ${summary}` };
+    }
     if (response.headers.get('X-Compile-Engine') !== candidateEngine) { await response.body?.cancel(); throw new Error('The verification engine did not match the requested engine. Retry after checking setup.'); }
     await response.body?.cancel(); return { ok: true, message: 'Candidate compiled successfully with ' + candidateEngine + '. Review and accept the inline edit to apply it.' };
   };
@@ -961,6 +989,7 @@ export default function WorkspacePage() {
     view.focus();
     diffTarget.current = null;
     setDiffState({ isOpen: false, originalText: '', suggestedText: '' });
+    setProposalDismissToken(n => n + 1);
     return true;
   };
   useLayoutEffect(() => {
@@ -1278,6 +1307,7 @@ export default function WorkspacePage() {
     editorRef.current?.previewAIEdit(null);
     diffTarget.current = null;
     setDiffState({ isOpen: false, originalText: '', suggestedText: '' });
+    setProposalDismissToken(n => n + 1);
   };
 
   // Quick-AI Selection Pill & Editor Context Menu AI action
@@ -1427,7 +1457,7 @@ export default function WorkspacePage() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); setNavigator(e.shiftKey ? 'commands' : 'files'); }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); setNavigator('search'); }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setProblemsOpen(open => !open); }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); problemsOpenedByError.current = false; setProblemsOpen(open => !open); }
       if (!e.defaultPrevented && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) {
         e.preventDefault();
         setFocus(v => !v);
@@ -1514,7 +1544,7 @@ export default function WorkspacePage() {
     { id: 'fullscreen', label: 'Toggle fullscreen', shortcut: 'F11', run: toggleFullscreen },
     { id: 'compile', label: 'Compile document', shortcut: 'Ctrl/Cmd + Enter', run: handleCompile, disabled: isCompiling || isLoadingProject },
     { id: 'search', label: 'Search across project', shortcut: 'Ctrl/Cmd + Shift + S', run: () => setNavigator('search') },
-    { id: 'problems', label: 'Toggle Problems panel', shortcut: 'Ctrl/Cmd + Shift + M', run: () => setProblemsOpen(open => !open) },
+    { id: 'problems', label: 'Toggle Problems panel', shortcut: 'Ctrl/Cmd + Shift + M', run: () => { problemsOpenedByError.current = false; setProblemsOpen(open => !open); } },
     { id: 'format', label: 'Format source code', shortcut: 'Ctrl/Cmd + Shift + F', run: handleFormatCode, disabled: isLoadingProject || !activeFile.endsWith('.tex') },
     { id: 'tex', label: 'Set up or repair TeX engines', run: () => setVezquillSetupOpen(true) },
     { id: 'find', label: 'Find and replace in active file', shortcut: 'Ctrl/Cmd + F', run: () => setFindOpen(true) },
@@ -1991,7 +2021,12 @@ export default function WorkspacePage() {
           projectId={currentProject?.id || 'default'}
           projectName={currentProject?.name}
           cursorLine={cursorLine}
-          diagnostics={problems.filter(item => item.severity === 'error').slice(0,12).map(item => `${item.file || 'compiler'}:${item.line || '?'}: ${item.message}`).join('\n')}
+          diagnostics={problems.filter(item => item.severity === 'error').slice(0,12).map(item => {
+            const src = item.file && item.line && Object.hasOwn(files, item.file) && !files[item.file].startsWith('data:')
+              ? files[item.file].split('\n')[item.line - 1]?.trim().slice(0, 180)
+              : '';
+            return `${item.file || 'compiler'}:${item.line || '?'}: ${item.message}${src ? ` | Line ${item.line}: ${src}` : ''}`;
+          }).join('\n')}
           diagnosticsStale={problemsStale}
           verifyCandidate={verifyCandidate}
           applySavedEdit={(file,search,replace) => {
@@ -2007,6 +2042,7 @@ export default function WorkspacePage() {
           onOpenGlobalSettings={tab => setGlobalSettingsTab(tab)}
           externalPrompt={externalAssistPrompt}
           resumeSessionId={resumeSessionId}
+          proposalDismissToken={proposalDismissToken}
         />
       </aside>
       </div>
@@ -2021,7 +2057,7 @@ export default function WorkspacePage() {
             items={problems}
             stale={problemsStale}
             onJump={jumpToSource}
-            onClose={() => setProblemsOpen(false)}
+            onClose={() => { problemsOpenedByError.current = false; setProblemsOpen(false); }}
             onLog={() => setLogModalOpen(true)}
             onFixWithAssist={handleFixWithAssist}
           />
@@ -2043,7 +2079,7 @@ export default function WorkspacePage() {
         onOpenLog={() => setLogModalOpen(true)}
         problemCount={problems.length}
         problemsOpen={problemsOpen}
-        onOpenProblems={() => setProblemsOpen(open => !open)}
+        onOpenProblems={() => { problemsOpenedByError.current = false; setProblemsOpen(open => !open); }}
         activeSource={files[activeFile]?.startsWith('data:') ? '' : (files[activeFile] || '')}
         wordGoal={currentProject?.wordGoal}
         onOpenWordCount={() => setWordCountOpen(true)}

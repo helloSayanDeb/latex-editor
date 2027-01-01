@@ -344,6 +344,7 @@ export async function POST(request: NextRequest) {
               event => {
                 if (upstreamController.signal.aborted) return;
                 if (event.type === 'status' && event.stage === 'connecting') return;
+                if (event.type === 'done') return;
                 if (event.type === 'reasoning') reasoningChars += event.text.length;
                 if (event.type === 'delta' && event.text && firstAnswerMs === undefined) {
                   firstAnswerMs = Date.now() - startedAt;

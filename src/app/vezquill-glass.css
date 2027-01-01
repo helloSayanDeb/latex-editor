@@ -3439,6 +3439,7 @@ dialog.local-web-hub-dialog::backdrop {
 }
 .workspace .cm-ai-review {
   border-radius: 14px !important;
+  overflow: hidden !important;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.05), transparent 55%), rgba(18, 19, 24, 0.95) !important;
   -webkit-backdrop-filter: saturate(1.6) blur(22px);
   backdrop-filter: saturate(1.6) blur(22px);

@@ -597,6 +597,9 @@ export interface ChunkingPlan {
   skippedChunks: Array<{ chunkId: string; sourceId: string; sectionTitle: string; reason: string }>;
 }
 
+const NON_CONTENT_SECTION_RE = /^(?:contents|table of contents|references|external links|see also|further reading|notes|sources|bibliography|citations|footnotes|navigation|gallery|related (?:articles|topics|links)|works cited)$/i;
+const WANTS_REFERENCES_RE = /\b(?:reference|references|citation|citations|bibliograph|external links?|further reading|footnotes?|sources?|see also)\b/i;
+
 export function splitIntoSemanticChunks(
   documents: ExtractedDocument[],
   budget: ContextBudget,
@@ -647,10 +650,11 @@ export function splitIntoSemanticChunks(
   const maxChunkChars = Math.max(800, options?.maxChunkChars ?? budget.recommendedChunkChars);
   const overlapChars = Math.min(Math.floor(maxChunkChars * 0.15), Math.max(0, options?.overlapChars ?? Math.min(320, Math.floor(maxChunkChars * 0.1))));
   const allChunks: ResearchChunk[] = [];
+  const skippedChunks: ChunkingPlan['skippedChunks'] = [];
 
   for (const doc of documents) {
     let docChunkCounter = 0;
-    const sections = doc.sections.length
+    const rawSections = doc.sections.length
       ? doc.sections
       : [{
           id: `${doc.sourceId}-sec-1`,
@@ -664,11 +668,40 @@ export function splitIntoSemanticChunks(
           hasFormulas: doc.formulaCount > 0,
           hasTables: doc.tableCount > 0,
         }];
+    const allowMetaSections = WANTS_REFERENCES_RE.test(question);
+    const filteredSections = !allowMetaSections && rawSections.length > 1
+      ? rawSections.filter(sec => !NON_CONTENT_SECTION_RE.test(sec.title.trim()))
+      : rawSections;
+    const sections = filteredSections.length ? filteredSections : rawSections;
+    if (sections.length < rawSections.length) {
+      for (const sec of rawSections) {
+        if (NON_CONTENT_SECTION_RE.test(sec.title.trim())) {
+          skippedChunks.push({
+            chunkId: `${doc.sourceId}-${sec.id}`,
+            sourceId: doc.sourceId,
+            sectionTitle: sec.title,
+            reason: 'Skipped non-content navigation/reference section.',
+          });
+        }
+      }
+    }
+    const seenSectionSigs = new Set<string>();
 
     let previousTail = '';
     for (const sec of sections) {
       const secText = doc.text.slice(sec.startOffset, sec.endOffset);
       if (!secText.trim()) continue;
+      const sig = `${sec.title.trim().toLowerCase()}::${secText.trim().slice(0, 240)}`;
+      if (seenSectionSigs.has(sig)) {
+        skippedChunks.push({
+          chunkId: `${doc.sourceId}-${sec.id}`,
+          sourceId: doc.sourceId,
+          sectionTitle: sec.title,
+          reason: 'Skipped duplicate section heading/content.',
+        });
+        continue;
+      }
+      seenSectionSigs.add(sig);
       const rawUnits = segmentIntoSemanticUnits(secText, sec.startOffset);
       const units = rawUnits.flatMap(u =>
         u.atomic && u.text.length > maxChunkChars * 1.4
@@ -733,7 +766,6 @@ export function splitIntoSemanticChunks(
   }
 
   let selectedChunks = [...allChunks];
-  const skippedChunks: ChunkingPlan['skippedChunks'] = [];
 
   if (intent === 'targeted') {
     const ranked = [...allChunks].sort((a, b) =>
