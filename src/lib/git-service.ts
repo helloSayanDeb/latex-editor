@@ -7,7 +7,7 @@ import { PROJECTS_DIR } from './data-path';
 import { sanitizePath, sanitizeProjectId, validateFilename } from './security';
 import { createSnapshot, getProject } from './project-store';
 import { resolveTool, sanitizedChildEnv } from './vezquill-environment';
-const execute = promisify(execFile), hidden = ['.vezquill','.snapshots','.synctex_cache'];
+const execute = promisify(execFile), hidden = ['.vezquill','.snapshots','.synctex_cache','.preview_cache'];
 const paths = ['--','.',...hidden.map(name=>':(exclude)'+name),':(exclude)project.json'];
 export function validateRemote(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 2048 || /[\x00-\x20]/.test(raw)) throw new Error('Use an HTTPS or SSH Git remote URL without embedded credentials.');

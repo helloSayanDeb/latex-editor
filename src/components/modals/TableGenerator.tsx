@@ -140,9 +140,11 @@ export const TableGenerator: React.FC<TableGeneratorProps> = ({
         style={{ maxHeight: '90vh' }}
       >
         {dialog}
+        <div className="vq-win-chrome">
+          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close table generator" title="Close" />
+        </div>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="vq-modal-head-leading">
-            <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close table generator" title="Close" />
             <div className="flex items-center gap-2.5">
               <div className="vq-modal-icon-badge">
                 <Table size={16} />

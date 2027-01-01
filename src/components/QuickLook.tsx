@@ -23,9 +23,11 @@ export function QuickLook({id,name,close,open}:{id:string,name:string,close:()=>
    return ()=>controller.abort()
  },[id,retry]);
  return <dialog ref={ref} className="vq-look" aria-label="Quick Look" onCancel={close} onKeyDown={e=>{e.stopPropagation();if(e.key===' '&&e.target===ref.current)close()}}>
+ <div className="vq-win-chrome">
+   <button type="button" className="vq-win-dot is-close" aria-label="Close Quick Look" title="Close Quick Look" onClick={close} />
+ </div>
  <header className="vq-look-head">
    <div className="vq-modal-head-leading" style={{flex:'1 1 auto',minWidth:0}}>
-     <button type="button" className="vq-win-dot is-close" aria-label="Close Quick Look" title="Close Quick Look" onClick={close} />
      <strong title={name}>{name}{legacy?' (older preview)':''}</strong>
    </div>
    <div className="vq-look-actions">

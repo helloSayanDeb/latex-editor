@@ -154,7 +154,6 @@ export async function refreshCrawl4AIStatus(opts?: { force?: boolean; signal?: A
         ok?: boolean;
         privateInstall?: { installed?: boolean };
         bridge?: { running?: boolean; healthy?: boolean };
-        docker?: { containerExists?: boolean; healthy?: boolean };
       };
       if (!data?.ok) return snapshot.crawl4ai;
       return ingestCrawl4AIStatus(data);

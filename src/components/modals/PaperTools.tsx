@@ -56,7 +56,8 @@ export function PaperTools({files,selected,active,close,insert,write,jump,submis
   function go(file:string,line:number){close();jump(file,line);}
   function put(value:string){close();insert(value);}
   return <dialog className={`work-tools paper-tools${expanded ? ' is-modal-expanded' : ''}`} ref={ref} onCancel={event=>{if(busy){event.preventDefault();return;}close();}} {...backdropDismiss} aria-label="Paper tools">
-    <div className="vq-work-tools-head"><div className="vq-modal-head-leading"><ModalWindowControls onClose={close} closeLabel="Close paper tools" expandable expanded={expanded} onToggleExpand={() => setExpanded(v => !v)} disabled={busy} /><div className="vq-modal-icon-badge"><BookCheck size={16}/></div><h2>Paper tools</h2></div></div>
+    <div className="vq-win-chrome"><ModalWindowControls onClose={close} closeLabel="Close paper tools" expandable expanded={expanded} onToggleExpand={() => setExpanded(v => !v)} disabled={busy} /></div>
+    <div className="vq-work-tools-head"><div className="vq-modal-head-leading"><div className="vq-modal-icon-badge"><BookCheck size={16}/></div><h2>Paper tools</h2></div></div>
     <nav>{['Health','Citations','Words','Glossary','Snippets'].map(item=><button key={item} aria-pressed={tab===item} onClick={()=>{setTab(item);setError('');}}>{item}</button>)}</nav>
     {error&&<p role="alert">{error}</p>}
     {tab==='Health'&&<>

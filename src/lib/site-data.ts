@@ -677,6 +677,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Jan 2, 2027',
     badge: 'Latest',
     items: [
+      'Upgraded the sticky LATEX code header frosted glass to match the floating dashboard header recipe (rgba(19,20,26,0.68), saturate(1.8) blur(26px), specular top inset border), removed Backdrop Root traps on Assist message bubbles, and moved the above-header blur veil into a viewport-level .assist-code-top-glass overlay scoped strictly to the code box width whenever its header enters the top 28px scroll edge.',
+      'Unified macOS top window control bars (.vq-win-chrome) across 23 modals, sheets, drawers, and Documents Finder (red Close dot + gradient green/yellow Maximize/Minimize pill on a dedicated top bar above the header title across desktop, tablet, and mobile).',
+      'Persisted last successful compiled PDF and source SHA-256 hash inside projects/<id>/.preview_cache/ (25 MB cap, excluded from Git/ZIP/snapshots, cleared on snapshot restore); reload restores the cached PDF cleanly when source matches or shows a single-line amber "Last successful PDF" pill when stale (source changed, failed, preflight stopped, or cancelled), and Dashboard cards mark outdated thumbnails as "Previous preview".',
+      'Fixed stale Local model when navigating Dashboard to Workbench and starting a New chat (resyncs vezquill_ai_config), deleted orphan files/CSS/fonts (landing.css, OrbitalHero.tsx, MobileWelcome.css, Pretendard 2.06 MB, Instrument Sans 194 KB, dead CSS rules/tokens/keyframes, pycache), and standardized :root UI font stack on Inter.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 24',
+    date: 'Jan 2, 2027',
+    badge: 'Released',
+    items: [
       'Fixed sticky LATEX code header corner detection (accounting for the 1px parent border so top corners stay rounded at rest and flatten only when scrolled), removed the top-divider veil strip, added frosted-glass blur directly on the code header and a 22px ::before veil covering the space above it when stuck, and widened assistant bubbles containing code blocks so LATEX labels never clip.',
       'Added symmetrical 8px left/right gutter spacing on the inline AI review card (Vezquill Assist · proposed change) so its left border no longer touches the CodeMirror gutter divider.',
       'Fixed currency dollar signs in Assist Markdown (e.g. $330 million ... $12 billion) being misparsed as inline KaTeX math by remark-math while preserving genuine LaTeX math expressions.',

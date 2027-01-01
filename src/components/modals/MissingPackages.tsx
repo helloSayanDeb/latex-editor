@@ -250,7 +250,8 @@ function PackageBatch({ files, engine, timed=false, onClose, onUpload, onInstall
   ] as const : [];
   return <div className="package-recovery-backdrop" {...backdropDismiss}>
     <div ref={root} tabIndex={-1} className="package-recovery glass-card" role="dialog" aria-modal="true" aria-labelledby="package-recovery-title" aria-busy={isBusy}>
-      <header><div className="vq-modal-head-leading"><ModalWindowControls onClose={onClose} closeLabel="Close package installer" disabled={isBusy} /><div><PackageSearch size={23}/><h2 id="package-recovery-title">{dashboard?'Manage packages':'This document needs extra packages'}</h2></div></div></header>
+      <div className="vq-win-chrome"><ModalWindowControls onClose={onClose} closeLabel="Close package installer" disabled={isBusy} /></div>
+      <header><div className="vq-modal-head-leading"><div><PackageSearch size={23}/><h2 id="package-recovery-title">{dashboard?'Manage packages':'This document needs extra packages'}</h2></div></div></header>
       <div className="package-recovery-body">
         {busyState&&<section ref={progressRef} className="package-recovery-progress-card" data-phase={busyState.phase} aria-label="Package operation progress">
           <div className="package-recovery-progress-head">

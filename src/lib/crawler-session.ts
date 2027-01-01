@@ -73,7 +73,6 @@ export async function probeCrawl4AIState(signal?: AbortSignal): Promise<{ ready:
       ok?: boolean;
       privateInstall?: { installed?: boolean };
       bridge?: { running?: boolean; healthy?: boolean };
-      docker?: { containerExists?: boolean; healthy?: boolean };
     };
     if (!data?.ok) return { ready: false, privateInstalled: false };
     const status = ingestCrawl4AIStatus(data);

@@ -208,6 +208,10 @@ export default function WorkspacePage() {
   const [compileStatus, setCompileStatus] = useState<'idle' | 'compiling' | 'success' | 'error'>('idle');
   const [compileDurationMs, setCompileDurationMs] = useState<number>(0);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfStaleReason, setPdfStaleReason] = useState<'' | 'failed' | 'preflight' | 'cancelled' | 'source-changed'>('');
+  const [compiledSnapshot, setCompiledSnapshot] = useState<{ project: string; key: string } | null>(null);
+  const sourceKeyOf = (targetFiles: Record<string, string>, mainFile: string, eng: string, recipe = 'standard') =>
+    JSON.stringify([mainFile, eng, recipe, Object.keys(targetFiles).sort().map(k => [k, targetFiles[k]])]);
   const [packageRecovery,setPackageRecovery]=useState<{files:string[];engine:string;project:string;timed:boolean;preflight?:boolean}|null>(null);
   const [compileLog, setCompileLog] = useState<string>('');
   const [compilerProblems, setCompilerProblems] = useState<CompileDiagnostic[]>([]);
@@ -441,6 +445,7 @@ export default function WorkspacePage() {
         if(missing?.length===0)preflightSuccess.current=signature;
         if(missing?.length){
           setCompileStatus('idle');
+          setPdfStaleReason('preflight');
           setPackageRecovery({timed,preflight:true,files:missing,engine:targetEngine,project:projId});
           return;
         }
@@ -477,6 +482,10 @@ export default function WorkspacePage() {
         setCompiledEngine(res.headers.get('X-Compile-Engine') || targetEngine);
         setCompilerBanner(res.headers.get('X-Compile-Compiler') || '');
         setCompileStatus('success');
+        setPdfStaleReason('');
+        if (!chapterPreview) {
+          setCompiledSnapshot({ project: projId || 'default', key: sourceKeyOf(targetFiles, mainFile || 'main.tex', targetEngine, recipe) });
+        }
         notifyCompile('Compilation complete. Your PDF is ready.');
         setCompileLog('');
         const encoded = res.headers.get('X-Compile-Diagnostics');
@@ -512,6 +521,7 @@ export default function WorkspacePage() {
         const errData = await res.json();
         if (revision !== compileRevision.current) return;
         setCompileStatus('error');
+        setPdfStaleReason('failed');
         setCompileLog(errData.log || 'Compilation failed.');
         const repeated=errData.missingPackages?.find((file:string)=>packageAttempts.current.has(file));
         if(repeated){
@@ -529,6 +539,7 @@ export default function WorkspacePage() {
     } catch (err) {
       if (revision !== compileRevision.current) return;
       setCompileStatus('error');
+      setPdfStaleReason('failed');
       notifyCompile('Compilation failed. Check the editor for details.');
       setCompileLog((err as Error).message);
       problemsOpenedByError.current = true;
@@ -561,6 +572,8 @@ export default function WorkspacePage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load project.');
       if (data.ok && data.project) {
         setPdfBlob(null);
+        setPdfStaleReason('');
+        setCompiledSnapshot(null);
         diskBaselines.current.set(id,data.fingerprint);
         diskRevisions.current.set(id, data.project.metadata.revision ?? 0);
         if (currentProject && currentProject.id !== id) {
@@ -595,6 +608,26 @@ export default function WorkspacePage() {
 
         setIsModified(false);
         setWorkspaceError('');
+
+        // Restore last cached full PDF for this project (distinguishing fresh vs stale source).
+        const loadedFiles = data.project.files || {};
+        const loadedRecipe = data.project.metadata.buildRecipe || 'standard';
+        void fetch(`/api/projects/${encodeURIComponent(id)}/preview`, { cache: 'no-store' })
+          .then(async prevRes => {
+            if (!prevRes.ok || prevRes.status === 204 || revision !== loadRevision.current) return;
+            const prevBlob = await prevRes.blob();
+            if (revision !== loadRevision.current || prevBlob.size === 0) return;
+            const isStale = prevRes.headers.get('X-Preview-Stale') === 'true';
+            setPdfBlob(prevBlob);
+            if (isStale) {
+              setCompiledSnapshot(null);
+              setPdfStaleReason('source-changed');
+            } else {
+              setCompiledSnapshot({ project: id, key: sourceKeyOf(loadedFiles, main, eng, loadedRecipe) });
+              setPdfStaleReason('');
+            }
+          })
+          .catch(() => {});
 
         // First-run Vezquill setup must finish before starting native compilation.
       }
@@ -761,6 +794,7 @@ export default function WorkspacePage() {
       ++compileRevision.current;
       setIsCompiling(false);
       setCompileStatus('idle');
+      setPdfStaleReason('cancelled');
       setCompileLog('Compilation cancelled. The previous preview has been retained.');
       return;
     }
@@ -1393,7 +1427,8 @@ export default function WorkspacePage() {
       setActiveFile(restoredActive);
       setEditorEpoch(epoch=>epoch+1);
       setIsModified(false); setWorkspaceError('');
-      ++compileRevision.current; compiledSource.current=null; setPdfBlob(null); setCompileStatus('idle');
+      ++compileRevision.current; compiledSource.current=null; setPdfBlob(null); setCompiledSnapshot(null); setPdfStaleReason(''); setCompileStatus('idle');
+      fetch(`/api/projects/${encodeURIComponent(currentProject.id)}/preview`, { method: 'DELETE' }).catch(() => {});
       setCompilerProblems([]);setDiagnosticSource(null);
       notifyUser('Snapshot restored', { desktop: false });
     } finally { historyRestoreBusy.current = false; setIsLoadingProject(false); }
@@ -1984,9 +2019,30 @@ export default function WorkspacePage() {
         <section className="preview-pane" aria-label="PDF preview" style={{position: 'relative'}}>
           <PDFViewer jump={pdfJump} sessionKey={currentProject?"vezquill-page-"+currentProject.id:undefined}
             projectId={partialPreview ? undefined : currentProject?.id}
-            problemControls={<>
-              {pdfBlob&&partialPreview&&<span role="status">Chapter preview</span>}
-              {pdfBlob && compileStatus==='error' && <span role="status" className="text-amber-400 text-xs">Last successful PDF</span>}</>}
+            problemControls={(() => {
+              const currentMain = currentProject?.mainFile || 'main.tex';
+              const currentRecipe = currentProject?.buildRecipe || 'standard';
+              const sourceChanged = Boolean(
+                pdfBlob &&
+                !pdfStaleReason &&
+                compiledSnapshot &&
+                compiledSnapshot.project === (currentProject?.id || 'default') &&
+                sourceKeyOf(files, currentMain, engine, currentRecipe) !== compiledSnapshot.key
+              );
+              const reason = pdfStaleReason || (sourceChanged ? 'source-changed' : '');
+              const reasonTip =
+                reason === 'failed'
+                  ? 'Last build failed — showing the previous successful PDF.'
+                  : reason === 'preflight'
+                  ? 'Missing-package check stopped the build — showing the previous successful PDF.'
+                  : reason === 'cancelled'
+                  ? 'Build cancelled — showing the previous successful PDF.'
+                  : 'Source changed since last compile — showing the previous successful PDF.';
+              return <>
+                {pdfBlob && partialPreview && <span role="status" className="vq-pdf-stale-pill">Chapter preview</span>}
+                {pdfBlob && reason && <span role="status" className="vq-pdf-stale-pill" title={reasonTip}>Last successful PDF</span>}
+              </>;
+            })()}
             pdfBlob={pdfBlob}
             isCompiling={isCompiling}
             onSyncTexJump={handleSyncTexFromPDF}

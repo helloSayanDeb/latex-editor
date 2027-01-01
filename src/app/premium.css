@@ -1,15 +1,14 @@
 /* Vezquill workspace theme: charcoal surfaces, amber actions and restrained glass. */
-@font-face { font-family: 'Instrument Sans'; src: url('/fonts/instrument-sans/InstrumentSans.ttf') format('truetype'); font-weight: 400 700; font-style: normal; font-display: swap; }
 :root {
   --vezquill-ink: #111110; --vezquill-night: #191816; --vezquill-smoke: #2a2926;
   --vezquill-haze: #a6a9a3; --vezquill-pearl: #f5f4f0; --vezquill-amber: var(--accent-text);
-  --font-ui: 'Instrument Sans', 'Pretendard', system-ui, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --bg-workspace: var(--vezquill-ink); --bg-primary: var(--vezquill-night); --bg-secondary: #1d1c1a;
   --bg-tertiary: var(--vezquill-smoke); --bg-elevated: #302e2a;
   --text-main: var(--vezquill-pearl); --text-muted: var(--vezquill-haze); --text-dim: #85877f;
   --accent: var(--vezquill-amber); --accent-hover: var(--accent-text); --accent-text: #e9c397; --accent-dim: #d6b28a14;
   --border-accent: color-mix(in srgb, var(--accent) 27.06%, transparent); --border-medium: #f5f4f014;
-  --premium-ease: cubic-bezier(.19,1,.22,1); --glass-ease: cubic-bezier(.2,.7,.2,1);
+  --glass-ease: cubic-bezier(.2,.7,.2,1);
 }
 .workspace > header, .workspace > footer { background: #191816; }
 .workspace > header { border-bottom-color: #f5f4f012; }

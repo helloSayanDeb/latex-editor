@@ -63,6 +63,58 @@ html[data-palette='metallic'] {
   --vq-glass-bg: rgba(14, 14, 17, 0.86);
 }
 
+/* Unified macOS Top Window Control Bar (Row 1 above modal header title across mobile, tablet, desktop) */
+.vq-win-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
+  box-sizing: border-box;
+}
+.vq-win-chrome .vq-window-dots,
+.vq-win-chrome .traffic {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.vq-win-chrome-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--vq-ink-3, #8f93a0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 620px) {
+  .vq-win-chrome {
+    min-height: 32px;
+    padding: 8px 12px;
+  }
+}
+
+.vq-pdf-stale-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 0.5px solid rgba(245, 158, 11, 0.32);
+}
+
 /* Base shell: deep obsidian matching Dashboard */
 .workspace {
   --bg-workspace: var(--vq-obsidian);
@@ -1964,6 +2016,8 @@ html[data-palette='metallic'] {
 }
 .workspace .assist-panel .glass-card {
   background: rgba(255, 255, 255, 0.04) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   border: 0.5px solid rgba(255, 255, 255, 0.09) !important;
   border-radius: 14px !important;
   box-shadow: none !important;
@@ -2790,34 +2844,7 @@ html[data-palette] .workspace .assist-settings .input-dark:focus-visible {
   line-height: 1.5 !important;
   color: var(--vq-ink-2) !important;
 }
-.crawl-manual-summary {
-  cursor: pointer;
-  padding: 11px 14px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--vq-ink-2);
-  list-style-position: inside;
-  transition: background 150ms ease, color 150ms ease;
-}
-.crawl-manual-summary:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--vq-ink);
-}
-.crawl-manual-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-top: 0.5px solid rgba(255, 255, 255, 0.07);
-}
-.crawl-meter-fill.is-indeterminate {
-  width: 38% !important;
-  animation: crawlIndeterminate 1.25s ease-in-out infinite;
-}
-@keyframes crawlIndeterminate {
-  0% { transform: translateX(-110%); }
-  100% { transform: translateX(270%); }
-}
+/* Dead crawl-manual & crawlIndeterminate rules removed in Build 25. */
 .workspace .spelling-panel .btn-secondary {
   border-radius: 999px;
   min-height: 30px;
@@ -3314,31 +3341,6 @@ dialog.local-web-hub-dialog::backdrop {
   backdrop-filter: saturate(1.7) blur(28px) !important;
 }
 
-/* MobileWelcome overlay */
-.mobile-welcome {
-  background:
-    radial-gradient(ellipse 68% 44% at 72% 6%, rgba(var(--accent-rgb, 239, 185, 111), 0.13), transparent 70%),
-    var(--vq-obsidian) !important;
-}
-.mobile-welcome-eyebrow {
-  font-family: var(--vq-font-dot) !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.12em !important;
-  text-transform: uppercase;
-}
-.mobile-welcome-card h1,
-.mobile-welcome-card h2 {
-  font-family: var(--vq-font-display) !important;
-  letter-spacing: -0.035em !important;
-}
-.mobile-welcome-continue {
-  border-radius: 999px !important;
-  background: var(--accent, #efb96f) !important;
-  color: var(--accent-ink, #0b0c0e) !important;
-  font-weight: 600 !important;
-}
-
 /* Mobile guard overlay shared by /vezquill (matches Dashboard /) */
 .mobile-guard {
   display: none;
@@ -3717,6 +3719,10 @@ html[data-palette] :is(.vq-modal-sheet, .paper-review-panel, .journal-panel, .gi
   max-height: min(86dvh, 760px);
   padding: 20px 22px 22px !important;
   overflow-y: auto;
+}
+body .work-tools > .vq-win-chrome {
+  margin: -20px -22px 14px -22px;
+  width: calc(100% + 44px);
 }
 .work-tools .vq-work-tools-head {
   display: flex;

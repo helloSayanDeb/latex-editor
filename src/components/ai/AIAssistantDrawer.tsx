@@ -2252,6 +2252,8 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       : null;
 
     userStartedNewChatRef.current = true;
+    restoredFromHistoryRef.current = false;
+    syncConfigFromStorage(false);
     const freshId = createSessionUuid();
     sessionIdRef.current = freshId;
     setSessionId(freshId);
@@ -2497,6 +2499,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
           {/* Messages list */}
           <div className="assist-chat-viewport">
+            <div aria-hidden="true" className="assist-code-top-glass" />
             <div
               role="log"
               aria-label="Assistant conversation"

@@ -78,7 +78,7 @@ export function BuildSettings({ project, files, onClose, onSave }: { project: Pr
       if(confirming||dialogOpen||(event.target as HTMLElement).closest('dialog')){event.stopPropagation();return;}
       if(event.key==='Escape'&&!busy){event.stopPropagation();void attemptClose();}
       if(event.key==='Tab'){const controls=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),summary')].filter(item=>item.tabIndex>=0&&item.getClientRects().length);if(!controls.length)return;if(event.shiftKey&&document.activeElement===controls[0]){event.preventDefault();controls.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===controls.at(-1)){event.preventDefault();controls[0]?.focus();}}
-    }}>{dialog}<header><div className="vq-modal-head-leading"><ModalWindowControls onClose={()=>{void attemptClose();}} closeLabel="Close build settings" disabled={busy} /><div><span className="studio-eyebrow">PROJECT / BUILD</span><h2 id="build-settings-title"><SlidersHorizontal size={20}/>Project & build settings</h2></div></div></header>
+    }}>{dialog}<div className="vq-win-chrome"><ModalWindowControls onClose={()=>{void attemptClose();}} closeLabel="Close build settings" disabled={busy} /></div><header><div className="vq-modal-head-leading"><div><span className="studio-eyebrow">PROJECT / BUILD</span><h2 id="build-settings-title"><SlidersHorizontal size={20}/>Project & build settings</h2></div></div></header>
     <form onSubmit={async event=>{
       event.preventDefault();
       await submitSettings();

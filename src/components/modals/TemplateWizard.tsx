@@ -157,10 +157,13 @@ export const TemplateWizard: React.FC<TemplateWizardProps> = ({
         style={{ maxHeight: '90vh' }}
       >
         {dialog}
+        {/* Top window controls */}
+        <div className="vq-win-chrome">
+          <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" />
+        </div>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="vq-modal-head-leading">
-            <button type="button" title="Close template wizard" aria-label="Close template wizard" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" />
             <div className="flex items-center gap-3">
               <div className="vq-modal-icon-badge">
                 <Sparkles size={16} />

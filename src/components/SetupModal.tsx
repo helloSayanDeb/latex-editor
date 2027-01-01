@@ -113,15 +113,17 @@ export function SetupModal({
         aria-modal="true"
         aria-labelledby="setup-modal-title"
       >
+        <div className="vq-win-chrome">
+          <button
+            type="button"
+            className="vq-win-dot is-close"
+            aria-label="Close setup modal"
+            title="Close"
+            onClick={handleClose}
+          />
+        </div>
         <div className="site-modal-head">
           <div className="vq-modal-head-leading">
-            <button
-              type="button"
-              className="vq-win-dot is-close"
-              aria-label="Close setup modal"
-              title="Close"
-              onClick={handleClose}
-             />
             <div>
               <h2 id="setup-modal-title">{mobileDevice ? "Desktop required" : "Install Vezquill"}</h2>
               <p>

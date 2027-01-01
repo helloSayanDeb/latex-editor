@@ -1133,15 +1133,17 @@ export function GlobalSettingsModal({
         aria-label={engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}
         className={`global-settings-modal${engineCheckOnly ? ' global-settings-modal--engine-only' : ''}${expanded && !engineCheckOnly ? ' is-modal-expanded' : ''}`}
       >
+        <div className="vq-win-chrome">
+          <ModalWindowControls
+            onClose={() => void attemptClose()}
+            closeLabel={engineCheckOnly ? 'Close engine check' : 'Close settings'}
+            expandable={!engineCheckOnly}
+            expanded={expanded}
+            onToggleExpand={() => setExpanded(v => !v)}
+          />
+        </div>
         <header className="global-settings-header">
           <div className="vq-modal-head-leading">
-            <ModalWindowControls
-              onClose={() => void attemptClose()}
-              closeLabel={engineCheckOnly ? 'Close engine check' : 'Close settings'}
-              expandable={!engineCheckOnly}
-              expanded={expanded}
-              onToggleExpand={() => setExpanded(v => !v)}
-            />
             <div>
               <h2>{engineCheckOnly ? 'TeX Engine Check' : 'Vezquill Settings'}</h2>
               <p>
@@ -1841,14 +1843,14 @@ export function GlobalSettingsModal({
                             <button
                               type="button"
                               className="btn-secondary"
-                              title="Generate a random 32-character token for your custom or Docker Crawl4AI bridge"
+                              title="Generate a random 32-character token for your custom Crawl4AI bridge"
                               onClick={() => {
                                 const token = generateCrawlerToken();
                                 setCrawlerToken(token);
                                 setShowCrawlerToken(true);
                                 setSessionCrawlerConfig({ endpoint: crawlerEndpoint.trim(), token });
                                 setAiDirty(true);
-                                setCrawlerCheckStatus('Generated a new 32-char token for this custom/Docker endpoint. Restart your container or bridge with this same token, then click Test bridge.');
+                                setCrawlerCheckStatus('Generated a new 32-char token for this custom endpoint. Restart your bridge with this same token, then click Test bridge.');
                               }}
                             >
                               Generate token

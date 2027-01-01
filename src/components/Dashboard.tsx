@@ -546,8 +546,8 @@ export default function Dashboard() {
 
   function renderPaperSheet(item: (typeof cappedItems)[number]) {
     const p = item.paper;
-    let stale=false;
-    try{stale=localStorage.getItem('vq-stale:'+p.id)==='1'}catch{}
+    let stale = Boolean((library as { previewStale?: Record<string, boolean> } | null)?.previewStale?.[p.id]);
+    try { if (localStorage.getItem('vq-stale:' + p.id) === '1') stale = true; } catch {}
     const hasThumb = Boolean(library?.hasThumbnail?.[p.id]) && !thumbErrors[p.id];
     if (hasThumb) {
       return (

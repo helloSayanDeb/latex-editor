@@ -95,7 +95,8 @@ export function VezquillSetup({
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <header><div className="vq-modal-head-leading"><button type="button" ref={closeRef} className="vq-win-dot is-close" aria-label="Close Vezquill setup" title="Close" onClick={onClose} /><div><h2 id="vezquill-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div></div></header>
+    <div className="vq-win-chrome"><button type="button" ref={closeRef} className="vq-win-dot is-close" aria-label="Close Vezquill setup" title="Close" onClick={onClose} /></div>
+    <header><div className="vq-modal-head-leading"><div><h2 id="vezquill-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div></div></header>
     {body}
   </section></div>;
 }

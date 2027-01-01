@@ -552,16 +552,18 @@ export function DashboardModals({
             aria-label={meta.title}
             className={`modal-sheet${meta.narrow ? ' narrow' : ''}`}
           >
+            <div className="vq-win-chrome">
+              <button
+                type="button"
+                className="vq-win-dot is-close"
+                aria-label={`Close ${meta.title}`}
+                title={`Close ${meta.title}`}
+                disabled={closeLocked}
+                onClick={safeClose}
+              />
+            </div>
             <div className="modal-head">
               <div className="vq-modal-head-leading">
-                <button
-                  type="button"
-                  className="vq-win-dot is-close"
-                  aria-label={`Close ${meta.title}`}
-                  title={`Close ${meta.title}`}
-                  disabled={closeLocked}
-                  onClick={safeClose}
-                 />
                 <div>
                   <h2>{meta.title}</h2>
                   <p>{meta.subtitle}</p>

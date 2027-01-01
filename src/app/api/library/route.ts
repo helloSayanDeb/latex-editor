@@ -3,6 +3,7 @@ import path from 'node:path';
 import {PROJECTS_DIR} from '@/lib/data-path';
 import {sanitizeProjectId, validateFilename, publicErrorMessage} from '@/lib/security';
 import {getProject,listProjects,saveProject,deleteProject} from '@/lib/project-store';
+import {computeSourceHash, readPreviewCacheMeta} from '@/lib/preview-cache';
 import {
   emptyRecycleBin,
   folders,
@@ -79,11 +80,24 @@ function library(extra:Record<string,unknown>={}){
   const fileCounts: Record<string, number> = {};
   const projectSizes: Record<string, number> = {};
   const hasThumbnail: Record<string, boolean> = {};
+  const previewStale: Record<string, boolean> = {};
   for (const p of projects) {
     const stats = measureProjectSummary(PROJECTS_DIR, p.id);
     fileCounts[p.id] = stats.files;
     projectSizes[p.id] = stats.bytes;
-    hasThumbnail[p.id] = hasProjectThumbnail(PROJECTS_DIR, p.id);
+    const thumb = hasProjectThumbnail(PROJECTS_DIR, p.id);
+    hasThumbnail[p.id] = thumb;
+    if (thumb) {
+      const meta = readPreviewCacheMeta(p.id);
+      if (meta) {
+        try {
+          const full = getProject(p.id);
+          if (full) {
+            previewStale[p.id] = computeSourceHash(full.files, full.metadata.mainFile, full.metadata.engine, full.metadata.buildRecipe || 'standard') !== meta.sourceHash;
+          }
+        } catch { /* Non-fatal stale check. */ }
+      }
+    }
   }
   const recycleRoot = path.join(PROJECTS_DIR, '.recycle');
   for (const t of trash) {
@@ -98,6 +112,7 @@ function library(extra:Record<string,unknown>={}){
     fileCounts,
     projectSizes,
     hasThumbnail,
+    previewStale,
     labels:Object.fromEntries(projects.map(p=>[p.id,organization(p.id)])),
     trashLabels:Object.fromEntries(trash.map(p=>[p.id,organization(p.id)])),
     folders:[...folders()],

@@ -293,16 +293,18 @@ function LocalWebHubContent({
       {...backdropDismiss}
     >
       {dialog}
+      <div className="vq-win-chrome">
+        <ModalWindowControls
+          onClose={() => { if (!busy) onClose(); }}
+          closeLabel="Close Local Web Research Hub"
+          expandable
+          expanded={expanded}
+          onToggleExpand={() => setExpanded(v => !v)}
+          disabled={busy}
+        />
+      </div>
       <header className="local-web-hub-header">
         <div className="local-web-hub-head-leading">
-          <ModalWindowControls
-            onClose={() => { if (!busy) onClose(); }}
-            closeLabel="Close Local Web Research Hub"
-            expandable
-            expanded={expanded}
-            onToggleExpand={() => setExpanded(v => !v)}
-            disabled={busy}
-          />
           <div className="local-web-hub-title">
             <Globe size={18} aria-hidden="true" />
             <div>

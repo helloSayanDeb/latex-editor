@@ -916,16 +916,7 @@ export function ProjectLibrary({
           }
         }}
       >
-        <div className="doc-head">
-          <button
-            type="button"
-            className="doc-icon-btn doc-mob-menu-btn"
-            aria-label={navDrawerOpen ? 'Close folders menu' : 'Open folders menu'}
-            aria-expanded={navDrawerOpen}
-            onClick={() => setNavDrawerOpen(v => !v)}
-          >
-            {navDrawerOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
+        <div className="vq-win-chrome">
           <div className="traffic">
             <button type="button" className="traffic-close" aria-label="Close documents" title="Close documents" onClick={() => dialog.current?.close()} />
             <button
@@ -946,6 +937,17 @@ export function ProjectLibrary({
               onClick={() => setMax(!max)}
             />
           </div>
+        </div>
+        <div className="doc-head">
+          <button
+            type="button"
+            className="doc-icon-btn doc-mob-menu-btn"
+            aria-label={navDrawerOpen ? 'Close folders menu' : 'Open folders menu'}
+            aria-expanded={navDrawerOpen}
+            onClick={() => setNavDrawerOpen(v => !v)}
+          >
+            {navDrawerOpen ? <X size={16} /> : <Menu size={16} />}
+          </button>
           <button className="doc-hist-btn" aria-label="Previous folder" disabled={!past.length} onClick={()=>travel(true)}><ChevronLeft/></button>
           <button className="doc-hist-btn" aria-label="Next folder" disabled={!future.length} onClick={()=>travel(false)}><ChevronRight/></button>
           <strong>Documents</strong>

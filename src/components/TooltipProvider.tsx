@@ -214,6 +214,7 @@ export function TooltipProvider() {
       if (Date.now() - lastPointerDownAt < 400) return;
       if (!(event.target instanceof Element)) return;
       const candidate = event.target.closest<HTMLElement>(TOOLTIP_SELECTOR);
+      if (candidate && candidate.closest('.vq-win-chrome')) return;
       if (candidate && (!candidate.matches(':focus') || candidate.matches(':focus-visible'))) {
         showTooltipFor(candidate);
       }

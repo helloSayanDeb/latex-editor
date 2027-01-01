@@ -1,4 +1,5 @@
 import { buildRecipe, runBuildRecipe } from '@/lib/build-settings';
+import { computeSourceHash, writePreviewCache } from '@/lib/preview-cache';
 import { PROJECTS_DIR } from '@/lib/data-path';
 import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
@@ -143,10 +144,25 @@ export async function POST(req: NextRequest) {
       writeCacheAtomically(path.join(cache, baseName + '.synctex.gz'), fs.readFileSync(synctex));
       writeCacheAtomically(path.join(cache, 'source-root.json'), JSON.stringify({ root: tmpDir, mapId, chapter: Boolean(body.chapterPreview), pdf: baseName + '.pdf' }));
     }
+    const sourceHash = computeSourceHash(files, mainFile, engine, recipe);
+    if (!body.chapterPreview && fs.existsSync(path.join(PROJECTS_DIR, projectId, 'project.json'))) {
+      try {
+        writePreviewCache(projectId, pdf, {
+          sourceHash,
+          engine: engine as 'pdflatex' | 'xelatex' | 'lualatex',
+          mainFile,
+          recipe,
+          compiledAt: new Date().toISOString(),
+          compilerBanner,
+        });
+      } catch {
+        // Non-fatal preview cache write.
+      }
+    }
     logAuditEvent({action:'compile',project:projectId,engine,success:true,durationMs:Date.now()-start});
     const asciiBase = baseName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^[-.]+/, '') || 'document';
     const utf8Filename = encodeURIComponent(`${baseName}.pdf`).replace(/['()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
-    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${asciiBase}.pdf"; filename*=UTF-8''${utf8Filename}`,'X-SyncTeX-Map':mapId,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
+    return new NextResponse(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="${asciiBase}.pdf"; filename*=UTF-8''${utf8Filename}`,'X-SyncTeX-Map':mapId,'X-Compile-Source-Hash':sourceHash,'X-Compile-Time-Ms':String(Date.now()-start),'X-Compile-Engine':engine,'X-Compile-Main':encodeURIComponent(mainFile),'X-Build-Recipe':recipe,'X-Build-Passes':String(passes),'X-Compile-Compiler':compilerBanner,'X-Compile-Diagnostics':encodedDiagnostics}});
   } catch (err) {
     return NextResponse.json({success:false,log:publicErrorMessage(err, 'Compilation failed.')},{status:400});
   } finally {

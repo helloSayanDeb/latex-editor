@@ -15,9 +15,11 @@ export function ReleaseNotes({notes,version}:{notes:string;version:string}){
     <button className="btn-secondary" onClick={()=>dialog.current?.showModal()}>Release notes</button>
     <dialog ref={dialog} className="release-sheet" aria-labelledby="release-title"
       {...backdropDismiss}>
+      <div className="vq-win-chrome">
+        <button type="button" className="vq-win-dot is-close" aria-label="Close release notes" title="Close" onClick={()=>dialog.current?.close()} />
+      </div>
       <div className="report-title">
         <div className="vq-modal-head-leading">
-          <button type="button" className="vq-win-dot is-close" aria-label="Close release notes" title="Close" onClick={()=>dialog.current?.close()} />
           <h2 id="release-title">Vezquill {version}</h2>
         </div>
       </div>

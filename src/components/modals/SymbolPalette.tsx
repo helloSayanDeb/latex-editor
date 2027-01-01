@@ -126,9 +126,11 @@ export const SymbolPalette: React.FC<SymbolPaletteProps> = ({
         className="vq-modal-sheet flex flex-col w-full max-w-xl overflow-hidden"
         style={{ maxHeight: '85vh' }}
       >
+        <div className="vq-win-chrome">
+          <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close symbol palette" title="Close" />
+        </div>
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
           <div className="vq-modal-head-leading">
-            <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close symbol palette" title="Close" />
             <div className="flex items-center gap-2.5">
               <div className="vq-modal-icon-badge">
                 <Sigma size={16} />

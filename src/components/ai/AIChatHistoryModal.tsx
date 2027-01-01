@@ -469,15 +469,17 @@ export function AIChatHistoryModal({
       >
         {dialog}
 
+        <div className="vq-win-chrome">
+          <ModalWindowControls
+            onClose={onClose}
+            closeLabel="Close chat history"
+            expandable
+            expanded={expanded}
+            onToggleExpand={() => setExpanded(v => !v)}
+          />
+        </div>
         <header className="chat-history-header">
           <div className="vq-modal-head-leading">
-            <ModalWindowControls
-              onClose={onClose}
-              closeLabel="Close chat history"
-              expandable
-              expanded={expanded}
-              onToggleExpand={() => setExpanded(v => !v)}
-            />
             <div>
               <span className="studio-eyebrow">LOCAL HISTORY / SAVED THREADS</span>
               <h2>

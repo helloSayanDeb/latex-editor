@@ -103,12 +103,54 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
       scroller = scroller.parentElement;
     }
     const target: EventTarget = scroller || window;
+    const viewport = scroller?.closest('.assist-chat-viewport') as HTMLElement | null;
+    const topGlass = viewport?.querySelector('.assist-code-top-glass') as HTMLElement | null;
+    const updateTopGlass = () => {
+      if (!viewport || !topGlass) return;
+      const v = viewport.getBoundingClientRect();
+      const blocks = viewport.querySelectorAll<HTMLElement>('.chat-code-block');
+      let matched: { block: DOMRect; header: DOMRect; borderLeft: number; borderRight: number } | null = null;
+      for (const el of blocks) {
+        const hd = el.querySelector<HTMLElement>('.chat-code-header');
+        if (!hd) continue;
+        const br = el.getBoundingClientRect();
+        const hr = hd.getBoundingClientRect();
+        if (hr.top - v.top <= 28 && br.bottom > v.top + 48 && hr.bottom > v.top) {
+          const cs = window.getComputedStyle(el);
+          matched = {
+            block: br,
+            header: hr,
+            borderLeft: parseFloat(cs.borderLeftWidth) || 0,
+            borderRight: parseFloat(cs.borderRightWidth) || 0,
+          };
+          break;
+        }
+      }
+      if (!matched) {
+        topGlass.style.opacity = '0';
+        topGlass.style.height = '0px';
+        return;
+      }
+      const gap = Math.max(0, Math.min(matched.header.top - v.top, 28));
+      if (gap < 1) {
+        topGlass.style.opacity = '0';
+        topGlass.style.height = '0px';
+        return;
+      }
+      const left = matched.block.left - v.left + matched.borderLeft;
+      const width = Math.max(0, matched.block.width - matched.borderLeft - matched.borderRight);
+      topGlass.style.left = `${left}px`;
+      topGlass.style.width = `${width}px`;
+      topGlass.style.height = `${gap}px`;
+      topGlass.style.opacity = '1';
+    };
     const update = () => {
       const b = block.getBoundingClientRect();
       const h = header.getBoundingClientRect();
       const borderTop = parseFloat(window.getComputedStyle(block).borderTopWidth) || 0;
       const stuck = b.top + borderTop < h.top - 0.5 && b.bottom > h.bottom + 0.5;
       header.dataset.stuck = stuck ? 'true' : 'false';
+      updateTopGlass();
     };
     update();
     target.addEventListener('scroll', update, { passive: true });
@@ -116,6 +158,7 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
     return () => {
       target.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
+      updateTopGlass();
     };
   }, []);
 

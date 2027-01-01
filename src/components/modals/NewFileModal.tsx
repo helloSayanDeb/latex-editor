@@ -141,9 +141,11 @@ export const NewFileModal: React.FC<NewFileModalProps> = ({
         className="vq-modal-sheet flex flex-col w-full max-w-sm overflow-hidden"
       >
         {dialog}
+        <div className="vq-win-chrome">
+          <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close add file" title="Close" />
+        </div>
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div className="vq-modal-head-leading">
-            <button type="button" onClick={() => { void attemptClose(); }} className="vq-win-dot is-close" aria-label="Close add file" title="Close" />
             <div className="flex items-center gap-2.5">
               <div className="vq-modal-icon-badge">
                 <FilePlus size={16} />
