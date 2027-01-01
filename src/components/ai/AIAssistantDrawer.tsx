@@ -2497,7 +2497,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
           {/* Messages list */}
           <div className="assist-chat-viewport">
-            <div aria-hidden="true" className="assist-scroll-top-veil" />
             <div
               role="log"
               aria-label="Assistant conversation"
@@ -2537,7 +2536,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   className={`p-3 rounded-2xl text-xs leading-relaxed max-w-[92%] select-text ${
                     msg.sender === 'user'
                       ? 'bg-emerald-600 text-white rounded-br-sm shadow-md'
-                      : 'glass-card text-slate-200 rounded-bl-sm'
+                      : `glass-card text-slate-200 rounded-bl-sm${msg.content.includes('```') ? ' w-full max-w-[96%]' : ''}`
                   }`}
                   style={{
                     wordBreak: 'break-word',
@@ -2654,7 +2653,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         <span>
                           Research coverage:{' '}
                           {msg.coverage
-                            ? `${msg.coverage.coveragePercent}% (${msg.coverage.processedChunks}/${msg.coverage.totalChunks} sections)`
+                            ? `${msg.coverage.coveragePercent}% (${msg.coverage.processedChunks}/${msg.coverage.totalChunks} sections${msg.coverage.filteredNonContentCount ? ` · ${msg.coverage.filteredNonContentCount} ref/nav skipped` : ''})`
                             : `${msg.researchSummary?.completedChunks}/${msg.researchSummary?.totalChunks} sections`}
                           {msg.researchSummary && msg.researchSummary.failedChunks > 0
                             ? ` · ${msg.researchSummary.failedChunks} failed`

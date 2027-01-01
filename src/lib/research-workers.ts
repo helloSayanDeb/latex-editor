@@ -903,6 +903,8 @@ export async function runBoundedResearchPipeline(
     const boundedPassages = verifiedPassagesText.slice(0, passageCap);
     const coverageNote = coverage.partialCoverage
       ? `Coverage notice: ${coverage.coveragePercent}% covered (${coverage.partialReasons.join(' ')})`
+      : coverage.filteredNonContentCount
+      ? `Coverage: 100% of substantive content across ${coverage.processedChunks} section(s) (${coverage.filteredNonContentCount} non-content reference/navigation section(s) omitted).`
       : `Coverage: 100% across ${coverage.processedChunks} chunk(s).`;
     const conflictsBlock = uniqueConflicts.length
       ? `\nDetected source conflicts:\n- ${uniqueConflicts.join('\n- ')}`

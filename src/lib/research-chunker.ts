@@ -810,6 +810,7 @@ export interface CoverageReport {
   selectedChunks: number;
   processedChunks: number;
   skippedChunks: number;
+  filteredNonContentCount?: number;
   failedChunks: number;
   coveragePercent: number;
   partialCoverage: boolean;
@@ -829,22 +830,32 @@ export function buildCoverageReport(params: {
   const allSkipped = [...plan.skippedChunks, ...additionalSkipped];
   const truncatedDocs = documents.filter(d => d.truncated);
 
-  const totalCharsAvailable = Math.max(1, documents.reduce((s, d) => s + Math.max(d.originalChars, d.text.length), 0));
+  const isFilteredMetaSkip = (item: { reason: string }) =>
+    /non-content navigation\/reference section|duplicate section heading\/content/i.test(item.reason);
+  const filteredNonContent = allSkipped.filter(isFilteredMetaSkip);
+  const substantiveSkipped = allSkipped.filter(item => !isFilteredMetaSkip(item));
+
+  const rawTotalChars = Math.max(1, documents.reduce((s, d) => s + Math.max(d.originalChars, d.text.length), 0));
+  const contentChars = plan.allChunks.reduce((sum, c) => sum + Math.max(0, c.endOffset - c.startOffset), 0);
   const processedChunkSet = new Set(completedChunkIds);
   const coveredChars = plan.allChunks
     .filter(c => processedChunkSet.has(c.chunkId))
     .reduce((sum, c) => sum + Math.max(0, c.endOffset - c.startOffset), 0);
 
+  const denominator = !truncatedDocs.length && filteredNonContent.length > 0 && contentChars > 0
+    ? contentChars
+    : rawTotalChars;
+
   const coveragePercent = plan.chunkingSkipped && !truncatedDocs.length && failedChunks.length === 0
     ? 100
-    : Math.min(100, Math.max(0, Math.round((coveredChars / totalCharsAvailable) * 100)));
+    : Math.min(100, Math.max(0, Math.round((coveredChars / Math.max(1, denominator)) * 100)));
 
   const partialReasons: string[] = [];
   for (const doc of truncatedDocs) {
     if (doc.partialReason) partialReasons.push(`${doc.sourceId}: ${doc.partialReason}`);
   }
-  if (allSkipped.length > 0) {
-    partialReasons.push(`${allSkipped.length} chunk${allSkipped.length === 1 ? '' : 's'} skipped.`);
+  if (substantiveSkipped.length > 0) {
+    partialReasons.push(`${substantiveSkipped.length} chunk${substantiveSkipped.length === 1 ? '' : 's'} skipped.`);
   }
   if (failedChunks.length > 0) {
     partialReasons.push(`${failedChunks.length} chunk${failedChunks.length === 1 ? '' : 's'} failed.`);
@@ -865,10 +876,11 @@ export function buildCoverageReport(params: {
     totalChunks: plan.allChunks.length,
     selectedChunks: plan.selectedChunks.length,
     processedChunks: processedChunkSet.size,
-    skippedChunks: allSkipped.length,
+    skippedChunks: substantiveSkipped.length,
+    filteredNonContentCount: filteredNonContent.length,
     failedChunks: failedChunks.length,
     coveragePercent,
-    partialCoverage: truncatedDocs.length > 0 || allSkipped.length > 0 || failedChunks.length > 0,
+    partialCoverage: truncatedDocs.length > 0 || substantiveSkipped.length > 0 || failedChunks.length > 0,
     partialReasons,
     sectionsCovered,
     sectionsSkippedOrFailed,

@@ -677,6 +677,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Jan 2, 2027',
     badge: 'Latest',
     items: [
+      'Fixed sticky LATEX code header corner detection (accounting for the 1px parent border so top corners stay rounded at rest and flatten only when scrolled), removed the top-divider veil strip, added frosted-glass blur directly on the code header and a 22px ::before veil covering the space above it when stuck, and widened assistant bubbles containing code blocks so LATEX labels never clip.',
+      'Added symmetrical 8px left/right gutter spacing on the inline AI review card (Vezquill Assist · proposed change) so its left border no longer touches the CodeMirror gutter divider.',
+      'Fixed currency dollar signs in Assist Markdown (e.g. $330 million ... $12 billion) being misparsed as inline KaTeX math by remark-math while preserving genuine LaTeX math expressions.',
+      'Fixed Research coverage reporting so intentionally omitted non-content sections (Contents, References, External links, See also, Notes, Sources) are excluded from the denominator and counted separately (e.g. 100% across 15/15 sections · 6 ref/nav skipped instead of a misleading 39% warning).',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 23',
+    date: 'Jan 2, 2027',
+    badge: 'Released',
+    items: [
       'Fixed the sticky LATEX code header in Assist so its top corners flatten to square when scrolled into the code body, and added a frosted-glass blur strip over the top scroll edge so scrolled lines softly blur above the header.',
       'Fixed the inline AI review card (Vezquill Assist · proposed change) losing its rounded bottom borders (added overflow clipping and matching bottom radius) and fixed Accept, Reject, and footer label fonts inheriting CodeMirror monospace instead of the UI font.',
       'Auto-closed the Problems popup once compilation succeeds (even if harmless Overfull \\hbox warnings remain), prevented duplicate /api/compile requests when manually compiling after an edit, and auto-inserted \\usepackage{url} or \\usepackage[hidelinks]{hyperref} when Write mode inserts \\url{} or \\href{} into a document missing those packages.',

@@ -106,7 +106,8 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
     const update = () => {
       const b = block.getBoundingClientRect();
       const h = header.getBoundingClientRect();
-      const stuck = b.top < h.top - 0.5 && b.bottom > h.bottom + 0.5;
+      const borderTop = parseFloat(window.getComputedStyle(block).borderTopWidth) || 0;
+      const stuck = b.top + borderTop < h.top - 0.5 && b.bottom > h.bottom + 0.5;
       header.dataset.stuck = stuck ? 'true' : 'false';
     };
     update();
@@ -290,6 +291,31 @@ const ChatCodeBlock: React.FC<ChatCodeBlockProps> = ({
   );
 };
 
+function escapeCurrencyDollars(input: string): string {
+  // Split around fenced code blocks, inline code spans, and display math so they remain untouched.
+  const segments = input.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g);
+  return segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg;
+      return seg.replace(
+        /(?<!\\)\$(\d[\d,.]*(?:\s+[A-Za-z]{2,}\b|(?=$|[\s.,;:!?)\]*_])))/g,
+        (match, rest: string, offset: number, full: string) => {
+          const trimmedTail = rest.replace(/^\d[\d,.]*/, '');
+          const afterMatch = full.slice(offset + match.length);
+          if (!trimmedTail) {
+            // Keep real inline LaTeX math right after a digit like $2\pi r$, $1 + 2 = 3$, $0 < x$, $2^n$, or $2 * 3$.
+            if (/^\s*(?:\\|[=<>+\-/^_]|(?:\*(?!\*)))/.test(afterMatch)) return match;
+            return `\\$${rest}`;
+          }
+          // Word after the number: keep known math keywords like $2 mod 3$, otherwise escape currency like **$330 million**.
+          if (/^\s+(?:mod|div|lim|sin|cos|tan|log|exp|max|min|det|gcd)\b/i.test(trimmedTail)) return match;
+          return `\\$${rest}`;
+        }
+      );
+    })
+    .join('');
+}
+
 export const ChatMarkdown = memo(function ChatMarkdown({
   content,
   incomplete = false,
@@ -363,7 +389,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
           },
         }}
       >
-        {normalizeChatMath(content)}
+        {escapeCurrencyDollars(normalizeChatMath(content))}
       </Markdown>
       {dialog}
     </div>
