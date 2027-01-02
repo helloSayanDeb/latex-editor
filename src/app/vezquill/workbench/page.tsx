@@ -1794,7 +1794,17 @@ export default function WorkspacePage() {
       <div className="workspace-body">
         {/* Collapsible Sidebar */}
         {sidebarOpen && (
-          <aside className="workspace-sidebar flex flex-col justify-between select-none">
+          <>
+            <button
+              type="button"
+              className="explorer-backdrop"
+              aria-label="Close Explorer overlay"
+              onClick={() => {
+                sidebarOpenRef.current = false;
+                setSidebarOpen(false);
+              }}
+            />
+            <aside className="workspace-sidebar flex flex-col justify-between select-none">
             <div className="explorer-heading">
               <FileCode size={14} />
               <strong>Explorer</strong>
@@ -1816,15 +1826,6 @@ export default function WorkspacePage() {
                 onClick={() => setNavigator('search')}
               >
                 <Search size={14} />
-              </button>
-              <button
-                type="button"
-                className="btn-icon vq-explorer-close-btn"
-                aria-label="Close Explorer"
-                title="Close Explorer"
-                onClick={toggleSidebar}
-              >
-                <X size={14} />
               </button>
             </div>
             <FluidPillTrack
@@ -1912,6 +1913,7 @@ export default function WorkspacePage() {
               </>
             )}
           </aside>
+          </>
         )}
 
         <div ref={workbenchRef} className="workspace-main" data-assistant-docked={aiDrawerOpen && assistantDocked}>

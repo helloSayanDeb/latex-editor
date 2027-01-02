@@ -238,15 +238,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
           {detailsOpen && (
             <div className="status-details-popover" role="dialog" aria-label="Workspace status details">
+              <div className="vq-win-chrome">
+                <button
+                  type="button"
+                  className="vq-win-dot is-close"
+                  aria-label="Close status details"
+                  title="Close"
+                  onClick={() => setDetailsOpen(false)}
+                />
+              </div>
               <div className="status-details-head">
                 <div className="vq-modal-head-leading">
-                  <button
-                    type="button"
-                    className="vq-win-dot is-close"
-                    aria-label="Close status details"
-                    title="Close"
-                    onClick={() => setDetailsOpen(false)}
-                   />
                   <strong>Workspace status</strong>
                 </div>
               </div>

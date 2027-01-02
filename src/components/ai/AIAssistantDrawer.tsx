@@ -2404,16 +2404,6 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       {/* Header */}
       <div className="assistant-header flex items-center justify-between px-3 border-b border-white/10">
         <div className="assist-header-leading">
-          <button
-            type="button"
-            onClick={() => {
-              setHeaderMenuOpen(false);
-              onClose();
-            }}
-            className="vq-win-dot is-close"
-            aria-label="Close Drawer"
-            title="Close Drawer"
-           />
           <div className="assist-avatar-badge">
             <Mascot size={20} />
           </div>
@@ -2499,13 +2489,12 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
           {/* Messages list */}
           <div className="assist-chat-viewport">
-            <div aria-hidden="true" className="assist-code-top-glass" />
             <div
               role="log"
               aria-label="Assistant conversation"
               tabIndex={0}
               data-context-zone="chat"
-              className="assist-chat-scroll flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+              className="assist-chat-scroll flex-1 overflow-y-auto px-4 pb-4 flex flex-col gap-3"
             >
             {messages.map(msg => (
               <div
@@ -3137,19 +3126,20 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
             </div>
             {contextSummaryOpen && (
               <div className="assist-context-popover" role="dialog" aria-label="Outgoing context options">
-                <div className="assist-context-popover-head">
-                  <span>Shared with next request</span>
+                <div className="vq-win-chrome">
                   <button
                     type="button"
-                    className="btn-icon"
+                    className="vq-win-dot is-close"
                     aria-label="Close context options"
+                    title="Close"
                     onClick={() => {
                       setContextSummaryOpen(false);
                       requestAnimationFrame(() => contextSummaryTriggerRef.current?.focus());
                     }}
-                  >
-                    <X size={13} />
-                  </button>
+                  />
+                </div>
+                <div className="assist-context-popover-head">
+                  <span>Shared with next request</span>
                 </div>
                 {(() => {
                   const previewDoc = projectFiles[activeFile] || '';

@@ -508,7 +508,7 @@ export default function Dashboard() {
   },[]);
   useEffect(()=>{
     if(!popover)return;
-    dockWrapRef.current?.querySelector<HTMLElement>('.popover button')?.focus()
+    dockWrapRef.current?.querySelector<HTMLElement>('.popover')?.focus({ preventScroll: true })
   },[popover]);
   useEffect(()=>{
     if(!activeModal)return;
@@ -1003,16 +1003,18 @@ export default function Dashboard() {
 
           <div className="dock-wrap" ref={dockWrapRef}>
             {popover === 'engines' && (
-              <div className="popover" role="dialog" aria-label="TeX engines">
+              <div className="popover" role="dialog" aria-label="TeX engines" tabIndex={-1}>
+                <div className="vq-win-chrome">
+                  <button
+                    type="button"
+                    className="vq-win-dot is-close"
+                    aria-label="Close engines popover"
+                    title="Close"
+                    onClick={() => setPopover(null)}
+                  />
+                </div>
                 <div className="pop-head">
                   <div className="vq-modal-head-leading">
-                    <button
-                      type="button"
-                      className="vq-win-dot is-close"
-                      aria-label="Close engines popover"
-                      title="Close"
-                      onClick={() => setPopover(null)}
-                     />
                     <strong>TeX Engines</strong>
                   </div>
                 </div>
@@ -1050,16 +1052,18 @@ export default function Dashboard() {
             )}
 
             {popover === 'palette' && (
-              <div className="popover" role="dialog" aria-label="Accent palettes">
+              <div className="popover" role="dialog" aria-label="Accent palettes" tabIndex={-1}>
+                <div className="vq-win-chrome">
+                  <button
+                    type="button"
+                    className="vq-win-dot is-close"
+                    aria-label="Close palette popover"
+                    title="Close"
+                    onClick={() => setPopover(null)}
+                  />
+                </div>
                 <div className="pop-head">
                   <div className="vq-modal-head-leading">
-                    <button
-                      type="button"
-                      className="vq-win-dot is-close"
-                      aria-label="Close palette popover"
-                      title="Close"
-                      onClick={() => setPopover(null)}
-                     />
                     <strong>Accent · {activePalette.name}</strong>
                   </div>
                 </div>
@@ -1091,16 +1095,18 @@ export default function Dashboard() {
             )}
 
             {popover === 'tools' && (
-              <div className="popover" role="dialog" aria-label="Tools and maintenance">
+              <div className="popover" role="dialog" aria-label="Tools and maintenance" tabIndex={-1}>
+                <div className="vq-win-chrome">
+                  <button
+                    type="button"
+                    className="vq-win-dot is-close"
+                    aria-label="Close tools popover"
+                    title="Close"
+                    onClick={() => setPopover(null)}
+                  />
+                </div>
                 <div className="pop-head">
                   <div className="vq-modal-head-leading">
-                    <button
-                      type="button"
-                      className="vq-win-dot is-close"
-                      aria-label="Close tools popover"
-                      title="Close"
-                      onClick={() => setPopover(null)}
-                     />
                     <strong>Tools &amp; Maintenance</strong>
                   </div>
                 </div>

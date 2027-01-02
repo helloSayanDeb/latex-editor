@@ -29,10 +29,10 @@ export function VezquillSetup({
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('Checking installed engines…');
   const [verified, setVerified] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const backdropDismiss = useBackdropDismiss(onClose, busy || embedded);
   useEffect(() => {
-    if (!embedded) closeRef.current?.focus();
+    if (!embedded) panelRef.current?.focus({ preventScroll: true });
   }, [embedded]);
   async function refresh() {
     setBusy(true); setVerified(false); setMessage('Checking installed engines…');
@@ -86,7 +86,7 @@ export function VezquillSetup({
     return <div className="vezquill-setup-embedded">{body}</div>;
   }
 
-  return <div className="vezquill-setup-backdrop" {...backdropDismiss}><section role="dialog" aria-modal="true" aria-labelledby="vezquill-setup-title" className="vezquill-setup-panel" onKeyDown={event => {
+  return <div className="vezquill-setup-backdrop" {...backdropDismiss}><section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="vezquill-setup-title" className="vezquill-setup-panel" onKeyDown={event => {
     if (event.key === 'Escape' && !busy) onClose();
     if (event.key === 'Tab') {
       const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary, a[href]')];
@@ -95,7 +95,7 @@ export function VezquillSetup({
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <div className="vq-win-chrome"><button type="button" ref={closeRef} className="vq-win-dot is-close" aria-label="Close Vezquill setup" title="Close" onClick={onClose} /></div>
+    <div className="vq-win-chrome"><button type="button" className="vq-win-dot is-close" aria-label="Close Vezquill setup" title="Close" onClick={onClose} /></div>
     <header><div className="vq-modal-head-leading"><div><h2 id="vezquill-setup-title">Welcome to Vezquill</h2><p>Choose and verify your project’s TeX engine.</p></div></div></header>
     {body}
   </section></div>;

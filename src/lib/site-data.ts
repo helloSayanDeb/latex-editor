@@ -677,6 +677,17 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     date: 'Jan 2, 2027',
     badge: 'Latest',
     items: [
+      'Gave the unified macOS top window control bar (.vq-win-chrome) generous concentric top/left padding (44px min-height, 14px 18px desktop; 38px min-height, 12px 16px mobile) with matching top border-radius across flush negative-margin popovers, and rolled Row 1 out to Paper review, Dashboard popovers (TeX Engines, Accent, Tools & Maintenance), English spelling, Additional shortcuts / Replace across project, Workspace status details, and Assist context options.',
+      'Audited all 20 live popups to exact 1px border-only alignment: fixed inset chrome and focus ring on Welcome to Vezquill, fixed -3px margin overhang on Paper tools and Additional shortcuts, removed stale 4px margin-top drift (47px to 44px) and autoFocus ring on Project Snapshots, and focused Dashboard popover containers instead of the red Close dot.',
+      'Removed the redundant Close dot from Vezquill Assist and the x close button from Explorer; added a tap-outside dim backdrop (.explorer-backdrop) on mobile (<=760px) to dismiss Explorer just like Assist.',
+      'Removed the floating .assist-code-top-glass overlay rectangle and top scroll padding on the Assist chat viewport so the sticky LATEX code header sticks flush at top: 0 right beneath the Assist divider with zero stray dark strip, zero curved-border seam, and a clean rounded-to-flat transition.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 25',
+    date: 'Jan 2, 2027',
+    badge: 'Released',
+    items: [
       'Upgraded the sticky LATEX code header frosted glass to match the floating dashboard header recipe (rgba(19,20,26,0.68), saturate(1.8) blur(26px), specular top inset border), removed Backdrop Root traps on Assist message bubbles, and moved the above-header blur veil into a viewport-level .assist-code-top-glass overlay scoped strictly to the code box width whenever its header enters the top 28px scroll edge.',
       'Unified macOS top window control bars (.vq-win-chrome) across 23 modals, sheets, drawers, and Documents Finder (red Close dot + gradient green/yellow Maximize/Minimize pill on a dedicated top bar above the header title across desktop, tablet, and mobile).',
       'Persisted last successful compiled PDF and source SHA-256 hash inside projects/<id>/.preview_cache/ (25 MB cap, excluded from Git/ZIP/snapshots, cleared on snapshot restore); reload restores the cached PDF cleanly when source matches or shows a single-line amber "Last successful PDF" pill when stale (source changed, failed, preflight stopped, or cancelled), and Dashboard cards mark outdated thumbnails as "Previous preview".',

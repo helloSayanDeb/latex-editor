@@ -133,7 +133,7 @@ export const SnapshotDrawer: React.FC<SnapshotDrawerProps> = ({
       {restoreError && <p role="alert" className="workspace-error">{restoreError}</p>}
       {/* Top window controls */}
       <div className="vq-win-chrome">
-        <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close snapshots" title="Close snapshots" autoFocus />
+        <button type="button" onClick={onClose} className="vq-win-dot is-close" aria-label="Close snapshots" title="Close snapshots" />
       </div>
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">

@@ -70,8 +70,8 @@ html[data-palette='metallic'] {
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 14px 18px;
   flex-shrink: 0;
   border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
@@ -85,6 +85,24 @@ html[data-palette='metallic'] {
   margin: 0;
   padding: 0;
 }
+.popover[tabindex='-1']:focus {
+  outline: none;
+}
+.popover > .vq-win-chrome {
+  margin: -18px -20px 12px -20px;
+  width: calc(100% + 40px);
+  border-radius: 18px 18px 0 0;
+}
+.status-details-popover > .vq-win-chrome {
+  margin: -12px -14px 10px -14px;
+  width: calc(100% + 28px);
+  border-radius: 16px 16px 0 0;
+}
+.workspace .spelling-panel > .vq-win-chrome {
+  margin: -14px -14px 10px -14px;
+  width: calc(100% + 28px);
+  border-radius: 18px 18px 0 0;
+}
 .vq-win-chrome-meta {
   margin-left: auto;
   font-size: 11px;
@@ -95,8 +113,8 @@ html[data-palette='metallic'] {
 }
 @media (max-width: 620px) {
   .vq-win-chrome {
-    min-height: 32px;
-    padding: 8px 12px;
+    min-height: 38px;
+    padding: 12px 16px;
   }
 }
 
@@ -805,10 +823,6 @@ html[data-palette='metallic'] {
   border-radius: 999px;
   flex-shrink: 0;
 }
-.explorer-heading .vq-explorer-close-btn {
-  display: none;
-  flex-shrink: 0;
-}
 
 /* Apple HIG mirrored-capsule 2-row Liquid Glass topbar at <= 620px:
    14px left logo breathing room, full-width aligned center column,
@@ -836,14 +850,6 @@ html[data-palette='metallic'] {
   .workspace-topbar .vq-nav-center,
   .workspace-topbar .navbar-actions {
     display: contents !important;
-  }
-  .explorer-heading .vq-explorer-close-btn {
-    display: inline-flex;
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
-    min-height: 28px;
-    border-radius: 999px;
   }
   /* Logo vertically centered across both rows with clean unclipped amber stroke */
   .workspace-topbar .dashboard-brand-link {
@@ -2242,6 +2248,11 @@ html[data-palette='metallic'] {
   font-size: 12px;
   line-height: 1.45;
 }
+.workspace .assist-context-popover > .vq-win-chrome {
+  margin: -14px -14px 0 -14px;
+  width: calc(100% + 28px);
+  border-radius: 16px 16px 0 0;
+}
 .workspace .assist-context-popover-head {
   display: flex;
   align-items: center;
@@ -3573,6 +3584,11 @@ body .local-web-hub-title > svg {
 body .vezquill-setup-panel {
   padding: 18px 20px 22px !important;
 }
+body .vezquill-setup-panel > .vq-win-chrome {
+  margin: -18px -20px 14px -20px;
+  width: calc(100% + 40px);
+  border-radius: 24px 24px 0 0;
+}
 body .vezquill-setup-panel > header {
   align-items: flex-start !important;
   margin-bottom: 12px;
@@ -3580,9 +3596,6 @@ body .vezquill-setup-panel > header {
 body .vezquill-setup-panel > header .vq-modal-head-leading {
   align-items: flex-start !important;
   gap: 12px !important;
-}
-body .vezquill-setup-panel > header .vq-win-dot.is-close {
-  margin-top: 7px !important;
 }
 body .vezquill-setup-panel > header p {
   margin: 4px 0 0 !important;
@@ -3617,10 +3630,6 @@ body .vq-modal-sheet > div:first-child .vq-modal-head-leading {
 body .vq-modal-sheet > div:first-child:has(p) .vq-modal-head-leading,
 body .snapshot-dialog > div:first-child .vq-modal-head-leading {
   align-items: flex-start !important;
-}
-body .vq-modal-sheet > div:first-child:has(p) .vq-win-dot.is-close,
-body .snapshot-dialog > div:first-child .vq-win-dot.is-close {
-  margin-top: 4px !important;
 }
 .assist-header-leading {
   display: flex;
@@ -3721,8 +3730,9 @@ html[data-palette] :is(.vq-modal-sheet, .paper-review-panel, .journal-panel, .gi
   overflow-y: auto;
 }
 body .work-tools > .vq-win-chrome {
-  margin: -20px -22px 14px -22px;
-  width: calc(100% + 44px);
+  margin: -16px -18px 12px -18px;
+  width: calc(100% + 36px);
+  border-radius: 24px 24px 0 0;
 }
 .work-tools .vq-work-tools-head {
   display: flex;
@@ -5038,13 +5048,18 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
     padding: 10px 12px;
     gap: 8px;
   }
-  .workspace .assist-context-popover-head {
+  .workspace .assist-context-popover > .vq-win-chrome {
     position: sticky;
     top: -10px;
     z-index: 2;
-    margin: -10px -12px 0;
-    padding: 9px 12px;
+    margin: -10px -12px 0 -12px;
+    width: calc(100% + 24px);
     background: rgba(16, 17, 23, 0.99);
+  }
+  .workspace .assist-context-popover-head {
+    position: static;
+    margin: 0;
+    padding: 0 0 8px;
   }
 }
 .workspace .assist-prompts-popover .assist-followups {
@@ -5074,6 +5089,14 @@ html:not([data-workbench-layout='flush']) .workspace .vq-problems-popover {
     max-height: none;
     padding: 10px 12px;
     gap: 8px;
+  }
+  .workspace .assist-context-popover > .vq-win-chrome {
+    position: sticky;
+    top: -10px;
+    z-index: 2;
+    margin: -10px -12px 0 -12px;
+    width: calc(100% + 24px);
+    background: rgba(16, 17, 23, 0.99);
   }
 }
 .workspace .assist-panel .assist-context-summary {
