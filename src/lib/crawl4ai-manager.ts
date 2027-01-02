@@ -373,6 +373,8 @@ export async function getCrawl4AIStatus(): Promise<Crawl4AIStatus> {
   };
 }
 
+const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
+
 async function runLoggedCommand(
   cmd: string,
   args: string[],
@@ -396,7 +398,7 @@ async function runLoggedCommand(
       const parts = buffer.split(/\r?\n|\r/);
       buffer = parts.pop() || '';
       for (const raw of parts) {
-        const clean = redactAIError(raw.trim(), secrets);
+        const clean = redactAIError(raw.replace(ANSI_ESCAPE_RE, '').trim(), secrets);
         if (clean) onLine(clean);
       }
     };
@@ -416,7 +418,7 @@ async function runLoggedCommand(
     child.once('close', code => {
       options.signal?.removeEventListener('abort', abortHandler);
       if (buffer.trim()) {
-        const clean = redactAIError(buffer.trim(), secrets);
+        const clean = redactAIError(buffer.replace(ANSI_ESCAPE_RE, '').trim(), secrets);
         if (clean) onLine(clean);
       }
       resolve({ exitCode: code ?? 1, output });
@@ -734,10 +736,18 @@ export async function installLocalCrawl4AI(
     }
   }
 
-  const docRes = await runLoggedCommand(paths.venvPython, ['-m', 'crawl4ai.doctor'], { cwd: dir, env, signal }, log);
+  const doctorBin = path.join(path.dirname(paths.venvPython), process.platform === 'win32' ? 'crawl4ai-doctor.exe' : 'crawl4ai-doctor');
+  const docRes = fs.existsSync(/*turbopackIgnore: true*/ doctorBin)
+    ? await runLoggedCommand(doctorBin, [], { cwd: dir, env, signal }, log)
+    : { exitCode: -1, output: '' };
   if (docRes.exitCode !== 0) {
-    log('crawl4ai-doctor exited non-zero; checking live module import fallback…');
-    const modCheck = await runLoggedCommand(paths.venvPython, ['-c', 'import crawl4ai; print(crawl4ai.__file__)'], { cwd: dir, env, signal }, log);
+    if (docRes.exitCode >= 0) log('crawl4ai-doctor exited non-zero; checking live module import…');
+    const modCheck = await runLoggedCommand(
+      paths.venvPython,
+      ['-c', 'import crawl4ai; print("Crawl4AI verified:", getattr(crawl4ai, "__version__", crawl4ai.__file__))'],
+      { cwd: dir, env, signal },
+      log
+    );
     if (modCheck.exitCode !== 0) throw new Error('Crawl4AI verification check failed after install.');
   }
 

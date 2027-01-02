@@ -144,7 +144,7 @@ export function ingestSystemStatus(raw: {
 export async function refreshCrawl4AIStatus(opts?: { force?: boolean; signal?: AbortSignal }): Promise<LiveCrawl4AIStatus> {
   if (typeof window === 'undefined') return snapshot.crawl4ai;
   const age = Date.now() - snapshot.crawl4ai.checkedAt;
-  if (!opts?.force && snapshot.crawl4ai.checked && age < 4000) return snapshot.crawl4ai;
+  if (!opts?.force && snapshot.crawl4ai.checked && age < 10_000) return snapshot.crawl4ai;
   if (crawlInFlight) return crawlInFlight;
   crawlInFlight = (async () => {
     try {
@@ -169,7 +169,7 @@ export async function refreshCrawl4AIStatus(opts?: { force?: boolean; signal?: A
 export async function refreshSystemStatus(opts?: { force?: boolean; signal?: AbortSignal }): Promise<LiveSystemStatus> {
   if (typeof window === 'undefined') return snapshot.system;
   const age = Date.now() - snapshot.system.checkedAt;
-  if (!opts?.force && snapshot.system.checked && age < 4000) return snapshot.system;
+  if (!opts?.force && snapshot.system.checked && age < 10_000) return snapshot.system;
   if (systemInFlight) return systemInFlight;
   systemInFlight = (async () => {
     try {
@@ -187,7 +187,7 @@ export async function refreshSystemStatus(opts?: { force?: boolean; signal?: Abo
   return systemInFlight;
 }
 
-export function startLiveStatusPolling(intervalMs = 15_000): () => void {
+export function startLiveStatusPolling(intervalMs = 30_000): () => void {
   if (typeof window === 'undefined') return () => {};
   subscriberCount += 1;
 
@@ -201,13 +201,13 @@ export function startLiveStatusPolling(intervalMs = 15_000): () => void {
     refreshVisible();
     pollTimer = setInterval(refreshVisible, intervalMs);
     focusHandler = () => {
-      void refreshCrawl4AIStatus({ force: true });
-      void refreshSystemStatus({ force: true });
+      void refreshCrawl4AIStatus();
+      void refreshSystemStatus();
     };
     visHandler = () => {
       if (document.visibilityState === 'visible') {
-        void refreshCrawl4AIStatus({ force: true });
-        void refreshSystemStatus({ force: true });
+        void refreshCrawl4AIStatus();
+        void refreshSystemStatus();
       }
     };
     window.addEventListener('focus', focusHandler);

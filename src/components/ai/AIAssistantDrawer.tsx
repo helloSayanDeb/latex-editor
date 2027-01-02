@@ -647,6 +647,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   }, [workerMode]);
   const [longDocument, setLongDocument] = useState<boolean>(false);
   const [webResearchEnabled, setWebResearchEnabled] = useState<boolean>(false);
+  const webResearchDirtyRef = useRef<boolean>(false);
   const [crawlerEndpoint, setCrawlerEndpoint] = useState<string>(() => getSessionCrawlerConfig().endpoint);
   const [crawlerToken, setCrawlerToken] = useState<string>(() => getSessionCrawlerConfig().token);
   const [encryptedCrawlerToken, setEncryptedCrawlerToken] = useState<string>('');
@@ -904,6 +905,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
   const applyRestoredSession = useCallback(
     (session: ChatHistorySession, options?: { fromUserResume?: boolean }) => {
       restoredFromHistoryRef.current = true;
+      webResearchDirtyRef.current = false;
       if (options?.fromUserResume) {
         userStartedNewChatRef.current = false;
         if (globalHistoryEnabledRef.current) {
@@ -1134,6 +1136,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       if (typeof parsed.followUpSuggestions === 'boolean') {
         setFollowUpSuggestionsEnabled(parsed.followUpSuggestions);
         followUpSuggestionsEnabledRef.current = parsed.followUpSuggestions;
+      }
+      if (typeof parsed.defaultWebResearch === 'boolean' && !webResearchDirtyRef.current && !restoredFromHistoryRef.current) {
+        setWebResearchEnabled(parsed.defaultWebResearch);
       }
 
       const sessionCrawler = getSessionCrawlerConfig();
@@ -2253,6 +2258,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
 
     userStartedNewChatRef.current = true;
     restoredFromHistoryRef.current = false;
+    webResearchDirtyRef.current = false;
     syncConfigFromStorage(false);
     const freshId = createSessionUuid();
     sessionIdRef.current = freshId;
@@ -3266,7 +3272,10 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                         <span>Local Web Hub ready (disabled)</span>
                         <button
                           type="button"
-                          onClick={() => setWebResearchEnabled(true)}
+                          onClick={() => {
+                            webResearchDirtyRef.current = true;
+                            setWebResearchEnabled(true);
+                          }}
                         >
                           Enable
                         </button>
@@ -3355,6 +3364,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
               onClick={() => {
                 if (!isLocal) {
                   setWebDotAlert(false);
+                  webResearchDirtyRef.current = true;
                   setWebResearchEnabled(prev => {
                     const next = !prev;
                     notifyUser(next ? 'Native cloud search enabled.' : 'Native cloud search disabled.', { desktop: false });
@@ -3368,6 +3378,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                 const bridgeStopped = isManaged && liveCrawl4AI.checked && !liveCrawl4AI.running;
                 const webReady = liveReady || (hasToken && !bridgeStopped);
                 if (!webResearchEnabled && !webReady) {
+                  webResearchDirtyRef.current = true;
                   setWebResearchEnabled(true);
                   triggerWebDotAlert();
                   notifyUser(
@@ -3381,6 +3392,7 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
                   return;
                 }
                 if (webResearchEnabled) setWebDotAlert(false);
+                webResearchDirtyRef.current = true;
                 setWebResearchEnabled(v => !v);
               }}
             >

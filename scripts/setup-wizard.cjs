@@ -236,6 +236,7 @@ async function main(){
   await loadClack();
   await core.runWithTaskLog('Syncing offline PDF assets',process.execPath,[path.join(__dirname,'sync-pdf-assets.cjs')],options,{successMessage:lines=>{const ver=[...lines].reverse().find(l=>/PDF\.js\s+[\d.]+/i.test(l))?.match(/PDF\.js\s+([\d.]+)/i)?.[1];return ver?`Synced offline PDF assets (PDF.js ${ver})`:'Synced offline PDF assets';}});
   await core.runWithTaskLog('Building Vezquill production bundle',process.execPath,[path.join(root,'node_modules','next','dist','bin','next'),'build'],options,{successMessage:'Built Vezquill production bundle'});
+  try{for(const entry of fs.readdirSync(cache))fs.rmSync(path.join(cache,entry),{recursive:true,force:true});}catch{}
   ledger.complete(root,'npm-cache');
  }else{
   await loadClack();

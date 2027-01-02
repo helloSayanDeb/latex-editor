@@ -344,7 +344,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     },
     callout: {
       type: 'note',
-      text: 'Back up important papers before maintenance. Remove everything permanently deletes local work, including saved conversations.',
+      text: 'Expect about 3 GB of total disk space for a full initial setup (app, TeX compiler, and optional Local Web Research Hub — measured at ~2.6 GB on Windows with portable MiKTeX + Web Hub, or ~1.7 GB without the Web Hub). Disk usage may increase over time as you add TeX packages, projects, PDFs, and saved chats. Back up important papers before maintenance. Remove everything permanently deletes local work, including saved conversations.',
     },
   },
   {
@@ -544,6 +544,7 @@ export const FAQS: FaqItem[] = [
   { q: 'Windows long-path (MAX_PATH) or interrupted ZIP extraction', cat: 'Install', a: 'Rerun the installer after an interruption. For manual extraction, use a short writable path and extract the entire archive. Back up existing papers before changing folders.' },
   { q: 'Where does Vezquill install on macOS, and how do I open it again?', cat: 'Install', a: 'Open Vezquill from Spotlight or ~/Applications/Vezquill/Vezquill.app. A manual installation stays in the folder where you extracted it.' },
   { q: 'What are the Linux prerequisites if there is no private Node option?', cat: 'Install', a: 'Linux requires Node.js 22.13 or later with npm and glibc (x64 or ARM64). Install Node via your package manager or nvm, extract the Linux archive to a writable folder, and run bash ./setup.sh.' },
+  { q: 'How much disk space does Vezquill need?', cat: 'Install', a: 'Plan for about 3 GB of disk space for a full initial setup including the app, a starter TeX engine, and the optional Local Web Research Hub (~2.6 GB measured on Windows with portable MiKTeX + Web Hub, or ~1.7 GB without the Web Hub). Space usage can grow over time as extra TeX packages, projects, compiled PDFs, and saved chats accumulate.' },
 
   // Engines
   { q: 'TeX engine shows Unavailable after installation', cat: 'Engines', a: 'Open Settings → TeX & Appearance (or click the 3/3 engine chip) and run Check engines. If TeX Live, MacTeX, or MiKTeX is in a custom directory, paste the absolute bin path (/Library/TeX/texbin on macOS or C:\\texlive\\2026\\bin\\windows on Windows) and click Save directory and check.' },
@@ -676,6 +677,18 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     version: currentRelease,
     date: 'Jan 2, 2027',
     badge: 'Latest',
+    items: [
+      'Applied the "Enable Web Research by default for new chats" (defaultWebResearch) preference on Assist mount and New chat while preserving manual per-chat toggles across unrelated settings saves.',
+      'Cleaned up Local Web Research Hub setup logs: stripped ANSI escape codes from streamed output and checked the crawl4ai-doctor binary directly before falling back to a clean import verification message.',
+      'Reduced background /api/crawl4ai and /api/system polling from 15s to 30s (with a 10s dedupe window on focus/visibility events; explicit Hub actions still refresh immediately).',
+      'Pruned temporary npm-cache contents right after the production build finishes inside setup-wizard.cjs (keeping the tracked directory owned for clean uninstalls, ~132 MB reclaimed on fresh installs).',
+      'Documented the ~3 GB full initial disk footprint (app + TeX engine + optional Local Web Research Hub, growing over time with packages/projects/chats) in the Guide and FAQs.',
+    ],
+  },
+  {
+    version: 'v2.0.11 \u00b7 Build 26',
+    date: 'Jan 2, 2027',
+    badge: 'Released',
     items: [
       'Gave the unified macOS top window control bar (.vq-win-chrome) generous concentric top/left padding (44px min-height, 14px 18px desktop; 38px min-height, 12px 16px mobile) with matching top border-radius across flush negative-margin popovers, and rolled Row 1 out to Paper review, Dashboard popovers (TeX Engines, Accent, Tools & Maintenance), English spelling, Additional shortcuts / Replace across project, Workspace status details, and Assist context options.',
       'Audited all 20 live popups to exact 1px border-only alignment: fixed inset chrome and focus ring on Welcome to Vezquill, fixed -3px margin overhang on Paper tools and Additional shortcuts, removed stale 4px margin-top drift (47px to 44px) and autoFocus ring on Project Snapshots, and focused Dashboard popover containers instead of the red Close dot.',
